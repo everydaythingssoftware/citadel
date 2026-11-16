@@ -689,7 +689,11 @@ pub async fn run(config: ServerConfig) -> Result<(), String> {
         move || served.library_id()
     })?;
     let readers = Arc::new(readers);
-    let service = OpdsService::with_ephemeral_credentials(source.clone(), users);
+    let service = OpdsService::with_ephemeral_credentials(
+        source.clone(),
+        users,
+        Arc::new(citadel_host::SystemHost),
+    );
     // OPDS believes the same proxies.
     service.use_client_addresses(clients.clone());
     let mut status_changes = service.subscribe();

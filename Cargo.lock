@@ -723,6 +723,7 @@ dependencies = [
  "block2",
  "chrono",
  "citadel-core",
+ "citadel-host",
  "citadel-metadata",
  "citadel-opds",
  "diesel",
@@ -767,6 +768,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "citadel-host"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "citadel-opds",
+ "netdev",
+ "socket2",
+ "tokio",
+]
+
+[[package]]
 name = "citadel-metadata"
 version = "0.1.0"
 dependencies = [
@@ -801,7 +813,6 @@ dependencies = [
  "hyper-util",
  "libcalibre",
  "log",
- "netdev",
  "quick-xml 0.38.4",
  "rand_core 0.6.4",
  "reqwest 0.12.28",
@@ -809,7 +820,6 @@ dependencies = [
  "serde_json",
  "sha2",
  "siphasher",
- "socket2",
  "specta",
  "subtle",
  "tempfile",
@@ -827,6 +837,7 @@ dependencies = [
  "base64 0.22.1",
  "chrono",
  "citadel-core",
+ "citadel-host",
  "citadel-metadata",
  "citadel-opds",
  "dirs 6.0.0",
