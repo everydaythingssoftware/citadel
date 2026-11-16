@@ -6,6 +6,7 @@ pub mod catalog;
 pub mod client;
 pub mod credential_store;
 pub mod guard;
+pub mod host;
 mod identity;
 pub mod limits;
 pub mod listener;
