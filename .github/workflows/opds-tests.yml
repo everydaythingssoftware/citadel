@@ -33,7 +33,7 @@ jobs:
             exit 0
           fi
           if git diff --name-only "${{ github.event.pull_request.base.sha }}" HEAD -- \
-            'crates/citadel-core/' 'crates/citadel-metadata/' 'crates/citadel-opds/' 'crates/citadel-server/' 'crates/libcalibre/' \
+            'crates/citadel-core/' 'crates/citadel-metadata/' 'crates/citadel-opds/' 'crates/citadel-server/' 'crates/citadel-host/' 'crates/libcalibre/' \
             'api/' 'tools/api/' 'src/lib/api/' 'Cargo.toml' 'Cargo.lock' 'rust-toolchain.toml' '.github/workflows/opds-tests.yml' | grep -q .; then
             echo "run=true" >> "$GITHUB_OUTPUT"
           else
@@ -78,6 +78,11 @@ jobs:
       - name: Test runtime and headless host without Tauri
         if: steps.changes.outputs.run == 'true'
         run: cargo test --locked -p citadel-core --features citadel-core/openapi -p citadel-metadata -p citadel-opds -p citadel-server
+
+      # The only tests that bind sockets: citadel-host's real adapters.
+      - name: Test the operating-system adapters
+        if: steps.changes.outputs.run == 'true'
+        run: cargo test --locked -p citadel-host
 
       - name: Test validation fixture input checks
         if: steps.changes.outputs.run == 'true'
