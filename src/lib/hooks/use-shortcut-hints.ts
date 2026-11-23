@@ -7,6 +7,9 @@ import {
 	startsHintHold,
 } from "@/lib/sidebar-navigation";
 
+/** How long the modifier is held alone before the digits show. */
+const HOLD_MS = 500;
+
 const asModifierEvent = (event: KeyboardEvent): ModifierKeyEvent => ({
 	key: event.key,
 	code: event.code,
@@ -19,9 +22,9 @@ const asModifierEvent = (event: KeyboardEvent): ModifierKeyEvent => ({
 });
 
 /**
- * Whether the sidebar shows its shortcut digits: as soon as `modifier`
- * (Ctrl, ⌘ on the Mac) goes down alone, outside a field and with no
- * pointer button down. They stay up across the chords that walk the
+ * Whether the sidebar shows its shortcut digits: once `modifier` (Ctrl, ⌘
+ * on the Mac) has been held alone for half a second, outside a field and
+ * with no pointer button down. They stay up across the chords that walk the
  * sidebar (Ctrl+Page Up/Down, Ctrl+Tab, ⌘/Ctrl+digit); any other key (a
  * chord such as Ctrl+C), the modifier's release, a press of the pointer,
  * or the window losing focus hides them.
@@ -34,14 +37,19 @@ export const useShortcutHints = (
 
 	useEffect(() => {
 		if (!enabled) return;
+		let timer: ReturnType<typeof setTimeout> | undefined;
 		let pointerDown = false;
-		const hide = () => setShown(false);
+		const hide = () => {
+			clearTimeout(timer);
+			timer = undefined;
+			setShown(false);
+		};
 		const onKeyDown = (event: KeyboardEvent) => {
 			const press = asModifierEvent(event);
 			if (continuesHintHold(press, modifier)) return;
 			hide();
 			if (pointerDown || !startsHintHold(press, modifier)) return;
-			setShown(true);
+			timer = setTimeout(() => setShown(true), HOLD_MS);
 		};
 		const onKeyUp = (event: KeyboardEvent) => {
 			if (endsHintHold(event, modifier)) hide();
