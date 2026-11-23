@@ -40,6 +40,7 @@ export const dispatchKeymapEvent = (
 	const handler = createKeymapHandler(bindings);
 	const handled = handler({
 		key: event.key,
+		code: event.code,
 		metaKey: event.metaKey,
 		ctrlKey: event.ctrlKey,
 		shiftKey: event.shiftKey,
