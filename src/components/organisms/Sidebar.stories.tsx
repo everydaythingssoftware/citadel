@@ -55,6 +55,7 @@ const BASE: SidebarViewProps = {
 	onOpenSettings: noop,
 	session: null,
 	shortcutHints: false,
+	shortcutOs: "macos",
 };
 
 interface FrameProps extends SidebarViewProps {

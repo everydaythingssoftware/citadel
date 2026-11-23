@@ -439,16 +439,3 @@
 	font-size: var(--ctd-text-callout);
 	color: var(--ctd-ink-soft);
 }
-
-.key {
-	padding: 0.0625rem 0.375rem;
-	border: 1px solid var(--ctd-border);
-	border-bottom-color: var(--ctd-border-strong);
-	border-radius: 0.25rem;
-	background-color: var(--ctd-bg);
-	font-family: var(--ctd-font-ui);
-	font-size: var(--ctd-text-callout);
-	line-height: var(--ctd-leading-callout);
-	color: var(--ctd-ink);
-	white-space: nowrap;
-}

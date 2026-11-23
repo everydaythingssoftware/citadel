@@ -235,8 +235,9 @@ Follow `docs/adr/0014-in-place-feedback.md` for when to ask at all.
   Series, Tags and Publishers (the Go menu), and ⌘6…9 open the first four
   shelves, which the page binds in the desktop app, the Mac included, since
   the menu bar lists no shelves. A digit chord is the digit row's key
-  whatever it types (AZERTY's Ctrl+& is Ctrl+1). Pressing ⌘ (Ctrl) alone
-  shows each row's digit over its trailing edge at once; they
+  whatever it types (AZERTY's Ctrl+& is Ctrl+1). Holding ⌘ (Ctrl) alone
+  for half a second shows each row's shortcut (⌘1, Ctrl+1) as a small key
+  over its trailing edge; they
   stay while it is held across the chords that walk the sidebar (the
   digits, ⌃Tab, ⌃⇧Tab, Ctrl+Page Up/Down), so a hop shows where it lands.
   Any other key, the modifier's release, a pointer press or leaving the

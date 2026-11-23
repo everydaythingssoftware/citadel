@@ -1,0 +1,29 @@
+/* A key as a small chip: Settings' shortcut list, the sidebar's hints. */
+.key {
+	display: inline-block;
+	box-sizing: border-box;
+	border: 1px solid var(--ctd-border);
+	border-bottom-color: var(--ctd-border-strong);
+	background-color: var(--ctd-bg);
+	font-family: var(--ctd-font-ui);
+	color: var(--ctd-ink);
+	white-space: nowrap;
+	text-align: center;
+}
+
+.regular {
+	padding: 0.0625rem 0.375rem;
+	border-radius: 0.25rem;
+	font-size: var(--ctd-text-callout);
+	line-height: var(--ctd-leading-callout);
+}
+
+.small {
+	min-width: 16px;
+	padding: 0 4px;
+	border-radius: 3px;
+	font-size: var(--ctd-text-caption-1);
+	font-weight: 500;
+	line-height: 14px;
+	color: var(--ctd-ink-soft);
+}

@@ -26,6 +26,7 @@ import { useUpdateNotice } from "@/lib/hooks/use-update-notice";
 import { usesCommandKey } from "@/lib/keymap";
 import { none, type Option, some } from "@/lib/option";
 import { usePlatform } from "@/lib/platform/context";
+import type { OperatingSystem } from "@/lib/platform/os";
 import type { SmartShelf } from "@/lib/platform/settings/types";
 import {
 	routeFiltersFromSearch,
@@ -67,6 +68,8 @@ export interface SidebarViewModel {
 	session: BrowserSessionControls | null;
 	/** Ctrl (⌘) is held: each item shows the digit of its shortcut. */
 	shortcutHints: boolean;
+	/** Writes those shortcuts as this OS does (⌘1, Ctrl+1). */
+	shortcutOs: OperatingSystem;
 }
 
 export interface SidebarModel {
@@ -204,6 +207,7 @@ export const useSidebarModel = (): Option<SidebarModel> => {
 			},
 			rename,
 			shortcutHints,
+			shortcutOs: env.os,
 			updateNotice: notice.isSome
 				? some({
 						title: notice.value.title,

@@ -1,6 +1,7 @@
 import clsx from "clsx";
 import type { KeyboardEvent, ReactNode } from "react";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { KeyCap } from "@/components/atoms/KeyCap";
 import { F7BookFill } from "@/components/icons/F7BookFill";
 import { F7Gear } from "@/components/icons/F7Gear";
 import { F7Keyboard } from "@/components/icons/F7Keyboard";
@@ -254,7 +255,7 @@ const ShortcutsTab = () => {
 											{index > 0 && (
 												<span className={classes.keyJoiner}>{row.joiner}</span>
 											)}
-											<kbd className={classes.key}>{key}</kbd>
+											<KeyCap label={key} />
 										</span>
 									))}
 								</span>
