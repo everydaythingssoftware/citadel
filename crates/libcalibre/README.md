@@ -285,7 +285,7 @@ fn main() {
 
 ## Writing
 
-`Library::open` gives a writable handle: `add_book`, `update_book`, `set_custom_value`, `delete_books`. Opening for writing switches the database to WAL mode and installs Calibre's triggers. Nothing enforces a single writer; do not write while Calibre has the library open.
+`Library::open` gives a writable handle: `add_book`, `update_book`, `update_books`, `set_custom_value`, `delete_books`. Opening for writing switches the database to WAL mode and installs Calibre's triggers. Nothing enforces a single writer; do not write while Calibre has the library open.
 
 `add_book_files` adds files to a book that already exists, replacing a format it already has.
 
