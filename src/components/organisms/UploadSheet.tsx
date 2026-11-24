@@ -10,6 +10,7 @@ import {
 	DialogCloseButton,
 	HoldButton,
 	IconButton,
+	keepOpenForList,
 	Tooltip,
 } from "@/components/ui";
 import { PHONE_QUERY, useMediaQuery } from "@/lib/hooks/use-breakpoint";
@@ -185,6 +186,7 @@ export const UploadSheet = ({
 					className={styles.content}
 					data-reviewing={reviewing || undefined}
 					aria-describedby={undefined}
+					onEscapeKeyDown={keepOpenForList}
 					onInteractOutside={(event) => event.preventDefault()}
 					// Return reviews the books, rather than the first control in the
 					// header taking focus (and showing its tooltip).
