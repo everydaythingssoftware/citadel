@@ -20,6 +20,9 @@ pub enum LibraryErrorCode {
     /// A file Citadel refuses to read, such as an EPUB past its parsing
     /// limits; the message says why.
     Unprocessable,
+    /// The search text does not parse, is over a limit, or uses a search
+    /// feature that is not supported. The message says what is wrong.
+    InvalidSearch,
     Internal,
 }
 
@@ -95,6 +98,7 @@ impl From<libcalibre::CalibreError> for LibraryError {
             | CalibreError::InvalidCustomValue(_)
             | CalibreError::UnsupportedCustomColumn(_)
             | CalibreError::AuthorHasAssociatedBooks(_) => LibraryErrorCode::InvalidArgument,
+            CalibreError::InvalidSearch(_) => LibraryErrorCode::InvalidSearch,
             CalibreError::LibraryNotInitialized => LibraryErrorCode::Unavailable,
             _ => LibraryErrorCode::Internal,
         };
