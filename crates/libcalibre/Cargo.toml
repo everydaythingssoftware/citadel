@@ -19,6 +19,7 @@ diesel = { version = "2.2.4", features = ["sqlite", "chrono", "returning_clauses
 # `encoding` feature can't parse UTF-16.
 encoding_rs = { version = "0.8", optional = true }
 libsqlite3-sys = { version = "0.30", optional = true, features = ["bundled"] }
+logos = "0.16"
 mobi = { version = "0.8.0", optional = true }
 percent-encoding = { version = "2.3", optional = true }
 quick-xml = { version = "0.38", optional = true }
