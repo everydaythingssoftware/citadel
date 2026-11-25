@@ -84,6 +84,7 @@ interface CellContext {
 	showAddedDate: boolean;
 	list: ListSize;
 	compactList: boolean;
+	pendingSlots: NonNullable<BookGridProps["pendingSlots"]>;
 }
 
 interface CellProps {
@@ -135,6 +136,11 @@ interface BookGridProps {
 	/** The selection cursor's index, kept in place when the view switches. */
 	cursor?: number;
 	/**
+	 * How the grid draws a book whose page has not loaded. `hidden` keeps the
+	 * space and draws nothing, for a result whose missing pages cannot load.
+	 */
+	pendingSlots?: "loading" | "hidden";
+	/**
 	 * Indexed array of the filtered library: length is the total match
 	 * count, `undefined` entries are books whose page has not been fetched
 	 * yet (they render as placeholders).
@@ -171,6 +177,7 @@ export const BookGrid = ({
 	showAddedDate = false,
 	menuBookId,
 	cursor = -1,
+	pendingSlots = "loading",
 	bookList: books,
 	bookActions,
 	isSelected,
@@ -345,6 +352,7 @@ export const BookGrid = ({
 		showAddedDate,
 		list,
 		compactList,
+		pendingSlots,
 	};
 
 	return (
@@ -472,7 +480,14 @@ const GridCell = ({ book, index, cells }: CellProps) => {
 	if (book === undefined)
 		return (
 			<div className={classes.cell} aria-hidden="true">
-				<BookCover loading />
+				<BookCover
+					loading
+					style={
+						cells.pendingSlots === "hidden"
+							? { visibility: "hidden" }
+							: undefined
+					}
+				/>
 			</div>
 		);
 	const selected = cells.isSelected(book.id, index);
@@ -492,7 +507,10 @@ const GridCell = ({ book, index, cells }: CellProps) => {
 
 const ListCell = ({ book, index, cells }: CellProps) =>
 	book === undefined ? (
-		<BookListRowPlaceholder size={cells.list} />
+		<BookListRowPlaceholder
+			size={cells.list}
+			invisible={cells.pendingSlots === "hidden"}
+		/>
 	) : (
 		<BookListRow
 			book={book}
