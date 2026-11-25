@@ -199,7 +199,7 @@ pub(crate) struct AcquisitionCandidate {
 /// The `LIKE` pattern for a substring search: `text` folded by
 /// [`crate::casefold::fold`], to compare with a `casefold(...)` column, with
 /// its LIKE wildcards escaped.
-fn like_pattern(text: &str) -> String {
+pub(crate) fn like_pattern(text: &str) -> String {
     let escaped = crate::casefold::fold(text)
         .replace('\\', "\\\\")
         .replace('%', "\\%")
