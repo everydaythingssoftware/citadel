@@ -5,7 +5,13 @@ import type {
 	LibrarySearchHint,
 } from "@/bindings";
 import { createCitadelHttpClient, errorBodyMessage } from "@/lib/api/client";
-import { BookDeletion, CoverExpiredError, type Library } from "./types";
+import {
+	BookDeletion,
+	CoverExpiredError,
+	failure,
+	type Library,
+	type LibraryFailure,
+} from "./types";
 import { createHttpUploads } from "./uploads-http";
 
 const unsupported = async (): Promise<never> => {
@@ -19,26 +25,47 @@ const unsupported = async (): Promise<never> => {
 const failureMessage = (error: unknown, status: number): string =>
 	errorBodyMessage(error, `Library request failed (${status})`);
 
+/** The error for a response with no usable body, from its HTTP status. */
+const statusFailure = (response: Response): Error =>
+	new Error(`Library request failed (${response.status})`);
+
+/**
+ * The error of a failed response. openapi-fetch gives the raw text when the
+ * body is not JSON, for example the HTML page of a proxy. That text is not a
+ * message for the user, so the HTTP status replaces it. The status also
+ * replaces a JSON body with no message, which a proxy can send too.
+ */
+const responseFailure = (
+	error: LibraryFailure | string,
+	response: Response,
+): Error =>
+	typeof error !== "string" && typeof error.message === "string"
+		? failure(error)
+		: statusFailure(response);
+
 const unwrap = async <T>(
 	request: Promise<{
 		data?: T;
-		error?: unknown;
+		error?: LibraryFailure | string;
 		response: Response;
 	}>,
 ): Promise<T> => {
 	const { data, error, response } = await request;
-	if (error || !response.ok || data === undefined)
-		throw new Error(failureMessage(error, response.status));
+	if (error) throw responseFailure(error, response);
+	if (!response.ok || data === undefined) throw statusFailure(response);
 	return data;
 };
 
 /** For writes that answer 204 No Content, where openapi-fetch has no data. */
 const succeed = async (
-	request: Promise<{ error?: unknown; response: Response }>,
+	request: Promise<{
+		error?: LibraryFailure | string;
+		response: Response;
+	}>,
 ): Promise<void> => {
 	const { error, response } = await request;
-	if (error || !response.ok)
-		throw new Error(failureMessage(error, response.status));
+	if (error) throw responseFailure(error, response);
+	if (!response.ok) throw statusFailure(response);
 };
 
 export const createHttpLibrary = (
