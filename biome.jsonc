@@ -33,6 +33,7 @@
 			"src/**/*.tsx",
 			"src/**/*.css",
 			"tools/api/**/*.ts",
+			"tools/dev/**/*.ts",
 			"tools/testing/**/*.ts",
 			"tools/testing/**/*.mjs",
 			"!src/bindings.ts",

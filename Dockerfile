@@ -18,6 +18,7 @@ COPY package.json bun.lockb ./
 RUN bun install --frozen-lockfile
 # Only what the web build reads, so a Rust change doesn't rebuild the web app.
 COPY index.html vite.config.ts tsconfig.json tsconfig.node.json postcss.config.cjs ./
+COPY tools/dev tools/dev
 COPY tools/testing tools/testing
 COPY src src
 RUN bun run build:web

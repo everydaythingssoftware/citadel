@@ -78,6 +78,15 @@ settings store and library database.
 Endpoint response shapes differ: `/screenshot` returns `{"data": "<base64>"}`
 while `/script/execute` returns `{"value": ...}`.
 
+## Running several worktrees at once
+
+Linked git worktrees, `jj` workspaces, and `CITADEL_DEV_INSTANCE=<name>` runs
+each get isolated ports, desktop bundle ID (`…dev.<slug>`), and `citadel.db`
+(`tools/dev/worktree.ts`); the main checkout keeps 1420/8081/8080. Use a
+throwaway library when two apps write at once. Commands: `bun run dev`,
+`bun run dev:server [-- --host]`, `bun run dev:web`, `bun run dev:ports`, and
+`bun run dev:prune [-- --dry-run]`.
+
 ## Testing the web app against a running server
 
 Frontend changes don't need a new server image. Point Vite's dev server at a
@@ -86,7 +95,8 @@ and edits hot-reload:
 
     CITADEL_API_URL=http://localhost:8081 bun run dev:web -- --host
 
-`--host` serves on the LAN, so a phone can open `http://<computer>.local:1420`.
+`--host` serves on the LAN, so a phone can open `http://<computer>.local:1420`
+(in a worktree, `bun run dev:server -- --host` and the port it prints).
 The proxy keeps the browser's `Host` header (no `changeOrigin`): the server
 refuses state-changing requests whose `Origin` differs from the address they
 arrived at. A server with `publicUrls` set refuses other addresses, Vite's
