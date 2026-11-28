@@ -3,6 +3,7 @@
 
 mod assets;
 pub mod book_file;
+mod casefold;
 mod collation;
 mod create;
 mod custom_columns;
