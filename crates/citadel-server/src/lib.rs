@@ -4,6 +4,7 @@ pub mod api;
 pub mod environment;
 pub mod release;
 pub mod served;
+pub mod shell;
 pub mod updates;
 
 use std::{
@@ -598,19 +599,20 @@ pub(crate) fn open_accounts(config: &ServerConfig) -> Result<(PathBuf, CitadelSt
 fn open_secrets(
     state_directory: &Path,
     accounts: &CitadelStore,
+    log: &dyn shell::ServerLog,
 ) -> Result<Arc<citadel_core::vault::Vault>, String> {
     let vault = citadel_core::vault::Vault::open_or_create(&citadel_core::vault::directory(
         state_directory,
     ))?;
     match accounts.unreadable_provider_credentials(&vault) {
         Ok(0) => {}
-        Ok(count) => eprintln!(
+        Ok(count) => log.warn(format!(
             "citadel_server warning=\"{count} saved provider key(s) were sealed with a different \
              vault key and must be entered again by their users\""
-        ),
-        Err(error) => {
-            eprintln!("citadel_server warning=\"could not check provider keys: {error}\"")
-        }
+        )),
+        Err(error) => log.warn(format!(
+            "citadel_server warning=\"could not check provider keys: {error}\""
+        )),
     }
     Ok(Arc::new(vault))
 }
@@ -629,16 +631,32 @@ fn opds_users(
         .map_err(|error| error.to_string())
 }
 
+/// Serves until the process is signalled to stop.
 pub async fn run(config: ServerConfig) -> Result<(), String> {
+    run_in(config, shell::Shell::system()).await
+}
+
+/// Serves until `shell.shutdown` completes, reaching the outside world only
+/// through `shell`.
+pub async fn run_in(config: ServerConfig, shell: shell::Shell) -> Result<(), String> {
+    let shell::Shell {
+        opds_host,
+        http,
+        api: api_listener,
+        log,
+        shutdown,
+    } = shell;
     validate_config(&config)?;
-    println!(
+    log.info(format!(
         "citadel_server version={} commit={}",
         release::VERSION,
         release::COMMIT
-    );
+    ));
     let (state_directory, accounts) = match open_accounts(&config) {
         Ok(opened) => opened,
-        Err(reason) => return serve_unavailable(&config, reason).await,
+        Err(reason) => {
+            return serve_unavailable(&config, reason, api_listener.as_ref(), &*log, shutdown).await
+        }
     };
     let accounts = Arc::new(accounts);
     let source = Arc::new(CalibreCatalogSource::empty());
@@ -658,20 +676,19 @@ pub async fn run(config: ServerConfig) -> Result<(), String> {
     );
     let open_at = browser_address(&config, &addresses);
     match served.open_registered()? {
-        Some(info) if info.available => println!(
+        Some(info) if info.available => log.info(format!(
             "citadel_server library={} path={}",
-            info.name,
-            info.path
-        ),
-        Some(info) => eprintln!(
+            info.name, info.path
+        )),
+        Some(info) => log.warn(format!(
             "citadel_server warning=\"library {} at {} is unavailable: {}\"",
             info.name,
             info.path,
             info.problem.unwrap_or_default()
-        ),
-        None => println!(
+        )),
+        None => log.info(format!(
             "citadel_server library=none message=\"No library yet; an administrator sets one up at {open_at}\""
-        ),
+        )),
     }
     let setup_code = if accounts
         .administrator_exists()
@@ -680,20 +697,20 @@ pub async fn run(config: ServerConfig) -> Result<(), String> {
         None
     } else {
         let code = generate_setup_code();
-        println!("{}", setup_code_announcement(&code, &open_at));
+        log.info(setup_code_announcement(&code, &open_at));
         Some(code)
     };
 
-    let (readers, users) = OpdsReaders::open(accounts.clone(), {
-        let served = served.clone();
-        move || served.library_id()
-    })?;
+    let (readers, users) = OpdsReaders::open(
+        accounts.clone(),
+        {
+            let served = served.clone();
+            move || served.library_id()
+        },
+        log.clone(),
+    )?;
     let readers = Arc::new(readers);
-    let service = OpdsService::with_ephemeral_credentials(
-        source.clone(),
-        users,
-        Arc::new(citadel_host::SystemHost),
-    );
+    let service = OpdsService::with_ephemeral_credentials(source.clone(), users, opds_host);
     // OPDS believes the same proxies.
     service.use_client_addresses(clients.clone());
     let mut status_changes = service.subscribe();
@@ -702,18 +719,28 @@ pub async fn run(config: ServerConfig) -> Result<(), String> {
         move |update| readers.refresh(|users| update.replace(users))
     });
     let touched = accounts.clone();
+    let warn = log.clone();
     service.on_device_key_used(move |key_id| {
         if let Err(error) = touched.touch_device_key(key_id) {
-            eprintln!("citadel_server warning=\"could not record device key use: {error}\"");
+            warn.warn(format!(
+                "citadel_server warning=\"could not record device key use: {error}\""
+            ));
         }
     });
     let mut opds_started = false;
-    ensure_opds_started(&service, &config, source.is_open(), &mut opds_started).await?;
+    ensure_opds_started(
+        &service,
+        &config,
+        source.is_open(),
+        &mut opds_started,
+        &*log,
+    )
+    .await?;
     if let Some(status) = status_changes.take_change() {
-        log_status(&status);
+        log_status(&*log, &status);
     }
 
-    let secrets = match open_secrets(&state_directory, &accounts) {
+    let secrets = match open_secrets(&state_directory, &accounts, &*log) {
         Ok(secrets) => secrets,
         Err(error) => {
             service.stop().await;
@@ -736,9 +763,7 @@ pub async fn run(config: ServerConfig) -> Result<(), String> {
         ),
         verifier: citadel_opds::verifier::VerifierPool::start(),
     };
-    access
-        .updates
-        .spawn(Arc::new(citadel_host::ReqwestHttp::new()));
+    access.updates.spawn(http.clone());
     let staging = match api::Staging::open(
         state_directory.join(UPLOADS_DIRECTORY),
         config.api.uploads.clone(),
@@ -749,7 +774,7 @@ pub async fn run(config: ServerConfig) -> Result<(), String> {
             return Err(error);
         }
     };
-    let metadata = match api::Metadata::new(config.api.metadata.clone()) {
+    let metadata = match api::Metadata::new(config.api.metadata.clone(), http) {
         Ok(metadata) => Arc::new(metadata),
         Err(error) => {
             service.stop().await;
@@ -764,14 +789,14 @@ pub async fn run(config: ServerConfig) -> Result<(), String> {
         staging,
         metadata,
     );
-    let mut api = match api::start(&config.api, router, clients).await {
+    let mut api = match api_listener.start(config.api.listen, router, clients).await {
         Ok(api) => {
             let known: Vec<String> = addresses
                 .all()
                 .into_iter()
                 .map(|address| address.origin().to_string())
                 .collect();
-            println!(
+            log.info(format!(
                 "citadel_server api=http://{} public_urls={}",
                 config.api.listen,
                 if known.is_empty() {
@@ -779,7 +804,7 @@ pub async fn run(config: ServerConfig) -> Result<(), String> {
                 } else {
                     known.join(",")
                 }
-            );
+            ));
             api
         }
         Err(error) => {
@@ -790,7 +815,7 @@ pub async fn run(config: ServerConfig) -> Result<(), String> {
 
     // OPDS reads its keys from citadel.db before every sign-in, so the
     // server only has to start it once web setup opens a library.
-    let mut shutdown = Box::pin(shutdown_signal());
+    let mut shutdown = shutdown;
     loop {
         tokio::select! {
             result = &mut shutdown => {
@@ -801,9 +826,9 @@ pub async fn run(config: ServerConfig) -> Result<(), String> {
                 service.stop().await;
                 return Err(error);
             }
-            Some(status) = status_changes.next() => log_status(&status),
+            Some(status) = status_changes.next() => log_status(&*log, &status),
             () = served.changed() => {
-                if let Err(error) = ensure_opds_started(&service, &config, source.is_open(), &mut opds_started).await {
+                if let Err(error) = ensure_opds_started(&service, &config, source.is_open(), &mut opds_started, &*log).await {
                     api.stop().await;
                     service.stop().await;
                     return Err(error);
@@ -814,26 +839,34 @@ pub async fn run(config: ServerConfig) -> Result<(), String> {
 
     api.stop().await;
     let stopped = service.stop().await;
-    log_status(&stopped);
+    log_status(&*log, &stopped);
     Ok(())
 }
 
 /// `citadel.db` can't be opened. Rather than exit (and, under a restart
 /// policy, loop), keep answering until stopped: health fails with the
 /// reason and the browser shows it. Exits with the reason once stopped.
-async fn serve_unavailable(config: &ServerConfig, reason: String) -> Result<(), String> {
-    eprintln!(
+async fn serve_unavailable(
+    config: &ServerConfig,
+    reason: String,
+    api_listener: &dyn shell::ApiListener,
+    log: &dyn shell::ServerLog,
+    shutdown: shell::ShellFuture<Result<(), String>>,
+) -> Result<(), String> {
+    log.warn(format!(
         "citadel_server error=\"{reason}\" message=\"Citadel can't open its database. It \
          keeps answering so health checks and the browser show this; fix it and restart.\""
-    );
+    ));
     let router = api::unavailable_router(reason.clone(), config.api.web_directory.as_deref());
-    let mut api = api::start(&config.api, router, config.api.client_resolver()?).await?;
-    println!(
+    let mut api = api_listener
+        .start(config.api.listen, router, config.api.client_resolver()?)
+        .await?;
+    log.info(format!(
         "citadel_server api=http://{} health=failing",
         config.api.listen
-    );
+    ));
     tokio::select! {
-        result = shutdown_signal() => result?,
+        result = shutdown => result?,
         error = api.wait() => return Err(error),
     }
     api.stop().await;
@@ -910,6 +943,7 @@ async fn ensure_opds_started(
     config: &ServerConfig,
     ready: bool,
     started: &mut bool,
+    log: &dyn shell::ServerLog,
 ) -> Result<(), String> {
     if *started || !ready {
         return Ok(());
@@ -919,7 +953,7 @@ async fn ensure_opds_started(
         .await
         .map_err(|error| error.message)?;
     if is_fatal_startup(&status) {
-        log_status(&status);
+        log_status(log, &status);
         return Err(status
             .error
             .map(|error| error.message)
@@ -934,6 +968,7 @@ async fn ensure_opds_started(
 /// before every sign-in, so a change applies to the next request.
 struct OpdsReaders {
     accounts: Arc<CitadelStore>,
+    log: Arc<dyn shell::ServerLog>,
     library_id: Box<dyn Fn() -> Option<String> + Send + Sync>,
     seen: Mutex<Seen>,
 }
@@ -950,12 +985,14 @@ impl OpdsReaders {
     fn open(
         accounts: Arc<CitadelStore>,
         library_id: impl Fn() -> Option<String> + Send + Sync + 'static,
+        log: Arc<dyn shell::ServerLog>,
     ) -> Result<(Self, Vec<DeviceKeyVerifier>), String> {
         let version = accounts.version().map_err(|error| error.to_string())?;
         let library = library_id();
         let users = opds_users(&accounts, library.as_deref())?;
         let readers = Self {
             accounts,
+            log,
             library_id: Box::new(library_id),
             seen: Mutex::new(Seen {
                 at: (version, library),
@@ -996,7 +1033,9 @@ impl OpdsReaders {
             }
             Err(error) => {
                 if seen.failure.as_ref() != Some(&error) {
-                    eprintln!("citadel_server warning=\"could not refresh OPDS users: {error}\"");
+                    self.log.warn(format!(
+                        "citadel_server warning=\"could not refresh OPDS users: {error}\""
+                    ));
                     seen.failure = Some(error);
                 }
             }
@@ -1011,7 +1050,7 @@ fn is_fatal_startup(status: &OpdsServiceStatus) -> bool {
     )
 }
 
-fn log_status(status: &OpdsServiceStatus) {
+fn log_status(log: &dyn shell::ServerLog, status: &OpdsServiceStatus) {
     let urls = if status.urls.is_empty() {
         "-".to_string()
     } else {
@@ -1027,7 +1066,7 @@ fn log_status(status: &OpdsServiceStatus) {
         .as_ref()
         .map(|error| format!("{:?}", error.message))
         .unwrap_or_else(|| "-".to_string());
-    println!(
+    log.info(format!(
         "citadel_server state={:?} port={} urls={} error={} message={}",
         status.state,
         status
@@ -1038,11 +1077,11 @@ fn log_status(status: &OpdsServiceStatus) {
         urls,
         error_code,
         message
-    );
+    ));
 }
 
 #[cfg(unix)]
-async fn shutdown_signal() -> Result<(), String> {
+pub(crate) async fn shutdown_signal() -> Result<(), String> {
     use tokio::signal::unix::{signal, SignalKind};
 
     let mut interrupt = signal(SignalKind::interrupt())
@@ -1056,7 +1095,7 @@ async fn shutdown_signal() -> Result<(), String> {
 }
 
 #[cfg(not(unix))]
-async fn shutdown_signal() -> Result<(), String> {
+pub(crate) async fn shutdown_signal() -> Result<(), String> {
     tokio::signal::ctrl_c()
         .await
         .map_err(|error| format!("could not install Ctrl-C handler: {error}"))
@@ -1089,10 +1128,14 @@ mod tests {
                 .register_library("library", &directory.path().join("books"), None)
                 .unwrap();
             let served = Arc::new(Mutex::new(Some("library".to_string())));
-            let (readers, users) = OpdsReaders::open(accounts.clone(), {
-                let served = served.clone();
-                move || served.lock().unwrap().clone()
-            })
+            let (readers, users) = OpdsReaders::open(
+                accounts.clone(),
+                {
+                    let served = served.clone();
+                    move || served.lock().unwrap().clone()
+                },
+                Arc::new(shell::StdLog),
+            )
             .unwrap();
             assert!(users.is_empty());
             assert_eq!(installed(&readers), None, "nothing changed");
