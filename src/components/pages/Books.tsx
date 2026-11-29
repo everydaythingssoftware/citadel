@@ -7,6 +7,7 @@ import {
 	Checkbox,
 	ContextMenu,
 	SearchField,
+	SegmentedControl,
 	Select,
 	Sheet,
 	TextInput,
@@ -88,6 +89,11 @@ const SORT_LABELS: Record<LibraryBookSortOrderKey, string> = {
 	addedOldest: "Oldest added",
 };
 
+const VIEW_OPTIONS = [
+	{ value: "covers", label: "Grid", "aria-label": "Grid view" },
+	{ value: "list", label: "List", "aria-label": "List view" },
+];
+
 /**
  * How long the search text must sit still before it becomes a new paged
  * cache key (each distinct key costs backend fetches). The field itself
@@ -104,9 +110,15 @@ export const Books = ({
 	const query = useLibraryView((s) => s.query);
 	const sortOrder = useLibraryView((s) => s.sortOrder);
 	const hideRead = useLibraryView((s) => s.hideRead);
+	const view = useLibraryView((s) => s.view);
+	const listView = view === "list";
+	const scrollRegion = listView
+		? SCROLL_REGION.libraryList
+		: SCROLL_REGION.libraryGrid;
 	const setQuery = useLibraryView((s) => s.setQuery);
 	const setSortOrder = useLibraryView((s) => s.setSortOrder);
 	const setHideRead = useLibraryView((s) => s.setHideRead);
+	const setView = useLibraryView((s) => s.setView);
 	const resetToAllBooks = useLibraryView((s) => s.resetToAllBooks);
 
 	// An author, series, tag or publisher link promises "those books in one
@@ -261,12 +273,17 @@ export const Books = ({
 	// Filled in by the virtualized BookGrid; lets keyboard selection scroll
 	// rows into view even when their cards are not mounted.
 	const gridHandleRef = useRef<BookGridHandle | null>(null);
+	const changeView = (next: string) => {
+		if ((next !== "covers" && next !== "list") || next === view) return;
+		gridHandleRef.current?.preserveScrollAnchor();
+		setView(next);
+	};
 
 	// Back returns the grid to where it was left; a new search, filter or
 	// sort starts at the top. Generation bumps from same-key invalidations
 	// (a mutation) share the key, so they keep the scroll.
 	const { startOffset: gridStartOffset } = useEntryScroll({
-		region: SCROLL_REGION.libraryGrid,
+		region: scrollRegion,
 		elementRef: gridContainerRef,
 		viewKey: cache.key,
 		viewReady: queryResolved && cache.key === serializeBookFilter(filter),
@@ -315,11 +332,10 @@ export const Books = ({
 	// results — never transiently while a new search is still in flight.
 	const noMatches =
 		!loading && queryResolved && total === 0 && (libraryTotal ?? 0) > 0;
-	const showGrid = !emptyLibrary && !noMatches;
+	const showBooks = !emptyLibrary && !noMatches;
 	const regionProps = {
 		ref: gridContainerRef,
-		...scrollRegionAttributes(SCROLL_REGION.libraryGrid),
-		style: { outline: "none" },
+		...scrollRegionAttributes(scrollRegion),
 		className: clsx(
 			styles.gridArea,
 			"ctd-scroller",
@@ -369,7 +385,11 @@ export const Books = ({
 	];
 
 	return (
-		<div className={styles.page} data-owns-scroll>
+		<div
+			className={styles.page}
+			data-owns-scroll
+			data-list-view={listView || undefined}
+		>
 			{/*
 			 * Finder-style scope bar above the grid's scroll region. It is a
 			 * size container: the sidebar and window both change the panel's
@@ -388,8 +408,16 @@ export const Books = ({
 							tokens={searchTokens.length > 0 ? searchTokens : undefined}
 						/>
 					</span>
+					<SegmentedControl
+						aria-label="Library view"
+						items={VIEW_OPTIONS}
+						value={view}
+						onChange={changeView}
+						className={styles.viewControl}
+					/>
 					<Select
 						width={150}
+						className={styles.sortControl}
 						aria-label="Sort order"
 						options={(
 							Object.keys(LibraryBookSortOrder) as LibraryBookSortOrderKey[]
@@ -416,21 +444,25 @@ export const Books = ({
 					/>
 				</div>
 			</div>
-			{showGrid ? (
-				// The scroll region is the listbox VoiceOver reads: it keeps focus
-				// while arrows move the cursor (aria-activedescendant), since the
-				// virtualized cards come and go. Its keys live in use-library-keymap.
+			{showBooks ? (
+				// Keep focus on the scroll region as virtualized books mount and unmount.
+				// biome-ignore lint/a11y/noStaticElementInteractions: Both layouts use interactive roles on the shared region.
+				// biome-ignore lint/a11y/useAriaPropsSupportedByRole: Both grid and listbox support these props. Grid attributes are set only in list layout.
 				<div
 					{...regionProps}
-					role="listbox"
+					role={listView ? "grid" : "listbox"}
 					aria-label="Books"
 					aria-multiselectable
 					aria-activedescendant={grid.activeDescendant}
+					aria-rowcount={listView ? books.length : undefined}
+					aria-keyshortcuts={listView ? "Shift+F10" : undefined}
 					tabIndex={0}
 					onClick={grid.onBackgroundClick}
 					onKeyDown={grid.onGridKeyDown}
 				>
 					<BookGrid
+						view={view}
+						menuBookId={grid.menuBookId}
 						bookList={books}
 						loading={loading}
 						bookActions={grid.bookActions}

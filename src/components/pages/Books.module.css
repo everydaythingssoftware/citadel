@@ -74,12 +74,16 @@
 	display: flex;
 	flex: 1 1 auto;
 	max-width: 320px;
-	min-width: 150px;
+	min-width: min(150px, 100%);
 }
 
 .searchInput {
 	width: 100%;
 	min-width: 0;
+}
+
+.sortControl {
+	max-width: 100%;
 }
 
 /* Keeps "Unread only" on one line. */
@@ -98,10 +102,8 @@
 	margin-inline-start: -6px;
 }
 
-/* Too narrow for every label beside a readable search field (150 + sort
- * 150 + Unread only 97 + Save as shelf… 141, with the gaps): "Save as
- * shelf…" folds to its bookmark; its tooltip and accessible name stay. */
-@container scope-bar (max-width: 567px) {
+/* Fold the shelf label before the search field reaches its minimum width. */
+@container scope-bar (max-width: 660px) {
 	.shelfLabel {
 		position: absolute;
 		width: 1px;
@@ -116,18 +118,25 @@
 	}
 }
 
-/* Narrower still (under 150 + 150 + 97 + the bookmark, with the gaps):
- * the search field gets its own row and sort, unread and shelf share the
- * next, rather than squeezing the field. The grid's scroll region sits
- * below the bar in the page's column, so it simply starts lower. */
-@container scope-bar (max-width: 452px) {
+/* Search and the view switch share the first row when the toolbar wraps. */
+@container scope-bar (max-width: 546px) {
 	.scopeControls {
 		flex-wrap: wrap;
 	}
 
+	.viewControl {
+		margin-inline-start: auto;
+	}
+
+	.searchWrap {
+		flex-basis: calc(100% - 110px);
+		max-width: none;
+	}
+}
+
+@container scope-bar (max-width: 280px) {
 	.searchWrap {
 		flex-basis: 100%;
-		max-width: none;
 	}
 }
 
@@ -135,6 +144,12 @@
 	flex: 1;
 	min-height: 0;
 	overflow-y: auto;
+	outline: none;
+}
+
+.gridArea[role="grid"]:focus-visible {
+	outline: 2px solid var(--ctd-focus-ring);
+	outline-offset: -2px;
 }
 
 /*
@@ -183,4 +198,28 @@
 .footerText {
 	font-size: var(--ctd-text-callout);
 	color: var(--ctd-ink-soft);
+}
+
+/* Give the list's trailing actions their own space beside the inspector. */
+@media (width > 36em) {
+	.page[data-list-view] {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto;
+		grid-template-rows: auto minmax(0, 1fr) var(--footer-height);
+	}
+
+	.page[data-list-view] > .scopeBar,
+	.page[data-list-view] > .gridArea {
+		grid-column: 1;
+	}
+
+	.page[data-list-view] > .drawer {
+		position: relative;
+		inset: auto;
+		grid-area: 1 / 2 / 3 / 3;
+	}
+
+	.page[data-list-view] > .footer {
+		grid-area: 3 / 1 / 4 / 3;
+	}
 }
