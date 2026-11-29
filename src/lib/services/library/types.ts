@@ -221,7 +221,8 @@ export interface Library {
 	 * Rejects with `UnknownOutcomeError` when the server does not answer, or
 	 * when the answer is a 502 or a 504. It rejects with the same error for a
 	 * 503 that can come after the work started. In each of these cases, some
-	 * books may have changed.
+	 * books may have changed. Rejects with `EditTooLargeError` for a 413. Then
+	 * no book changed.
 	 */
 	editBooks(edits: readonly BookEdit[]): Promise<EditBooksOutcome>;
 	updateAuthor(bookId: string, updates: AuthorUpdate): Promise<void>;
@@ -294,5 +295,19 @@ export class UnknownOutcomeError extends Error {
 	constructor(options?: ErrorOptions) {
 		super("No answer from the server. Some books may have changed.", options);
 		this.name = "UnknownOutcomeError";
+	}
+}
+
+/**
+ * The server or a proxy refused an edit for its size, before any work. No
+ * book changed.
+ */
+export class EditTooLargeError extends Error {
+	constructor(options?: ErrorOptions) {
+		super(
+			"This edit is too large for the server. Select fewer books and try again.",
+			options,
+		);
+		this.name = "EditTooLargeError";
 	}
 }

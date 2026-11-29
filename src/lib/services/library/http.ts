@@ -4,6 +4,7 @@ import { createCitadelHttpClient, errorBodyMessage } from "@/lib/api/client";
 import {
 	BookDeletion,
 	CoverExpiredError,
+	EditTooLargeError,
 	type Library,
 	UnknownOutcomeError,
 } from "./types";
@@ -58,6 +59,16 @@ const refusedBeforeWork = (error: unknown): boolean =>
 const unknownOutcome = (cause: unknown): UnknownOutcomeError => {
 	console.error("The outcome of the edit is unknown", cause);
 	return new UnknownOutcomeError({ cause });
+};
+
+/**
+ * The error of an edit that the server or a proxy refused for its size. The
+ * message of the error is fixed, thus the function writes the cause to the
+ * console.
+ */
+const editTooLarge = (cause: unknown): EditTooLargeError => {
+	console.error("The edit is too large for the server", cause);
+	return new EditTooLargeError({ cause });
 };
 
 /** For writes that answer 204 No Content, where openapi-fetch has no data. */
@@ -234,6 +245,10 @@ export const createHttpLibrary = (
 				(response.status === 503 && !refusedBeforeWork(error))
 			)
 				throw unknownOutcome(
+					new Error(`Library request failed (${response.status})`),
+				);
+			if (response.status === 413)
+				throw editTooLarge(
 					new Error(`Library request failed (${response.status})`),
 				);
 			if (error || !response.ok || data === undefined)

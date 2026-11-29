@@ -2,7 +2,12 @@ import { describe, expect, it, vi } from "vitest";
 import type { BookEdit, LibraryBook, LibraryBookQuery } from "@/bindings";
 import { ServerUnreachableError } from "@/lib/api/client";
 import { createHttpLibrary } from "./http";
-import { CoverExpiredError, DeviceType, UnknownOutcomeError } from "./types";
+import {
+	CoverExpiredError,
+	DeviceType,
+	EditTooLargeError,
+	UnknownOutcomeError,
+} from "./types";
 
 const query: LibraryBookQuery = {
 	text: "search",
@@ -584,17 +589,53 @@ describe("HTTP Library", () => {
 	it("reports the status of an edit refusal whose body is not JSON", async () => {
 		const library = createHttpLibrary({
 			baseUrl: "https://citadel.test",
-			fetch: async () => html(413),
+			fetch: async () => html(500),
 		});
 		const failure = library.editBooks([edit]);
-		await expect(failure).rejects.toThrow("Library request failed (413)");
+		await expect(failure).rejects.toThrow("Library request failed (500)");
 		await expect(failure).rejects.not.toBeInstanceOf(UnknownOutcomeError);
+	});
+
+	it.each([
+		["the HTML page of a proxy", () => html(413)],
+		[
+			"the refusal of Citadel",
+			() => json({ code: "tooLarge", message: "Payload Too Large" }, 413),
+		],
+	])("tells the person to select fewer books for a 413 with %s", async (_, answer) => {
+		const library = createHttpLibrary({
+			baseUrl: "https://citadel.test",
+			fetch: async () => answer(),
+		});
+		const failure = library.editBooks([edit]);
+		await expect(failure).rejects.toBeInstanceOf(EditTooLargeError);
+		await expect(failure).rejects.toThrow(
+			"This edit is too large for the server. Select fewer books and try again.",
+		);
+		await expect(failure).rejects.not.toBeInstanceOf(UnknownOutcomeError);
+	});
+
+	it("keeps the status as the cause of an edit that is too large", async () => {
+		const library = createHttpLibrary({
+			baseUrl: "https://citadel.test",
+			fetch: async () => html(413),
+		});
+		const logged = vi
+			.spyOn(console, "error")
+			.mockImplementation(() => undefined);
+		const failure = await library
+			.editBooks([edit])
+			.catch((error: unknown) => error);
+		expect(failure).toBeInstanceOf(EditTooLargeError);
+		const cause = (failure as Error).cause;
+		expect(cause).toEqual(new Error("Library request failed (413)"));
+		expect(logged).toHaveBeenCalledWith(expect.any(String), cause);
+		logged.mockRestore();
 	});
 
 	it.each([
 		[400, "invalidArgument", "Unknown book id '99'"],
 		[403, "readOnly", "This library is read-only"],
-		[413, "tooLarge", "Payload Too Large"],
 		[500, "internal", "Library operation failed"],
 	])("reports a %i refusal of an edit as a plain error", async (status, code, message) => {
 		const library = createHttpLibrary({
