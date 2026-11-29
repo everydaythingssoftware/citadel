@@ -87,8 +87,16 @@ are limited by the sign-in guard (ADR 0017). The built frontend is public so sig
 load the sign-in form; all data comes from the protected API.
 
 OPDS remains HTTP Basic, checked against the device keys of users granted the
-served library (ADR 0013). The server reloads that list from `citadel.db` every two seconds
-so admin changes apply without a restart.
+served library (ADR 0013). Before each sign-in check the server asks SQLite
+whether `citadel.db` changed (`PRAGMA data_version` for other processes'
+commits, `total_changes()` for its own) and reloads the list only if so, so
+an admin change applies to the next request without a restart. Requests
+without credentials skip the check. Guesses the sign-in guard (ADR 0017)
+refuses still make it: the guard remembers a failed key together with the
+keys it was checked against, so the keys must be current for a key added in
+the meantime to work on the next try. If a reload fails, OPDS keeps the
+keys it last loaded, so a key revoked meanwhile keeps working until a reload
+succeeds; the failure is logged once and retried on every request.
 
 The operator is the administrator. `citadel-server --config <path> users …`,
 `grant` and `revoke` edit `citadel.db` from a separate process; `users add`

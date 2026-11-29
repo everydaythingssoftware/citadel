@@ -42,8 +42,13 @@ later work that nothing here has to undo.
 
 **Setup mode.** The server starts without a library: the API listens, library
 routes answer 503 "No library is set up on this server yet", and OPDS waits
-until a library is open and at least one user is granted it, then starts from
-the existing two-second status loop. A registered library whose folder can't
+until a library is open. Web setup signals the server when it opens one, so
+OPDS starts at once. It needs no reader yet: sharing always requires sign-in,
+OPDS reads device keys from `citadel.db` before every sign-in (ADR 0009), and
+until a key exists it refuses every request. So the OPDS port is open before
+anyone can use it, and nothing has to poll for the first reader, even one
+added by the admin CLI from another process. Status changes are logged as
+they happen, from `OpdsService::subscribe`. A registered library whose folder can't
 be opened is reported, not fatal: administrators see why and can retry or
 adopt it from where it moved to (the Calibre UUID must match; a different
 library is refused).

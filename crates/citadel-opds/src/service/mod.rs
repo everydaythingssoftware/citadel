@@ -447,6 +447,7 @@ impl Default for ServiceDependencies {
 }
 
 mod credentials;
+pub use credentials::CredentialUpdate;
 
 /// The sharing state, published to subscribers whenever a lock on it is
 /// released with the status changed, so nothing has to poll for it.

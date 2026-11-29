@@ -186,8 +186,8 @@ always requires sign-in. Each user has:
 
 Users can also be managed from the command line, which is how to get back in
 when no administrator can sign in. Commands edit `citadel.db` directly and do
-not require stopping the server; OPDS picks up changes within a few seconds,
-and browser sessions are checked on every request.
+not require stopping the server: OPDS device keys and browser sessions are
+checked against `citadel.db` on every request.
 
 ```text
 citadel-server --config <path> users list
