@@ -136,7 +136,6 @@ impl Running {
                 let _ = stopped.await;
                 Ok(())
             }),
-            check_now: Arc::new(Notify::new()),
         };
         let finished = tokio::spawn(citadel_server::run_in(config, shell));
         let api = tokio::time::timeout(HANG, api)
@@ -405,6 +404,122 @@ addresses = ["127.0.0.1"]
     assert_eq!(stopped, Ok(()));
     assert!(log.text().contains("state=Stopped"), "{}", log.text());
     assert!(state.join("citadel.db").is_file());
+}
+
+/// The server polls for nothing: web setup's library starts OPDS, and a
+/// reader the admin CLI adds afterwards, from its own connection, signs in on
+/// the next request.
+#[tokio::test]
+async fn web_setup_starts_opds_and_a_reader_added_later_signs_in_at_once() {
+    let directory = tempfile::tempdir().unwrap();
+    let state = directory.path().join("state");
+    let config = || {
+        config_file(
+            directory.path(),
+            &format!(
+                r#"stateDirectory = '{}'
+
+[api]
+listen = "127.0.0.1:8081"
+publicUrls = ["http://127.0.0.1:8081"]
+
+[sharing]
+port = 8080
+
+[sharing.target.addresses]
+addresses = ["127.0.0.1"]
+"#,
+                state.display()
+            ),
+        )
+    };
+    let server = Running::start(config()).await;
+    let opds_address = "127.0.0.1:8080".parse().unwrap();
+    let announced = server
+        .log
+        .line(|line| line.contains("\"setup_code\":\""))
+        .await;
+    let code = announced
+        .split("\"setup_code\":\"")
+        .nth(1)
+        .and_then(|rest| rest.split('"').next())
+        .unwrap()
+        .to_string();
+    assert!(
+        server.opds.router(opds_address).is_none(),
+        "no library, so no OPDS"
+    );
+
+    let origin = "http://127.0.0.1:8081";
+    let post = |path: &str, body: serde_json::Value, cookie: Option<&str>| {
+        let mut request = Request::post(path)
+            .header(header::HOST, "127.0.0.1:8081")
+            .header(header::ORIGIN, origin)
+            .header(header::CONTENT_TYPE, "application/json");
+        if let Some(cookie) = cookie {
+            request = request.header(header::COOKIE, cookie);
+        }
+        send(
+            &server.api,
+            request.body(Body::from(body.to_string())).unwrap(),
+        )
+    };
+    let (status, headers, _) = post(
+        "/api/setup/administrator",
+        serde_json::json!({"setupCode": code, "username": "admin", "password": "a long password"}),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let cookie = headers[header::SET_COOKIE]
+        .to_str()
+        .unwrap()
+        .split(';')
+        .next()
+        .unwrap()
+        .to_string();
+    let books = directory.path().join("Books");
+    let (status, _, body) = post(
+        "/api/setup/library",
+        serde_json::json!({"mode": "create", "path": books.to_string_lossy()}),
+        Some(&cookie),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{}", String::from_utf8_lossy(&body));
+
+    // Nobody can read the library yet; OPDS starts all the same.
+    server.log.line(|line| line.contains("state=Running")).await;
+    let opds = server
+        .opds
+        .router(opds_address)
+        .expect("OPDS serves at the configured address");
+    let catalog = |key: &str| {
+        send(
+            &opds,
+            get("/opds")
+                .header(header::AUTHORIZATION, basic("reader", key))
+                .body(Body::empty())
+                .unwrap(),
+        )
+    };
+    assert_eq!(catalog("no key yet").await.0, StatusCode::UNAUTHORIZED);
+
+    let config = config();
+    // Granted the served library, as `users add` does by default.
+    admin(
+        &config,
+        &["users", "add", "reader", "--password-stdin"],
+        "a long password\n",
+    );
+    let key = device_key(&admin(
+        &config,
+        &["users", "keys", "reader", "add", "Kobo"],
+        "",
+    ));
+    let (status, _, feed) = catalog(&key).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(String::from_utf8_lossy(&feed).contains("All Books"));
+    assert_eq!(server.stop().await.0, Ok(()));
 }
 
 #[tokio::test]
