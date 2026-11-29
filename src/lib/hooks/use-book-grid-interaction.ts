@@ -1,5 +1,5 @@
 import type React from "react";
-import { useMemo } from "react";
+import { useMemo, useRef } from "react";
 import type { LibraryBook } from "@/bindings";
 import { bookShortcutHint, shortcutEnvironment } from "@/lib/app-shortcuts";
 import {
@@ -51,6 +51,7 @@ export const bookDomId = (bookId: LibraryBook["id"]) => `book-${bookId}`;
 export interface BookGridInteraction {
 	bookActions: BookActions;
 	menu: ContextMenuController;
+	menuBookId: LibraryBook["id"] | undefined;
 	/** The option `aria-activedescendant` names: the cursor's book. */
 	activeDescendant: string | undefined;
 	/** A click on the grid's empty space clears the selection and details. */
@@ -70,6 +71,7 @@ export const useBookGridInteraction = (
 ): BookGridInteraction => {
 	const platform = usePlatform();
 	const menu = useContextMenu();
+	const menuBookId = useRef<LibraryBook["id"]>(undefined);
 	const { run, menuEntries } = useBookSelectionActions();
 	const cursor = useBookSelectionStore((state) => state.selection.cursor);
 	const cursorBook = cursor >= 0 ? books[cursor] : undefined;
@@ -108,6 +110,7 @@ export const useBookGridInteraction = (
 			},
 
 			onContextMenu: (event, index, book) => {
+				menuBookId.current = book.id;
 				updateBookSelection((selection) =>
 					selectForContextMenu(selection, index, book.id),
 				);
@@ -176,7 +179,8 @@ export const useBookGridInteraction = (
 		if (cursorBook === undefined) return;
 		const card = document.getElementById(bookDomId(cursorBook.id));
 		if (card === null) return;
-		const opened = keyboardMenuEvent(event, card.getBoundingClientRect());
+		const anchor = card.querySelector('[aria-haspopup="menu"]') ?? card;
+		const opened = keyboardMenuEvent(event, anchor.getBoundingClientRect());
 		if (opened.isSome)
 			bookActions.onContextMenu(opened.value, cursor, cursorBook);
 	};
@@ -191,6 +195,7 @@ export const useBookGridInteraction = (
 	return {
 		bookActions,
 		menu,
+		menuBookId: menu.menu ? menuBookId.current : undefined,
 		activeDescendant:
 			cursorBook !== undefined ? bookDomId(cursorBook.id) : undefined,
 		onBackgroundClick,

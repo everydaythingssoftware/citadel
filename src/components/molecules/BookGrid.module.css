@@ -6,3 +6,81 @@
 	width: 100%;
 	min-width: 0;
 }
+
+.listSlot {
+	position: absolute;
+	inset: 0 0 auto;
+}
+
+.listRow {
+	height: 100%;
+	box-sizing: border-box;
+	display: flex;
+	align-items: stretch;
+	border: 1px solid var(--ctd-border);
+	border-radius: var(--ctd-radius-control);
+	background: var(--ctd-surface-strong);
+}
+
+.listRow:hover {
+	background: var(--ctd-surface-soft);
+}
+
+.listRow[aria-selected="true"] {
+	background: var(--ctd-nav-active-bg);
+	border-color: var(--ctd-border-strong);
+}
+
+:global([role="grid"]:focus-visible) .listRow[aria-selected="true"] {
+	border-color: var(--ctd-focus-border);
+}
+
+.listBook {
+	display: flex;
+	flex: 1;
+	min-width: 0;
+	align-items: center;
+	gap: clamp(12px, 3vw, 24px);
+	padding: 8px;
+}
+
+.listCover {
+	display: flex;
+	flex: none;
+	width: 64px;
+	align-items: center;
+	justify-content: center;
+}
+
+.listText {
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
+.listTitle {
+	display: -webkit-box;
+	overflow: hidden;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+	color: var(--ctd-ink);
+	font-size: var(--ctd-text-body);
+	font-weight: 600;
+}
+
+.listAuthors {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	color: var(--ctd-ink-soft);
+	font-size: var(--ctd-text-callout);
+}
+
+.listAuthors:not(:empty) {
+	margin-top: 3px;
+}
+
+.listActions {
+	display: flex;
+	align-items: center;
+	padding-inline-end: 12px;
+}
