@@ -605,11 +605,15 @@ async clbCmdQuickLook(path: string) : Promise<Result<null, string>> {
 export const events = __makeEvents__<{
 librariesChanged: LibrariesChanged,
 menuCommandChosen: MenuCommandChosen,
+opdsDeviceKeyUsed: OpdsDeviceKeyUsed,
+opdsStatusChanged: OpdsStatusChanged,
 showSoftwareUpdate: ShowSoftwareUpdate,
 softwareUpdateChanged: SoftwareUpdateChanged
 }>({
 librariesChanged: "libraries-changed",
 menuCommandChosen: "menu-command-chosen",
+opdsDeviceKeyUsed: "opds-device-key-used",
+opdsStatusChanged: "opds-status-changed",
 showSoftwareUpdate: "show-software-update",
 softwareUpdateChanged: "software-update-changed"
 })
@@ -1037,6 +1041,11 @@ export type NewDeviceKey = { key: DeviceKey; username: string; secret: string }
  */
 export type OpdsBindTarget = "localNetworks" | "allInterfaces" | { addresses: { addresses: string[] } }
 /**
+ * A device key signed in and its last use was recorded, so its row's "Last
+ * used" is out of date. Sent at most hourly per key, as uses are recorded.
+ */
+export type OpdsDeviceKeyUsed = { keyId: string }
+/**
  * The local user's OPDS username and device keys, never their secrets.
  */
 export type OpdsDeviceKeys = { username: string; keys: DeviceKey[] }
@@ -1049,6 +1058,10 @@ export type OpdsServiceStatus = { state: OpdsLifecycleState; activeLibraryId: st
  */
 config: OpdsStartConfig | null }
 export type OpdsStartConfig = { target: OpdsBindTarget; port: number; authenticationEnabled: boolean }
+/**
+ * The sharing status after any change, for every window.
+ */
+export type OpdsStatusChanged = OpdsServiceStatus
 export type OpdsStatusError = { code: OpdsErrorCode; message: string }
 /**
  * One of a cover's colours in OKLab, with how much of the cover it covers.
