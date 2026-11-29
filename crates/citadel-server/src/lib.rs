@@ -688,6 +688,7 @@ pub async fn run(config: ServerConfig) -> Result<(), String> {
     let service = OpdsService::with_ephemeral_credentials(source.clone(), users.clone());
     // OPDS believes the same proxies.
     service.use_client_addresses(clients.clone());
+    let mut status_changes = service.subscribe();
     let touched = accounts.clone();
     service.on_device_key_used(move |key_id| {
         if let Err(error) = touched.touch_device_key(key_id) {
@@ -695,16 +696,15 @@ pub async fn run(config: ServerConfig) -> Result<(), String> {
         }
     });
     let mut opds_started = false;
-    let mut last_status = service.status().await;
-    if ensure_opds_started(
+    ensure_opds_started(
         &service,
         &config,
         source.is_open() && !users.is_empty(),
         &mut opds_started,
     )
-    .await?
-    {
-        last_status = service.status().await;
+    .await?;
+    if let Some(status) = status_changes.take_change() {
+        log_status(&status);
     }
 
     let secrets = match open_secrets(&state_directory, &accounts) {
@@ -794,21 +794,13 @@ pub async fn run(config: ServerConfig) -> Result<(), String> {
                 service.stop().await;
                 return Err(error);
             }
+            Some(status) = status_changes.next() => log_status(&status),
             _ = interval.tick() => {
                 let readers = refresh_opds_users(&service, &accounts, served.library_id()).await;
-                match ensure_opds_started(&service, &config, source.is_open() && readers > 0, &mut opds_started).await {
-                    Ok(true) => last_status = service.status().await,
-                    Ok(false) => {}
-                    Err(error) => {
-                        api.stop().await;
-                        service.stop().await;
-                        return Err(error);
-                    }
-                }
-                let status = service.status().await;
-                if status != last_status {
-                    log_status(&status);
-                    last_status = status;
+                if let Err(error) = ensure_opds_started(&service, &config, source.is_open() && readers > 0, &mut opds_started).await {
+                    api.stop().await;
+                    service.stop().await;
+                    return Err(error);
                 }
             }
         }
@@ -905,30 +897,30 @@ fn setup_code_announcement(code: &str, open_at: &OpenAt) -> String {
 }
 
 /// Starts OPDS once there is a library to serve and a reader to serve it to.
-/// Returns whether it started on this call; a start that fails is fatal, as
-/// a port the operator chose being taken was before.
+/// A start that fails is fatal, as a port the operator chose being taken was
+/// before. Status changes are logged as the service publishes them.
 async fn ensure_opds_started(
     service: &OpdsService,
     config: &ServerConfig,
     ready: bool,
     started: &mut bool,
-) -> Result<bool, String> {
+) -> Result<(), String> {
     if *started || !ready {
-        return Ok(false);
+        return Ok(());
     }
     let status = service
         .start(config.sharing.start_config())
         .await
         .map_err(|error| error.message)?;
-    log_status(&status);
     if is_fatal_startup(&status) {
+        log_status(&status);
         return Err(status
             .error
             .map(|error| error.message)
             .unwrap_or_else(|| "OPDS failed to start".to_string()));
     }
     *started = true;
-    Ok(true)
+    Ok(())
 }
 
 /// The admin CLI and the setup routes change `citadel.db`; pick up added,

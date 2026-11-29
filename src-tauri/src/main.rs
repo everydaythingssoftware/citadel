@@ -34,6 +34,8 @@ fn command_builder() -> Builder<tauri::Wry> {
             app_updates::SoftwareUpdateChanged,
             app_updates::ShowSoftwareUpdate,
             menu::MenuCommandChosen,
+            opds::OpdsStatusChanged,
+            opds::OpdsDeviceKeyUsed,
         ])
         .commands(collect_commands![
             // Library and initialization commands
@@ -199,11 +201,20 @@ fn run_tauri_backend() -> std::io::Result<()> {
             );
             opds::sync_credentials(&sharing, &account).map_err(|error| error.message)?;
             let store = account.shared_store();
+            let windows = app.handle().clone();
             sharing.on_device_key_used(move |key_id| {
                 if let Err(error) = store.touch_device_key(key_id) {
                     log::warn!("could not record device key use: {error}");
+                    return;
+                }
+                let used = opds::OpdsDeviceKeyUsed {
+                    key_id: key_id.to_string(),
+                };
+                if let Err(error) = tauri_specta::Event::emit(&used, &windows) {
+                    log::warn!("could not announce a device key's use: {error}");
                 }
             });
+            opds::broadcast_status_changes(&sharing, app.handle().clone());
             app.manage(account);
             app.manage(sharing);
 
