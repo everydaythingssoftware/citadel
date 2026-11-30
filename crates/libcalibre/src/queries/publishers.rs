@@ -6,7 +6,7 @@ use diesel::{RunQueryDsl, SqliteConnection};
 use crate::library::PublisherSummary;
 use crate::CalibreError;
 
-/// Every publisher with its linked-book count, sorted case-insensitively by
+/// Every publisher with its linked-book count, sorted in the Unicode order by
 /// name. Includes publishers no longer linked to any book (count 0),
 /// matching [`super::series::list_with_book_counts`].
 pub(crate) fn list_with_book_counts(
@@ -27,7 +27,7 @@ pub(crate) fn list_with_book_counts(
          FROM publishers p
          LEFT JOIN books_publishers_link bpl ON bpl.publisher = p.id
          GROUP BY p.id, p.name
-         ORDER BY p.name COLLATE NOCASE, p.id",
+         ORDER BY collation_key(p.name), p.id",
     )
     .load(conn)
     .map_err(CalibreError::from)?;

@@ -10,7 +10,7 @@ use crate::library::TagSummary;
 use crate::types::BookId;
 use crate::{CalibreError, Tag};
 
-/// Every tag in the library, sorted case-insensitively by name (with the
+/// Every tag in the library, sorted in the Unicode order by name (with the
 /// raw name as a stable tiebreak, matching [`find_for_book`]).
 pub(crate) fn list_all(conn: &mut SqliteConnection) -> Result<Vec<TagSummary>, CalibreError> {
     #[derive(QueryableByName)]
@@ -28,7 +28,7 @@ pub(crate) fn list_all(conn: &mut SqliteConnection) -> Result<Vec<TagSummary>, C
          FROM tags t
          LEFT JOIN books_tags_link btl ON btl.tag = t.id
          GROUP BY t.id, t.name
-         ORDER BY t.name COLLATE NOCASE, t.name, t.id",
+         ORDER BY collation_key(t.name), t.name, t.id",
     )
     .load(conn)
     .map_err(CalibreError::from)?;
@@ -89,7 +89,9 @@ pub(crate) fn find_for_book(
         .inner_join(books_tags_link::table.on(books_tags_link::tag.eq(tags::id)))
         .filter(books_tags_link::book.eq(book_id.as_i32()))
         .select(Tag::as_select())
-        .order_by(diesel::dsl::sql::<Text>("LOWER(tags.name), tags.name"))
+        .order_by(diesel::dsl::sql::<Text>(
+            "collation_key(tags.name), tags.name",
+        ))
         .load(conn)
         .map_err(CalibreError::from)
 }
@@ -170,7 +172,7 @@ pub(crate) fn find_tag_names_by_book_ids(
          FROM books_tags_link btl
          INNER JOIN tags t ON t.id = btl.tag
          WHERE btl.book IN ({ids})
-         ORDER BY LOWER(t.name), t.name"
+         ORDER BY collation_key(t.name), t.name"
     ))
     .load(conn)
     .map_err(CalibreError::from)?;

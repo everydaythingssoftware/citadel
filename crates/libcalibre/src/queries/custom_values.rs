@@ -23,7 +23,7 @@ pub(crate) fn list_with_book_counts(
          FROM custom_column_{column_id} v
          LEFT JOIN books_custom_column_{column_id}_link link ON link.value = v.id
          GROUP BY v.id, v.value
-         ORDER BY v.value COLLATE NOCASE, v.value, v.id"
+         ORDER BY collation_key(v.value), v.value, v.id"
     ))
     .load(conn)
     .map_err(CalibreError::from)?;
