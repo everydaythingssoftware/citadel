@@ -3,6 +3,7 @@
 
 mod assets;
 pub mod book_file;
+mod collation;
 mod create;
 mod custom_columns;
 mod entities;

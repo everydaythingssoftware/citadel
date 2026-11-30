@@ -517,9 +517,9 @@ fn run() -> Result<(), String> {
     // ---- EXPLAIN QUERY PLAN ----------------------------------------------
     // These SQL strings mirror what queries/books.rs::filter_where_sql /
     // order_by_sql generate; keep them in sync when the crate changes.
-    let author_sort_expr = "(SELECT a.sort FROM books_authors_link bal \
+    let author_sort_expr = "collation_key((SELECT a.sort FROM books_authors_link bal \
          JOIN authors a ON a.id = bal.author \
-         WHERE bal.book = books.id ORDER BY bal.id LIMIT 1)";
+         WHERE bal.book = books.id ORDER BY bal.id LIMIT 1))";
     let text_where = "(books.title LIKE ? ESCAPE '\\' \
               OR EXISTS (SELECT 1 FROM books_authors_link bal \
                          JOIN authors a ON a.id = bal.author \
@@ -533,7 +533,7 @@ fn run() -> Result<(), String> {
         &mut raw_conn,
         "paged ids, no filter, ORDER BY title",
         "SELECT books.id FROM books WHERE 1=1 \
-         ORDER BY books.sort ASC, books.id ASC LIMIT 100 OFFSET 0",
+         ORDER BY collation_key(books.sort) ASC, books.id ASC LIMIT 100 OFFSET 0",
         0,
     );
     explain(
@@ -550,7 +550,7 @@ fn run() -> Result<(), String> {
         "paged ids, text filter, ORDER BY title",
         &format!(
             "SELECT books.id FROM books WHERE 1=1 AND {text_where} \
-             ORDER BY books.sort ASC, books.id ASC LIMIT 100 OFFSET 0"
+             ORDER BY collation_key(books.sort) ASC, books.id ASC LIMIT 100 OFFSET 0"
         ),
         3,
     );
@@ -574,7 +574,7 @@ fn run() -> Result<(), String> {
                 "SELECT books.id FROM books WHERE 1=1 AND \
                  NOT EXISTS (SELECT 1 FROM custom_column_{} cc \
                  WHERE cc.book = books.id AND cc.value != 0) \
-                 ORDER BY books.sort ASC, books.id ASC LIMIT 100 OFFSET 0",
+                 ORDER BY collation_key(books.sort) ASC, books.id ASC LIMIT 100 OFFSET 0",
                 column.id
             ),
             0,
