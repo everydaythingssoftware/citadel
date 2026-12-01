@@ -428,6 +428,7 @@ const ServerAddressesSection = () => {
 	const { addresses, error } = useServerAddresses();
 	const headingId = useId();
 	const always = addresses?.alwaysIncluded ?? null;
+	const restricted = (addresses?.addresses.length ?? 0) > 0;
 	const listed =
 		addresses?.addresses.filter((address) => address.url !== always) ?? [];
 	const current = addresses?.current ?? null;
@@ -450,7 +451,7 @@ const ServerAddressesSection = () => {
 					<h3 id={headingId} className={classes.sectionTitle}>
 						Public URLs
 					</h3>
-					{listed.length > 0 ? (
+					{restricted ? (
 						<>
 							<div className={classes.group}>
 								{listed.map((address) => (
