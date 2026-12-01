@@ -10,7 +10,7 @@ readme = "README.md"
 keywords = ["calibre", "ebook", "library", "sqlite", "epub"]
 categories = ["database", "parser-implementations"]
 # The fixture is a schema dump of a library Calibre 7.2 made, for upgrade tests.
-exclude = ["diesel.toml", "tests/fixtures/"]
+exclude = ["diesel.toml", "tests/fixtures/", "fuzz/"]
 
 [dependencies]
 chrono = "0.4.31"
@@ -45,6 +45,10 @@ pdf = ["dep:libc"]
 bundled-sqlite = ["dep:libsqlite3-sys"]
 # Exposes connection helpers to this crate's tests and examples. Not public API.
 __internals = []
+
+[[example]]
+name = "epub_scan"
+required-features = ["epub"]
 
 [dev-dependencies]
 libcalibre = { path = ".", features = ["__internals"] }
