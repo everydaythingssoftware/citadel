@@ -51,7 +51,7 @@
   },
   "productName": "Citadel",
   "mainBinaryName": "Citadel",
-  "version": "0.8.1",
+  "version": "0.8.2",
   "identifier": "software.everydaythings.citadel",
   "plugins": {
     "updater": {
