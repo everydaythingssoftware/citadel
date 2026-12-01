@@ -48,6 +48,7 @@ struct Credentials {
 }
 
 pub(crate) type KeyUsedHook = Arc<dyn Fn(&str) + Send + Sync>;
+pub(crate) type CredentialsRefresh = Arc<dyn Fn(&OpdsBasicAuth) + Send + Sync>;
 
 /// One instance lives as long as the service; listeners clone the handle, so
 /// `set_required` (per start) and `swap_credentials` (per credential change)
@@ -62,6 +63,7 @@ struct AuthInner {
     credentials: Mutex<Credentials>,
     guard: SignInGuard,
     key_used: Mutex<Option<KeyUsedHook>>,
+    refresh: Mutex<Option<CredentialsRefresh>>,
     reported: Mutex<HashMap<String, Instant>>,
 }
 
@@ -81,6 +83,7 @@ impl OpdsBasicAuth {
                 credentials: Mutex::new(Credentials::default()),
                 guard: SignInGuard::new(),
                 key_used: Mutex::new(None),
+                refresh: Mutex::new(None),
                 reported: Mutex::new(HashMap::new()),
             }),
         }
@@ -110,9 +113,26 @@ impl OpdsBasicAuth {
         *self.inner.key_used.lock().unwrap() = Some(hook);
     }
 
+    pub(crate) fn set_credentials_refresh(&self, refresh: CredentialsRefresh) {
+        *self.inner.refresh.lock().unwrap() = Some(refresh);
+    }
+
+    /// Lets the host bring the keys up to date, so a change applies to the
+    /// very next request rather than after some interval. The host installs
+    /// them itself, on a blocking task that finishes even if this request is
+    /// cancelled, so a change it has noticed is never dropped.
+    async fn refresh_credentials(&self) {
+        let Some(refresh) = self.inner.refresh.lock().unwrap().clone() else {
+            return;
+        };
+        let auth = self.clone();
+        let _ = tokio::task::spawn_blocking(move || refresh(&auth)).await;
+    }
+
     pub(crate) fn swap_credential_list(&self, credentials: Vec<DeviceKeyVerifier>) {
         let mut current = self.inner.credentials.lock().unwrap();
-        // Hosts replace the keys on a timer, mostly with the same ones.
+        // Hosts hand over the keys again whenever citadel.db changes, mostly
+        // the same ones.
         if current.keys.as_deref().map_or(&[][..], Vec::as_slice) == credentials.as_slice() {
             return;
         }
@@ -208,11 +228,19 @@ pub(crate) async fn require_basic_auth(
         .get(AUTHORIZATION)
         .map(|value| value.as_bytes().to_vec());
     let client = ClientAddress::of(request.extensions());
+    // The guard remembers a failed key with the keys it was checked against,
+    // so the keys are brought up to date before it decides, even for a guess
+    // it then refuses. Requests without credentials need no keys.
+    if authorization.is_some() {
+        auth.refresh_credentials().await;
+    }
     match auth.authorize(authorization.as_deref(), &client) {
         AuthOutcome::Authorized(key_id) => {
             if let Some(key_id) = key_id {
                 if let Some(hook) = auth.key_use_to_report(&key_id, Instant::now()) {
-                    tokio::task::spawn_blocking(move || hook(&key_id));
+                    // At most hourly per key; recorded before answering, so
+                    // whoever saw the response can see the use.
+                    let _ = tokio::task::spawn_blocking(move || hook(&key_id)).await;
                 }
             }
             next.run(request).await
@@ -539,6 +567,88 @@ mod tests {
         assert!(auth
             .key_use_to_report("key", now + KEY_USE_REPORT_INTERVAL)
             .is_some());
+    }
+
+    #[tokio::test]
+    async fn a_key_changed_elsewhere_applies_to_the_next_request() {
+        let auth = enabled_auth("reader", "old key");
+        let changed = Arc::new(Mutex::new(Some(vec![DeviceKeyVerifier::new(
+            "key", "reader", "new key",
+        )])));
+        auth.set_credentials_refresh({
+            let changed = changed.clone();
+            Arc::new(move |auth: &OpdsBasicAuth| {
+                if let Some(keys) = changed.lock().unwrap().take() {
+                    auth.swap_credential_list(keys);
+                }
+            })
+        });
+        let header = |key: &str| Some(basic_header("reader", key.as_bytes()));
+
+        assert_eq!(
+            response(auth.clone(), header("new key")).await.status(),
+            200
+        );
+        assert_eq!(
+            response(auth.clone(), header("old key")).await.status(),
+            401,
+            "unchanged since, so the new keys stay"
+        );
+    }
+
+    #[tokio::test]
+    async fn requests_without_credentials_skip_the_refresh() {
+        let auth = enabled_auth("reader", "correct horse");
+        let refreshes = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        auth.set_credentials_refresh({
+            let refreshes = refreshes.clone();
+            Arc::new(move |_: &OpdsBasicAuth| {
+                refreshes.fetch_add(1, Ordering::Relaxed);
+            })
+        });
+        assert_eq!(response(auth.clone(), None).await.status(), 401);
+        assert_eq!(refreshes.load(Ordering::Relaxed), 0);
+        let right = Some(basic_header("reader", b"correct horse"));
+        assert_eq!(response(auth.clone(), right).await.status(), 200);
+        assert_eq!(refreshes.load(Ordering::Relaxed), 1);
+    }
+
+    /// The guard answers a resent wrong key without checking it, for as long
+    /// as the keys it failed against are current. Refreshing before the guard
+    /// decides is what lets a key added elsewhere in between work at once.
+    #[tokio::test]
+    async fn a_key_added_after_a_wrong_guess_works_on_the_retry() {
+        let auth = enabled_auth("reader", "old key");
+        let added = Arc::new(Mutex::new(None::<Vec<DeviceKeyVerifier>>));
+        auth.set_credentials_refresh({
+            let added = added.clone();
+            Arc::new(move |auth: &OpdsBasicAuth| {
+                if let Some(keys) = added.lock().unwrap().take() {
+                    auth.swap_credential_list(keys);
+                }
+            })
+        });
+        let guess = || Some(basic_header("reader", b"new key"));
+        assert_eq!(response(auth.clone(), guess()).await.status(), 401);
+
+        *added.lock().unwrap() = Some(vec![
+            DeviceKeyVerifier::new("key", "reader", "old key"),
+            DeviceKeyVerifier::new("new", "reader", "new key"),
+        ]);
+        assert_eq!(response(auth.clone(), guess()).await.status(), 200);
+    }
+
+    #[tokio::test]
+    async fn a_key_use_is_recorded_before_the_response() {
+        let auth = enabled_auth("reader", "correct horse");
+        let used = Arc::new(Mutex::new(Vec::new()));
+        auth.set_key_used_hook({
+            let used = used.clone();
+            Arc::new(move |key_id| used.lock().unwrap().push(key_id.to_string()))
+        });
+        let ok = response(auth, Some(basic_header("reader", b"correct horse"))).await;
+        assert_eq!(ok.status(), 200);
+        assert_eq!(*used.lock().unwrap(), ["key"]);
     }
 
     #[test]
