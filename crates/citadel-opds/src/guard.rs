@@ -128,12 +128,14 @@ pub enum Credential<'a> {
         username: &'a str,
         password: &'a [u8],
         device: Option<DeviceId>,
+        stored: &'a [u8],
     },
     /// An OPDS reader's username and device key; no username when the
     /// `Authorization` header couldn't be read.
     DeviceKey {
         username: Option<&'a str>,
         key: &'a [u8],
+        stored: &'a [u8],
     },
     /// The one-time code for creating the first administrator. Only the
     /// address tier applies.
@@ -154,6 +156,16 @@ impl<'a> Credential<'a> {
             Self::Password { password, .. } => (b"password", password),
             Self::DeviceKey { key, .. } => (b"device-key", key),
             Self::SetupCode { code } => (b"setup-code", code),
+        }
+    }
+
+    /// What the secret is checked against. A remembered failure stops being
+    /// a repeat once this changes, so a password reset or a new device key
+    /// works at once.
+    fn stored(&self) -> &'a [u8] {
+        match self {
+            Self::Password { stored, .. } | Self::DeviceKey { stored, .. } => stored,
+            Self::SetupCode { .. } => &[],
         }
     }
 }
@@ -678,7 +690,9 @@ impl SignInGuard {
             let hash = Sha256::new()
                 .chain_update(tag)
                 .chain_update(username_key.unwrap_or_default().to_le_bytes())
+                .chain_update((secret.len() as u64).to_le_bytes())
                 .chain_update(secret)
+                .chain_update(credential.stored())
                 .finalize();
             u64::from_le_bytes(hash[..8].try_into().expect("SHA-256 has 8 bytes"))
         };
@@ -1020,6 +1034,7 @@ mod tests {
             username,
             password: secret,
             device: None,
+            stored: b"",
         }
     }
 
@@ -1027,6 +1042,7 @@ mod tests {
         Credential::DeviceKey {
             username: Some(username),
             key: secret,
+            stored: b"",
         }
     }
 
@@ -1228,6 +1244,7 @@ mod tests {
                 username: "phil",
                 password: secret,
                 device,
+                stored: b"",
             }
         };
         let ticket = guard
@@ -1282,6 +1299,7 @@ mod tests {
             username: "phil",
             password: b"right",
             device: cookies.recognise(&later, "phil", now),
+            stored: b"",
         };
         hammer(200);
         assert!(guard.reserve(&browser, forged).is_err());

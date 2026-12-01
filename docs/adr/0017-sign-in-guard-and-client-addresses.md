@@ -42,7 +42,8 @@ never reads the database, so real and unknown usernames are treated alike.
   its own: a browser by a signed cookie (90 days), an e-reader by its
   address (30 days, in memory).
 - **Repeats:** the same wrong credential from the same client counts once per
-  10 minutes and isn't checked again.
+  10 minutes and isn't checked again, until the stored password or the
+  device keys change.
 - **Order:** limits are charged before any hashing. Argon2 runs on 2
   dedicated threads with a small queue that serves known devices first and
   takes turns between networks; when full, 503. Its memory goes back to the
@@ -65,5 +66,3 @@ something anyone can trigger against the administrator.
   they use.
 - Clients behind an unconfigured proxy share one address until the proxy is
   added to `trustedProxies`.
-- Changing a password to a value the same client just tried is refused there
-  for up to 10 minutes.

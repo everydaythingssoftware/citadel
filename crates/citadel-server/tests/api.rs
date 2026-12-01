@@ -3126,6 +3126,23 @@ async fn resending_one_wrong_password_is_checked_once() {
 }
 
 #[tokio::test]
+async fn a_password_tried_before_a_reset_works_after_it() {
+    let (directory, router, _verifier) = bare_with(None).await;
+    let sign_in = || {
+        router.clone().oneshot(forwarded_sign_in(
+            "203.0.113.7",
+            "reader",
+            "the new password",
+        ))
+    };
+    assert_eq!(sign_in().await.unwrap().status(), StatusCode::UNAUTHORIZED);
+    accounts(directory.path())
+        .set_password("reader", "the new password")
+        .unwrap();
+    assert_eq!(sign_in().await.unwrap().status(), StatusCode::OK);
+}
+
+#[tokio::test]
 async fn a_burst_of_wrong_sign_ins_is_checked_twice_and_locks_nobody_else_out() {
     let (_directory, router, verifier) = bare_with(None).await;
     let burst = (0..64).map(|attempt| {
