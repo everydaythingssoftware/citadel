@@ -393,9 +393,11 @@ fn the_server_runs_from_environment_variables_alone() {
     }
     let deadline = Instant::now() + Duration::from_secs(20);
     let mut seen = Vec::new();
-    while !seen
+    // stdout and stderr have separate readers, so a stderr line can arrive
+    // after a later stdout line. Wait for the stderr line too.
+    while !["citadel_server api=", "configure nothing"]
         .iter()
-        .any(|line: &String| line.contains("citadel_server api="))
+        .all(|wanted| seen.iter().any(|line: &String| line.contains(wanted)))
     {
         let wait = deadline.saturating_duration_since(Instant::now());
         match received.recv_timeout(wait) {
