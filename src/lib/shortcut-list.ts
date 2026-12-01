@@ -145,7 +145,7 @@ export const shortcutGroups = (
 			? [
 					{
 						group: "Navigation" as const,
-						action: "Go to sidebar section",
+						action: "Go to sidebar item",
 						chords: [firstGo, lastGo],
 						joiner: "to" as const,
 					},
