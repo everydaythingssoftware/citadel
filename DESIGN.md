@@ -1,339 +1,272 @@
 # Design
 
-Citadel's visual system. Tokens live in `src/styles.css` (`--ctd-*`, light +
-dark via `data-theme` on `<html>`, set by `src/lib/theme-manager.ts`).
+The principles Citadel's interface is built on, each with examples from the
+app. This is not a list of features: what a screen does is in the code and
+its comments. `PRODUCT.md` says who Citadel is for; `docs/adr/0014-in-place-feedback.md`
+says when to ask and when to act. Tokens live in `src/styles.css` (`--ctd-*`,
+light and dark via `data-theme` on `<html>`).
 
-## Guiding principle
+Examples are marked against Apple's Human Interface Guidelines: **Follows**,
+**Breaks** (with the reason), or **Beyond** (the HIG is silent and Citadel
+goes further). A new break is fine. It needs its reason written beside it,
+here or in the code.
 
-**"Mostly Mac", or "more Mac than Mac"; never a literal copy of the HIG.**
-The HIG isn't enough on its own: decisions need taste, and Citadel is shared
-across platforms. 90% Mac is good, 110% Mac is good; 100% is an odd middle
-ground. Citadel keeps its own character everywhere: the monochrome ink
-palette, the dim on finished books, hold-to-confirm, and its covers.
+## 1. Mostly Mac, never a literal copy of the HIG
 
-- **macOS** (desktop app *and* browser): native-leaning components.
-- **Windows, Linux, other browsers**: clean, generic versions of the same UI,
-  with Citadel's own icon pack.
+"Mostly Mac", or "more Mac than Mac". The HIG isn't enough on its own:
+decisions need taste, and Citadel is shared across platforms. 90% Mac is
+good, 110% Mac is good; 100% is an odd middle ground. Lineage: Things, Bear,
+NetNewsWire, Apple Books. Anti-references: Calibre's cluttered chrome,
+generic web-app SaaS.
 
-Reference lineage: Things, Bear, NetNewsWire, Apple Books. Anti-reference:
-Calibre's cluttered chrome, generic web-app SaaS.
+Citadel keeps its own character everywhere: the monochrome ink palette, the
+Letterboxd-style dim on finished books, hold-to-confirm, and its covers.
 
-## Platform-adaptive components
+**Decide on seeing it.** When the guideline and the eye disagree, build both
+and keep the one that looks right.
 
-- `src/main.tsx` sets, before first render, `data-platform` on `<html>`
-  (`macos`, `windows`, `linux`, `ios`, `android`, `other`, from
-  `src/lib/platform/os.ts`) and `data-runtime` (`desktop` | `web`). Components
-  read the OS with `usePlatform().os`; CSS adapts with
-  `:root[data-platform="macos"] …`. `data-vibrancy` marks the macOS desktop
-  window only.
-- Prefer tokens that change per platform over per-component branches. Menus
-  are the first example: `--ctd-menu-*` gives `ContextMenu` and `Select`'s
-  list NSMenu's glass and ink highlight on macOS, and an opaque panel with a
-  grey highlight elsewhere.
-- A platform feature that may be missing is `Option`-typed
-  (`platform.menu`, `fileOpener.quickLook`, `window.startDrag`;
-  `src/lib/option.ts`): code acts on it when it is there, never through a
-  `canX` flag beside a no-op. Hook results that may be absent are `Option`
-  too.
+- **Breaks**: the window's glass is AppKit's popover material, not the
+  sidebar material Apple's own apps use. The HIG says to choose a material
+  for its meaning, never for the colour it gives. The sidebar material was
+  built first and rejected on sight: it smeared the desktop into a uniform
+  grey, and the popover material lets its colour read through (`apply_glass`,
+  `src-tauri/src/window.rs`).
+- The focus ring was tried in ink and in an accent colour, side by side. Ink
+  stayed. The palette went through several candidates before "marble only".
 
-## Color
+## 2. Covers are the colour
 
-- Monochrome marble: carved white marble and charcoal ink, drawn from the app
-  icon. Stones (`--pal-*`) per theme; every `--ctd-*` token derives from them
-  with OKLCH relative colour syntax (see the comment at the top of
-  `styles.css`).
-- `--ctd-accent` is ink (near-black in light, marble-white in dark), used for
-  the default button, current selection, menu highlights and the focus ring.
-  Never decoration. The system accent colour is never used.
-- A few state colours, each only for its state, never chrome: link blue
-  (`--ctd-text-link`) for links in prose; red for danger (`--ctd-danger-ink`
-  for words, `--ctd-danger-bg` for the rare fill); brass (`--ctd-brass`) for
-  time and drop targets; green (`--ctd-success`) for a finished book.
-- The one deliberate exception: file-format badges are coloured.
-- Layering: `--ctd-bg` (window) → `--ctd-surface*` (content) → controls.
-  Sidebar/toolbar share `--ctd-nav-bg`/`--ctd-header-bg` with hairline
-  `--ctd-border` separators. No gradients in chrome.
-- Book-cover faces (`BookCover.tsx` placeholder art) are content: the serif
-  type and spine-shading gradients there are intentional and stay.
+The chrome is carved marble and charcoal ink, drawn from the app icon. Book
+covers bring every other colour, and nothing in the chrome competes with
+them.
 
-## Typography
+- **Breaks**: `--ctd-accent` is ink (near-black in light, marble-white in
+  dark) for the default button, the selection, menu highlights and the focus
+  ring. The HIG has the person's system accent colour replace an app's own;
+  Citadel never reads it. The chrome stays neutral so it never competes
+  with the content (`PRODUCT.md`).
+- **Follows**: the HIG's own advice for apps with rich content, "prefer a
+  monochromatic appearance for toolbars and tab bars".
+- Colour marks a state, one colour per state, never decoration: link blue
+  (`--ctd-text-link`) for links in prose, red for danger, brass
+  (`--ctd-brass`) for time and drop targets, green (`--ctd-success`) for a
+  finished book. State is never told by colour alone: a destructive menu
+  item also says so in its words.
+- The one coloured exception is the file-format badge, after Finder's
+  document icons. Like Finder's, it loses its colour in a background window.
+- Type follows the same split. Chrome is the system font. A book's title
+  may be serif (`--ctd-font-serif`): "book titles get a literary voice;
+  chrome and controls stay system." The drop overlay's one line is the only
+  serif in chrome.
+- Shadow and motion are spent on covers and overlays (menus, sheets, the
+  drawer). Lists and grids are flat, separated by `--ctd-border` hairlines.
+  No gradients in chrome; the shading on a generated cover is content.
+- **Breaks**: a cover you can open lifts 2px under the pointer, where macOS
+  has almost no hover motion. Covers are Citadel's own. Everything else
+  answers a hover with a background tint.
 
-- System stack everywhere (`--ctd-font-ui`). Headings same family at 600.
-  Book titles may use `--ctd-font-serif`; chrome never does.
-- The root size is `87.5%` of the reader's default (14px at the usual
-  16px), so a larger browser or system text setting scales the whole UI.
-  `1rem` is that root, not 16px.
-- **Text styles**: font sizes are Apple's text styles, by role, as
-  `--ctd-text-*` in `src/styles.css`. Each has a macOS size and an iOS
-  size, and the token is the iOS one where the pointer is a finger and the
-  macOS one everywhere else:
+## 3. Apple's measurements, chosen by device
 
-  | Token | macOS | iOS | For |
-  |---|---|---|---|
-  | `large-title` | 26 | 34 | a book title, a display line or number |
-  | `title-1` | 22 | 28 | a book title where room is short |
-  | `title-2` | 17 | 22 | a page or sheet heading |
-  | `title-3` | 15 | 20 | a small heading |
-  | `headline` | 13 | 17 | body's size, with a bold weight |
-  | `body` | 13 | 17 | controls, menus, rows, running text |
-  | `callout` | 12 | 16 | secondary lines, small controls |
-  | `subheadline` | 11 | 15 | pills, tags, sidebar section headings |
-  | `footnote` | 10 | 13 | |
-  | `caption-1` | 10 | 12 | |
-  | `caption-2` | 10 | 11 | |
+Where Apple publishes a number, use it exactly. Pick by what the device is
+(a pointer or a finger), never by window width.
 
-  Text that sets no size is `body`. CSS picks a style and never a raw px
-  or rem size, and never sets a second size for touch: the token already
-  changes with the device. An icon is sized by its width and height, not
-  by a font size. A drawing that must not change with the device (a
-  generated cover) uses the fixed `--ctd-type-mac-*` or `--ctd-type-ios-*`.
-- **Line heights and weights** are Apple's for the same styles.
-  `--ctd-leading-*` is each style's line height over its size (body is
-  16/13 on macOS and 22/17 on iOS); the root's is body's, and a rule that
-  sets a line height uses its style's token. A line height of `1` or in
-  px sizes a glyph or a control and stays as it is. Emphasized text is
-  600, and 700 in `large-title`, `title-1` and `title-2`.
-- **No ALL CAPS anywhere**: no `text-transform: uppercase`, no small caps, no
-  wide-tracked eyebrow labels. Text is written the way it shows ("Current"
-  in a pill, not "current" uppercased by CSS). Acronyms (ISBN, EPUB) stay as
-  they are; identifier sources get display names ("Open Library", not
-  "OPENLIBRARY", `identifierDisplayName` in `src/lib/book-identifiers.ts`).
-- **Sentence case** for titles, headings, buttons, labels and tooltips
-  ("Create a new library?", "Save as shelf", "Try again", "Unread only").
-  Proper names keep their capitals ("Open Library").
-- **Title case** for menu items, in context menus and the menu bar ("Show
-  Details", "Mark as Finished", "Delete 2 Books…"), and for the few buttons
-  that already had it ("Add Book…").
-- A menu item or button that opens a dialog ends in "…".
-- **No user text in fixed-size chrome.** Book titles, author names, file
-  names and anything else people type or import can be any length, so they
-  never go in buttons, sheet or dialog titles, menu items or pills. Name the
-  thing by its role instead ("Combine Books", not "Add EPUB to
-  “Dungeon Crawler Carl, Book 15: The Plague of Misanthropes”"), and show the
-  text itself in the content, where it can wrap or fade. In a sentence, a
-  title is cut at about 50 characters and names follow APA: one or two in
-  full, three or more as the first "et al." Alert titles that quote a name
-  ("Delete “Middlemarch”?", below) are a temporary exception.
+- **Follows**: every font size is one of Apple's text styles, by role
+  (`--ctd-text-body`, `--ctd-text-title-2`, …; the table of sizes and roles
+  is at the top of the type tokens in `styles.css`). Each has the HIG's
+  macOS size and its iOS size, and the token switches under
+  `pointer: coarse`. Line heights and weights are Apple's for the same
+  styles. CSS picks a style, never a raw size, and never writes a second
+  size for touch.
+- The root is 87.5% of the reader's default, not 14px, so a larger browser
+  text setting scales the whole interface.
+- **Follows**: one height for every regular control
+  (`--ctd-control-height`, 24px, an AppKit regular control), so fields,
+  pop-ups and buttons share a row. Sidebar rows are a source list's: 13px
+  text on 28px rows.
+- **Follows**: WCAG AA, as the HIG asks. `--ctd-ink-soft` stays at 4.5:1 or
+  better on `--ctd-bg`; keep it there when tuning the palette.
 
-## Controls
+## 4. An app, not a page
 
-- One height for every regular control, `--ctd-control-height`: **24px** on
-  desktop-sized screens (web and desktop app), 36px on touch screens
-  (`pointer: coarse`). Fields, pop-ups, segmented controls, buttons, icon
-  buttons and the search field all line up on one row.
-- Buttons: `primary` (filled ink) only for the default button of a form,
-  sheet or dialog, the one Return presses; `default` (bordered) for
-  everything else; `danger` is bordered with red text and is never the
-  default.
-- No icon-only buttons unless their meaning is truly obvious; icons must say
-  what they do.
-- Hold-to-confirm buttons stay for actions that would otherwise need a
-  dialog mid-flow.
-- Focus ring: monochrome ink (`--ctd-focus-ring`, with `--ctd-focus-border`
-  on focused fields).
+Citadel runs in a webview and in browsers. Nothing should give that away.
 
-## Sheets and alerts
+- Chrome can't be selected (`user-select: none` on the root); what a person
+  would copy opts back in with `.ctd-selectable`. ⌘A never selects the
+  window. Links and images don't drag out as web content. The browser's
+  menu (Reload, Save Image As…) appears only in text.
+- **Follows** AppKit: the arrow cursor everywhere, buttons and navigation
+  included, and the I-beam in text. **Follows** the HIG: a link in running
+  text gets the pointing hand, which the HIG keeps for exactly that.
+- **Follows**: in a background window the chrome steps down and the glass
+  goes flat. The HIG notes that custom chrome has to do this work itself
+  (`data-window-inactive`). Content keeps its ink.
+- **Follows**: on macOS the system draws the scrollbars, so "Show scroll
+  bars" is respected. Menus appear at once and fade only on dismissal, as
+  NSMenu does. The window can always be dragged, and closing it leaves the
+  app in the Dock.
+- **Beyond**: on Windows the webview's own keys (F5 reloads, Ctrl+P prints,
+  Ctrl+= zooms) are blocked, for the same reason.
 
-Follow `docs/adr/0014-in-place-feedback.md` for when to ask at all.
+## 5. Each platform's own conventions, found by capability
 
-- `AlertDialog` is an NSAlert: a title that names the action ("Delete
-  “Middlemarch”?", "Forget “Fiction”?"), a line saying what is and isn't
-  affected, and two buttons with the default on the right. Return presses
-  the default button wherever focus is; Escape cancels.
-- In destructive alerts Cancel is the default (filled) and the destructive
-  button is red text. In other alerts the confirm button is the default.
-- No "Are you sure…" copy.
-- `Sheet` is modal like a native sheet: a click outside does nothing;
-  Escape, Cancel or Done close it. Titles in sentence case.
+macOS, in the app and in a browser, gets native-leaning components. Windows,
+Linux and other browsers get clean, generic versions of the same interface:
+their own conventions, not the Mac's spelled with Ctrl, and not an imitation
+of Fluent or GNOME.
 
-## Chrome behaves like an app, not a page
+- Keys: Redo is also Ctrl+Y, Back is Alt+←, Delete deletes, Show Details is
+  also Alt+Enter. Menus show a chord only where it works, as "⌘I" or
+  "Ctrl+I".
+- Words: "Move to Trash" or "Move to Recycle Bin"; "Show in Finder" or
+  "Show in File Explorer".
+- **Follows**: the macOS app has the menu bar and no Settings gear; the HIG
+  puts Settings in the app menu under ⌘, and keeps it out of the toolbar.
+  The gear stays where there is no app menu.
+- In a browser the browser keeps its chords. Citadel takes only the few it
+  must (Undo, Find on the Books page, Show Details, Delete).
+- Ask what the platform can do, not which platform it is: "we should be
+  aiming to check capabilities/platform standards, not platform specifics."
+  A feature that may be missing is `Option`-typed (`platform.menu`,
+  `fileOpener.quickLook`, `window.startDrag`), acted on when present, never
+  a `canX` flag beside a no-op. `src/lib/platform/os.ts` is the only OS
+  detection.
+- Prefer a token that changes per platform over a branch in a component.
+  `--ctd-menu-*` gives every menu NSMenu's glass and ink highlight on macOS
+  and an opaque panel with a grey highlight elsewhere. Never assume
+  transparency exists: `data-vibrancy` marks the one window that has it.
+- Some Mac habits are kept everywhere because they are Citadel's character
+  by now: Apple's text sizes, the alert's layout, the arrow cursor, overlay
+  scrollbars that never shift content.
 
-- `user-select: none` on the root. Fields, editable text and real content
-  opt back in with `.ctd-selectable` / `data-selectable` (book descriptions,
-  metadata values, error messages: anything a person would copy).
-- ⌘A never selects chrome: it selects all in a field, the block of
-  selectable content holding the selection, or whatever the app binds.
-- Links and images don't drag out as web content (`-webkit-user-drag:
-  none`); something meant to drag says `draggable="true"`.
-- The browser's own context menu (Reload, Save Image As…) is blocked except
-  in text fields and over selected content (`src/lib/chrome-guards.ts`).
-  Right-click menus are `ContextMenu` + `useContextMenu`.
-- Cursors follow AppKit: the arrow everywhere, buttons and links included;
-  the I-beam in text.
+## 6. Content holds still
 
-## Selection and books
+Pages sit in one opaque panel. Chrome opens, closes and resizes around it
+without hiding the books or moving them.
 
-- **Clicks, everywhere (desktop app and browser):** a click or tap selects
-  the book and shows its details (with the drawer open, it switches to that
-  book); ⌘-click (Ctrl-click off macOS) toggles a book in the selection and
-  ⇧-click extends it, both without the drawer; a double-click opens the
-  book's preferred file (`src/lib/book-files.ts`) in its default app on the
-  desktop, or downloads it in the browser. A triple-click still opens once,
-  and the drawer the first click opened stays put (`bookClickIntent`).
-- **Keys:** arrows move the selection, and an open drawer follows it; Return
-  shows the details; ⌘O (Open) opens the file; ⌘A selects all, fetching
-  pages it hasn't loaded when an action runs. Space is Quick Look on macOS
-  (the system Quick Look panel; Space again closes it). Escape closes the
-  details on the first press wherever focus is, unless a menu, pop-up,
-  sheet or alert is on top or the search field has text to clear; the next
-  Escape clears the selection. One press never does both.
-- **Scope bar:** the search field fills what sort, Unread only and Save as
-  shelf… leave it, never under 150 px. The bar reflows on its own width (a
-  container query, since the sidebar and the window both move it): first
-  Save as shelf… folds to its bookmark (tooltip and accessible name stay),
-  then the search field takes its own row above the rest.
-- **Panel widths:** the sidebar and the details drawer resize from their
-  edge the same way (double-click resets; arrow keys, Home and End on the
-  edge), each within its limits and a share of the space it sits in,
-  through one store (`createPanelWidthStore`, `src/stores/panel-width.ts`). A saved
-  width outside the limits is clamped on load.
-- Dragging covers out copies their files on the desktop
-  (`platform.window.startDrag`); drops that arrive while that drag is in
-  flight are ignored (`src/lib/drag-out-guard.ts`), so dropping books back
-  doesn't import copies. In the browser a dragged cover downloads its file
-  where the browser reads `DownloadURL` (Chromium).
-- The action that opens a book's file is **Open** ("Open 15 Books"), in the
-  right-click menu, the Book menu and the drawer.
-- Bulk actions are Mark as Finished and Delete; one confirmation for delete
-  (ADR 0014). The status bar says "2 of 14 selected".
-- **Details drawer:** one non-modal panel (`Drawer`) over the right of the
-  content panel, under the toolbar, with no scrim: toolbar, sidebar, search
-  and the covers beside it stay live, and app-wide shortcuts keep working.
-  A click on another cover switches the book; Escape (see Keys), its close
-  button or a click on empty grid closes it. The hero (cover, title, byline,
-  Open and Edit) stays pinned while the body scrolls. Phones get a
-  full-screen sheet that swipes closed from its inner edge. Grouped rounded
-  sections ("Files", "Details"), label left, value right; file rows show
-  what the platform can do with the file (open, show in the file manager,
-  download).
+- **Breaks**: glass is the chrome and the menus, and nothing else. Liquid
+  Glass would have content scroll beneath the sidebar and toolbar; here the
+  content panel sits beside them and no cover passes under glass.
+- **Breaks**: the details drawer lies over the right of the grid, with no
+  scrim, where the HIG's inspector takes a column of its own. The grid
+  doesn't reflow when it opens, and the toolbar, sidebar and covers beside
+  it stay live. Its behaviour **follows** the inspector's: non-modal, on
+  the trailing side, following the selection.
+- The grid's column count comes from the window as if the sidebar were
+  open, so a sidebar toggle slides the block instead of reflowing it. A
+  resize keeps the top row's first book in place.
+- A cover's hover lift moves the art inside its hit target, never the
+  target, so it can't flicker under a resting pointer.
+- **Follows**: search sits above the grid it filters, the HIG's inline
+  search, not at the toolbar's trailing edge.
+- Page headers are compact rows of controls, not hero titles.
 
-## Menu bar and shortcuts
+## 7. Quiet
 
-- macOS desktop has the full menu bar (Citadel · Library · Edit · Book ·
-  View · Go · Window · Help, `src-tauri/src/menu/`). Each command's key
-  equivalent is defined once there (`MENU_ACCELERATORS`, exported into
-  `src/bindings.ts`). The library window pushes the menu state as it
-  changes (`useMenuBarSync`) and runs the menu's commands through
-  `useMenuCommands`. There the menu bar handles its own chords and the page
-  doesn't bind them again.
-- Elsewhere the page binds the same chords (`src/lib/app-shortcuts.ts`, which
-  reads the Rust table and adds only what Rust doesn't know). Windows and
-  Linux desktop bind them all except Hide Sidebar. A browser keeps its own
-  chords, so there only those it doesn't claim are bound. Menus show a chord only where it works,
-  as "⌘I" on macOS and "Ctrl+I" elsewhere. Keys that belong to one page
-  (arrows, Return, Space and ⌘A in the grid, ⌘S in the book editor) live in
+Confirm where the action happened, ask rarely, interrupt only for what is
+out of view (ADR 0014). No badges, no system notifications, no "Are you
+sure".
+
+- Frequent actions act at once and can be undone: Mark as Finished changes
+  the cover, and Edit > Undo names it. Rare, deliberate ones get one dialog.
+- **Follows**: an alert is an NSAlert. Its title names the action ("Delete
+  “Middlemarch”?"), one line says what is and isn't affected, and the
+  buttons are verbs.
+- **Breaks**: in a destructive alert Cancel is the default button and the
+  destructive one is red text. The HIG says not to make Cancel the default,
+  and keeps red for actions people didn't choose. Citadel's rule is that
+  Return never destroys anything.
+- **Follows**, by contrast: "Forget “Fiction”?" has Forget as its default,
+  not in red. Nothing is deleted, and the word says so.
+- **Breaks**: deleting a book asks every time, where the HIG says not to
+  alert for common, undoable deletions. Undo has to be real support in the
+  data layer, and it is kept for actions frequent enough to need it.
+- **Beyond**: hold-to-confirm (`HoldButton`) guards an action that would
+  otherwise need a dialog in the middle of a flow: Cancel All during an
+  import, Revoke on a device password. It isn't a Mac pattern. It is
+  Citadel's.
+- An update is a quiet row in the sidebar's footer, "Citadel 1.4 is ready".
+  No dialog at launch, badge or automatic restart; ignored, it installs at
+  quit.
+- Undo is honest or absent. Every action that changes the library either
+  registers an undo or clears the history, so Undo never reaches back
+  across a change it can't see. A new action picks a side.
+- Nothing flashes. Work that finishes within 300ms shows only its result,
+  and a loading state that does appear stays 600ms (`usePendingGrace`). A
+  hint waits before it first shows, then returns at once if asked for again
+  (`useShowDelay`), as a macOS tooltip does. State changes take 120–200ms;
+  `prefers-reduced-motion` is honoured globally.
+
+## 8. Words say what will happen
+
+- The action's own name carries its scope: "Forget", "Move to Trash",
+  "Delete 2 Books…", "Undo Mark as Finished".
+- **Follows**: title case for menu items; "…" on anything that opens a
+  dialog; "Cancel" for cancel.
+- Sentence case for titles, headings, buttons and tooltips ("Create a new
+  library?", "Try again"). The HIG asks only that each kind of element
+  keeps one style.
+- **Beyond**: no ALL CAPS anywhere, in CSS or in copy. Text is written the
+  way it shows, and identifier sources get their names ("Open Library", not
+  "OPENLIBRARY").
+- **Beyond**: no user text in fixed-size chrome. A title, an author or a
+  file name can be any length, so buttons, sheet titles, menu items and
+  pills name the thing by its role ("Combine Books"), and the text itself
+  goes in content, where it can wrap. Alert titles that quote a name are a
+  temporary exception.
+- **Breaks**: no icon-only buttons unless the meaning is truly obvious,
+  where the HIG prefers symbols in a toolbar. "Add Book…" is a bordered
+  text button; a shelf's Rename and Delete are a right-click menu, not
+  hover icons.
+- Buttons: `primary` (filled ink) only for the default, the one Return
+  presses; `default` (bordered) for the rest; `danger` is red text and
+  never the default.
+
+## 9. One keyboard, with each platform's meanings
+
+- **Follows**: the macOS menu bar is the source of truth. Each chord is
+  defined once (`MENU_ACCELERATORS` in `src-tauri/src/menu/`); the page
+  binds the same table where there is no menu bar
+  (`src/lib/app-shortcuts.ts`); Settings › Shortcuts is built from it
+  (`src/lib/shortcut-list.ts`). A key that belongs to one page lives in
   that page's keymap.
-- Each platform gets its own conventions, not the Mac's spelled with Ctrl.
-  `mod` is ⌘ alone on macOS (and iPad) and Ctrl alone elsewhere
-  (`setChordPlatform` in `src/lib/keymap.ts`). Windows and Linux add their
-  own chords (Ctrl+Y for Redo, Alt+← / Alt+→ for Back and Forward); menus
-  show only the primary chord.
-- The sidebar is numbered in display order: ⌘1…5 (Ctrl elsewhere) are the
-  Go sections, ⌘6…9 the first four shelves (bound by the page, the Mac
-  included, since the menu bar lists no shelves). ⌃Tab / ⌃⇧Tab walk it,
-  wrapping; Windows and Linux add Ctrl+Page Down / Up. Holding ⌘ (Ctrl)
-  shows each row's key. Digit chords match the physical key, not the
-  character it types. Desktop only: a browser keeps these for its tabs.
-- Settings › Shortcuts is generated from the tables that bind the keys
-  (`src/lib/shortcut-list.ts`), never hand-written; a key one page binds is
-  added there.
-- **Undo** works like NSUndoManager: one history for the library window
-  (`src/lib/undo-history.ts`, `src/stores/undo/store.ts`). Edit > Undo and
-  Redo name the top entry ("Undo Mark as Finished") and are disabled when
-  there is none; the keys do the same and are left to the browser when there
-  is nothing to undo. A focused text field keeps its own typing undo, and
-  the menu shows the native items.
-- Edit > Select All selects every book on the Books page, unless the focus
-  is in a text field, a sheet, an alert or a menu; there, and on the other
-  pages, the menu shows the native item. ⌘A/Ctrl+A stays the grid's own key
-  on every platform (`PAGE_OWNED` in `src/lib/app-shortcuts.ts`).
-- Every action that changes the library either registers an undo entry or,
-  if it can't be undone, clears the history, so Undo never reaches back
-  across it. A new action picks a side deliberately.
-- The book editor saves with ⌘S/Ctrl+S everywhere. While it is open, Undo
-  outside text fields is its own ("Undo Edit"), with no Redo.
-- While a field or a sheet has the keyboard, the Book menu stands down, so
-  ⌘⌫ deletes text, not books.
+- **Follows**: menu items dim, never vanish, and their titles say what
+  they'll act on ("Open 15 Books"). In a context menu the HIG is the
+  reverse, and so is Citadel: what doesn't apply is absent.
+- Typing wins. While a field, sheet or alert has the keyboard, the Book
+  menu stands down, so ⌘⌫ deletes text, not books, and the field keeps its
+  own Undo and Select All.
+- **Follows**: standard chords keep their meaning (⌘, ⌘Z ⇧⌘Z ⌘A ⌘F ⌘W).
+  ⌘I is Show Details, the Get Info reuse the HIG allows. ⌘[ and ⌘] are
+  Back and Forward, as in Finder and Safari.
+- **Breaks**: ⌃Tab and ⌃⇧Tab walk the sidebar. The HIG says to avoid
+  Control and gives ⌃Tab to moving between groups of controls; these are
+  the next and previous tab keys of Safari and Finder.
+- The sidebar is numbered in display order, ⌘1…9. Digit chords match the
+  physical key, since AZERTY's digit row types "&é" unshifted.
+- **Beyond**: holding ⌘ shows each sidebar row's key, an iPad idea. The
+  menu bar lists no shelves, so nothing else would show ⌘6…9.
+- Selection is the same on every platform: a click selects a book and
+  shows its details, ⌘-click and ⇧-click build a selection without them, a
+  double-click opens the file. Finder's single click only selects.
+- One press does one thing. Escape closes the details; the next Escape
+  clears the selection.
 
-## Software update notice
+## Breaks nobody has explained
 
-- Desktop: once an update has downloaded, the sidebar footer (where the gear
-  was) shows a quiet row, "Citadel 1.4 is ready" / "Restart to update"; a
-  click restarts at once, right-click offers "Hide Until Next Update". On
-  macOS Citadel > Restart to Update… appears too. No badge, notification or
-  automatic restart; an ignored update installs at quit.
-- Web: when the server's version changes under an open page, one toast,
-  "Citadel was updated", with a Reload button. It stays until dismissed.
-- The Settings gear is hidden on macOS desktop (⌘, and the app menu open
-  Settings); it stays on the web and on Windows/Linux.
+Each of these departs from the HIG with no reason on record. Don't treat
+them as precedent: each is a decision to write down above, or a bug.
 
-## Scrollbars
-
-Overlay scrollbars that show only while scrolling and never shift content.
-On macOS and mobile the system draws them (Citadel adds no
-`::-webkit-scrollbar` styling, so macOS's "Show scroll bars" setting is
-respected). Elsewhere a thin scrollbar's thumb stays transparent until the
-scroller is hovered or scrolling (`data-scrolling`, from
-`src/lib/overlay-scrollbars.ts`); scrollers that can grow into overflow add
-`.ctd-scroller` to reserve the thin gutter up front.
-
-## Materials (Liquid Glass)
-
-- On macOS the webview is transparent over an `NSVisualEffectView` with the
-  popover material (`apply_glass` in `src-tauri/src/window.rs`), so the
-  desktop's colour reads through the toolbar and sidebar. The material
-  follows the window's active state; while the window is in the background
-  the chrome steps down with it (`data-window-inactive`,
-  `--ctd-chrome-ink`/`--ctd-chrome-ink-soft`, still ≥ 3:1) and adds no tint
-  of its own. Content (covers, titles, the details panel, the status bar)
-  keeps its ink.
-- `:root[data-vibrancy]` (macOS desktop only) swaps `--ctd-nav-bg`/
-  `--ctd-header-bg` to transparent and the page background to transparent.
-  Elsewhere the opaque fallbacks apply; never assume transparency exists.
-- The native window appearance follows the app theme via `setTheme`
-  (`useNativeThemeSync`), so forced-dark Citadel gets dark glass.
-- Content floats: pages render inside one opaque panel (`--ctd-content-bg`,
-  `--ctd-radius-panel`, hairline border, soft shadow) mounted in
-  `__root.tsx`. The panel is the scroll container.
-- Glass is structural: the chrome region and transient menus. No other
-  blurred or translucent layers inside content.
-
-## Layout
-
-- Inside the content panel: chrome-free lists and grids separated by 1px
-  `--ctd-border` hairlines; 20–24px insets at panel edges. Page headers are
-  compact control rows, not hero titles.
-- The cover grid is a centred block of fixed-width covers whose column
-  count comes from the window as if the sidebar were open, so a sidebar
-  toggle only slides the block. A resize keeps the top row's first book in
-  place (`src/lib/grid-virtual.ts`). Covers sit on their row's bottom edge
-  like books on a shelf.
-- Shadows are reserved for overlays (menus, modals, drawers) and book
-  covers.
-
-## Motion
-
-- 120–200ms, ease-out, for state changes. `prefers-reduced-motion` is
-  honoured globally in `styles.css`.
-- Menus appear at once, as on macOS, and fade quickly on dismiss.
-- Hover feedback is a background tint on rows and controls. The one hover
-  motion is on covers you can open: they lift 2px; display-only covers
-  (details drawer, edit page) stay still. The lift moves the art inside the
-  hit target, never the target itself, so the cover can't flicker under a
-  resting pointer.
-- Loading is instant or readable, never a flash. Work that finishes within
-  300ms shows only its result; a loading state that does appear stays at
-  least 600ms (`usePendingGrace`).
-- Hints are delayed until we think you need them, then instant. A hint (the
-  sidebar's shortcut keys while ⌘ is held) waits before it first shows, so
-  passing through never flashes it; asked for again shortly after it hid,
-  it shows at once (`useShowDelay`).
-- Content that comes and goes with an edit (a note appearing as a title
-  starts to match) opens and closes; it never pops in one frame.
-
-## Accessibility
-
-- WCAG AA: `--ctd-ink-soft` is tuned to stay ≥4.5:1 on `--ctd-bg`; keep it
-  that way when adjusting. UI components ≥3:1 against adjacent colours.
-- Don't communicate state by colour alone (read/unread also uses position or
-  iconography; destructive menu items also say so in their words).
+- Touch controls are 36px; the HIG's minimum target is 44pt.
+- A click shows a book's details as well as selecting it (principle 9).
+- Why content sits beside the glass, not beneath it (principle 6).
+- An Appearance setting (Auto, Light, Dark); the HIG says to follow the
+  system only.
+- Context menus show key equivalents on the Mac too; the HIG keeps them to
+  the menu bar.
+- Sidebar rows have no icons.
+- Sheets have a title bar and a close button, which a Mac sheet doesn't.
+- Alerts don't show the app icon.
+- Increase Contrast isn't supported, and Reduce Transparency only in menus.
+- Book > Show Details never becomes Hide Details.
+- Citadel Help opens the README, which was cut from Windows for promising
+  help docs that don't exist.
