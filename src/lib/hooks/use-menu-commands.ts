@@ -22,7 +22,7 @@ import { useBookSelectionActions } from "@/lib/hooks/use-book-selection";
 import { useKeymap } from "@/lib/hooks/use-keymap";
 import { useLibrarySelection } from "@/lib/hooks/use-library-selection";
 import { useOpenSettings } from "@/lib/hooks/use-open-settings";
-import { useSidebarPosition } from "@/lib/hooks/use-sidebar-position";
+import { useSidebarNavigation } from "@/lib/hooks/use-sidebar-navigation";
 import { listen } from "@/lib/hooks/use-window-chrome-state";
 import { keyboardBusyAt, overlayOpen } from "@/lib/keyboard-owner";
 import type { KeyBinding } from "@/lib/keymap";
@@ -80,7 +80,7 @@ export const useMenuCommands = (): { addLibrary: AddLibraryFlow } => {
 	const platform = usePlatform();
 	const navigate = useNavigate();
 	const router = useRouter();
-	const { pathname, shelves, activePosition } = useSidebarPosition();
+	const { pathname, shelves, activePosition } = useSidebarNavigation();
 	const selectionActions = useBookSelectionActions();
 	const { activeLibrary, switchTo } = useLibrarySelection();
 	const addLibrary = useAddLibraryFlow();

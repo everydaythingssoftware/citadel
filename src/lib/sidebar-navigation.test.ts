@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, expectTypeOf, it } from "vitest";
 import { pageShortcuts } from "./app-shortcuts";
 import {
 	activeSidebarPosition,
@@ -36,6 +36,8 @@ describe("SIDEBAR_SECTIONS", () => {
 			tags: "/tags",
 			publishers: "/publishers",
 		});
+		expectTypeOf(GO_PATHS.allBooks).toEqualTypeOf<"/">();
+		expectTypeOf(GO_PATHS.authors).toEqualTypeOf<"/authors">();
 		expect(goLabel("allBooks")).toBe("All Books");
 		expect(goLabel("publishers")).toBe("Publishers");
 	});

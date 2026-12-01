@@ -21,22 +21,29 @@ export const SIDEBAR_SECTIONS = [
 	{ go: "publishers", path: "/publishers", label: "Publishers" },
 ] as const satisfies readonly SidebarSection[];
 
-type TListedGo = (typeof SIDEBAR_SECTIONS)[number]["go"];
-type TSectionPath = (typeof SIDEBAR_SECTIONS)[number]["path"];
+type TSidebarSection = (typeof SIDEBAR_SECTIONS)[number];
+
+/** Each Go item's own page: `GoPaths["authors"]` is "/authors". */
+export type GoPaths = {
+	[TSection in TSidebarSection as TSection["go"]]: TSection["path"];
+};
 
 // Every Go menu item (the Rust `GoDestination`) has a row.
-const everyGoListed: [Exclude<GoDestination, TListedGo>] extends [never]
+const everyGoListed: [Exclude<GoDestination, keyof GoPaths>] extends [never]
 	? true
 	: never = true;
 void everyGoListed;
 
-const sectionOf = (go: GoDestination) =>
-	SIDEBAR_SECTIONS.find((section) => section.go === go) ?? SIDEBAR_SECTIONS[0];
+const sectionOf = (go: GoDestination): TSidebarSection => {
+	const section = SIDEBAR_SECTIONS.find((candidate) => candidate.go === go);
+	if (section === undefined) throw new Error(`No sidebar section for ${go}`);
+	return section;
+};
 
 /** Where each Go item (⌘1 to ⌘5) leads. */
 export const GO_PATHS = Object.fromEntries(
 	SIDEBAR_SECTIONS.map(({ go, path }) => [go, path]),
-) as Record<GoDestination, TSectionPath>;
+) as GoPaths;
 
 /** A section's name, as its sidebar row and Go menu item write it. */
 export const goLabel = (go: GoDestination): string => sectionOf(go).label;

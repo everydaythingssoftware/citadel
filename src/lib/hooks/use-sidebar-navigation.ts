@@ -12,12 +12,12 @@ import { activeSidebarPosition } from "@/lib/sidebar-navigation";
 import { useLibraryView } from "@/stores/library-view/store";
 import { useSettings } from "@/stores/settings/store";
 
-export interface SidebarPosition {
+export interface SidebarNavigation {
 	pathname: string;
+	/** The route's tag/author/series/publisher filter, which a shelf sets. */
 	routeFilters: BookRouteFilters;
 	/** The open library's shelves, in sidebar order. */
 	shelves: SmartShelf[];
-	activeShelfId: string | null;
 	/**
 	 * The item showing, by display position (sections, then shelves), or -1.
 	 * The sidebar highlights it; ⌃Tab steps from it.
@@ -25,8 +25,11 @@ export interface SidebarPosition {
 	activePosition: number;
 }
 
-/** Which sidebar item is showing, from the route and the open shelf. */
-export const useSidebarPosition = (): SidebarPosition => {
+/**
+ * The sidebar's items and which one is showing, from the route and the open
+ * shelf: what the sidebar draws and the keys that walk it both read.
+ */
+export const useSidebarNavigation = (): SidebarNavigation => {
 	const { pathname, search } = useRouterState({
 		select: (state) => state.location,
 	});
@@ -50,7 +53,6 @@ export const useSidebarPosition = (): SidebarPosition => {
 		pathname,
 		routeFilters,
 		shelves,
-		activeShelfId,
 		activePosition: activeSidebarPosition({ pathname, openShelfIndex }),
 	};
 };

@@ -21,7 +21,7 @@ import {
 	useShelfRename,
 } from "@/lib/hooks/use-shelf-actions";
 import { useShortcutHints } from "@/lib/hooks/use-shortcut-hints";
-import { useSidebarPosition } from "@/lib/hooks/use-sidebar-position";
+import { useSidebarNavigation } from "@/lib/hooks/use-sidebar-navigation";
 import { useUpdateNotice } from "@/lib/hooks/use-update-notice";
 import { usesCommandKey } from "@/lib/keymap";
 import { none, type Option, some } from "@/lib/option";
@@ -95,7 +95,7 @@ export const useSidebarModel = (): Option<SidebarModel> => {
 		routeFilters,
 		shelves: smartShelves,
 		activePosition,
-	} = useSidebarPosition();
+	} = useSidebarNavigation();
 	const navigate = useNavigate();
 	const platform = usePlatform();
 	const onOpenSettings = useOpenSettings();
