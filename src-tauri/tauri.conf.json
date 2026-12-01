@@ -37,17 +37,21 @@
     "linux": {
       "deb": {
         "depends": [],
-        "recommends": ["poppler-utils"]
+        "recommends": [
+          "poppler-utils"
+        ]
       },
       "rpm": {
-        "recommends": ["poppler-utils"]
+        "recommends": [
+          "poppler-utils"
+        ]
       }
     },
     "createUpdaterArtifacts": false
   },
   "productName": "Citadel",
   "mainBinaryName": "Citadel",
-  "version": "0.7.2",
+  "version": "0.8.0",
   "identifier": "software.everydaythings.citadel",
   "plugins": {
     "updater": {
