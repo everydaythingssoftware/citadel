@@ -28,7 +28,7 @@ import {
 import type { Option } from "@/lib/option";
 import type { OperatingSystem } from "@/lib/platform/os";
 import { formatChord } from "@/lib/app-shortcuts";
-import { sidebarItemDigit } from "@/lib/sidebar-navigation";
+import { shelfPosition, sidebarItemDigit } from "@/lib/sidebar-navigation";
 import { LibraryPicker } from "./LibraryPicker";
 import styles from "./Sidebar.module.css";
 
@@ -49,13 +49,6 @@ const ShortcutDigit = ({ position, os }: ShortcutDigitProps) => {
 		</RowAccessory>
 	);
 };
-
-const NAV_ITEMS = [
-	{ to: "/authors", label: "Authors" },
-	{ to: "/series", label: "Series" },
-	{ to: "/tags", label: "Tags" },
-	{ to: "/publishers", label: "Publishers" },
-] as const;
 
 export const Sidebar = () => {
 	const model = useSidebarModel();
@@ -122,9 +115,7 @@ export interface SidebarViewProps extends SidebarViewModel {
 
 export const SidebarView = ({
 	libraryHeader,
-	currentPathname,
-	isAllBooksActive,
-	onAllBooks,
+	sections,
 	shelves,
 	onOpenShelf,
 	rename,
@@ -142,25 +133,17 @@ export const SidebarView = ({
 			<div className={clsx(styles.sections, "ctd-scroller")}>
 				<div className={styles.section}>
 					{libraryHeader}
-					<Link
-						to="/"
-						className={styles.navLink}
-						data-active={isAllBooksActive || undefined}
-						onClick={onAllBooks}
-					>
-						<RowLabel>All Books</RowLabel>
-						{shortcutHints && <ShortcutDigit position={0} os={shortcutOs} />}
-					</Link>
-					{NAV_ITEMS.map(({ to, label }, index) => (
+					{sections.map(({ section, active, onSelect }, position) => (
 						<Link
-							key={to}
-							to={to}
+							key={section.go}
+							to={section.path}
 							className={styles.navLink}
-							data-active={currentPathname === to || undefined}
+							data-active={active || undefined}
+							onClick={onSelect}
 						>
-							<RowLabel>{label}</RowLabel>
+							<RowLabel>{section.label}</RowLabel>
 							{shortcutHints && (
-								<ShortcutDigit position={index + 1} os={shortcutOs} />
+								<ShortcutDigit position={position} os={shortcutOs} />
 							)}
 						</Link>
 					))}
@@ -175,9 +158,7 @@ export const SidebarView = ({
 								onOpen={() => onOpenShelf(row.shelf)}
 								rename={rename}
 								shortcutOs={shortcutOs}
-								shortcutPosition={
-									shortcutHints ? NAV_ITEMS.length + 1 + index : null
-								}
+								shortcutPosition={shortcutHints ? shelfPosition(index) : null}
 							/>
 						))}
 					</div>

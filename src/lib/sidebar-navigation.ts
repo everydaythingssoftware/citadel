@@ -1,24 +1,56 @@
 import type { GoDestination } from "@/bindings";
 import { type EditableTargetLike, isEditableTarget } from "@/lib/keymap";
 
+/** One of the library's sections: its Go menu item, page and sidebar row. */
+export interface SidebarSection {
+	go: GoDestination;
+	path: string;
+	label: string;
+}
+
+/**
+ * The library's sections, in sidebar order (⌘1…5). The sidebar's rows, the
+ * Go menu's pages, the shortcuts list and the keys that walk the sidebar all
+ * read this table.
+ */
+export const SIDEBAR_SECTIONS = [
+	{ go: "allBooks", path: "/", label: "All Books" },
+	{ go: "authors", path: "/authors", label: "Authors" },
+	{ go: "series", path: "/series", label: "Series" },
+	{ go: "tags", path: "/tags", label: "Tags" },
+	{ go: "publishers", path: "/publishers", label: "Publishers" },
+] as const satisfies readonly SidebarSection[];
+
+type TListedGo = (typeof SIDEBAR_SECTIONS)[number]["go"];
+type TSectionPath = (typeof SIDEBAR_SECTIONS)[number]["path"];
+
+// Every Go menu item (the Rust `GoDestination`) has a row.
+const everyGoListed: [Exclude<GoDestination, TListedGo>] extends [never]
+	? true
+	: never = true;
+void everyGoListed;
+
+const sectionOf = (go: GoDestination) =>
+	SIDEBAR_SECTIONS.find((section) => section.go === go) ?? SIDEBAR_SECTIONS[0];
+
+/** Where each Go item (⌘1 to ⌘5) leads. */
+export const GO_PATHS = Object.fromEntries(
+	SIDEBAR_SECTIONS.map(({ go, path }) => [go, path]),
+) as Record<GoDestination, TSectionPath>;
+
+/** A section's name, as its sidebar row and Go menu item write it. */
+export const goLabel = (go: GoDestination): string => sectionOf(go).label;
+
 /**
  * The sidebar's items in display order, for the keys that walk it: the
- * library's sections (the Go menu's, ⌘1…5), then its shelves.
+ * library's sections, then its shelves.
  */
 export type SidebarItem =
 	| { kind: "go"; go: GoDestination }
 	| { kind: "shelf"; index: number };
 
-export const SIDEBAR_SECTIONS: readonly GoDestination[] = [
-	"allBooks",
-	"authors",
-	"series",
-	"tags",
-	"publishers",
-];
-
 export const sidebarItems = (shelfCount: number): SidebarItem[] => [
-	...SIDEBAR_SECTIONS.map((go) => ({ kind: "go" as const, go })),
+	...SIDEBAR_SECTIONS.map(({ go }) => ({ kind: "go" as const, go })),
 	...Array.from({ length: shelfCount }, (_, index) => ({
 		kind: "shelf" as const,
 		index,
@@ -29,31 +61,33 @@ export const sidebarItems = (shelfCount: number): SidebarItem[] => [
 export const sidebarItemDigit = (position: number): number | null =>
 	position >= 0 && position < 9 ? position + 1 : null;
 
-const SECTION_PATHS: Record<string, GoDestination> = {
-	"/": "allBooks",
-	"/authors": "authors",
-	"/series": "series",
-	"/tags": "tags",
-	"/publishers": "publishers",
-};
+/** A shelf's display position, after the sections. */
+export const shelfPosition = (index: number): number =>
+	SIDEBAR_SECTIONS.length + index;
 
 /**
  * The item showing now, by display position, or -1 when none is (Settings).
- * A book opened from the grid still belongs to All Books.
+ * A book opened from the grid still belongs to All Books, unless a shelf is
+ * open; then neither is highlighted.
  */
 export const activeSidebarPosition = ({
 	pathname,
-	activeShelfIndex,
+	openShelfIndex,
 }: {
 	pathname: string;
-	/** The open shelf among the sidebar's, -1 when none is open. */
-	activeShelfIndex: number;
+	/**
+	 * The open shelf: its index among the sidebar's while its filter is the
+	 * route's, -1 while it isn't (or isn't listed), null when none is open.
+	 */
+	openShelfIndex: number | null;
 }): number => {
-	if (pathname === "/" && activeShelfIndex >= 0)
-		return SIDEBAR_SECTIONS.length + activeShelfIndex;
-	if (pathname.startsWith("/books/")) return 0;
-	const section = SECTION_PATHS[pathname];
-	return section === undefined ? -1 : SIDEBAR_SECTIONS.indexOf(section);
+	if (pathname === "/" || pathname.startsWith("/books/")) {
+		if (openShelfIndex === null) return 0;
+		return pathname === "/" && openShelfIndex >= 0
+			? shelfPosition(openShelfIndex)
+			: -1;
+	}
+	return SIDEBAR_SECTIONS.findIndex((section) => section.path === pathname);
 };
 
 /**

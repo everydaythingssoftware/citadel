@@ -1,21 +1,62 @@
 import { describe, expect, it } from "vitest";
+import { pageShortcuts } from "./app-shortcuts";
 import {
 	activeSidebarPosition,
 	continuesHintHold,
 	endsHintHold,
+	GO_PATHS,
+	goLabel,
+	SIDEBAR_SECTIONS,
+	sidebarItemDigit,
 	startsHintHold,
 	stepSidebarPosition,
 } from "./sidebar-navigation";
 
+describe("SIDEBAR_SECTIONS", () => {
+	it("lists the sections in the order the menu bar numbers them", () => {
+		const goChords = pageShortcuts({ os: "windows", desktop: true }).flatMap(
+			({ command, chord }) =>
+				typeof command !== "string" && "go" in command
+					? [[command.go, chord]]
+					: [],
+		);
+		expect(goChords).toEqual(
+			SIDEBAR_SECTIONS.map(({ go }, position) => [
+				go,
+				`mod+${sidebarItemDigit(position)}`,
+			]),
+		);
+	});
+
+	it("gives each section its own page and name", () => {
+		expect(GO_PATHS).toEqual({
+			allBooks: "/",
+			authors: "/authors",
+			series: "/series",
+			tags: "/tags",
+			publishers: "/publishers",
+		});
+		expect(goLabel("allBooks")).toBe("All Books");
+		expect(goLabel("publishers")).toBe("Publishers");
+	});
+});
+
 describe("activeSidebarPosition", () => {
+	const at = (pathname: string, openShelfIndex: number | null = null) =>
+		activeSidebarPosition({ pathname, openShelfIndex });
+
 	it("finds the section showing, a book counting as All Books, an open shelf after the sections", () => {
-		const at = (pathname: string, activeShelfIndex = -1) =>
-			activeSidebarPosition({ pathname, activeShelfIndex });
 		expect(at("/")).toBe(0);
 		expect(at("/books/12")).toBe(0);
 		expect(at("/tags")).toBe(3);
 		expect(at("/settings")).toBe(-1);
 		expect(at("/", 1)).toBe(6);
+	});
+
+	it("highlights nothing while a shelf is open but not showing", () => {
+		expect(at("/books/12", 1)).toBe(-1);
+		expect(at("/", -1)).toBe(-1);
+		expect(at("/authors", 1)).toBe(1);
 	});
 });
 

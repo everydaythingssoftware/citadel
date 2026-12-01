@@ -1,4 +1,3 @@
-import type { GoDestination } from "@/bindings";
 import {
 	boundShortcuts,
 	formatChord,
@@ -9,6 +8,7 @@ import {
 	windowShortcuts,
 } from "@/lib/app-shortcuts";
 import { revealLabel } from "@/lib/book-file-actions";
+import { goLabel } from "@/lib/sidebar-navigation";
 
 /** ⌘S / Ctrl+S in the book editor, on every platform. */
 export const EDITOR_SAVE_CHORD = "mod+s";
@@ -26,14 +26,6 @@ export interface ShortcutGroup {
 	title: string;
 	rows: ShortcutRow[];
 }
-
-const GO_LABELS: Record<GoDestination, string> = {
-	allBooks: "All Books",
-	authors: "Authors",
-	series: "Series",
-	tags: "Tags",
-	publishers: "Publishers",
-};
 
 type TCommandName = Extract<TShortcutCommand, string>;
 
@@ -86,7 +78,7 @@ const commandLabel = (
 	fileManagerName: string,
 ): string | undefined => {
 	if (typeof command !== "string")
-		return "go" in command ? `Go to ${GO_LABELS[command.go]}` : undefined;
+		return "go" in command ? `Go to ${goLabel(command.go)}` : undefined;
 	if (command === "book-show-in-file-manager")
 		return revealLabel(fileManagerName);
 	return COMMAND_LABELS[command];
