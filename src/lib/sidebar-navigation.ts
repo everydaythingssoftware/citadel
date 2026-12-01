@@ -3,7 +3,7 @@ import { type EditableTargetLike, isEditableTarget } from "@/lib/keymap";
 
 /** One of the library's sections: its Go menu item, page and sidebar row. */
 export interface SidebarSection {
-	go: GoDestination;
+	id: GoDestination;
 	path: string;
 	label: string;
 }
@@ -14,50 +14,52 @@ export interface SidebarSection {
  * read this table.
  */
 export const SIDEBAR_SECTIONS = [
-	{ go: "allBooks", path: "/", label: "All Books" },
-	{ go: "authors", path: "/authors", label: "Authors" },
-	{ go: "series", path: "/series", label: "Series" },
-	{ go: "tags", path: "/tags", label: "Tags" },
-	{ go: "publishers", path: "/publishers", label: "Publishers" },
+	{ id: "allBooks", path: "/", label: "All Books" },
+	{ id: "authors", path: "/authors", label: "Authors" },
+	{ id: "series", path: "/series", label: "Series" },
+	{ id: "tags", path: "/tags", label: "Tags" },
+	{ id: "publishers", path: "/publishers", label: "Publishers" },
 ] as const satisfies readonly SidebarSection[];
 
 type TSidebarSection = (typeof SIDEBAR_SECTIONS)[number];
 
-/** Each Go item's own page: `GoPaths["authors"]` is "/authors". */
-export type GoPaths = {
-	[TSection in TSidebarSection as TSection["go"]]: TSection["path"];
+/** Each section's own page: `SectionPaths["authors"]` is "/authors". */
+export type SectionPaths = {
+	[TSection in TSidebarSection as TSection["id"]]: TSection["path"];
 };
 
 // Every Go menu item (the Rust `GoDestination`) has a row.
-const everyGoListed: [Exclude<GoDestination, keyof GoPaths>] extends [never]
+const everySectionListed: [Exclude<GoDestination, keyof SectionPaths>] extends [
+	never,
+]
 	? true
 	: never = true;
-void everyGoListed;
+void everySectionListed;
 
-const sectionOf = (go: GoDestination): TSidebarSection => {
-	const section = SIDEBAR_SECTIONS.find((candidate) => candidate.go === go);
-	if (section === undefined) throw new Error(`No sidebar section for ${go}`);
+const sectionOf = (id: GoDestination): TSidebarSection => {
+	const section = SIDEBAR_SECTIONS.find((candidate) => candidate.id === id);
+	if (section === undefined) throw new Error(`No sidebar section for ${id}`);
 	return section;
 };
 
-/** Where each Go item (⌘1 to ⌘5) leads. */
-export const GO_PATHS = Object.fromEntries(
-	SIDEBAR_SECTIONS.map(({ go, path }) => [go, path]),
-) as GoPaths;
+/** Where each section (⌘1 to ⌘5) leads. */
+export const SECTION_PATHS = Object.fromEntries(
+	SIDEBAR_SECTIONS.map(({ id, path }) => [id, path]),
+) as SectionPaths;
 
 /** A section's name, as its sidebar row and Go menu item write it. */
-export const goLabel = (go: GoDestination): string => sectionOf(go).label;
+export const sectionLabel = (id: GoDestination): string => sectionOf(id).label;
 
 /**
  * The sidebar's items in display order, for the keys that walk it: the
  * library's sections, then its shelves.
  */
 export type SidebarItem =
-	| { kind: "go"; go: GoDestination }
+	| { kind: "section"; id: GoDestination }
 	| { kind: "shelf"; index: number };
 
 export const sidebarItems = (shelfCount: number): SidebarItem[] => [
-	...SIDEBAR_SECTIONS.map(({ go }) => ({ kind: "go" as const, go })),
+	...SIDEBAR_SECTIONS.map(({ id }) => ({ kind: "section" as const, id })),
 	...Array.from({ length: shelfCount }, (_, index) => ({
 		kind: "shelf" as const,
 		index,

@@ -190,7 +190,7 @@ export const useSidebarModel = (): Option<SidebarModel> => {
 			sections: SIDEBAR_SECTIONS.map((section, position) => ({
 				section,
 				active: activePosition === position,
-				...(section.go === "allBooks" && { onSelect: resetToAllBooks }),
+				...(section.id === "allBooks" && { onSelect: resetToAllBooks }),
 			})),
 			shelves: smartShelves.map((shelf, index) => ({
 				shelf,

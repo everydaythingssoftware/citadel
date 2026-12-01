@@ -4,9 +4,9 @@ import {
 	activeSidebarPosition,
 	continuesHintHold,
 	endsHintHold,
-	GO_PATHS,
-	goLabel,
+	SECTION_PATHS,
 	SIDEBAR_SECTIONS,
+	sectionLabel,
 	sidebarItemDigit,
 	startsHintHold,
 	stepSidebarPosition,
@@ -21,25 +21,25 @@ describe("SIDEBAR_SECTIONS", () => {
 					: [],
 		);
 		expect(goChords).toEqual(
-			SIDEBAR_SECTIONS.map(({ go }, position) => [
-				go,
+			SIDEBAR_SECTIONS.map(({ id }, position) => [
+				id,
 				`mod+${sidebarItemDigit(position)}`,
 			]),
 		);
 	});
 
 	it("gives each section its own page and name", () => {
-		expect(GO_PATHS).toEqual({
+		expect(SECTION_PATHS).toEqual({
 			allBooks: "/",
 			authors: "/authors",
 			series: "/series",
 			tags: "/tags",
 			publishers: "/publishers",
 		});
-		expectTypeOf(GO_PATHS.allBooks).toEqualTypeOf<"/">();
-		expectTypeOf(GO_PATHS.authors).toEqualTypeOf<"/authors">();
-		expect(goLabel("allBooks")).toBe("All Books");
-		expect(goLabel("publishers")).toBe("Publishers");
+		expectTypeOf(SECTION_PATHS.allBooks).toEqualTypeOf<"/">();
+		expectTypeOf(SECTION_PATHS.authors).toEqualTypeOf<"/authors">();
+		expect(sectionLabel("allBooks")).toBe("All Books");
+		expect(sectionLabel("publishers")).toBe("Publishers");
 	});
 });
 

@@ -135,7 +135,7 @@ export const SidebarView = ({
 					{libraryHeader}
 					{sections.map(({ section, active, onSelect }, position) => (
 						<Link
-							key={section.go}
+							key={section.id}
 							to={section.path}
 							className={styles.navLink}
 							data-active={active || undefined}

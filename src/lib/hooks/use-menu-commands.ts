@@ -30,7 +30,7 @@ import { appUndo, isBookCommand, selectAllOwner } from "@/lib/menu-commands";
 import { usePlatform } from "@/lib/platform/context";
 import { shelfRouteFilters } from "@/lib/shelves";
 import {
-	GO_PATHS,
+	SECTION_PATHS,
 	sidebarItems,
 	stepSidebarPosition,
 } from "@/lib/sidebar-navigation";
@@ -98,7 +98,7 @@ export const useMenuCommands = (): { addLibrary: AddLibraryFlow } => {
 		const target =
 			items[stepSidebarPosition(activePosition, items.length, step)];
 		if (target === undefined) return;
-		if (target.kind === "go") run({ go: target.go });
+		if (target.kind === "section") run({ go: target.id });
 		else openShelf(target.index);
 	};
 
@@ -111,8 +111,8 @@ export const useMenuCommands = (): { addLibrary: AddLibraryFlow } => {
 	};
 
 	const toBooks = () => {
-		if (pathname !== GO_PATHS.allBooks)
-			void navigate({ to: GO_PATHS.allBooks });
+		if (pathname !== SECTION_PATHS.allBooks)
+			void navigate({ to: SECTION_PATHS.allBooks });
 	};
 
 	const run = (command: TShortcutCommand) => {
@@ -127,8 +127,8 @@ export const useMenuCommands = (): { addLibrary: AddLibraryFlow } => {
 				// All Books also clears the search and shelf, like the sidebar link.
 				if (command.go === "allBooks") {
 					useLibraryView.getState().resetToAllBooks();
-					void navigate({ to: GO_PATHS.allBooks, search: {} });
-				} else void navigate({ to: GO_PATHS[command.go] });
+					void navigate({ to: SECTION_PATHS.allBooks, search: {} });
+				} else void navigate({ to: SECTION_PATHS[command.go] });
 			} else void switchTo(command.switchLibrary);
 			return;
 		}
@@ -205,7 +205,8 @@ export const useMenuCommands = (): { addLibrary: AddLibraryFlow } => {
 				return {
 					allowInEditable: true,
 					when: () =>
-						!overlayOpen() && (env.desktop || pathname === GO_PATHS.allBooks),
+						!overlayOpen() &&
+						(env.desktop || pathname === SECTION_PATHS.allBooks),
 				};
 			case "go-back":
 			case "go-forward":
