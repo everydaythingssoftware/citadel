@@ -8,7 +8,7 @@ import {
 	windowShortcuts,
 } from "@/lib/app-shortcuts";
 import { revealLabel } from "@/lib/book-file-actions";
-import { sectionLabel } from "@/lib/sidebar-navigation";
+import { sidebarRouteLabel } from "@/lib/sidebar-navigation";
 
 /** ⌘S / Ctrl+S in the book editor, on every platform. */
 export const EDITOR_SAVE_CHORD = "mod+s";
@@ -78,7 +78,9 @@ const commandLabel = (
 	fileManagerName: string,
 ): string | undefined => {
 	if (typeof command !== "string")
-		return "go" in command ? `Go to ${sectionLabel(command.go)}` : undefined;
+		return "go" in command
+			? `Go to ${sidebarRouteLabel(command.go)}`
+			: undefined;
 	if (command === "book-show-in-file-manager")
 		return revealLabel(fileManagerName);
 	return COMMAND_LABELS[command];
@@ -137,7 +139,7 @@ export const shortcutGroups = (
 		return chords.length > 0 ? [{ group: "Navigation", action, chords }] : [];
 	};
 
-	// One row for the whole run: sections, then shelves (⌘1 to ⌘9).
+	// One row for the whole run: route items, then shelves (⌘1 to ⌘9).
 	const firstGo = goRows[0]?.chords[0];
 	const lastGo = lastShelf?.chord ?? goRows.at(-1)?.chords[0];
 	const rows: ListedRow[] = [

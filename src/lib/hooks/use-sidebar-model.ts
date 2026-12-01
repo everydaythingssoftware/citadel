@@ -30,16 +30,16 @@ import type { OperatingSystem } from "@/lib/platform/os";
 import type { SmartShelf } from "@/lib/platform/settings/types";
 import { shelfLeftRoute, shelfRouteFilters } from "@/lib/shelves";
 import {
-	SIDEBAR_SECTIONS,
-	type SidebarSection,
+	SIDEBAR_ROUTES,
+	type SidebarRoute,
 	shelfPosition,
 } from "@/lib/sidebar-navigation";
 import { LibraryState, useLibraryState } from "@/stores/library/store";
 import { useLibraryView } from "@/stores/library-view/store";
 import { useSettings } from "@/stores/settings/store";
 
-export interface SidebarSectionRow {
-	section: SidebarSection;
+export interface SidebarRouteRow {
+	route: SidebarRoute;
 	active: boolean;
 	/** Clicking All Books also clears the search and the shelf. */
 	onSelect?: () => void;
@@ -60,7 +60,7 @@ export interface SidebarUpdateNotice {
 }
 
 export interface SidebarViewModel {
-	sections: SidebarSectionRow[];
+	routes: SidebarRouteRow[];
 	shelves: SidebarShelf[];
 	onOpenShelf: (shelf: SmartShelf) => void;
 	rename: ShelfRenameActions;
@@ -187,10 +187,10 @@ export const useSidebarModel = (): Option<SidebarModel> => {
 
 	return some({
 		view: {
-			sections: SIDEBAR_SECTIONS.map((section, position) => ({
-				section,
+			routes: SIDEBAR_ROUTES.map((route, position) => ({
+				route,
 				active: activePosition === position,
-				...(section.id === "allBooks" && { onSelect: resetToAllBooks }),
+				...(route.id === "allBooks" && { onSelect: resetToAllBooks }),
 			})),
 			shelves: smartShelves.map((shelf, index) => ({
 				shelf,

@@ -29,10 +29,7 @@ describe("shortcutGroups", () => {
 			"Ctrl+Page Up",
 			"Ctrl+Shift+Tab",
 		]);
-		expect(keysOf(groups, "Go to sidebar item")).toEqual([
-			"Ctrl+1",
-			"Ctrl+9",
-		]);
+		expect(keysOf(groups, "Go to sidebar item")).toEqual(["Ctrl+1", "Ctrl+9"]);
 		expect(keysOf(groups, "Redo")).toEqual(["Ctrl+Shift+Z", "Ctrl+Y"]);
 		expect(keysOf(groups, "Show in Explorer")).toEqual(["Ctrl+Shift+R"]);
 		expect(keysOf(groups, "Close Settings")).toEqual(["Ctrl+W"]);

@@ -4,16 +4,16 @@ import {
 	activeSidebarPosition,
 	continuesHintHold,
 	endsHintHold,
-	SECTION_PATHS,
-	SIDEBAR_SECTIONS,
-	sectionLabel,
+	SIDEBAR_ROUTE_PATHS,
+	SIDEBAR_ROUTES,
+	sidebarRouteLabel,
 	sidebarItemDigit,
 	startsHintHold,
 	stepSidebarPosition,
 } from "./sidebar-navigation";
 
-describe("SIDEBAR_SECTIONS", () => {
-	it("lists the sections in the order the menu bar numbers them", () => {
+describe("SIDEBAR_ROUTES", () => {
+	it("lists the route items in the order the menu bar numbers them", () => {
 		const goChords = pageShortcuts({ os: "windows", desktop: true }).flatMap(
 			({ command, chord }) =>
 				typeof command !== "string" && "go" in command
@@ -21,25 +21,25 @@ describe("SIDEBAR_SECTIONS", () => {
 					: [],
 		);
 		expect(goChords).toEqual(
-			SIDEBAR_SECTIONS.map(({ id }, position) => [
+			SIDEBAR_ROUTES.map(({ id }, position) => [
 				id,
 				`mod+${sidebarItemDigit(position)}`,
 			]),
 		);
 	});
 
-	it("gives each section its own page and name", () => {
-		expect(SECTION_PATHS).toEqual({
+	it("gives each route item its own path and name", () => {
+		expect(SIDEBAR_ROUTE_PATHS).toEqual({
 			allBooks: "/",
 			authors: "/authors",
 			series: "/series",
 			tags: "/tags",
 			publishers: "/publishers",
 		});
-		expectTypeOf(SECTION_PATHS.allBooks).toEqualTypeOf<"/">();
-		expectTypeOf(SECTION_PATHS.authors).toEqualTypeOf<"/authors">();
-		expect(sectionLabel("allBooks")).toBe("All Books");
-		expect(sectionLabel("publishers")).toBe("Publishers");
+		expectTypeOf(SIDEBAR_ROUTE_PATHS.allBooks).toEqualTypeOf<"/">();
+		expectTypeOf(SIDEBAR_ROUTE_PATHS.authors).toEqualTypeOf<"/authors">();
+		expect(sidebarRouteLabel("allBooks")).toBe("All Books");
+		expect(sidebarRouteLabel("publishers")).toBe("Publishers");
 	});
 });
 
@@ -47,7 +47,7 @@ describe("activeSidebarPosition", () => {
 	const at = (pathname: string, openShelfIndex: number | null = null) =>
 		activeSidebarPosition({ pathname, openShelfIndex });
 
-	it("finds the section showing, a book counting as All Books, an open shelf after the sections", () => {
+	it("finds the item showing, a book counting as All Books, an open shelf after the route items", () => {
 		expect(at("/")).toBe(0);
 		expect(at("/books/12")).toBe(0);
 		expect(at("/tags")).toBe(3);

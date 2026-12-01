@@ -2,7 +2,7 @@ import type { AppUndo, MenuSelectAll } from "@/bindings";
 import type { TShortcutCommand } from "@/lib/app-shortcuts";
 import { BOOK_COMMAND, type TBookCommand } from "@/lib/book-menu";
 import type { Option } from "@/lib/option";
-import { SECTION_PATHS } from "@/lib/sidebar-navigation";
+import { SIDEBAR_ROUTE_PATHS } from "@/lib/sidebar-navigation";
 import { redoTitle, type UndoHistory, undoTitle } from "@/lib/undo-history";
 import type { OpenBookEditor } from "@/stores/book-editor/store";
 
@@ -40,4 +40,6 @@ export const selectAllOwner = (
 	keyboardBusy: boolean,
 	pathname: string,
 ): MenuSelectAll =>
-	!keyboardBusy && pathname === SECTION_PATHS.allBooks ? "books" : "native";
+	!keyboardBusy && pathname === SIDEBAR_ROUTE_PATHS.allBooks
+		? "books"
+		: "native";

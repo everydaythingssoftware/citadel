@@ -1,65 +1,66 @@
 import type { GoDestination } from "@/bindings";
 import { type EditableTargetLike, isEditableTarget } from "@/lib/keymap";
 
-/** One of the library's sections: its Go menu item, page and sidebar row. */
-export interface SidebarSection {
+/** A sidebar item that opens a route: its Go menu item, path and name. */
+export interface SidebarRoute {
 	id: GoDestination;
 	path: string;
 	label: string;
 }
 
 /**
- * The library's sections, in sidebar order (⌘1…5). The sidebar's rows, the
+ * The sidebar's route items, in order (⌘1…5). The sidebar's rows, the
  * Go menu's pages, the shortcuts list and the keys that walk the sidebar all
  * read this table.
  */
-export const SIDEBAR_SECTIONS = [
+export const SIDEBAR_ROUTES = [
 	{ id: "allBooks", path: "/", label: "All Books" },
 	{ id: "authors", path: "/authors", label: "Authors" },
 	{ id: "series", path: "/series", label: "Series" },
 	{ id: "tags", path: "/tags", label: "Tags" },
 	{ id: "publishers", path: "/publishers", label: "Publishers" },
-] as const satisfies readonly SidebarSection[];
+] as const satisfies readonly SidebarRoute[];
 
-type TSidebarSection = (typeof SIDEBAR_SECTIONS)[number];
+type TSidebarRoute = (typeof SIDEBAR_ROUTES)[number];
 
-/** Each section's own page: `SectionPaths["authors"]` is "/authors". */
-export type SectionPaths = {
-	[TSection in TSidebarSection as TSection["id"]]: TSection["path"];
+/** Each route item's path: `SidebarRoutePaths["authors"]` is "/authors". */
+export type SidebarRoutePaths = {
+	[TRoute in TSidebarRoute as TRoute["id"]]: TRoute["path"];
 };
 
 // Every Go menu item (the Rust `GoDestination`) has a row.
-const everySectionListed: [Exclude<GoDestination, keyof SectionPaths>] extends [
-	never,
-]
+const everyRouteListed: [
+	Exclude<GoDestination, keyof SidebarRoutePaths>,
+] extends [never]
 	? true
 	: never = true;
-void everySectionListed;
+void everyRouteListed;
 
-const sectionOf = (id: GoDestination): TSidebarSection => {
-	const section = SIDEBAR_SECTIONS.find((candidate) => candidate.id === id);
-	if (section === undefined) throw new Error(`No sidebar section for ${id}`);
-	return section;
+const routeOf = (id: GoDestination): TSidebarRoute => {
+	const route = SIDEBAR_ROUTES.find((candidate) => candidate.id === id);
+	if (route === undefined) throw new Error(`No sidebar route for ${id}`);
+	return route;
 };
 
-/** Where each section (⌘1 to ⌘5) leads. */
-export const SECTION_PATHS = Object.fromEntries(
-	SIDEBAR_SECTIONS.map(({ id, path }) => [id, path]),
-) as SectionPaths;
+/** Where each route item (⌘1 to ⌘5) leads. */
+export const SIDEBAR_ROUTE_PATHS = Object.fromEntries(
+	SIDEBAR_ROUTES.map(({ id, path }) => [id, path]),
+) as SidebarRoutePaths;
 
-/** A section's name, as its sidebar row and Go menu item write it. */
-export const sectionLabel = (id: GoDestination): string => sectionOf(id).label;
+/** A route item's name, as its sidebar row and Go menu item write it. */
+export const sidebarRouteLabel = (id: GoDestination): string =>
+	routeOf(id).label;
 
 /**
  * The sidebar's items in display order, for the keys that walk it: the
- * library's sections, then its shelves.
+ * route items, then the shelves. Only how each opens differs.
  */
 export type SidebarItem =
-	| { kind: "section"; id: GoDestination }
+	| { kind: "route"; id: GoDestination }
 	| { kind: "shelf"; index: number };
 
 export const sidebarItems = (shelfCount: number): SidebarItem[] => [
-	...SIDEBAR_SECTIONS.map(({ id }) => ({ kind: "section" as const, id })),
+	...SIDEBAR_ROUTES.map(({ id }) => ({ kind: "route" as const, id })),
 	...Array.from({ length: shelfCount }, (_, index) => ({
 		kind: "shelf" as const,
 		index,
@@ -70,9 +71,9 @@ export const sidebarItems = (shelfCount: number): SidebarItem[] => [
 export const sidebarItemDigit = (position: number): number | null =>
 	position >= 0 && position < 9 ? position + 1 : null;
 
-/** A shelf's display position, after the sections. */
+/** A shelf's display position, after the route items. */
 export const shelfPosition = (index: number): number =>
-	SIDEBAR_SECTIONS.length + index;
+	SIDEBAR_ROUTES.length + index;
 
 /**
  * The item showing now, by display position, or -1 when none is (Settings).
@@ -96,7 +97,7 @@ export const activeSidebarPosition = ({
 			? shelfPosition(openShelfIndex)
 			: -1;
 	}
-	return SIDEBAR_SECTIONS.findIndex((section) => section.path === pathname);
+	return SIDEBAR_ROUTES.findIndex((route) => route.path === pathname);
 };
 
 /**

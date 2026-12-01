@@ -91,7 +91,7 @@ const LibraryHeading = ({
 }: {
 	libraryMenu: Option<ContextMenuTarget>;
 }) => (
-	<h2 className={styles.sectionLabel}>
+	<h2 className={styles.sidebarRouteLabel}>
 		{libraryMenu.isSome ? (
 			<button
 				type="button"
@@ -115,7 +115,7 @@ export interface SidebarViewProps extends SidebarViewModel {
 
 export const SidebarView = ({
 	libraryHeader,
-	sections,
+	routes,
 	shelves,
 	onOpenShelf,
 	rename,
@@ -133,15 +133,15 @@ export const SidebarView = ({
 			<div className={clsx(styles.sections, "ctd-scroller")}>
 				<div className={styles.section}>
 					{libraryHeader}
-					{sections.map(({ section, active, onSelect }, position) => (
+					{routes.map(({ route, active, onSelect }, position) => (
 						<Link
-							key={section.id}
-							to={section.path}
+							key={route.id}
+							to={route.path}
 							className={styles.navLink}
 							data-active={active || undefined}
 							onClick={onSelect}
 						>
-							<RowLabel>{section.label}</RowLabel>
+							<RowLabel>{route.label}</RowLabel>
 							{shortcutHints && (
 								<ShortcutDigit position={position} os={shortcutOs} />
 							)}
@@ -150,7 +150,7 @@ export const SidebarView = ({
 				</div>
 				{shelves.length > 0 && (
 					<div className={styles.section}>
-						<h2 className={styles.sectionLabel}>Shelves</h2>
+						<h2 className={styles.sidebarRouteLabel}>Shelves</h2>
 						{shelves.map((row, index) => (
 							<ShelfRow
 								key={row.shelf.id}

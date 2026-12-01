@@ -19,7 +19,7 @@ export interface SidebarNavigation {
 	/** The open library's shelves, in sidebar order. */
 	shelves: SmartShelf[];
 	/**
-	 * The item showing, by display position (sections, then shelves), or -1.
+	 * The item showing, by display position (route items, then shelves), or -1.
 	 * The sidebar highlights it; ⌃Tab steps from it.
 	 */
 	activePosition: number;

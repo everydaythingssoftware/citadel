@@ -30,7 +30,7 @@ import { appUndo, isBookCommand, selectAllOwner } from "@/lib/menu-commands";
 import { usePlatform } from "@/lib/platform/context";
 import { shelfRouteFilters } from "@/lib/shelves";
 import {
-	SECTION_PATHS,
+	SIDEBAR_ROUTE_PATHS,
 	sidebarItems,
 	stepSidebarPosition,
 } from "@/lib/sidebar-navigation";
@@ -92,13 +92,13 @@ export const useMenuCommands = (): { addLibrary: AddLibraryFlow } => {
 	/** The sidebar's nth shelf, in its order. */
 	const shelfAt = (index: number) => shelves[index];
 
-	/** Next or previous sidebar item (sections, then shelves), wrapping. */
+	/** Next or previous sidebar item (route items, then shelves), wrapping. */
 	const stepSidebar = (step: 1 | -1) => {
 		const items = sidebarItems(shelves.length);
 		const target =
 			items[stepSidebarPosition(activePosition, items.length, step)];
 		if (target === undefined) return;
-		if (target.kind === "section") run({ go: target.id });
+		if (target.kind === "route") run({ go: target.id });
 		else openShelf(target.index);
 	};
 
@@ -111,8 +111,8 @@ export const useMenuCommands = (): { addLibrary: AddLibraryFlow } => {
 	};
 
 	const toBooks = () => {
-		if (pathname !== SECTION_PATHS.allBooks)
-			void navigate({ to: SECTION_PATHS.allBooks });
+		if (pathname !== SIDEBAR_ROUTE_PATHS.allBooks)
+			void navigate({ to: SIDEBAR_ROUTE_PATHS.allBooks });
 	};
 
 	const run = (command: TShortcutCommand) => {
@@ -127,8 +127,8 @@ export const useMenuCommands = (): { addLibrary: AddLibraryFlow } => {
 				// All Books also clears the search and shelf, like the sidebar link.
 				if (command.go === "allBooks") {
 					useLibraryView.getState().resetToAllBooks();
-					void navigate({ to: SECTION_PATHS.allBooks, search: {} });
-				} else void navigate({ to: SECTION_PATHS[command.go] });
+					void navigate({ to: SIDEBAR_ROUTE_PATHS.allBooks, search: {} });
+				} else void navigate({ to: SIDEBAR_ROUTE_PATHS[command.go] });
 			} else void switchTo(command.switchLibrary);
 			return;
 		}
@@ -206,7 +206,7 @@ export const useMenuCommands = (): { addLibrary: AddLibraryFlow } => {
 					allowInEditable: true,
 					when: () =>
 						!overlayOpen() &&
-						(env.desktop || pathname === SECTION_PATHS.allBooks),
+						(env.desktop || pathname === SIDEBAR_ROUTE_PATHS.allBooks),
 				};
 			case "go-back":
 			case "go-forward":
