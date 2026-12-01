@@ -5,6 +5,7 @@ import {
 	KEYBOARD_SHORTCUT_SIZE,
 	KeyboardShortcut,
 } from "@/components/atoms/KeyboardShortcut";
+import { RowAccessory, RowLabel } from "@/components/atoms/RowAccessory";
 import { TablerLogout } from "@/components/icons/TablerLogout";
 import { SettingsButton } from "@/components/molecules/SettingsButton";
 import { UpdateNoticeRow } from "@/components/molecules/UpdateNoticeRow";
@@ -40,12 +41,12 @@ interface ShortcutDigitProps {
 const ShortcutDigit = ({ position, os }: ShortcutDigitProps) => {
 	const digit = sidebarItemDigit(position);
 	return digit === null ? null : (
-		<span className={styles.shortcutDigit} aria-hidden="true">
+		<RowAccessory aria-hidden>
 			<KeyboardShortcut
 				label={formatChord(`mod+${digit}`, os)}
 				size={KEYBOARD_SHORTCUT_SIZE.small}
 			/>
-		</span>
+		</RowAccessory>
 	);
 };
 
@@ -147,7 +148,7 @@ export const SidebarView = ({
 						data-active={isAllBooksActive || undefined}
 						onClick={onAllBooks}
 					>
-						All Books
+						<RowLabel>All Books</RowLabel>
 						{shortcutHints && <ShortcutDigit position={0} os={shortcutOs} />}
 					</Link>
 					{NAV_ITEMS.map(({ to, label }, index) => (
@@ -157,7 +158,7 @@ export const SidebarView = ({
 							className={styles.navLink}
 							data-active={currentPathname === to || undefined}
 						>
-							{label}
+							<RowLabel>{label}</RowLabel>
 							{shortcutHints && (
 								<ShortcutDigit position={index + 1} os={shortcutOs} />
 							)}
@@ -267,7 +268,7 @@ const ShelfRow = ({
 			onClick={onOpen}
 			{...keys}
 		>
-			<span className={styles.shelfName}>{shelf.name}</span>
+			<RowLabel>{shelf.name}</RowLabel>
 			{shortcutPosition !== null && (
 				<ShortcutDigit position={shortcutPosition} os={shortcutOs} />
 			)}
