@@ -155,8 +155,9 @@ without need.
 An icon never stands alone for an action. The words do the work, and the
 icon, if there is one, sits beside them.
 
-- "Add Book…" is a bordered text button in the toolbar. File rows say
-  "Open" and "Show in Finder" beside their glyphs.
+- "Add Book…" is a bordered text button in the toolbar. "Save as shelf…"
+  is words too, and folds to its bookmark only when the bar runs out of
+  room.
 - A shelf's Rename and Delete are a right-click menu, not a pair of icons
   on the row.
 - The exception is the sidebar toggle, which Apple's own apps show as a
@@ -173,9 +174,9 @@ accessible, it is the wrong design.
   `--ctd-bg`; keep it there when tuning the palette. Background-window
   chrome steps down but stays at 3:1.
 - State is never told by colour alone: a destructive menu item also says so
-  in its words, and a finished book is marked by more than its dim.
-- Everything works from the keyboard: the grid, the sidebar (⌘1…9, ⌃Tab),
-  panel edges (arrow keys, Home and End), and every menu command.
+  in its words.
+- The core flows work from the keyboard: the grid, the sidebar (⌘1…9,
+  ⌃Tab), panel edges (arrow keys, Home and End) and the menu's commands.
 - System settings are honoured: `prefers-reduced-motion` globally, the
   browser's text size through the root, and the Mac's "Show scroll bars".
 - Touch targets are the HIG's 44pt.
@@ -285,8 +286,9 @@ Where the code falls short of a principle. Don't treat these as precedent.
 - Context menus show key equivalents on macOS, where the HIG keeps them to
   the menu bar. They belong only where there is no menu bar (1, 4).
 - Book > Show Details never becomes Hide Details (1).
-- Icon-only buttons remain: an author row's Edit and Delete, which also
-  appear only on hover, and a sheet's close button (6, 10).
+- Icon-only buttons remain: a file row's Open and Show in Finder, an
+  author row's Edit and Delete (which also appear only on hover), and a
+  sheet's close button (6, 10).
 - On Windows and Linux, Mac habits still show: menus and alerts are generic
   or Mac-shaped, pop-up buttons have the Mac's chevrons, the window has no
   backdrop material, and text sizes are Apple's (4).
