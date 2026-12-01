@@ -212,25 +212,22 @@ Follow `docs/adr/0014-in-place-feedback.md` for when to ask at all.
 - macOS desktop has the full menu bar (Citadel · Library · Edit · Book ·
   View · Go · Window · Help, `src-tauri/src/menu/`). Each command's key
   equivalent is defined once there (`MENU_ACCELERATORS`, exported into
-  `src/bindings.ts`). The library window pushes the menu state in groups
-  (`MenuStateUpdate`: selection, view, libraries, undo, select all, update
-  notice), each when it changes (`useMenuBarSync`), and runs the menu's
-  commands through `useMenuCommands`. There the menu bar handles its own
-  chords and the page doesn't bind them again.
+  `src/bindings.ts`). The library window pushes the menu state as it
+  changes (`useMenuBarSync`) and runs the menu's commands through
+  `useMenuCommands`. There the menu bar handles its own chords and the page
+  doesn't bind them again.
 - Elsewhere the page binds the same chords (`src/lib/app-shortcuts.ts`, which
   reads the Rust table and adds only what Rust doesn't know). Windows and
   Linux desktop bind them all except Hide Sidebar. A browser keeps its own
-  chords (Ctrl/⌘+1…5, O, E, N, ⇧R, ","), so there only Undo, Redo, Find,
-  Show Details and Delete are bound. Menus show a chord only where it works,
+  chords, so there only those it doesn't claim are bound. Menus show a chord only where it works,
   as "⌘I" on macOS and "Ctrl+I" elsewhere. Keys that belong to one page
   (arrows, Return, Space and ⌘A in the grid, ⌘S in the book editor) live in
   that page's keymap.
 - Each platform gets its own conventions, not the Mac's spelled with Ctrl.
   `mod` is ⌘ alone on macOS (and iPad) and Ctrl alone elsewhere
   (`setChordPlatform` in `src/lib/keymap.ts`). Windows and Linux add their
-  own chords: Redo is also Ctrl+Y; Back and Forward are Alt+← / Alt+→ in the
-  app; Show Details is also Alt+Enter in the app; Delete deletes. Menus show
-  only the primary chord.
+  own chords (Ctrl+Y for Redo, Alt+← / Alt+→ for Back and Forward); menus
+  show only the primary chord.
 - The sidebar is numbered in display order: ⌘1…5 (Ctrl elsewhere) are the
   Go sections, ⌘6…9 the first four shelves (bound by the page, the Mac
   included, since the menu bar lists no shelves). ⌃Tab / ⌃⇧Tab walk it,
@@ -247,13 +244,9 @@ Follow `docs/adr/0014-in-place-feedback.md` for when to ask at all.
   is nothing to undo. A focused text field keeps its own typing undo, and
   the menu shows the native items.
 - Edit > Select All selects every book on the Books page, unless the focus
-  is in a text field, a sheet, an alert or a menu. Focus in the details
-  counts as the Books page. Once text there is being selected (a
-  description), Select All selects all of that text instead, as in a
-  read-only text view. In those places and on the other pages, the menu
-  shows the native item. ⌘A/Ctrl+A stays the grid's own key on every
-  platform (`PAGE_OWNED` in `src/lib/app-shortcuts.ts`), because the chrome
-  guard and the grid keymap decide what it selects.
+  is in a text field, a sheet, an alert or a menu; there, and on the other
+  pages, the menu shows the native item. ⌘A/Ctrl+A stays the grid's own key
+  on every platform (`PAGE_OWNED` in `src/lib/app-shortcuts.ts`).
 - Every action that changes the library either registers an undo entry or,
   if it can't be undone, clears the history, so Undo never reaches back
   across it. A new action picks a side deliberately.
