@@ -22,7 +22,7 @@ import { useBookSelectionActions } from "@/lib/hooks/use-book-selection";
 import { useKeymap } from "@/lib/hooks/use-keymap";
 import { useLibrarySelection } from "@/lib/hooks/use-library-selection";
 import { useOpenSettings } from "@/lib/hooks/use-open-settings";
-import { useSidebarNavigation } from "@/lib/hooks/use-sidebar-navigation";
+import { useSidebarNavigation } from "@/lib/hooks/use-sidebar-model";
 import { listen } from "@/lib/hooks/use-window-chrome-state";
 import { keyboardBusyAt, overlayOpen } from "@/lib/keyboard-owner";
 import type { KeyBinding } from "@/lib/keymap";
@@ -30,7 +30,7 @@ import { appUndo, isBookCommand, selectAllOwner } from "@/lib/menu-commands";
 import { usePlatform } from "@/lib/platform/context";
 import { shelfRouteFilters } from "@/lib/shelves";
 import {
-	SIDEBAR_ROUTE_PATHS,
+	SIDEBAR_ROUTES,
 	sidebarItems,
 	stepSidebarPosition,
 } from "@/lib/sidebar-navigation";
@@ -111,8 +111,8 @@ export const useMenuCommands = (): { addLibrary: AddLibraryFlow } => {
 	};
 
 	const toBooks = () => {
-		if (pathname !== SIDEBAR_ROUTE_PATHS.allBooks)
-			void navigate({ to: SIDEBAR_ROUTE_PATHS.allBooks });
+		if (pathname !== SIDEBAR_ROUTES.allBooks.path)
+			void navigate({ to: SIDEBAR_ROUTES.allBooks.path });
 	};
 
 	const run = (command: TShortcutCommand) => {
@@ -127,8 +127,8 @@ export const useMenuCommands = (): { addLibrary: AddLibraryFlow } => {
 				// All Books also clears the search and shelf, like the sidebar link.
 				if (command.go === "allBooks") {
 					useLibraryView.getState().resetToAllBooks();
-					void navigate({ to: SIDEBAR_ROUTE_PATHS.allBooks, search: {} });
-				} else void navigate({ to: SIDEBAR_ROUTE_PATHS[command.go] });
+					void navigate({ to: SIDEBAR_ROUTES.allBooks.path, search: {} });
+				} else void navigate({ to: SIDEBAR_ROUTES[command.go].path });
 			} else void switchTo(command.switchLibrary);
 			return;
 		}
@@ -206,7 +206,7 @@ export const useMenuCommands = (): { addLibrary: AddLibraryFlow } => {
 					allowInEditable: true,
 					when: () =>
 						!overlayOpen() &&
-						(env.desktop || pathname === SIDEBAR_ROUTE_PATHS.allBooks),
+						(env.desktop || pathname === SIDEBAR_ROUTES.allBooks.path),
 				};
 			case "go-back":
 			case "go-forward":

@@ -1,5 +1,6 @@
-import { useNavigate } from "@tanstack/react-router";
-import { useEffect } from "react";
+import type { GoDestination } from "@/bindings";
+import { useNavigate, useRouterState } from "@tanstack/react-router";
+import { useEffect, useMemo } from "react";
 import { shortcutEnvironment } from "@/lib/app-shortcuts";
 import type { ContextMenuEntry } from "@/lib/context-menu";
 import {
@@ -12,6 +13,7 @@ import {
 	useContextMenu,
 } from "@/lib/hooks/use-context-menu";
 import { useLibraryActionsMenu } from "@/lib/hooks/use-library-actions-menu";
+import { useLibrarySelection } from "@/lib/hooks/use-library-selection";
 import { useOpenSettings } from "@/lib/hooks/use-open-settings";
 import type { RemoveLibrary } from "@/lib/hooks/use-remove-library";
 import {
@@ -21,17 +23,23 @@ import {
 	useShelfRename,
 } from "@/lib/hooks/use-shelf-actions";
 import { useShortcutHints } from "@/lib/hooks/use-shortcut-hints";
-import { useSidebarNavigation } from "@/lib/hooks/use-sidebar-navigation";
 import { useUpdateNotice } from "@/lib/hooks/use-update-notice";
 import { usesCommandKey } from "@/lib/keymap";
 import { none, type Option, some } from "@/lib/option";
 import { usePlatform } from "@/lib/platform/context";
 import type { OperatingSystem } from "@/lib/platform/os";
 import type { SmartShelf } from "@/lib/platform/settings/types";
-import { shelfLeftRoute, shelfRouteFilters } from "@/lib/shelves";
 import {
+	routeFiltersFromSearch,
+	shelfInLibrary,
+	shelfLeftRoute,
+	shelfMatchesRoute,
+	shelfRouteFilters,
+} from "@/lib/shelves";
+import {
+	activeSidebarPosition,
+	SIDEBAR_ROUTE_IDS,
 	SIDEBAR_ROUTES,
-	type SidebarRoute,
 	shelfPosition,
 } from "@/lib/sidebar-navigation";
 import { LibraryState, useLibraryState } from "@/stores/library/store";
@@ -39,7 +47,9 @@ import { useLibraryView } from "@/stores/library-view/store";
 import { useSettings } from "@/stores/settings/store";
 
 export interface SidebarRouteRow {
-	route: SidebarRoute;
+	id: GoDestination;
+	path: string;
+	label: string;
 	active: boolean;
 	/** Clicking All Books also clears the search and the shelf. */
 	onSelect?: () => void;
@@ -86,6 +96,39 @@ export interface SidebarModel {
 	shelfDelete: ShelfDelete;
 	removeLibrary: RemoveLibrary;
 }
+
+/**
+ * The sidebar's items and which one is showing, from the route and the open
+ * shelf: what the sidebar draws and the keys that walk it both read.
+ */
+export const useSidebarNavigation = () => {
+	const { pathname, search } = useRouterState({
+		select: (state) => state.location,
+	});
+	const allShelves = useSettings((s) => s.smartShelves);
+	const libraryId = useLibrarySelection().activeLibrary?.id;
+	const shelves = useMemo(
+		() => allShelves.filter((shelf) => shelfInLibrary(shelf.filter, libraryId)),
+		[allShelves, libraryId],
+	);
+	const activeShelfId = useLibraryView((s) => s.activeShelfId);
+	const routeFilters = routeFiltersFromSearch(search);
+	const openShelfIndex =
+		activeShelfId === null
+			? null
+			: shelves.findIndex(
+					(shelf) =>
+						shelf.id === activeShelfId &&
+						shelfMatchesRoute(shelf.filter, routeFilters),
+				);
+	return {
+		pathname,
+		routeFilters,
+		shelves,
+		/** The item showing, by display position, or -1; ⌃Tab steps from it. */
+		activePosition: activeSidebarPosition({ pathname, openShelfIndex }),
+	};
+};
 
 /** Everything the library window's sidebar shows; none until a library is open. */
 export const useSidebarModel = (): Option<SidebarModel> => {
@@ -187,10 +230,11 @@ export const useSidebarModel = (): Option<SidebarModel> => {
 
 	return some({
 		view: {
-			routes: SIDEBAR_ROUTES.map((route, position) => ({
-				route,
+			routes: SIDEBAR_ROUTE_IDS.map((id, position) => ({
+				id,
+				...SIDEBAR_ROUTES[id],
 				active: activePosition === position,
-				...(route.id === "allBooks" && { onSelect: resetToAllBooks }),
+				...(id === "allBooks" && { onSelect: resetToAllBooks }),
 			})),
 			shelves: smartShelves.map((shelf, index) => ({
 				shelf,

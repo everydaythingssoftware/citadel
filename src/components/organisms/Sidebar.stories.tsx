@@ -14,7 +14,7 @@ import type {
 import { none, some } from "@/lib/option";
 import { PlatformProvider } from "@/lib/platform/context";
 import { createWebPlatform } from "@/lib/platform/create";
-import { SIDEBAR_ROUTES } from "@/lib/sidebar-navigation";
+import { SIDEBAR_ROUTE_IDS, SIDEBAR_ROUTES } from "@/lib/sidebar-navigation";
 import type { SmartShelf } from "@/lib/platform/settings/types";
 import { updateNoticeTitle } from "@/lib/updates/update-notice";
 import { SidebarView, type SidebarViewProps } from "./Sidebar";
@@ -41,13 +41,14 @@ const SHELVES: SidebarShelf[] = [
 
 /** The route rows, with the one at `activePath` highlighted; null for none. */
 const routeRows = (activePath: string | null): SidebarRouteRow[] =>
-	SIDEBAR_ROUTES.map((route) => ({
-		route,
-		active: route.path === activePath,
+	SIDEBAR_ROUTE_IDS.map((id) => ({
+		id,
+		...SIDEBAR_ROUTES[id],
+		active: SIDEBAR_ROUTES[id].path === activePath,
 	}));
 
 const BASE: SidebarViewProps = {
-	libraryHeader: <h2 className={styles.sidebarRouteLabel}>Library</h2>,
+	libraryHeader: <h2 className={styles.sectionLabel}>Library</h2>,
 	routes: routeRows("/authors"),
 	shelves: [],
 	onOpenShelf: noop,

@@ -8,7 +8,7 @@ import {
 	windowShortcuts,
 } from "@/lib/app-shortcuts";
 import { revealLabel } from "@/lib/book-file-actions";
-import { sidebarRouteLabel } from "@/lib/sidebar-navigation";
+import { SIDEBAR_ROUTES } from "@/lib/sidebar-navigation";
 
 /** ⌘S / Ctrl+S in the book editor, on every platform. */
 export const EDITOR_SAVE_CHORD = "mod+s";
@@ -79,7 +79,7 @@ const commandLabel = (
 ): string | undefined => {
 	if (typeof command !== "string")
 		return "go" in command
-			? `Go to ${sidebarRouteLabel(command.go)}`
+			? `Go to ${SIDEBAR_ROUTES[command.go].label}`
 			: undefined;
 	if (command === "book-show-in-file-manager")
 		return revealLabel(fileManagerName);

@@ -12,6 +12,7 @@ import {
 } from "./app-shortcuts";
 import { BOOK_COMMAND } from "./book-menu";
 import { none, some } from "./option";
+import { SIDEBAR_ROUTE_IDS } from "./sidebar-navigation";
 
 const macApp = { os: "macos", desktop: true } as const;
 const windowsApp = { os: "windows", desktop: true } as const;
@@ -110,19 +111,16 @@ describe("pageShortcuts", () => {
 		);
 	});
 
-	it("numbers Go the same everywhere it exists", () => {
+	it("numbers Go the same everywhere it exists, in the sidebar's order", () => {
 		const go = pageShortcuts(windowsApp).flatMap(({ command, chord }) =>
 			typeof command !== "string" && "go" in command
 				? [[command.go, chord]]
 				: [],
 		);
-		expect(go).toEqual([
-			["allBooks", "mod+1"],
-			["authors", "mod+2"],
-			["series", "mod+3"],
-			["tags", "mod+4"],
-			["publishers", "mod+5"],
-		]);
+		expect(go).toEqual(
+			SIDEBAR_ROUTE_IDS.map((id, position) => [id, `mod+${position + 1}`]),
+		);
+		expect(SIDEBAR_ROUTE_IDS[0]).toBe("allBooks");
 	});
 });
 

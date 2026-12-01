@@ -1,45 +1,17 @@
 import { describe, expect, expectTypeOf, it } from "vitest";
-import { pageShortcuts } from "./app-shortcuts";
 import {
 	activeSidebarPosition,
 	continuesHintHold,
 	endsHintHold,
-	SIDEBAR_ROUTE_PATHS,
 	SIDEBAR_ROUTES,
-	sidebarRouteLabel,
-	sidebarItemDigit,
 	startsHintHold,
 	stepSidebarPosition,
 } from "./sidebar-navigation";
 
 describe("SIDEBAR_ROUTES", () => {
-	it("lists the route items in the order the menu bar numbers them", () => {
-		const goChords = pageShortcuts({ os: "windows", desktop: true }).flatMap(
-			({ command, chord }) =>
-				typeof command !== "string" && "go" in command
-					? [[command.go, chord]]
-					: [],
-		);
-		expect(goChords).toEqual(
-			SIDEBAR_ROUTES.map(({ id }, position) => [
-				id,
-				`mod+${sidebarItemDigit(position)}`,
-			]),
-		);
-	});
-
-	it("gives each route item its own path and name", () => {
-		expect(SIDEBAR_ROUTE_PATHS).toEqual({
-			allBooks: "/",
-			authors: "/authors",
-			series: "/series",
-			tags: "/tags",
-			publishers: "/publishers",
-		});
-		expectTypeOf(SIDEBAR_ROUTE_PATHS.allBooks).toEqualTypeOf<"/">();
-		expectTypeOf(SIDEBAR_ROUTE_PATHS.authors).toEqualTypeOf<"/authors">();
-		expect(sidebarRouteLabel("allBooks")).toBe("All Books");
-		expect(sidebarRouteLabel("publishers")).toBe("Publishers");
+	it("keeps each route's exact path type", () => {
+		expectTypeOf(SIDEBAR_ROUTES.allBooks.path).toEqualTypeOf<"/">();
+		expectTypeOf(SIDEBAR_ROUTES.authors.path).toEqualTypeOf<"/authors">();
 	});
 });
 

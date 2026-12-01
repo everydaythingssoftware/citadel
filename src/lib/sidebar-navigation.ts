@@ -1,55 +1,21 @@
 import type { GoDestination } from "@/bindings";
 import { type EditableTargetLike, isEditableTarget } from "@/lib/keymap";
 
-/** A sidebar item that opens a route: its Go menu item, path and name. */
-export interface SidebarRoute {
-	id: GoDestination;
-	path: string;
-	label: string;
-}
-
 /**
- * The sidebar's route items, in order (⌘1…5). The sidebar's rows, the
- * Go menu's pages, the shortcuts list and the keys that walk the sidebar all
- * read this table.
+ * The sidebar's items that open a route, in order (⌘1…5): one for each Go
+ * menu item. The sidebar's rows, the Go menu, the shortcuts list and the
+ * keys that walk the sidebar all read this table.
  */
-export const SIDEBAR_ROUTES = [
-	{ id: "allBooks", path: "/", label: "All Books" },
-	{ id: "authors", path: "/authors", label: "Authors" },
-	{ id: "series", path: "/series", label: "Series" },
-	{ id: "tags", path: "/tags", label: "Tags" },
-	{ id: "publishers", path: "/publishers", label: "Publishers" },
-] as const satisfies readonly SidebarRoute[];
+export const SIDEBAR_ROUTES = {
+	allBooks: { path: "/", label: "All Books" },
+	authors: { path: "/authors", label: "Authors" },
+	series: { path: "/series", label: "Series" },
+	tags: { path: "/tags", label: "Tags" },
+	publishers: { path: "/publishers", label: "Publishers" },
+} as const satisfies Record<GoDestination, { path: string; label: string }>;
 
-type TSidebarRoute = (typeof SIDEBAR_ROUTES)[number];
-
-/** Each route item's path: `SidebarRoutePaths["authors"]` is "/authors". */
-export type SidebarRoutePaths = {
-	[TRoute in TSidebarRoute as TRoute["id"]]: TRoute["path"];
-};
-
-// Every Go menu item (the Rust `GoDestination`) has a row.
-const everyRouteListed: [
-	Exclude<GoDestination, keyof SidebarRoutePaths>,
-] extends [never]
-	? true
-	: never = true;
-void everyRouteListed;
-
-const routeOf = (id: GoDestination): TSidebarRoute => {
-	const route = SIDEBAR_ROUTES.find((candidate) => candidate.id === id);
-	if (route === undefined) throw new Error(`No sidebar route for ${id}`);
-	return route;
-};
-
-/** Where each route item (⌘1 to ⌘5) leads. */
-export const SIDEBAR_ROUTE_PATHS = Object.fromEntries(
-	SIDEBAR_ROUTES.map(({ id, path }) => [id, path]),
-) as SidebarRoutePaths;
-
-/** A route item's name, as its sidebar row and Go menu item write it. */
-export const sidebarRouteLabel = (id: GoDestination): string =>
-	routeOf(id).label;
+/** The route items' ids, in sidebar order. */
+export const SIDEBAR_ROUTE_IDS = Object.keys(SIDEBAR_ROUTES) as GoDestination[];
 
 /**
  * The sidebar's items in display order, for the keys that walk it: the
@@ -60,7 +26,7 @@ export type SidebarItem =
 	| { kind: "shelf"; index: number };
 
 export const sidebarItems = (shelfCount: number): SidebarItem[] => [
-	...SIDEBAR_ROUTES.map(({ id }) => ({ kind: "route" as const, id })),
+	...SIDEBAR_ROUTE_IDS.map((id) => ({ kind: "route" as const, id })),
 	...Array.from({ length: shelfCount }, (_, index) => ({
 		kind: "shelf" as const,
 		index,
@@ -73,7 +39,7 @@ export const sidebarItemDigit = (position: number): number | null =>
 
 /** A shelf's display position, after the route items. */
 export const shelfPosition = (index: number): number =>
-	SIDEBAR_ROUTES.length + index;
+	SIDEBAR_ROUTE_IDS.length + index;
 
 /**
  * The item showing now, by display position, or -1 when none is (Settings).
@@ -85,10 +51,7 @@ export const activeSidebarPosition = ({
 	openShelfIndex,
 }: {
 	pathname: string;
-	/**
-	 * The open shelf: its index among the sidebar's while its filter is the
-	 * route's, -1 while it isn't (or isn't listed), null when none is open.
-	 */
+	/** The open shelf's index; -1 if it isn't showing, null if none is open. */
 	openShelfIndex: number | null;
 }): number => {
 	if (pathname === "/" || pathname.startsWith("/books/")) {
@@ -97,7 +60,9 @@ export const activeSidebarPosition = ({
 			? shelfPosition(openShelfIndex)
 			: -1;
 	}
-	return SIDEBAR_ROUTES.findIndex((route) => route.path === pathname);
+	return SIDEBAR_ROUTE_IDS.findIndex(
+		(id) => SIDEBAR_ROUTES[id].path === pathname,
+	);
 };
 
 /**
