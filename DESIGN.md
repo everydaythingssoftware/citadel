@@ -64,7 +64,7 @@ The HIG says not to ask before an action people can undo.
 - Do: build it the harder way when the simple way would feel slightly wrong.
   The grid works out its columns as if the sidebar were always open, so opening the sidebar slides the covers over and never rearranges them.
 - Don't: simplify the code at the cost of the person using the app.
-  One set of shortcuts for every platform was the easy option; adapting to each platform is what Citadel does instead.
+  Showing a spinner the moment work starts is the easy option; Citadel holds it back for quick work and keeps it up long enough to read, so nothing flashes (`usePendingGrace`).
 
 ### Adapt to feel native to the users platform
 
