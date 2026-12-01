@@ -189,27 +189,28 @@ pub struct ReadBook {
 /// it by, which titles PDF and TXT files (and anything without a title of
 /// its own) whatever the file is called on disk. The cover URL is left for
 /// the host to fill in once it has stored a preview. A PDF's cover is its
-/// first page, drawn by `render_pdf`.
+/// first page, drawn by `render_pdf`. A file that can't be parsed is still
+/// staged, titled by its name; one Citadel refuses to read (an EPUB past its
+/// parsing limits) is an `Unprocessable` error.
 pub fn read_book_file(
     path: &Path,
     file_name: &str,
     extension: String,
     render_pdf: RenderPdfCover,
-) -> ReadBook {
-    let metadata = book_file::read_metadata(path);
-    let rendered_cover = metadata
+) -> Result<ReadBook, LibraryError> {
+    let (metadata, cover) = match book_file::read_book(path)? {
+        Some(book) => (Some(book.metadata), book.cover),
+        None => (None, None),
+    };
+    let is_pdf = metadata
         .as_ref()
         .is_some_and(|metadata| metadata.format == MimeType::PDF);
-    let cover = if rendered_cover {
+    let cover = if is_pdf {
         pdf_cover::render(render_pdf, path)
     } else {
-        metadata
-            .as_ref()
-            .is_some_and(|metadata| metadata.has_cover)
-            .then(|| book_file::cover_image_data(path))
-            .flatten()
+        cover
     };
-    let rendered_cover = rendered_cover && cover.is_some();
+    let rendered_cover = is_pdf && cover.is_some();
     let fallback_title = Path::new(file_name)
         .file_stem()
         .and_then(|stem| stem.to_str())
@@ -231,7 +232,7 @@ pub fn read_book_file(
         _ => metadata.title,
     };
     let title = title.unwrap_or(fallback_title);
-    ReadBook {
+    Ok(ReadBook {
         book: StagedBook {
             format: extension,
             title,
@@ -247,7 +248,7 @@ pub fn read_book_file(
         .with_match_keys(),
         cover,
         rendered_cover,
-    }
+    })
 }
 
 #[cfg(test)]
@@ -312,7 +313,8 @@ mod tests {
         std::fs::write(&path, "Call me Ishmael.").unwrap();
         let read = read_book_file(&path, "Moby Dick.txt", "txt".into(), |_| {
             unreachable!("only PDFs are rendered")
-        });
+        })
+        .unwrap();
         assert_eq!(read.book.title, "Moby Dick");
         assert_eq!(
             read.book.match_keys,
@@ -355,13 +357,34 @@ mod tests {
         std::fs::write(&path, "%PDF-1.7").unwrap();
         let read = read_book_file(&path, "Field Notes.pdf", "pdf".into(), |_| {
             Some(b"page one".to_vec())
-        });
+        })
+        .unwrap();
         assert_eq!(read.book.title, "Field Notes");
         assert_eq!(read.cover.as_deref(), Some(&b"page one"[..]));
         assert!(read.rendered_cover);
 
-        let read = read_book_file(&path, "Field Notes.pdf", "pdf".into(), |_| None);
+        let read = read_book_file(&path, "Field Notes.pdf", "pdf".into(), |_| None).unwrap();
         assert!(read.cover.is_none());
         assert!(!read.rendered_cover);
+    }
+
+    #[test]
+    fn hostile_epubs_are_refused_and_damaged_ones_staged() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("upload.epub");
+        std::fs::write(
+            &path,
+            libcalibre::__internals::epub::fixtures::nested_package(10_000).build(),
+        )
+        .unwrap();
+        let error = read_book_file(&path, "Book.epub", "epub".into(), |_| None)
+            .err()
+            .unwrap();
+        assert_eq!(error.code, crate::error::LibraryErrorCode::Unprocessable);
+        assert!(error.message.starts_with("This EPUB"), "{}", error.message);
+
+        std::fs::write(&path, b"PK\x03\x04 but not a zip").unwrap();
+        let read = read_book_file(&path, "Damaged.epub", "epub".into(), |_| None).unwrap();
+        assert_eq!(read.book.title, "Damaged");
     }
 }
