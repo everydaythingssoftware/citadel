@@ -20,13 +20,12 @@ The rules after these examples are this principle applied.
 - Do: before building an alert, a menu or a sidebar, find out what the HIG says and how Apple's own apps do it.
   Start there.
 - Do: deviate on purpose, with a reason.
-  A destructive alert makes Cancel the default button, against the HIG, so Return can never delete anything.
-  Alerts leave out the app icon.
+  Alerts leave out the app icon, which adds nothing.
 - Do: take Apple's ideas further.
   Holding ⌘ shows the sidebar's shortcuts beside each row, which Apple does on iPad and not on the Mac.
 - Don't: keep a guideline that looks worse on screen.
   The window's glass was built with Apple's sidebar material first; it turned the desktop behind it grey, so it uses the popover material.
-- Ignore: context menus that show shortcuts on macOS (the HIG keeps them to the menu bar); Book > Show Details never becoming Hide Details; the desktop Appearance setting, which should follow the system.
+- Ignore: destructive alerts that make Cancel the default button (the HIG gives them no default button at all); context menus that show shortcuts on macOS (the HIG keeps them to the menu bar); Book > Show Details never becoming Hide Details; the desktop Appearance setting, which should follow the system.
 
 #### Every icon with a label
 
