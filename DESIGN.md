@@ -2,18 +2,11 @@
 
 ## Principles
 
-1. **More Apple than Apple.** Inspired by Apple's HIG for macOS and iOS, not
-   beholden to it. Most of Citadel's rules are this principle applied:
-   - Focused, minimal, restrained.
-   - Every icon with a label.
-   - Accessible. Period.
-   - Undo whatever possible.
-2. **Colour comes mostly from the book covers.**
-3. **Feels like a native desktop application,** not a website.
-   - No pointer interactions on hover.
-4. **Built for the platform you use it on.** A native Windows app on
-   Windows, a natural Mac app on macOS, built for the browser on the web.
-5. **Accept complexity to make the experience better.**
+1. More Apple than Apple.
+2. Colour comes mostly from the book covers.
+3. Feels like a native desktop application.
+4. Built for the platform you use it on.
+5. Accept complexity to make the experience better.
 
 ## Examples and counterexamples
 
@@ -21,6 +14,9 @@
 Don't copy it.
 
 ### 1. More Apple than Apple
+
+Inspired by Apple's HIG for macOS and iOS, not beholden to it. The four
+rules after these examples are this principle applied.
 
 - Do: before building an alert, a menu or a sidebar, find out what the HIG
   says and how Apple's own apps do it. Start there.
@@ -98,6 +94,8 @@ The HIG says not to ask before an action people can undo.
 
 ### 3. Feels like a native desktop application
 
+Not a website.
+
 - Do: keep the chrome unselectable; content a person would copy opts in
   with `.ctd-selectable`.
 - Do: use the platform's standard keyboard shortcuts, and define each one
@@ -118,6 +116,9 @@ The HIG says not to ask before an action people can undo.
   passwords in Sharing.
 
 ### 4. Built for the platform you use it on
+
+A native Windows app on Windows, a natural Mac app on macOS, built for the
+browser on the web.
 
 - Do: give each platform its own keys and words. Windows gets Ctrl+Y, the
   Recycle Bin and File Explorer. The Mac gets the menu bar, and Settings
