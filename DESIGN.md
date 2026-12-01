@@ -3,18 +3,17 @@
 ## Principles
 
 1. **More Apple than Apple.** Inspired by Apple's HIG for macOS and iOS, not
-   beholden to it.
+   beholden to it. Most of Citadel's rules are this principle applied:
+   - Focused, minimal, restrained.
+   - Every icon with a label.
+   - Accessible. Period.
+   - Undo whatever possible.
 2. **Colour comes mostly from the book covers.**
-3. **Feels like a native desktop application.**
+3. **Feels like a native desktop application,** not a website.
+   - No pointer interactions on hover.
 4. **Built for the platform you use it on.** A native Windows app on
    Windows, a natural Mac app on macOS, built for the browser on the web.
-5. **Focused, minimal, restrained.**
-6. **Every icon with a label.**
-7. **Accessible. Period.**
-8. **Accept complexity to make the experience better.**
-9. **Undo whatever possible.**
-10. **No pointer interactions on hover.** This is desktop Mac software, not
-    a website.
+5. **Accept complexity to make the experience better.**
 
 ## Examples and counterexamples
 
@@ -36,6 +35,55 @@ Don't copy it.
 - Ignore: context menus that show shortcuts on macOS (the HIG keeps them to
   the menu bar); Book > Show Details never becoming Hide Details; the
   desktop Appearance setting, which should follow the system.
+
+#### Focused, minimal, restrained
+
+- Do: confirm an action where it happened
+  (`docs/adr/0014-in-place-feedback.md`). A new version waits in a quiet row
+  in the sidebar until you choose to restart.
+- Do: name an action by what it affects ("Move to Trash", "Delete 2
+  Books…"), and name a thing by its role ("Combine Books"), not by a book
+  title that could be any length.
+- Don't: ask "Are you sure?", add badges or notifications, or let the
+  layout jump when a panel opens.
+- Don't: build Calibre's toolbar, twelve buttons where one menu would do.
+
+#### Every icon with a label
+
+Apple's toolbars are mostly bare symbols. This is one of the places Citadel
+goes further.
+
+- Do: say what a button does in words, with or without an icon beside
+  them. "Add Book…" is a text button in the toolbar.
+- Do: leave bare the few icons everyone knows, as Apple does: the sidebar
+  toggle and close buttons.
+- Don't: add an icon to every label. Sidebar rows have none.
+- Ignore: the icon-only Open and Show in Finder buttons on a book's file
+  rows, and Edit and Delete on author rows.
+
+#### Accessible. Period.
+
+- Do: make everything work from the keyboard, meet WCAG AA contrast, and
+  respect the system's text size, reduced motion, increased contrast and
+  reduced transparency. Touch targets are at least 44 points.
+- Don't: tell anything by colour alone, or trade accessibility against how
+  something looks.
+- Ignore: 36px touch controls; no support for Increase Contrast; Reduce
+  Transparency honoured only in menus.
+
+#### Undo whatever possible
+
+The HIG says not to ask before an action people can undo.
+
+- Do: act at once and let people undo. Marking a book as finished just
+  happens, and Edit > Undo offers "Undo Mark as Finished".
+- Do: have every action that changes the library either register an undo
+  or clear the history (`src/lib/undo-history.ts`).
+- Do: ask first only when an action truly can't be undone. Ask once, and
+  say what will and won't be affected.
+- Don't: confirm something that could be undone.
+- Ignore: only Mark as Finished can be undone today, and deleting a book to
+  the Trash asks every time.
 
 ### 2. Colour comes mostly from the book covers
 
@@ -59,6 +107,16 @@ Don't copy it.
 - Don't: let the browser show through: its right-click menu, its reload and
   print keys, images that drag off as web content.
 
+#### No pointer interactions on hover
+
+- Do: keep the arrow cursor over buttons and links, as in any Mac app.
+- Do: put a row's actions in its right-click menu or keep them visible. A
+  shelf's Rename and Delete are in its menu.
+- Don't: show the pointing hand, or reveal a control only under the
+  pointer.
+- Ignore: the buttons that appear on hover on author rows and on device
+  passwords in Sharing.
+
 ### 4. Built for the platform you use it on
 
 - Do: give each platform its own keys and words. Windows gets Ctrl+Y, the
@@ -72,65 +130,11 @@ Don't copy it.
 - Ignore: on Windows and Linux, the Mac-shaped menus and alerts, the Mac's
   chevrons on pop-up buttons, and the plain window with no backdrop.
 
-### 5. Focused, minimal, restrained
-
-- Do: confirm an action where it happened
-  (`docs/adr/0014-in-place-feedback.md`). A new version waits in a quiet row
-  in the sidebar until you choose to restart.
-- Do: name an action by what it affects ("Move to Trash", "Delete 2
-  Books…"), and name a thing by its role ("Combine Books"), not by a book
-  title that could be any length.
-- Don't: ask "Are you sure?", add badges or notifications, or let the
-  layout jump when a panel opens.
-- Don't: build Calibre's toolbar, twelve buttons where one menu would do.
-
-### 6. Every icon with a label
-
-- Do: say what a button does in words, with or without an icon beside
-  them. "Add Book…" is a text button in the toolbar.
-- Do: leave bare the few icons everyone knows, as Apple does: the sidebar
-  toggle and close buttons.
-- Don't: add an icon to every label. Sidebar rows have none.
-- Ignore: the icon-only Open and Show in Finder buttons on a book's file
-  rows, and Edit and Delete on author rows.
-
-### 7. Accessible. Period.
-
-- Do: make everything work from the keyboard, meet WCAG AA contrast, and
-  respect the system's text size, reduced motion, increased contrast and
-  reduced transparency. Touch targets are at least 44 points.
-- Don't: tell anything by colour alone, or trade accessibility against how
-  something looks.
-- Ignore: 36px touch controls; no support for Increase Contrast; Reduce
-  Transparency honoured only in menus.
-
-### 8. Accept complexity to make the experience better
+### 5. Accept complexity to make the experience better
 
 - Do: build it the harder way when the simple way would feel slightly
   wrong. The grid works out its columns as if the sidebar were always open,
   so opening the sidebar slides the covers over and never rearranges them.
-- Don't: simplify the code at the cost of the person using the app.
-  Principle 4 exists because one set of shortcuts for every platform was
-  the easy option.
-
-### 9. Undo whatever possible
-
-- Do: act at once and let people undo. Marking a book as finished just
-  happens, and Edit > Undo offers "Undo Mark as Finished".
-- Do: have every action that changes the library either register an undo
-  or clear the history (`src/lib/undo-history.ts`).
-- Do: ask first only when an action truly can't be undone. Ask once, and
-  say what will and won't be affected.
-- Don't: confirm something that could be undone.
-- Ignore: only Mark as Finished can be undone today, and deleting a book to
-  the Trash asks every time.
-
-### 10. No pointer interactions on hover
-
-- Do: keep the arrow cursor over buttons and links, as in any Mac app.
-- Do: put a row's actions in its right-click menu or keep them visible. A
-  shelf's Rename and Delete are in its menu.
-- Don't: show the pointing hand, or reveal a control only under the
-  pointer.
-- Ignore: the buttons that appear on hover on author rows and on device
-  passwords in Sharing.
+- Don't: simplify the code at the cost of the person using the app. One set
+  of shortcuts for every platform was the easy option; principle 4 is what
+  Citadel does instead.
