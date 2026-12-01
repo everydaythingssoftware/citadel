@@ -2,23 +2,31 @@ import type { GoDestination } from "@/bindings";
 import { type EditableTargetLike, isEditableTarget } from "@/lib/keymap";
 
 /**
+ * The sidebar's items that open a route, in order (⌘1…5): one for each Go
+ * menu item. The sidebar's rows, the Go menu, the shortcuts list and the
+ * keys that walk the sidebar all read this table.
+ */
+export const SIDEBAR_ROUTES = {
+	allBooks: { path: "/", label: "All Books" },
+	authors: { path: "/authors", label: "Authors" },
+	series: { path: "/series", label: "Series" },
+	tags: { path: "/tags", label: "Tags" },
+	publishers: { path: "/publishers", label: "Publishers" },
+} as const satisfies Record<GoDestination, { path: string; label: string }>;
+
+/** The route items' ids, in sidebar order. */
+export const SIDEBAR_ROUTE_IDS = Object.keys(SIDEBAR_ROUTES) as GoDestination[];
+
+/**
  * The sidebar's items in display order, for the keys that walk it: the
- * library's sections (the Go menu's, ⌘1…5), then its shelves.
+ * route items, then the shelves. Only how each opens differs.
  */
 export type SidebarItem =
-	| { kind: "go"; go: GoDestination }
+	| { kind: "route"; id: GoDestination }
 	| { kind: "shelf"; index: number };
 
-export const SIDEBAR_SECTIONS: readonly GoDestination[] = [
-	"allBooks",
-	"authors",
-	"series",
-	"tags",
-	"publishers",
-];
-
 export const sidebarItems = (shelfCount: number): SidebarItem[] => [
-	...SIDEBAR_SECTIONS.map((go) => ({ kind: "go" as const, go })),
+	...SIDEBAR_ROUTE_IDS.map((id) => ({ kind: "route" as const, id })),
 	...Array.from({ length: shelfCount }, (_, index) => ({
 		kind: "shelf" as const,
 		index,
@@ -29,31 +37,32 @@ export const sidebarItems = (shelfCount: number): SidebarItem[] => [
 export const sidebarItemDigit = (position: number): number | null =>
 	position >= 0 && position < 9 ? position + 1 : null;
 
-const SECTION_PATHS: Record<string, GoDestination> = {
-	"/": "allBooks",
-	"/authors": "authors",
-	"/series": "series",
-	"/tags": "tags",
-	"/publishers": "publishers",
-};
+/** A shelf's display position, after the route items. */
+export const shelfPosition = (index: number): number =>
+	SIDEBAR_ROUTE_IDS.length + index;
 
 /**
  * The item showing now, by display position, or -1 when none is (Settings).
- * A book opened from the grid still belongs to All Books.
+ * A book opened from the grid still belongs to All Books, unless a shelf is
+ * open; then neither is highlighted.
  */
 export const activeSidebarPosition = ({
 	pathname,
-	activeShelfIndex,
+	openShelfIndex,
 }: {
 	pathname: string;
-	/** The open shelf among the sidebar's, -1 when none is open. */
-	activeShelfIndex: number;
+	/** The open shelf's index; -1 if it isn't showing, null if none is open. */
+	openShelfIndex: number | null;
 }): number => {
-	if (pathname === "/" && activeShelfIndex >= 0)
-		return SIDEBAR_SECTIONS.length + activeShelfIndex;
-	if (pathname.startsWith("/books/")) return 0;
-	const section = SECTION_PATHS[pathname];
-	return section === undefined ? -1 : SIDEBAR_SECTIONS.indexOf(section);
+	if (pathname === "/" || pathname.startsWith("/books/")) {
+		if (openShelfIndex === null) return 0;
+		return pathname === "/" && openShelfIndex >= 0
+			? shelfPosition(openShelfIndex)
+			: -1;
+	}
+	return SIDEBAR_ROUTE_IDS.findIndex(
+		(id) => SIDEBAR_ROUTES[id].path === pathname,
+	);
 };
 
 /**

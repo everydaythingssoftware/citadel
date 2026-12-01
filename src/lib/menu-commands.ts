@@ -1,18 +1,10 @@
-import type { AppUndo, GoDestination, MenuSelectAll } from "@/bindings";
+import type { AppUndo, MenuSelectAll } from "@/bindings";
 import type { TShortcutCommand } from "@/lib/app-shortcuts";
 import { BOOK_COMMAND, type TBookCommand } from "@/lib/book-menu";
 import type { Option } from "@/lib/option";
+import { SIDEBAR_ROUTES } from "@/lib/sidebar-navigation";
 import { redoTitle, type UndoHistory, undoTitle } from "@/lib/undo-history";
 import type { OpenBookEditor } from "@/stores/book-editor/store";
-
-/** Where each Go item (⌘1 to ⌘5) leads. */
-export const GO_PATHS = {
-	allBooks: "/",
-	authors: "/authors",
-	series: "/series",
-	tags: "/tags",
-	publishers: "/publishers",
-} as const satisfies Record<GoDestination, string>;
 
 const BOOK_COMMANDS: readonly string[] = Object.values(BOOK_COMMAND);
 
@@ -48,4 +40,6 @@ export const selectAllOwner = (
 	keyboardBusy: boolean,
 	pathname: string,
 ): MenuSelectAll =>
-	!keyboardBusy && pathname === GO_PATHS.allBooks ? "books" : "native";
+	!keyboardBusy && pathname === SIDEBAR_ROUTES.allBooks.path
+		? "books"
+		: "native";

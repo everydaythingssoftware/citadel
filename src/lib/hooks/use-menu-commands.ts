@@ -1,4 +1,4 @@
-import { useNavigate, useRouter, useRouterState } from "@tanstack/react-router";
+import { useNavigate, useRouter } from "@tanstack/react-router";
 import { useEffect, useEffectEvent } from "react";
 import {
 	pageShortcuts,
@@ -22,19 +22,15 @@ import { useBookSelectionActions } from "@/lib/hooks/use-book-selection";
 import { useKeymap } from "@/lib/hooks/use-keymap";
 import { useLibrarySelection } from "@/lib/hooks/use-library-selection";
 import { useOpenSettings } from "@/lib/hooks/use-open-settings";
+import { useSidebarNavigation } from "@/lib/hooks/use-sidebar-model";
 import { listen } from "@/lib/hooks/use-window-chrome-state";
 import { keyboardBusyAt, overlayOpen } from "@/lib/keyboard-owner";
 import type { KeyBinding } from "@/lib/keymap";
-import {
-	appUndo,
-	GO_PATHS,
-	isBookCommand,
-	selectAllOwner,
-} from "@/lib/menu-commands";
+import { appUndo, isBookCommand, selectAllOwner } from "@/lib/menu-commands";
 import { usePlatform } from "@/lib/platform/context";
-import { shelfInLibrary, shelfRouteFilters } from "@/lib/shelves";
+import { shelfRouteFilters } from "@/lib/shelves";
 import {
-	activeSidebarPosition,
+	SIDEBAR_ROUTES,
 	sidebarItems,
 	stepSidebarPosition,
 } from "@/lib/sidebar-navigation";
@@ -42,7 +38,6 @@ import { useBookEditor } from "@/stores/book-editor/store";
 import { updateBookSelection } from "@/stores/book-selection/store";
 import { useLibraryView } from "@/stores/library-view/store";
 import { requestFind, setShelfSheetOpen } from "@/stores/menu-requests/store";
-import { useSettings } from "@/stores/settings/store";
 import { toggleSidebar } from "@/stores/sidebar/store";
 import { redoLast, undoLast, useUndoStore } from "@/stores/undo/store";
 
@@ -85,9 +80,7 @@ export const useMenuCommands = (): { addLibrary: AddLibraryFlow } => {
 	const platform = usePlatform();
 	const navigate = useNavigate();
 	const router = useRouter();
-	const pathname = useRouterState({
-		select: (state) => state.location.pathname,
-	});
+	const { pathname, shelves, activePosition } = useSidebarNavigation();
 	const selectionActions = useBookSelectionActions();
 	const { activeLibrary, switchTo } = useLibrarySelection();
 	const addLibrary = useAddLibraryFlow();
@@ -96,36 +89,16 @@ export const useMenuCommands = (): { addLibrary: AddLibraryFlow } => {
 	const env = shortcutEnvironment(platform);
 	const enabled = platform.window.isMain;
 
-	const shelves = useSettings((state) => state.smartShelves);
-
-	const sidebarShelves = () =>
-		shelves.filter((candidate) =>
-			shelfInLibrary(candidate.filter, activeLibrary?.id),
-		);
-
 	/** The sidebar's nth shelf, in its order. */
-	const shelfAt = (index: number) => sidebarShelves()[index];
+	const shelfAt = (index: number) => shelves[index];
 
-	/** Next or previous sidebar item (sections, then shelves), wrapping. */
+	/** Next or previous sidebar item (route items, then shelves), wrapping. */
 	const stepSidebar = (step: 1 | -1) => {
-		const listed = sidebarShelves();
-		const { activeShelfId } = useLibraryView.getState();
-		const items = sidebarItems(listed.length);
+		const items = sidebarItems(shelves.length);
 		const target =
-			items[
-				stepSidebarPosition(
-					activeSidebarPosition({
-						pathname,
-						activeShelfIndex: listed.findIndex(
-							(shelf) => shelf.id === activeShelfId,
-						),
-					}),
-					items.length,
-					step,
-				)
-			];
+			items[stepSidebarPosition(activePosition, items.length, step)];
 		if (target === undefined) return;
-		if (target.kind === "go") run({ go: target.go });
+		if (target.kind === "route") run({ go: target.id });
 		else openShelf(target.index);
 	};
 
@@ -138,8 +111,8 @@ export const useMenuCommands = (): { addLibrary: AddLibraryFlow } => {
 	};
 
 	const toBooks = () => {
-		if (pathname !== GO_PATHS.allBooks)
-			void navigate({ to: GO_PATHS.allBooks });
+		if (pathname !== SIDEBAR_ROUTES.allBooks.path)
+			void navigate({ to: SIDEBAR_ROUTES.allBooks.path });
 	};
 
 	const run = (command: TShortcutCommand) => {
@@ -154,8 +127,8 @@ export const useMenuCommands = (): { addLibrary: AddLibraryFlow } => {
 				// All Books also clears the search and shelf, like the sidebar link.
 				if (command.go === "allBooks") {
 					useLibraryView.getState().resetToAllBooks();
-					void navigate({ to: GO_PATHS.allBooks, search: {} });
-				} else void navigate({ to: GO_PATHS[command.go] });
+					void navigate({ to: SIDEBAR_ROUTES.allBooks.path, search: {} });
+				} else void navigate({ to: SIDEBAR_ROUTES[command.go].path });
 			} else void switchTo(command.switchLibrary);
 			return;
 		}
@@ -232,7 +205,8 @@ export const useMenuCommands = (): { addLibrary: AddLibraryFlow } => {
 				return {
 					allowInEditable: true,
 					when: () =>
-						!overlayOpen() && (env.desktop || pathname === GO_PATHS.allBooks),
+						!overlayOpen() &&
+						(env.desktop || pathname === SIDEBAR_ROUTES.allBooks.path),
 				};
 			case "go-back":
 			case "go-forward":

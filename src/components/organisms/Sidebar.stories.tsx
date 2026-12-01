@@ -7,10 +7,14 @@ import {
 } from "@tanstack/react-router";
 import { createContext, useContext, useMemo } from "react";
 import { ContextMenu, type ContextMenuState } from "@/components/ui";
-import type { SidebarShelf } from "@/lib/hooks/use-sidebar-model";
+import type {
+	SidebarRouteRow,
+	SidebarShelf,
+} from "@/lib/hooks/use-sidebar-model";
 import { none, some } from "@/lib/option";
 import { PlatformProvider } from "@/lib/platform/context";
 import { createWebPlatform } from "@/lib/platform/create";
+import { SIDEBAR_ROUTE_IDS, SIDEBAR_ROUTES } from "@/lib/sidebar-navigation";
 import type { SmartShelf } from "@/lib/platform/settings/types";
 import { updateNoticeTitle } from "@/lib/updates/update-notice";
 import { SidebarView, type SidebarViewProps } from "./Sidebar";
@@ -35,11 +39,17 @@ const SHELVES: SidebarShelf[] = [
 	},
 ];
 
+/** The route rows, with the one at `activePath` highlighted; null for none. */
+const routeRows = (activePath: string | null): SidebarRouteRow[] =>
+	SIDEBAR_ROUTE_IDS.map((id) => ({
+		id,
+		...SIDEBAR_ROUTES[id],
+		active: SIDEBAR_ROUTES[id].path === activePath,
+	}));
+
 const BASE: SidebarViewProps = {
 	libraryHeader: <h2 className={styles.sectionLabel}>Library</h2>,
-	currentPathname: "/authors",
-	isAllBooksActive: false,
-	onAllBooks: noop,
+	routes: routeRows("/authors"),
 	shelves: [],
 	onOpenShelf: noop,
 	rename: {
@@ -140,19 +150,19 @@ type Story = StoryObj<typeof meta>;
 export const Default: Story = {};
 
 export const WithShelves: Story = {
-	args: { shelves: SHELVES, currentPathname: "/" },
+	args: { shelves: SHELVES, routes: routeRows(null) },
 };
 
 /** Ctrl (⌘) held: each row shows its shortcut's digit. */
 export const ShortcutHints: Story = {
-	args: { shelves: SHELVES, currentPathname: "/", shortcutHints: true },
+	args: { shelves: SHELVES, routes: routeRows(null), shortcutHints: true },
 };
 
 /** An update has downloaded: the footer row where the gear was. */
 export const WithUpdate: Story = {
 	args: {
 		shelves: SHELVES,
-		currentPathname: "/",
+		routes: routeRows(null),
 		updateNotice: some({
 			title: updateNoticeTitle("1.4.0"),
 			onRestart: noop,
@@ -173,8 +183,7 @@ export const WithUpdateAndGear: Story = {
 export const Web: Story = {
 	args: {
 		shelves: SHELVES.slice(0, 2),
-		currentPathname: "/",
-		isAllBooksActive: true,
+		routes: routeRows("/"),
 		showSettingsButton: true,
 		session: {
 			username: "reader",
@@ -187,7 +196,7 @@ export const Web: Story = {
 export const Renaming: Story = {
 	args: {
 		shelves: SHELVES,
-		currentPathname: "/",
+		routes: routeRows(null),
 		rename: {
 			...BASE.rename,
 			editing: some({ shelfId: "unread", draft: "Unread", error: null }),

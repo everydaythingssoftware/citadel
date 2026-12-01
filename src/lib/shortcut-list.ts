@@ -1,4 +1,3 @@
-import type { GoDestination } from "@/bindings";
 import {
 	boundShortcuts,
 	formatChord,
@@ -9,6 +8,7 @@ import {
 	windowShortcuts,
 } from "@/lib/app-shortcuts";
 import { revealLabel } from "@/lib/book-file-actions";
+import { SIDEBAR_ROUTES } from "@/lib/sidebar-navigation";
 
 /** ⌘S / Ctrl+S in the book editor, on every platform. */
 export const EDITOR_SAVE_CHORD = "mod+s";
@@ -26,14 +26,6 @@ export interface ShortcutGroup {
 	title: string;
 	rows: ShortcutRow[];
 }
-
-const GO_LABELS: Record<GoDestination, string> = {
-	allBooks: "All Books",
-	authors: "Authors",
-	series: "Series",
-	tags: "Tags",
-	publishers: "Publishers",
-};
 
 type TCommandName = Extract<TShortcutCommand, string>;
 
@@ -86,7 +78,9 @@ const commandLabel = (
 	fileManagerName: string,
 ): string | undefined => {
 	if (typeof command !== "string")
-		return "go" in command ? `Go to ${GO_LABELS[command.go]}` : undefined;
+		return "go" in command
+			? `Go to ${SIDEBAR_ROUTES[command.go].label}`
+			: undefined;
 	if (command === "book-show-in-file-manager")
 		return revealLabel(fileManagerName);
 	return COMMAND_LABELS[command];
@@ -145,7 +139,7 @@ export const shortcutGroups = (
 		return chords.length > 0 ? [{ group: "Navigation", action, chords }] : [];
 	};
 
-	// One row for the whole run: sections, then shelves (⌘1 to ⌘9).
+	// One row for the whole run: route items, then shelves (⌘1 to ⌘9).
 	const firstGo = goRows[0]?.chords[0];
 	const lastGo = lastShelf?.chord ?? goRows.at(-1)?.chords[0];
 	const rows: ListedRow[] = [
@@ -153,7 +147,7 @@ export const shortcutGroups = (
 			? [
 					{
 						group: "Navigation" as const,
-						action: "Go to sidebar section",
+						action: "Go to sidebar item",
 						chords: [firstGo, lastGo],
 						joiner: "to" as const,
 					},

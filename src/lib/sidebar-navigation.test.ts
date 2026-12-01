@@ -1,21 +1,36 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, expectTypeOf, it } from "vitest";
 import {
 	activeSidebarPosition,
 	continuesHintHold,
 	endsHintHold,
+	SIDEBAR_ROUTES,
 	startsHintHold,
 	stepSidebarPosition,
 } from "./sidebar-navigation";
 
+describe("SIDEBAR_ROUTES", () => {
+	it("keeps each route's exact path type", () => {
+		expectTypeOf(SIDEBAR_ROUTES.allBooks.path).toEqualTypeOf<"/">();
+		expectTypeOf(SIDEBAR_ROUTES.authors.path).toEqualTypeOf<"/authors">();
+	});
+});
+
 describe("activeSidebarPosition", () => {
-	it("finds the section showing, a book counting as All Books, an open shelf after the sections", () => {
-		const at = (pathname: string, activeShelfIndex = -1) =>
-			activeSidebarPosition({ pathname, activeShelfIndex });
+	const at = (pathname: string, openShelfIndex: number | null = null) =>
+		activeSidebarPosition({ pathname, openShelfIndex });
+
+	it("finds the item showing, a book counting as All Books, an open shelf after the route items", () => {
 		expect(at("/")).toBe(0);
 		expect(at("/books/12")).toBe(0);
 		expect(at("/tags")).toBe(3);
 		expect(at("/settings")).toBe(-1);
 		expect(at("/", 1)).toBe(6);
+	});
+
+	it("highlights nothing while a shelf is open but not showing", () => {
+		expect(at("/books/12", 1)).toBe(-1);
+		expect(at("/", -1)).toBe(-1);
+		expect(at("/authors", 1)).toBe(1);
 	});
 });
 

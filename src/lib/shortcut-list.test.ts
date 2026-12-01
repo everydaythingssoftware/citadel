@@ -29,10 +29,7 @@ describe("shortcutGroups", () => {
 			"Ctrl+Page Up",
 			"Ctrl+Shift+Tab",
 		]);
-		expect(keysOf(groups, "Go to sidebar section")).toEqual([
-			"Ctrl+1",
-			"Ctrl+9",
-		]);
+		expect(keysOf(groups, "Go to sidebar item")).toEqual(["Ctrl+1", "Ctrl+9"]);
 		expect(keysOf(groups, "Redo")).toEqual(["Ctrl+Shift+Z", "Ctrl+Y"]);
 		expect(keysOf(groups, "Show in Explorer")).toEqual(["Ctrl+Shift+R"]);
 		expect(keysOf(groups, "Close Settings")).toEqual(["Ctrl+W"]);
@@ -48,7 +45,7 @@ describe("shortcutGroups", () => {
 		expect(keysOf(groups, "Show in Finder")).toEqual(["⇧⌘R"]);
 		expect(keysOf(groups, "Back")).toEqual(["⌘["]);
 		expect(keysOf(groups, "Next sidebar item")).toEqual(["⌃⇥"]);
-		expect(keysOf(groups, "Go to sidebar section")).toEqual(["⌘1", "⌘9"]);
+		expect(keysOf(groups, "Go to sidebar item")).toEqual(["⌘1", "⌘9"]);
 		expect(keysOf(groups, "Quick Look")).toEqual(["Space"]);
 		expect(keysOf(groups, "Full screen")).toBeUndefined();
 	});
