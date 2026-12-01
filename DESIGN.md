@@ -231,25 +231,15 @@ Follow `docs/adr/0014-in-place-feedback.md` for when to ask at all.
   own chords: Redo is also Ctrl+Y; Back and Forward are Alt+← / Alt+→ in the
   app; Show Details is also Alt+Enter in the app; Delete deletes. Menus show
   only the primary chord.
-- The sidebar in its order: ⌘1…5 (Ctrl elsewhere) go to All Books, Authors,
-  Series, Tags and Publishers (the Go menu), and ⌘6…9 open the first four
-  shelves, which the page binds in the desktop app, the Mac included, since
-  the menu bar lists no shelves. A digit chord is the digit row's key
-  whatever it types (AZERTY's Ctrl+& is Ctrl+1). Holding ⌘ (Ctrl) alone
-  for half a second shows each row's shortcut (⌘1, Ctrl+1) as a small key
-  over its trailing edge; they
-  stay while it is held across the chords that walk the sidebar (the
-  digits, ⌃Tab, ⌃⇧Tab, Ctrl+Page Up/Down), so a hop shows where it lands.
-  Any other key, the modifier's release, a pointer press or leaving the
-  window hides them. Next and previous item, wrapping: ⌃Tab and ⌃⇧Tab, as in Safari
-  and Finder; Windows and Linux add Ctrl+Page Down / Page Up. None of
-  these fires in a field, and a browser keeps them all for its tabs.
-- Settings lists every shortcut that works where it is opened (the
-  Shortcuts tab; a "Keyboard shortcuts" section on the web), read-only and
-  grouped Navigation, Books, Library, App, each key a small chip spelled
-  for the platform ("⇧⌘R", "Ctrl+Shift+R"). It is built from the tables
-  that bind the keys (`src/lib/shortcut-list.ts` reads `MENU_ACCELERATORS`
-  through `app-shortcuts.ts`); a key one page binds is added there too.
+- The sidebar is numbered in display order: ⌘1…5 (Ctrl elsewhere) are the
+  Go sections, ⌘6…9 the first four shelves (bound by the page, the Mac
+  included, since the menu bar lists no shelves). ⌃Tab / ⌃⇧Tab walk it,
+  wrapping; Windows and Linux add Ctrl+Page Down / Up. Holding ⌘ (Ctrl)
+  shows each row's key. Digit chords match the physical key, not the
+  character it types. Desktop only: a browser keeps these for its tabs.
+- Settings › Shortcuts is generated from the tables that bind the keys
+  (`src/lib/shortcut-list.ts`), never hand-written; a key one page binds is
+  added there.
 - **Undo** works like NSUndoManager: one history for the library window
   (`src/lib/undo-history.ts`, `src/stores/undo/store.ts`). Edit > Undo and
   Redo name the top entry ("Undo Mark as Finished") and are disabled when
