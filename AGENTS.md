@@ -45,6 +45,8 @@
 - Use functional programming concepts
 - Prefer Rust-style safety, utility types like Result and Option
 - **Feedback**: confirm actions in place (a row changes or leaves); top-right banners only for out-of-view or background events. Frequent actions act at once with Undo; rare, deliberate ones get one dialog. Say what is and isn't affected, ideally in the action's name. See `docs/adr/0014-in-place-feedback.md`.
+- **UI copy**: sentence case for titles, buttons, labels and tooltips; title case for menu items; "…" on anything that opens a dialog. No ALL CAPS, in copy or with `text-transform: uppercase`.
+- **UI tokens**: font sizes and line heights come from `--ctd-text-*` / `--ctd-leading-*`, never raw `px` or `rem`. A `primary` button is only the default action, the one Return presses; `danger` is red text and never the default.
 - **Functional core, imperative shell**: Components should be pure renderers. Extract all behavior (API calls, async operations, state machines) into custom hooks or service modules. Components receive state and callbacks, nothing more.
 
 ## Driving the app for e2e verification (agents)
