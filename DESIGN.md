@@ -341,6 +341,10 @@ scroller is hovered or scrolling (`data-scrolling`, from
 - Loading is instant or readable, never a flash. Work that finishes within
   300ms shows only its result; a loading state that does appear stays at
   least 600ms (`usePendingGrace`).
+- Hints are delayed until we think you need them, then instant. A hint (the
+  sidebar's shortcut keys while ⌘ is held) waits before it first shows, so
+  passing through never flashes it; asked for again shortly after it hid,
+  it shows at once (`useShowDelay`).
 - Content that comes and goes with an edit (a note appearing as a title
   starts to match) opens and closes; it never pops in one frame.
 

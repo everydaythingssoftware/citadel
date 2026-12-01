@@ -1,7 +1,10 @@
 import { Link } from "@tanstack/react-router";
 import clsx from "clsx";
 import type { ReactNode } from "react";
-import { KEY_CAP_SIZE, KeyCap } from "@/components/atoms/KeyCap";
+import {
+	KEYBOARD_SHORTCUT_SIZE,
+	KeyboardShortcut,
+} from "@/components/atoms/KeyboardShortcut";
 import { TablerLogout } from "@/components/icons/TablerLogout";
 import { SettingsButton } from "@/components/molecules/SettingsButton";
 import { UpdateNoticeRow } from "@/components/molecules/UpdateNoticeRow";
@@ -38,9 +41,9 @@ const ShortcutDigit = ({ position, os }: ShortcutDigitProps) => {
 	const digit = sidebarItemDigit(position);
 	return digit === null ? null : (
 		<span className={styles.shortcutDigit} aria-hidden="true">
-			<KeyCap
+			<KeyboardShortcut
 				label={formatChord(`mod+${digit}`, os)}
-				size={KEY_CAP_SIZE.small}
+				size={KEYBOARD_SHORTCUT_SIZE.small}
 			/>
 		</span>
 	);

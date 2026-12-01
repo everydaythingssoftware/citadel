@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useShowDelay } from "@/lib/hooks/use-show-delay";
 import {
 	continuesHintHold,
 	endsHintHold,
@@ -7,8 +8,11 @@ import {
 	startsHintHold,
 } from "@/lib/sidebar-navigation";
 
-/** How long the modifier is held alone before the digits show. */
-const HOLD_MS = 500;
+/**
+ * The modifier held alone for half a second shows the digits; pressed again
+ * within a second of them hiding, it shows them at once.
+ */
+const HINT_TIMINGS = { delayMs: 500, warmMs: 1000 } as const;
 
 const asModifierEvent = (event: KeyboardEvent): ModifierKeyEvent => ({
 	key: event.key,
@@ -23,7 +27,8 @@ const asModifierEvent = (event: KeyboardEvent): ModifierKeyEvent => ({
 
 /**
  * Whether the sidebar shows its shortcut digits: once `modifier` (Ctrl, ⌘
- * on the Mac) has been held alone for half a second, outside a field and
+ * on the Mac) has been held alone for half a second (at once if they
+ * showed a moment ago), outside a field and
  * with no pointer button down. They stay up across the chords that walk the
  * sidebar (Ctrl+Page Up/Down, Ctrl+Tab, ⌘/Ctrl+digit); any other key (a
  * chord such as Ctrl+C), the modifier's release, a press of the pointer,
@@ -33,23 +38,18 @@ export const useShortcutHints = (
 	modifier: HintModifier,
 	enabled: boolean,
 ): boolean => {
-	const [shown, setShown] = useState(false);
+	const [held, setHeld] = useState(false);
 
 	useEffect(() => {
 		if (!enabled) return;
-		let timer: ReturnType<typeof setTimeout> | undefined;
 		let pointerDown = false;
-		const hide = () => {
-			clearTimeout(timer);
-			timer = undefined;
-			setShown(false);
-		};
+		const hide = () => setHeld(false);
 		const onKeyDown = (event: KeyboardEvent) => {
 			const press = asModifierEvent(event);
 			if (continuesHintHold(press, modifier)) return;
 			hide();
 			if (pointerDown || !startsHintHold(press, modifier)) return;
-			timer = setTimeout(() => setShown(true), HOLD_MS);
+			setHeld(true);
 		};
 		const onKeyUp = (event: KeyboardEvent) => {
 			if (endsHintHold(event, modifier)) hide();
@@ -87,5 +87,5 @@ export const useShortcutHints = (
 		};
 	}, [modifier, enabled]);
 
-	return enabled && shown;
+	return useShowDelay(enabled && held, HINT_TIMINGS);
 };
