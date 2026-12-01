@@ -91,27 +91,6 @@
 	box-shadow: inset 0 0 0 2px var(--ctd-focus-ring);
 }
 
-/* A row's shortcut while Ctrl (⌘) is held: laid over the row's trailing
-   edge, so the title never moves. */
-.shortcutDigit {
-	position: absolute;
-	top: 50%;
-	right: 6px;
-	display: flex;
-	transform: translateY(-50%);
-	pointer-events: none;
-	animation: shortcut-digit-in 120ms ease-out;
-}
-
-@keyframes shortcut-digit-in {
-	from {
-		opacity: 0;
-	}
-	to {
-		opacity: 1;
-	}
-}
-
 /* Shelf rows are <button>s sharing the .navLink look. */
 .shelfNavLink {
 	width: 100%;
@@ -120,14 +99,6 @@
 	font: inherit;
 	font-size: var(--ctd-text-body);
 	text-align: left;
-}
-
-.shelfName {
-	flex: 1;
-	min-width: 0;
-	overflow: hidden;
-	white-space: nowrap;
-	text-overflow: ellipsis;
 }
 
 .renameInput {
