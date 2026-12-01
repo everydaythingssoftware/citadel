@@ -2,11 +2,10 @@
 
 ## Principles
 
-1. More Apple than Apple.
-2. Colour comes mostly from the book covers.
-3. Feels like a native desktop application.
-4. Built for the platform you use it on.
-5. Accept complexity to make the experience better.
+1. More Apple than Apple
+2. Colour comes mostly from the book covers
+3. Feels native on the platform you use it on
+4. Accept complexity to make the experience better
 
 ## Examples and counterexamples
 
@@ -92,9 +91,10 @@ The HIG says not to ask before an action people can undo.
   chrome.
 - Ignore: the brass "Current" pill in Settings.
 
-### 3. Feels like a native desktop application
+### 3. Feels native on the platform you use it on
 
-Not a website.
+A native Windows app on Windows, a natural Mac app on macOS, built for the
+browser on the web. On the desktop, never a website in a window.
 
 - Do: keep the chrome unselectable; content a person would copy opts in
   with `.ctd-selectable`.
@@ -104,22 +104,6 @@ Not a website.
   a double-click opens one, dragging one out of the window copies its file.
 - Don't: let the browser show through: its right-click menu, its reload and
   print keys, images that drag off as web content.
-
-#### No pointer interactions on hover
-
-- Do: keep the arrow cursor over buttons and links, as in any Mac app.
-- Do: put a row's actions in its right-click menu or keep them visible. A
-  shelf's Rename and Delete are in its menu.
-- Don't: show the pointing hand, or reveal a control only under the
-  pointer.
-- Ignore: the buttons that appear on hover on author rows and on device
-  passwords in Sharing.
-
-### 4. Built for the platform you use it on
-
-A native Windows app on Windows, a natural Mac app on macOS, built for the
-browser on the web.
-
 - Do: give each platform its own keys and words. Windows gets Ctrl+Y, the
   Recycle Bin and File Explorer. The Mac gets the menu bar, and Settings
   under ⌘, with no gear in the window. A browser keeps its own shortcuts,
@@ -131,11 +115,21 @@ browser on the web.
 - Ignore: on Windows and Linux, the Mac-shaped menus and alerts, the Mac's
   chevrons on pop-up buttons, and the plain window with no backdrop.
 
-### 5. Accept complexity to make the experience better
+#### No pointer interactions on hover
+
+- Do: keep the arrow cursor over buttons and links, as in any Mac app.
+- Do: put a row's actions in its right-click menu or keep them visible. A
+  shelf's Rename and Delete are in its menu.
+- Don't: show the pointing hand, or reveal a control only under the
+  pointer.
+- Ignore: the buttons that appear on hover on author rows and on device
+  passwords in Sharing.
+
+### 4. Accept complexity to make the experience better
 
 - Do: build it the harder way when the simple way would feel slightly
   wrong. The grid works out its columns as if the sidebar were always open,
   so opening the sidebar slides the covers over and never rearranges them.
 - Don't: simplify the code at the cost of the person using the app. One set
-  of shortcuts for every platform was the easy option; principle 4 is what
+  of shortcuts for every platform was the easy option; principle 3 is what
   Citadel does instead.
