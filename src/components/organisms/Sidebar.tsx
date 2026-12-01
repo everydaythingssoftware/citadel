@@ -1,6 +1,10 @@
 import { Link } from "@tanstack/react-router";
 import clsx from "clsx";
 import type { ReactNode } from "react";
+import {
+	KEYBOARD_SHORTCUT_SIZE,
+	KeyboardShortcut,
+} from "@/components/atoms/KeyboardShortcut";
 import { TablerLogout } from "@/components/icons/TablerLogout";
 import { SettingsButton } from "@/components/molecules/SettingsButton";
 import { UpdateNoticeRow } from "@/components/molecules/UpdateNoticeRow";
@@ -21,8 +25,29 @@ import {
 	useSidebarModel,
 } from "@/lib/hooks/use-sidebar-model";
 import type { Option } from "@/lib/option";
+import type { OperatingSystem } from "@/lib/platform/os";
+import { formatChord } from "@/lib/app-shortcuts";
+import { sidebarItemDigit } from "@/lib/sidebar-navigation";
 import { LibraryPicker } from "./LibraryPicker";
 import styles from "./Sidebar.module.css";
+
+interface ShortcutDigitProps {
+	position: number;
+	os: OperatingSystem;
+}
+
+/** An item's shortcut (⌘1, Ctrl+1), shown while Ctrl (⌘) is held. */
+const ShortcutDigit = ({ position, os }: ShortcutDigitProps) => {
+	const digit = sidebarItemDigit(position);
+	return digit === null ? null : (
+		<span className={styles.shortcutDigit} aria-hidden="true">
+			<KeyboardShortcut
+				label={formatChord(`mod+${digit}`, os)}
+				size={KEYBOARD_SHORTCUT_SIZE.small}
+			/>
+		</span>
+	);
+};
 
 const NAV_ITEMS = [
 	{ to: "/authors", label: "Authors" },
@@ -107,6 +132,8 @@ export const SidebarView = ({
 	settingsShowing,
 	onOpenSettings,
 	session,
+	shortcutHints,
+	shortcutOs,
 }: SidebarViewProps) => {
 	const footerBar = session !== null || showSettingsButton;
 	return (
@@ -121,8 +148,9 @@ export const SidebarView = ({
 						onClick={onAllBooks}
 					>
 						All Books
+						{shortcutHints && <ShortcutDigit position={0} os={shortcutOs} />}
 					</Link>
-					{NAV_ITEMS.map(({ to, label }) => (
+					{NAV_ITEMS.map(({ to, label }, index) => (
 						<Link
 							key={to}
 							to={to}
@@ -130,18 +158,25 @@ export const SidebarView = ({
 							data-active={currentPathname === to || undefined}
 						>
 							{label}
+							{shortcutHints && (
+								<ShortcutDigit position={index + 1} os={shortcutOs} />
+							)}
 						</Link>
 					))}
 				</div>
 				{shelves.length > 0 && (
 					<div className={styles.section}>
 						<h2 className={styles.sectionLabel}>Shelves</h2>
-						{shelves.map((row) => (
+						{shelves.map((row, index) => (
 							<ShelfRow
 								key={row.shelf.id}
 								row={row}
 								onOpen={() => onOpenShelf(row.shelf)}
 								rename={rename}
+								shortcutOs={shortcutOs}
+								shortcutPosition={
+									shortcutHints ? NAV_ITEMS.length + 1 + index : null
+								}
 							/>
 						))}
 					</div>
@@ -189,12 +224,17 @@ interface ShelfRowProps {
 	row: SidebarShelf;
 	onOpen: () => void;
 	rename: SidebarViewModel["rename"];
+	/** Its place in the sidebar while the shortcut digits show. */
+	shortcutPosition: number | null;
+	shortcutOs: OperatingSystem;
 }
 
 const ShelfRow = ({
 	row: { shelf, active, keys },
 	onOpen,
 	rename,
+	shortcutPosition,
+	shortcutOs,
 }: ShelfRowProps) => {
 	const { editing } = rename;
 	if (editing.isSome && editing.value.shelfId === shelf.id) {
@@ -228,6 +268,9 @@ const ShelfRow = ({
 			{...keys}
 		>
 			<span className={styles.shelfName}>{shelf.name}</span>
+			{shortcutPosition !== null && (
+				<ShortcutDigit position={shortcutPosition} os={shortcutOs} />
+			)}
 		</button>
 	);
 };

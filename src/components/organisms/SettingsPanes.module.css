@@ -419,3 +419,23 @@
 :root[data-fullscreen] .tabStrip {
 	padding-inline: 0.75rem;
 }
+
+/* Keyboard shortcuts: the keys of a row as small chips, right-aligned. */
+.keys {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: flex-end;
+	align-items: center;
+	gap: 0.25rem;
+}
+
+.keyRun {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.25rem;
+}
+
+.keyJoiner {
+	font-size: var(--ctd-text-callout);
+	color: var(--ctd-ink-soft);
+}

@@ -1,0 +1,57 @@
+/**
+ * Delayed, then instant: something asked for (a hint, a tooltip) shows only
+ * after `delayMs`, so passing through doesn't flash it. Once it has shown,
+ * we know the person wants it, so asking again within `warmMs` of it hiding
+ * shows it at once. Each hide restarts that window.
+ */
+export interface ShowDelayTimings {
+	delayMs: number;
+	warmMs: number;
+}
+
+export interface ShowDelay {
+	/** It is asked for: show after the delay, or at once while warm. */
+	want: () => void;
+	/** No longer asked for: hide, and stay warm for `warmMs` if it showed. */
+	release: () => void;
+	dispose: () => void;
+}
+
+export const createShowDelay = (
+	{ delayMs, warmMs }: ShowDelayTimings,
+	onShownChange: (shown: boolean) => void,
+): ShowDelay => {
+	let shown = false;
+	let warm = false;
+	let showTimer: ReturnType<typeof setTimeout> | undefined;
+	let coolTimer: ReturnType<typeof setTimeout> | undefined;
+
+	const show = () => {
+		clearTimeout(coolTimer);
+		warm = true;
+		shown = true;
+		onShownChange(true);
+	};
+
+	return {
+		want: () => {
+			clearTimeout(showTimer);
+			if (shown) return;
+			if (warm) show();
+			else showTimer = setTimeout(show, delayMs);
+		},
+		release: () => {
+			clearTimeout(showTimer);
+			if (!shown) return;
+			shown = false;
+			onShownChange(false);
+			coolTimer = setTimeout(() => {
+				warm = false;
+			}, warmMs);
+		},
+		dispose: () => {
+			clearTimeout(showTimer);
+			clearTimeout(coolTimer);
+		},
+	};
+};

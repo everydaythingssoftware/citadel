@@ -59,6 +59,7 @@
 }
 
 .navLink {
+	position: relative;
 	display: flex;
 	align-items: center;
 	min-height: 28px;
@@ -88,6 +89,27 @@
 .navLink:focus-visible {
 	outline: none;
 	box-shadow: inset 0 0 0 2px var(--ctd-focus-ring);
+}
+
+/* A row's shortcut while Ctrl (⌘) is held: laid over the row's trailing
+   edge, so the title never moves. */
+.shortcutDigit {
+	position: absolute;
+	top: 50%;
+	right: 6px;
+	display: flex;
+	transform: translateY(-50%);
+	pointer-events: none;
+	animation: shortcut-digit-in 120ms ease-out;
+}
+
+@keyframes shortcut-digit-in {
+	from {
+		opacity: 0;
+	}
+	to {
+		opacity: 1;
+	}
 }
 
 /* Shelf rows are <button>s sharing the .navLink look. */

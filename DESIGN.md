@@ -231,6 +231,25 @@ Follow `docs/adr/0014-in-place-feedback.md` for when to ask at all.
   own chords: Redo is also Ctrl+Y; Back and Forward are Alt+← / Alt+→ in the
   app; Show Details is also Alt+Enter in the app; Delete deletes. Menus show
   only the primary chord.
+- The sidebar in its order: ⌘1…5 (Ctrl elsewhere) go to All Books, Authors,
+  Series, Tags and Publishers (the Go menu), and ⌘6…9 open the first four
+  shelves, which the page binds in the desktop app, the Mac included, since
+  the menu bar lists no shelves. A digit chord is the digit row's key
+  whatever it types (AZERTY's Ctrl+& is Ctrl+1). Holding ⌘ (Ctrl) alone
+  for half a second shows each row's shortcut (⌘1, Ctrl+1) as a small key
+  over its trailing edge; they
+  stay while it is held across the chords that walk the sidebar (the
+  digits, ⌃Tab, ⌃⇧Tab, Ctrl+Page Up/Down), so a hop shows where it lands.
+  Any other key, the modifier's release, a pointer press or leaving the
+  window hides them. Next and previous item, wrapping: ⌃Tab and ⌃⇧Tab, as in Safari
+  and Finder; Windows and Linux add Ctrl+Page Down / Page Up. None of
+  these fires in a field, and a browser keeps them all for its tabs.
+- Settings lists every shortcut that works where it is opened (the
+  Shortcuts tab; a "Keyboard shortcuts" section on the web), read-only and
+  grouped Navigation, Books, Library, App, each key a small chip spelled
+  for the platform ("⇧⌘R", "Ctrl+Shift+R"). It is built from the tables
+  that bind the keys (`src/lib/shortcut-list.ts` reads `MENU_ACCELERATORS`
+  through `app-shortcuts.ts`); a key one page binds is added there too.
 - **Undo** works like NSUndoManager: one history for the library window
   (`src/lib/undo-history.ts`, `src/stores/undo/store.ts`). Edit > Undo and
   Redo name the top entry ("Undo Mark as Finished") and are disabled when
@@ -322,6 +341,10 @@ scroller is hovered or scrolling (`data-scrolling`, from
 - Loading is instant or readable, never a flash. Work that finishes within
   300ms shows only its result; a loading state that does appear stays at
   least 600ms (`usePendingGrace`).
+- Hints are delayed until we think you need them, then instant. A hint (the
+  sidebar's shortcut keys while ⌘ is held) waits before it first shows, so
+  passing through never flashes it; asked for again shortly after it hid,
+  it shows at once (`useShowDelay`).
 - Content that comes and goes with an edit (a note appearing as a title
   starts to match) opens and closes; it never pops in one frame.
 
