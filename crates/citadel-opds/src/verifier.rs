@@ -257,6 +257,7 @@ mod tests {
                     username: secret,
                     password: secret.as_bytes(),
                     device: None,
+                    stored: b"",
                 },
             )
             .unwrap()
@@ -390,6 +391,7 @@ mod tests {
                     username: "phil",
                     password: format!("b{attempt}").as_bytes(),
                     device: None,
+                    stored: b"",
                 },
             );
             assert_eq!(

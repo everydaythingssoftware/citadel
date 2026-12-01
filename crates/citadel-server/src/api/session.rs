@@ -437,12 +437,18 @@ async fn sign_in(
     let now = chrono::Utc::now().timestamp();
     let device = cookie(&headers, DEVICE_COOKIE)
         .and_then(|value| access.devices.recognise(&value, &input.username, now));
+    let username = input.username.clone();
+    let stored = match blocking(&state, move |accounts| accounts.lookup_hash(&username)).await {
+        Ok(stored) => stored,
+        Err(error) => return error.into_response(),
+    };
     let ticket = match access.guard.reserve(
         &client,
         Credential::Password {
             username: &input.username,
             password: input.password.as_bytes(),
             device,
+            stored: stored.version(),
         },
     ) {
         Ok(ticket) => ticket,
@@ -454,14 +460,6 @@ async fn sign_in(
             .into_response();
         }
         Err(refusal) => return too_many_attempts(refusal, "Too many sign-in attempts"),
-    };
-    let username = input.username.clone();
-    let stored = match blocking(&state, move |accounts| accounts.lookup_hash(&username)).await {
-        Ok(stored) => stored,
-        Err(error) => {
-            ticket.refund();
-            return error.into_response();
-        }
     };
     let lane = Lane::of(&ticket, &client);
     let password = input.password;

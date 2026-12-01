@@ -215,6 +215,11 @@ impl StoredPassword {
             .unwrap_or(false);
         self.user.filter(|_| matches)
     }
+
+    /// Changes whenever the password does, and when the user is created.
+    pub fn version(&self) -> &[u8] {
+        self.hash.as_bytes()
+    }
 }
 
 #[cfg(test)]

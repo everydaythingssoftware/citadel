@@ -38,6 +38,15 @@ const BASIC_CHALLENGE: &str = "Basic realm=\"Citadel\", charset=\"UTF-8\"";
 /// cover is a request) don't write to the host's database each time.
 const KEY_USE_REPORT_INTERVAL: Duration = Duration::from_secs(60 * 60);
 
+/// The device keys requests are checked against. `generation` changes
+/// whenever they do, so failures the guard remembers for the old keys stop
+/// counting as repeats.
+#[derive(Clone, Default)]
+struct Credentials {
+    keys: Option<Arc<Vec<DeviceKeyVerifier>>>,
+    generation: u64,
+}
+
 pub(crate) type KeyUsedHook = Arc<dyn Fn(&str) + Send + Sync>;
 
 /// One instance lives as long as the service; listeners clone the handle, so
@@ -51,7 +60,7 @@ pub struct OpdsBasicAuth {
 struct AuthInner {
     limits: crate::limits::Limits,
     required: AtomicBool,
-    credentials: Mutex<Option<Arc<Vec<DeviceKeyVerifier>>>>,
+    credentials: Mutex<Credentials>,
     guard: SignInGuard,
     key_used: Mutex<Option<KeyUsedHook>>,
     reported: Mutex<HashMap<String, Instant>>,
@@ -71,7 +80,7 @@ impl OpdsBasicAuth {
             inner: Arc::new(AuthInner {
                 limits: crate::limits::Limits::default(),
                 required: AtomicBool::new(false),
-                credentials: Mutex::new(None),
+                credentials: Mutex::new(Credentials::default()),
                 guard: SignInGuard::new(),
                 key_used: Mutex::new(None),
                 reported: Mutex::new(HashMap::new()),
@@ -108,11 +117,13 @@ impl OpdsBasicAuth {
     }
 
     pub(crate) fn swap_credential_list(&self, credentials: Vec<DeviceKeyVerifier>) {
-        *self.inner.credentials.lock().unwrap() = if credentials.is_empty() {
-            None
-        } else {
-            Some(Arc::new(credentials))
-        };
+        let mut current = self.inner.credentials.lock().unwrap();
+        // Hosts replace the keys on a timer, mostly with the same ones.
+        if current.keys.as_deref().map_or(&[][..], Vec::as_slice) == credentials.as_slice() {
+            return;
+        }
+        current.generation += 1;
+        current.keys = (!credentials.is_empty()).then(|| Arc::new(credentials));
     }
 
     fn authorize(&self, authorization: Option<&[u8]>, client: &ClientAddress) -> AuthOutcome {
@@ -125,6 +136,8 @@ impl OpdsBasicAuth {
             return AuthOutcome::Rejected;
         };
         let parsed = parse_basic_credentials(authorization);
+        let credentials = self.inner.credentials.lock().unwrap().clone();
+        let generation = credentials.generation.to_le_bytes();
         let credential = Credential::DeviceKey {
             username: parsed
                 .as_ref()
@@ -133,18 +146,18 @@ impl OpdsBasicAuth {
             key: parsed
                 .as_ref()
                 .map_or(authorization, |provided| provided.password.as_slice()),
+            stored: &generation,
         };
         let ticket = match self.inner.guard.reserve(client, credential) {
             Ok(ticket) => ticket,
             Err(refusal) if refusal.is_repeat() => return AuthOutcome::Rejected,
             Err(refusal) => return AuthOutcome::Refused(refusal),
         };
-        let credentials = self.inner.credentials.lock().unwrap().clone();
         // Every key is checked, so timing doesn't show which one matched.
         let matched = parsed
             .filter(|provided| !provided.username.trim().is_empty())
             .and_then(|provided| {
-                credentials.and_then(|stored| {
+                credentials.keys.and_then(|stored| {
                     stored.iter().fold(None, |matched, key| {
                         let matches = key.matches(&provided.username, &provided.password);
                         matched.or(matches.then(|| key.key_id.clone()))
@@ -433,6 +446,11 @@ mod tests {
         assert!(matches!(
             auth.authorize(Some(&old), &local()),
             AuthOutcome::Authorized(_)
+        ));
+        // Tried too early: it must still work once the key exists.
+        assert!(matches!(
+            auth.authorize(Some(&new), &local()),
+            AuthOutcome::Rejected
         ));
 
         auth.swap_credentials(Some(DeviceKeyVerifier::new(
