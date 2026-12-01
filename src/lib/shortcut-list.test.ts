@@ -53,6 +53,19 @@ describe("shortcutGroups", () => {
 		expect(keysOf(groups, "Full screen")).toBeUndefined();
 	});
 
+	it("lists Close Settings only where Citadel binds it", () => {
+		const closeSettings = (os: "macos" | "windows", desktop: boolean) =>
+			shortcutGroups({ os, desktop }, options)
+				.flatMap((group) => group.rows)
+				.filter((row) => row.action === "Close Settings");
+		expect(closeSettings("windows", true)).toEqual([
+			{ action: "Close Settings", keys: ["Ctrl+W"], joiner: "or" },
+		]);
+		expect(closeSettings("macos", true)).toEqual([]);
+		expect(closeSettings("windows", false)).toEqual([]);
+		expect(closeSettings("macos", false)).toEqual([]);
+	});
+
 	it("leaves a browser its own chords", () => {
 		const groups = shortcutGroups({ os: "windows", desktop: false }, options);
 		expect(keysOf(groups, "Go to Authors")).toBeUndefined();

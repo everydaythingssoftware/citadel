@@ -198,11 +198,13 @@ export const shortcutGroups = (
 				chords: [chord],
 			}),
 		),
-		{
-			group: "App",
-			action: "Close Settings",
-			chords: windowShortcuts(env, false).map(({ chord }) => chord),
-		},
+		...windowShortcuts(env, false).map(
+			({ chord }): ListedRow => ({
+				group: "App",
+				action: "Close Settings",
+				chords: [chord],
+			}),
+		),
 	];
 
 	return GROUP_ORDER.map((title) => ({
