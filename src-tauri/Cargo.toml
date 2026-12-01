@@ -68,6 +68,7 @@ windows = { version = "0.62", features = ["Data_Pdf", "Foundation", "Graphics_Im
 
 [dev-dependencies]
 axum = "0.8.9"
+libcalibre = { path = "../crates/libcalibre", features = ["__internals"] }
 tempfile = "3.8"
 
 [features]

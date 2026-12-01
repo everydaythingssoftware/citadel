@@ -41,12 +41,17 @@ pub use stats::{library_stats, LibraryStats};
 pub use types::{AuthorId, BookId};
 pub use util::is_library;
 
-/// Connection helpers for libcalibre's own tests, examples and benchmarks.
-/// Not part of the public API: no stability guarantees.
+/// Connection helpers and the EPUB reader, for tests, examples and
+/// benchmarks. Not part of the public API: no stability guarantees.
 #[cfg(feature = "__internals")]
 #[doc(hidden)]
 pub mod __internals {
     pub use crate::persistence::*;
+
+    #[cfg(feature = "epub")]
+    pub mod epub {
+        pub use crate::book_file::epub::reader::*;
+    }
 }
 
 pub(crate) use entities::{

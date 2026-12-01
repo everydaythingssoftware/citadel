@@ -39,12 +39,14 @@ export const createTauriBookImports = (): LocalBookImports => {
 	};
 	const refused = (error: LibraryError) =>
 		new UploadError(
-			error.code === "conflict"
-				? // Already waiting to be added.
-					UploadFailure.conflict
-				: error.code === "invalidArgument" || error.code === "notFound"
-					? UploadFailure.invalid
-					: UploadFailure.server,
+			error.code === "unprocessable"
+				? UploadFailure.refused
+				: error.code === "conflict"
+					? // Already waiting to be added.
+						UploadFailure.conflict
+					: error.code === "invalidArgument" || error.code === "notFound"
+						? UploadFailure.invalid
+						: UploadFailure.server,
 			error.message,
 		);
 	return {
