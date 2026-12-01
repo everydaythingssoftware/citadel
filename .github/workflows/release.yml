@@ -157,34 +157,65 @@ jobs:
 
       - name: Apply version across project files
         shell: bash
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
         run: |
           set -euo pipefail
-          VERSION='${{ needs.version.outputs.version }}'
+          node <<'EOF'
+          const fs = require('node:fs');
 
-          node -e "
-            const fs = require('node:fs');
-            const version = process.argv[1];
+          const version = process.env.VERSION;
+          if (!version) {
+            throw new Error('VERSION is required');
+          }
 
-            const packageJsonPath = 'package.json';
-            const packageJson = JSON.parse(fs.readFileSync(packageJsonPath, 'utf8'));
-            packageJson.version = version;
-            fs.writeFileSync(packageJsonPath, JSON.stringify(packageJson, null, 2) + '\\n');
+          const replaceOnce = (content, pattern, replacement, label) => {
+            let matched = false;
+            const next = content.replace(pattern, (...args) => {
+              matched = true;
+              return replacement(...args);
+            });
+            if (!matched) {
+              throw new Error(`Failed to bump ${label}`);
+            }
+            return next;
+          };
 
-            const tauriConfigPath = 'src-tauri/tauri.conf.json';
-            const tauriConfig = JSON.parse(fs.readFileSync(tauriConfigPath, 'utf8'));
-            tauriConfig.version = version;
-            fs.writeFileSync(tauriConfigPath, JSON.stringify(tauriConfig, null, 2) + '\\n');
-          " "$VERSION"
+          const packageJsonPath = 'package.json';
+          const packageJson = JSON.parse(fs.readFileSync(packageJsonPath, 'utf8'));
+          packageJson.version = version;
+          fs.writeFileSync(packageJsonPath, JSON.stringify(packageJson, null, 2) + '\n');
 
-          # citadel-desktop and citadel-server share the workspace version.
-          perl -0pi -e "s/(\[workspace\.package\][^\[]*?\nversion = )\"[^\"]+\"/\$1\"$VERSION\"/" Cargo.toml
-          grep -qx "version = \"$VERSION\"" Cargo.toml \
-            || { echo "Failed to bump the workspace version in Cargo.toml"; exit 1; }
-          for package in citadel-desktop citadel-server; do
-            perl -0pi -e "s/(\nname = \"$package\"\nversion = )\"[^\"]+\"/\$1\"$VERSION\"/" Cargo.lock
-            grep -A1 "^name = \"$package\"$" Cargo.lock | grep -qx "version = \"$VERSION\"" \
-              || { echo "Failed to bump $package in Cargo.lock"; exit 1; }
-          done
+          const tauriConfigPath = 'src-tauri/tauri.conf.json';
+          const tauriConfig = JSON.parse(fs.readFileSync(tauriConfigPath, 'utf8'));
+          tauriConfig.version = version;
+          fs.writeFileSync(tauriConfigPath, JSON.stringify(tauriConfig, null, 2) + '\n');
+
+          // citadel-desktop and citadel-server share the workspace version.
+          const cargoTomlPath = 'Cargo.toml';
+          const cargoToml = fs.readFileSync(cargoTomlPath, 'utf8');
+          fs.writeFileSync(
+            cargoTomlPath,
+            replaceOnce(
+              cargoToml,
+              /(\[workspace\.package\][^\[]*?\r?\nversion = )"[^"]+"/,
+              (_, prefix) => `${prefix}"${version}"`,
+              'the workspace version in Cargo.toml',
+            ),
+          );
+
+          const cargoLockPath = 'Cargo.lock';
+          let cargoLock = fs.readFileSync(cargoLockPath, 'utf8');
+          for (const pkg of ['citadel-desktop', 'citadel-server']) {
+            cargoLock = replaceOnce(
+              cargoLock,
+              new RegExp(`(\\[\\[package\\]\\]\\r?\\nname = "${pkg}"\\r?\\nversion = )"[^"]+"`),
+              (_, prefix) => `${prefix}"${version}"`,
+              `${pkg} in Cargo.lock`,
+            );
+          }
+          fs.writeFileSync(cargoLockPath, cargoLock);
+          EOF
 
       - uses: oven-sh/setup-bun@v2
         with:
