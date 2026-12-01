@@ -4,7 +4,7 @@
 
 1. Be more Apple than Apple
 1. Accept code complexity if it makes the experience better
-1. Adapt to feel native to the users platform
+1. Adapt to feel native to the user's platform
 1. Focus, minimal, restrained. UX first.
 
 ## Examples and counterexamples
@@ -66,7 +66,7 @@ The HIG says not to ask before an action people can undo.
 - Don't: simplify the code at the cost of the person using the app.
   Showing a spinner the moment work starts is the easy option; Citadel holds it back for quick work and keeps it up long enough to read, so nothing flashes (`usePendingGrace`).
 
-### Adapt to feel native to the users platform
+### Adapt to feel native to the user's platform
 
 A native Windows app on Windows, a natural Mac app on macOS, built for the browser on the web.
 On the desktop, never a website in a window.
