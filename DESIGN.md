@@ -1,111 +1,136 @@
 # Design
 
-These are the principles Citadel's interface is designed by. They say what
-to aim for. The code says what each screen does today, and it doesn't always
-live up to them yet; where the two disagree, the principle is right.
+## Principles
 
-## 1. More Apple than Apple
+1. **More Apple than Apple.** Inspired by Apple's HIG for macOS and iOS, not
+   beholden to it.
+2. **Colour comes mostly from the book covers.**
+3. **Feels like a native desktop application.**
+4. **Built for the platform you use it on.** A native Windows app on
+   Windows, a natural Mac app on macOS, built for the browser on the web.
+5. **Focused, minimal, restrained.**
+6. **Every icon with a label.**
+7. **Accessible. Period.**
+8. **Accept complexity to make the experience better.**
+9. **Undo whatever possible.**
+10. **No pointer interactions on hover.** This is desktop Mac software, not
+    a website.
 
-Citadel is inspired by Apple's Human Interface Guidelines for macOS and iOS,
-but not beholden to them. The HIG is well thought out, so every design starts
-there: before building an alert, a menu or a sidebar, find out what the HIG
-says and how Apple's own apps do it.
+## Examples and counterexamples
 
-We deviate in a few places, on purpose, where we think we can do better. A
-destructive alert makes Cancel the default button, which the HIG advises
-against, so that pressing Return can never delete anything. Alerts leave out
-the app icon. Selection is drawn in ink, not the system accent colour.
+**Ignore** marks code that exists today and falls short of the principle.
+Don't copy it.
 
-"More Apple than Apple" also means taking Apple's ideas further than Apple
-does. Holding ⌘ shows the sidebar's shortcuts beside each row, which Apple
-does on iPad and not on the Mac.
+### 1. More Apple than Apple
 
-## 2. Colour mostly comes from the book covers
+- Do: before building an alert, a menu or a sidebar, find out what the HIG
+  says and how Apple's own apps do it. Start there.
+- Do: deviate on purpose, with a reason. A destructive alert makes Cancel
+  the default button, against the HIG, so Return can never delete anything.
+  Alerts leave out the app icon.
+- Do: take Apple's ideas further. Holding ⌘ shows the sidebar's shortcuts
+  beside each row, which Apple does on iPad and not on the Mac.
+- Don't: keep a guideline that looks worse on screen. The window's glass was
+  built with Apple's sidebar material first; it turned the desktop behind it
+  grey, so it uses the popover material.
+- Ignore: context menus that show shortcuts on macOS (the HIG keeps them to
+  the menu bar); Book > Show Details never becoming Hide Details; the
+  desktop Appearance setting, which should follow the system.
 
-The interface is drawn in ink on marble: near-black, near-white and the
-greys between. A library's colour is in its covers, and the interface stays
-out of their way.
+### 2. Colour comes mostly from the book covers
 
-Citadel does use other colours, sparingly, and each one means something: red
-for a destructive action, green for a finished book, blue for a link, brass
-for progress and drop targets, and a colour for each file format on its
-badge. Don't add colour as decoration.
+- Do: draw the interface in ink on marble. Selection, the default button and
+  the focus ring are ink (`--ctd-accent`).
+- Do: use a colour when it means something: red for a destructive action,
+  green for a finished book, blue for a link, brass for progress and drop
+  targets, one colour per file format on its badge.
+- Don't: use the system accent colour, decorative colour, or gradients in
+  chrome.
+- Ignore: the brass "Current" pill in Settings.
 
-## 3. Citadel must feel like a native desktop application
+### 3. Feels like a native desktop application
 
-Citadel is built with web technology, and nobody using it should be able to
-tell. That rules out much of what a web page does by default: text in the
-toolbar and sidebar can't be selected, images can't be dragged off as web
-content, and a right-click never shows the browser's menu.
+- Do: keep the chrome unselectable; content a person would copy opts in
+  with `.ctd-selectable`.
+- Do: use the platform's standard keyboard shortcuts, and define each one
+  once, in the menu bar's table (`MENU_ACCELERATORS`).
+- Do: treat books like files in Finder: ⌘-click and ⇧-click select several,
+  a double-click opens one, dragging one out of the window copies its file.
+- Don't: let the browser show through: its right-click menu, its reload and
+  print keys, images that drag off as web content.
 
-It also means doing what desktop apps do: a real menu bar on macOS, the
-platform's standard keyboard shortcuts, ⌘-click and ⇧-click to select
-several books, and dragging a book out of the window to copy its file.
+### 4. Built for the platform you use it on
 
-## 4. Citadel is built for the platform you use it on
+- Do: give each platform its own keys and words. Windows gets Ctrl+Y, the
+  Recycle Bin and File Explorer. The Mac gets the menu bar, and Settings
+  under ⌘, with no gear in the window. A browser keeps its own shortcuts,
+  and a book downloads where the desktop app would open it.
+- Do: decide by what the platform can do. A feature that may be missing is
+  `Option`-typed (`platform.menu`, `fileOpener.quickLook`).
+- Don't: ship the Mac's shortcuts with Ctrl swapped in, or branch on the OS
+  inside a component.
+- Ignore: on Windows and Linux, the Mac-shaped menus and alerts, the Mac's
+  chevrons on pop-up buttons, and the plain window with no backdrop.
 
-It feels like a native Windows app on Windows, a natural Mac app on macOS,
-and like it was built for the browser on the web.
+### 5. Focused, minimal, restrained
 
-A Windows user gets Ctrl+Y for Redo, the Recycle Bin and File Explorer, not
-the Mac's shortcuts and words with Ctrl swapped in. A Mac user gets the menu
-bar, and Settings under ⌘, with no gear in the window. In a browser, Citadel
-leaves the browser's own shortcuts alone and downloads a book where the
-desktop app would open it.
+- Do: confirm an action where it happened
+  (`docs/adr/0014-in-place-feedback.md`). A new version waits in a quiet row
+  in the sidebar until you choose to restart.
+- Do: name an action by what it affects ("Move to Trash", "Delete 2
+  Books…"), and name a thing by its role ("Combine Books"), not by a book
+  title that could be any length.
+- Don't: ask "Are you sure?", add badges or notifications, or let the
+  layout jump when a panel opens.
+- Don't: build Calibre's toolbar, twelve buttons where one menu would do.
 
-In code, decide by what the platform can do, not by which platform it is.
+### 6. Every icon with a label
 
-## 5. A focused, minimal, restrained UI
+- Do: say what a button does in words, with or without an icon beside
+  them. "Add Book…" is a text button in the toolbar.
+- Do: leave bare the few icons everyone knows, as Apple does: the sidebar
+  toggle and close buttons.
+- Don't: add an icon to every label. Sidebar rows have none.
+- Ignore: the icon-only Open and Show in Finder buttons on a book's file
+  rows, and Edit and Delete on author rows.
 
-Citadel manages a library. Each screen shows what that job needs and little
-else. Calibre is the counter-example: a toolbar of twelve buttons where one
-menu would do.
+### 7. Accessible. Period.
 
-The restraint covers behaviour too. Citadel doesn't interrupt: no "Are you
-sure?", no badges, no notifications. An action is confirmed where it
-happened (`docs/adr/0014-in-place-feedback.md`). A new version waits in a
-quiet row in the sidebar until you choose to restart. The layout doesn't
-jump when a panel opens.
+- Do: make everything work from the keyboard, meet WCAG AA contrast, and
+  respect the system's text size, reduced motion, increased contrast and
+  reduced transparency. Touch targets are at least 44 points.
+- Don't: tell anything by colour alone, or trade accessibility against how
+  something looks.
+- Ignore: 36px touch controls; no support for Increase Contrast; Reduce
+  Transparency honoured only in menus.
 
-## 6. Every icon with a label
+### 8. Accept complexity to make the experience better
 
-An icon on its own makes people guess, so a button says what it does in
-words, with or without an icon beside them. The exceptions are the few icons
-everyone already knows, which Apple leaves bare too: the sidebar toggle and
-close buttons.
+- Do: build it the harder way when the simple way would feel slightly
+  wrong. The grid works out its columns as if the sidebar were always open,
+  so opening the sidebar slides the covers over and never rearranges them.
+- Don't: simplify the code at the cost of the person using the app.
+  Principle 4 exists because one set of shortcuts for every platform was
+  the easy option.
 
-It doesn't run the other way. A label doesn't need an icon.
+### 9. Undo whatever possible
 
-## 7. Accessible. Period.
+- Do: act at once and let people undo. Marking a book as finished just
+  happens, and Edit > Undo offers "Undo Mark as Finished".
+- Do: have every action that changes the library either register an undo
+  or clear the history (`src/lib/undo-history.ts`).
+- Do: ask first only when an action truly can't be undone. Ask once, and
+  say what will and won't be affected.
+- Don't: confirm something that could be undone.
+- Ignore: only Mark as Finished can be undone today, and deleting a book to
+  the Trash asks every time.
 
-Accessibility is not a later pass, and it is never traded against how
-something looks. Everything works from the keyboard. Text and controls meet
-WCAG AA contrast. Nothing is told by colour alone. The system's settings for
-text size, reduced motion, increased contrast and reduced transparency are
-respected. Touch targets are at least 44 points.
+### 10. No pointer interactions on hover
 
-## 8. Citadel accepts complexity to make the experience better
-
-When the simple way to build something would feel slightly wrong to use,
-build it the harder way. The complexity belongs in the code, never in front
-of the person using the app.
-
-Principle 4 is the largest example: one set of shortcuts and words for every
-platform would be far simpler to build. A smaller one: the grid works out
-its columns as if the sidebar were always open, so that opening the sidebar
-slides the covers over and never rearranges them.
-
-## 9. Undo whatever possible
-
-Let people undo an action in preference to asking them to confirm it.
-Marking a book as finished happens at once, and Edit > Undo offers "Undo
-Mark as Finished".
-
-Only an action that truly can't be undone asks first. It asks once, and says
-what will and won't be affected.
-
-## 10. No pointer interactions on hover
-
-This is desktop Mac software, not a website. The cursor stays an arrow over
-buttons and links, as it does in any Mac app, and no control appears only
-when the pointer passes over it.
+- Do: keep the arrow cursor over buttons and links, as in any Mac app.
+- Do: put a row's actions in its right-click menu or keep them visible. A
+  shelf's Rename and Delete are in its menu.
+- Don't: show the pointing hand, or reveal a control only under the
+  pointer.
+- Ignore: the buttons that appear on hover on author rows and on device
+  passwords in Sharing.
