@@ -5,12 +5,17 @@
 //! to left, skipping trusted hops: the first untrusted entry is the client.
 //! Anything a proxy can't vouch for is ignored, so a client can't name itself.
 //!
-//! Two situations are flagged as *soft mode*, where address-based penalties
-//! should be lenient because many people may share the one address Citadel
-//! sees: the nearest unvouched entry can't be read (the request is keyed by
-//! the proxy), and a private, loopback or CGNAT peer that isn't trusted sends
-//! forwarding headers (likely an unconfigured reverse proxy), which is also
-//! logged once per peer.
+//! Headers are split into entries as bytes, from the right, so bytes a client
+//! sent that aren't text can't hide the entry its proxy appended. When the
+//! nearest unvouched entry itself can't be read, the request is keyed by the
+//! proxy that sent it, which is still counted like any other client.
+//!
+//! One situation is flagged as *soft mode*, where address-based limits are
+//! more generous because many people may share the one address Citadel sees:
+//! a private, loopback or CGNAT peer that isn't trusted sends forwarding
+//! headers while `trustedProxies` is unset (likely an unconfigured reverse
+//! proxy), which is also logged once per peer. Soft mode raises a client's
+//! allowance; it never lifts it.
 use std::{
     collections::HashMap,
     convert::Infallible,
@@ -248,12 +253,9 @@ impl ProxyTrust {
     }
 }
 
-/// Why address-based penalties should be lenient for a request.
+/// Why address-based limits should be more generous for a request.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum SoftReason {
-    /// A trusted proxy forwarded a client entry Citadel couldn't read, so the
-    /// request is keyed by that proxy, which many people may share.
-    UnreadableForwardedEntry,
     /// An untrusted private, loopback or CGNAT peer sent forwarding headers:
     /// probably a reverse proxy nobody has told Citadel about.
     UntrustedLocalForwarder,
@@ -382,7 +384,7 @@ impl ClientAddress {
         self.soft
     }
 
-    /// Address-based penalties should be lenient (see [`SoftReason`]).
+    /// Address-based limits should be more generous (see [`SoftReason`]).
     pub fn is_soft(&self) -> bool {
         self.soft.is_some()
     }
@@ -542,12 +544,14 @@ impl ClientResolver {
         let mut forwarded = false;
         for entry in forwarded_entries(headers, self.header).into_iter().rev() {
             match entry {
+                // Nobody vouches for anything further left, so the request
+                // is the nearest hop's, counted like any other client.
                 None => {
                     return ClientAddress {
                         ip: nearest,
                         peer: Some(peer),
                         forwarded,
-                        soft: Some(SoftReason::UnreadableForwardedEntry),
+                        soft: None,
                     }
                 }
                 Some(address) if self.trust.client_trusts(address) => {
@@ -586,19 +590,20 @@ pub async fn resolve_client(
 }
 
 /// Every instance of the configured header, in order, as entries: `None`
-/// for one that can't be read. Empty entries are skipped.
+/// for one that can't be read. Empty entries are skipped. Values are split
+/// as bytes, so an entry that isn't text spoils only itself.
 fn forwarded_entries(headers: &HeaderMap, header: ForwardedHeader) -> Vec<Option<IpAddr>> {
     let mut entries = Vec::new();
     for value in headers.get_all(header.name()) {
-        let Ok(value) = value.to_str() else {
-            entries.push(None);
-            continue;
-        };
-        for element in split_from_right(value, ',') {
-            let element = element.trim();
+        for element in split_bytes_from_right(value.as_bytes(), b',') {
+            let element = element.trim_ascii();
             if element.is_empty() {
                 continue;
             }
+            let Ok(element) = std::str::from_utf8(element) else {
+                entries.push(None);
+                continue;
+            };
             entries.push(match header {
                 ForwardedHeader::XForwardedFor => parse_node(element),
                 ForwardedHeader::Forwarded => split_from_right(element, ';')
@@ -630,6 +635,27 @@ pub fn split_from_right(text: &str, separator: char) -> Vec<&str> {
         }
     }
     parts.push(&text[..end]);
+    parts.reverse();
+    parts
+}
+
+/// [`split_from_right`] over bytes, for an ASCII `separator`: a header value
+/// needn't be text, and UTF-8 never puts an ASCII byte inside a character.
+fn split_bytes_from_right(bytes: &[u8], separator: u8) -> Vec<&[u8]> {
+    let mut parts = Vec::new();
+    let mut quoted = false;
+    let mut end = bytes.len();
+    for (index, byte) in bytes.iter().enumerate().rev() {
+        match *byte {
+            b'"' => quoted = !quoted,
+            byte if byte == separator && !quoted => {
+                parts.push(&bytes[index + 1..end]);
+                end = index;
+            }
+            _ => {}
+        }
+    }
+    parts.push(&bytes[..end]);
     parts.reverse();
     parts
 }
@@ -778,13 +804,13 @@ mod tests {
                 soft: None,
             },
             Case {
-                name: "an unreadable rightmost entry keys by the proxy, softly",
+                name: "an unreadable rightmost entry keys by the proxy, strictly",
                 trusted: PROXY,
                 header: XFF,
                 peer: "172.18.0.5",
                 sent: &[("x-forwarded-for", "198.51.100.7, not-an-address")],
                 client: "172.18.0.5",
-                soft: Some(SoftReason::UnreadableForwardedEntry),
+                soft: None,
             },
             Case {
                 name: "Forwarded's quoted, bracketed IPv6 with a port",
@@ -859,6 +885,39 @@ mod tests {
             &headers(&[("x-forwarded-for", "198.51.100.7")]),
         );
         assert_eq!(public.soft(), None);
+    }
+
+    #[test]
+    fn a_clients_unreadable_bytes_cant_hide_the_proxys_entry() {
+        let resolver = ClientResolver::loopback_only();
+        for (sent, client) in [
+            (&b"\xff, 198.51.100.7"[..], "198.51.100.7"),
+            (&b"1.2.3.4\xfe\xff,198.51.100.7"[..], "198.51.100.7"),
+            (&b"\"\xff, 198.51.100.7"[..], "198.51.100.7"),
+        ] {
+            let mut headers = HeaderMap::new();
+            headers.append("x-forwarded-for", HeaderValue::from_bytes(sent).unwrap());
+            let resolved = resolver.resolve(peer("127.0.0.1"), &headers);
+            assert_eq!(resolved.ip(), ip(client), "{sent:?}");
+            assert!(!resolved.is_soft(), "{sent:?}");
+        }
+        // A separate unreadable header line ahead of the proxy's is ignored.
+        let mut headers = HeaderMap::new();
+        headers.append("x-forwarded-for", HeaderValue::from_bytes(b"\xff").unwrap());
+        headers.append("x-forwarded-for", HeaderValue::from_static("198.51.100.7"));
+        let resolved = resolver.resolve(peer("127.0.0.1"), &headers);
+        assert_eq!(resolved.ip(), ip("198.51.100.7"));
+        assert!(!resolved.is_soft());
+        // Unreadable bytes that are themselves the nearest hop key by the
+        // proxy, which still has an address limit.
+        let mut headers = HeaderMap::new();
+        headers.append(
+            "x-forwarded-for",
+            HeaderValue::from_bytes(b"198.51.100.7, \xff").unwrap(),
+        );
+        let resolved = resolver.resolve(peer("127.0.0.1"), &headers);
+        assert_eq!(resolved.ip(), ip("127.0.0.1"));
+        assert!(!resolved.is_soft());
     }
 
     #[test]
