@@ -3231,6 +3231,19 @@ async fn health_and_version_answer_while_every_admission_slot_is_held() {
     drop(held);
     let after = send(from(300), "/api/session".into(), true).await;
     assert_eq!(after.status(), StatusCode::OK);
+    let checked = send(from(303), "/api/health".into(), true).await;
+    assert_eq!(checked.status(), StatusCode::OK, "busy is not down");
+    let checked: Value =
+        serde_json::from_slice(&to_bytes(checked.into_body(), 64 * 1024).await.unwrap()).unwrap();
+    assert_eq!(checked["status"], "degraded");
+    assert!(
+        checked["checks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|check| check["name"] == "requests" && check["status"] == "degraded"),
+        "{checked}"
+    );
     service.stop().await;
     drop(directory);
 }

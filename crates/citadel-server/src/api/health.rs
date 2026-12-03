@@ -5,8 +5,13 @@
 //! Anonymous checks are answered outside admission from a result a
 //! background task refreshes every two seconds, so a flood of them does no
 //! database work and a server whose admission is full still says it is up
-//! (ADR 0017). A request with a session cookie takes the admitted path and
+//! (ADR 0018). A request with a session cookie takes the admitted path and
 //! is checked afresh, with the reasons for administrators.
+//!
+//! When admission turned requests away for want of a slot in the last 30 s,
+//! on the API or any OPDS listener, the `requests` check is degraded: still
+//! 200, so a container isn't restarted for being busy (or attacked), but a
+//! monitor reading the status sees it.
 use std::{path::Path, sync::Arc, time::Duration};
 
 use axum::{
@@ -16,7 +21,10 @@ use axum::{
     response::{IntoResponse, Response},
     Json,
 };
-use citadel_opds::OpdsLifecycleState;
+use citadel_opds::{
+    limits::{RequestClass, PRESSURE_MEMORY},
+    OpdsLifecycleState,
+};
 use serde::Serialize;
 use tokio::sync::{watch, Semaphore};
 use utoipa_axum::{router::OpenApiRouter, routes};
@@ -52,7 +60,7 @@ pub enum HealthStatus {
 #[serde(rename_all = "camelCase")]
 pub struct HealthCheck {
     /// `database`, `providerKeys`, `library`, `webApp`, `opds`, `metadata`,
-    /// `pdfCovers`, `stateDisk` or `libraryDisk`.
+    /// `requests`, `pdfCovers`, `stateDisk` or `libraryDisk`.
     pub name: String,
     pub status: HealthStatus,
     /// What is wrong or how it stands. Administrators only.
@@ -285,6 +293,11 @@ async fn checks(state: &ApiState) -> Vec<HealthCheck> {
         ),
     });
 
+    checks.push(requests_check(
+        &state.admission.pressure().refused_within(PRESSURE_MEMORY),
+        &state.opds.refused_within(PRESSURE_MEMORY),
+    ));
+
     let skipped = state.metadata.skipped_providers();
     checks.push(if skipped.is_empty() {
         check("metadata", HealthStatus::Ok, "Book lookups are available")
@@ -306,6 +319,39 @@ async fn checks(state: &ApiState) -> Vec<HealthCheck> {
         )
     });
     checks
+}
+
+fn requests_check(api: &[RequestClass], opds: &[RequestClass]) -> HealthCheck {
+    let full: Vec<String> = [("API", api), ("OPDS", opds)]
+        .into_iter()
+        .flat_map(|(listener, classes)| {
+            classes.iter().map(move |class| {
+                let pool = match class {
+                    RequestClass::Public => "public",
+                    RequestClass::Short => "short",
+                    RequestClass::Stream => "stream",
+                };
+                format!("{listener} {pool}")
+            })
+        })
+        .collect();
+    if full.is_empty() {
+        check(
+            "requests",
+            HealthStatus::Ok,
+            "Every request found a free slot",
+        )
+    } else {
+        check(
+            "requests",
+            HealthStatus::Degraded,
+            format!(
+                "Requests were turned away in the last {} because these pools were full: {}",
+                seconds(PRESSURE_MEMORY),
+                full.join(", ")
+            ),
+        )
+    }
 }
 
 fn seconds(duration: Duration) -> String {
@@ -450,5 +496,14 @@ mod tests {
             assert_eq!(space.status, HealthStatus::Ok);
         }
         assert_eq!(gigabytes(1_250_000_000), "1.2 GB");
+    }
+
+    #[test]
+    fn requests_check_names_the_full_pools() {
+        assert_eq!(requests_check(&[], &[]).status, HealthStatus::Ok);
+        let busy = requests_check(&[RequestClass::Short], &[RequestClass::Stream]);
+        assert_eq!(busy.status, HealthStatus::Degraded);
+        let detail = busy.detail.unwrap();
+        assert!(detail.contains("API short, OPDS stream"), "{detail}");
     }
 }

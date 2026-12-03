@@ -106,6 +106,7 @@ struct ApiState {
     updates: Arc<crate::updates::Updates>,
     /// For health checks.
     opds: citadel_opds::OpdsService,
+    admission: Limits,
     web_directory: Option<std::path::PathBuf>,
 }
 
@@ -624,8 +625,10 @@ pub fn router(
         secrets,
         updates,
         opds: service.clone(),
+        admission: Limits::new(API_CAPACITIES, request_class).with_body_limit(JSON_BODY_BYTES),
         web_directory: web_directory.map(std::path::Path::to_path_buf),
     };
+    let limits = state.admission.clone();
     let address_state = state.clone();
     let clients = state.access.addresses.clients().clone();
     let health = health::HealthCache::spawn(state.clone());
@@ -652,7 +655,6 @@ pub fn router(
             state.clone(),
             session::require_session,
         ));
-    let limits = Limits::new(API_CAPACITIES, request_class).with_body_limit(JSON_BODY_BYTES);
     let assets = citadel_opds::asset_routes(source, &limits, "/api");
     let schema = openapi();
     let library = library

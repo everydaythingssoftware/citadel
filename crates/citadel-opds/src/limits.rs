@@ -14,7 +14,7 @@ use std::{
         Arc, Mutex, Weak,
     },
     task::{Context, Poll},
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use axum::{
@@ -48,6 +48,8 @@ pub const FREE_BODY_BYTES: usize = 16 * 1024;
 /// client may.
 pub const BODY_BUDGET_BYTES: usize = 32 * 1024 * 1024;
 pub const CLIENT_BODY_BUDGET_BYTES: usize = 2 * 1024 * 1024;
+/// How long health reports that admission turned requests away.
+pub const PRESSURE_MEMORY: Duration = Duration::from_secs(30);
 
 /// What kind of work a request is, which decides the pool it waits in.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
@@ -136,6 +138,31 @@ struct Inner {
     deadline: Duration,
     rules: StreamRules,
     body_bytes: usize,
+    pressure: Pressure,
+}
+
+/// When each class last turned a request away for want of a slot, so
+/// health can say the server is busy. Several listeners may share one.
+#[derive(Clone, Default)]
+pub struct Pressure(Arc<Mutex<[Option<Instant>; 3]>>);
+
+impl Pressure {
+    /// The classes that turned a request away within `within`.
+    pub fn refused_within(&self, within: Duration) -> Vec<RequestClass> {
+        let refused = self.0.lock().unwrap();
+        [
+            RequestClass::Public,
+            RequestClass::Short,
+            RequestClass::Stream,
+        ]
+        .into_iter()
+        .filter(|class| refused[class.index()].is_some_and(|when| when.elapsed() <= within))
+        .collect()
+    }
+
+    fn note(&self, class: RequestClass) {
+        self.0.lock().unwrap()[class.index()] = Some(Instant::now());
+    }
 }
 
 #[derive(Default)]
@@ -184,6 +211,7 @@ impl Limits {
                 deadline: DEADLINE,
                 rules,
                 body_bytes: DEFAULT_BODY_BYTES,
+                pressure: Pressure::default(),
             }),
         }
     }
@@ -195,6 +223,12 @@ impl Limits {
         self.change(|inner| inner.body_bytes = bytes)
     }
 
+    /// Records refusals in `pressure`, which other listeners may share. Set
+    /// before the limits are shared.
+    pub fn with_pressure(self, pressure: Pressure) -> Self {
+        self.change(|inner| inner.pressure = pressure)
+    }
+
     fn change(self, change: impl FnOnce(&mut Inner)) -> Self {
         let mut inner = Arc::try_unwrap(self.inner)
             .ok()
@@ -203,6 +237,15 @@ impl Limits {
         Self {
             inner: Arc::new(inner),
         }
+    }
+
+    pub fn pressure(&self) -> &Pressure {
+        &self.inner.pressure
+    }
+
+    /// One OPDS listener's limits, recording refusals in `pressure`.
+    pub fn opds_reporting(pressure: Pressure) -> Self {
+        Self::opds().with_pressure(pressure)
     }
 
     /// One OPDS listener's limits.
@@ -314,6 +357,16 @@ impl Limits {
         };
         ticket._permit = Some(self.pool(class).clone().try_acquire_owned().ok()?);
         Some(ticket)
+    }
+}
+
+impl RequestClass {
+    fn index(self) -> usize {
+        match self {
+            RequestClass::Public => 0,
+            RequestClass::Short => 1,
+            RequestClass::Stream => 2,
+        }
     }
 }
 
@@ -502,6 +555,7 @@ async fn admit(State(limits): State<Limits>, request: Request, next: Next) -> Re
         }
     };
     let Some(ticket) = limits.ticket(class, &client) else {
+        limits.inner.pressure.note(class);
         return busy();
     };
     let control = request.extensions().get::<ConnectionControl>().cloned();

@@ -16,7 +16,7 @@ use super::{
     auth::OpdsBasicAuth,
     client::ClientResolver,
     credential_store::OpdsCredentialStore,
-    limits::Limits,
+    limits::{Limits, Pressure, RequestClass},
     network::{
         advertised_url, plan_bindings, BindPolicy, InterfaceProvider, InterfaceSnapshot,
         NetdevInterfaceProvider, WaitingReason,
@@ -115,7 +115,8 @@ trait ListenerFactory: Send + Sync {
     ) -> io::Result<ServerTask>;
 }
 
-struct TcpListenerFactory;
+/// Every OPDS listener records refusals in the service's one [`Pressure`].
+struct TcpListenerFactory(Pressure);
 
 impl ListenerFactory for TcpListenerFactory {
     fn start(
@@ -130,7 +131,12 @@ impl ListenerFactory for TcpListenerFactory {
         let listener = tokio::net::TcpListener::from_std(listener)?;
         let (shutdown, shutdown_receiver) = oneshot::channel();
         // Each address gets its own admission limits.
-        let app = router_with(source, auth, clients.clone(), Limits::opds());
+        let app = router_with(
+            source,
+            auth,
+            clients.clone(),
+            Limits::opds_reporting(self.0.clone()),
+        );
         let task = tokio::spawn(async move {
             let _ = tokio::spawn(async move {
                 let _ = crate::listener::serve(listener, app, clients, async move {
@@ -433,14 +439,17 @@ impl From<&SharingState> for OpdsServiceStatus {
 struct ServiceDependencies {
     interfaces: Arc<dyn InterfaceSnapshots>,
     listeners: Arc<dyn ListenerFactory>,
+    pressure: Pressure,
     wait_retry_interval: Duration,
 }
 
 impl Default for ServiceDependencies {
     fn default() -> Self {
+        let pressure = Pressure::default();
         Self {
             interfaces: Arc::new(NetdevInterfaceSnapshots),
-            listeners: Arc::new(TcpListenerFactory),
+            listeners: Arc::new(TcpListenerFactory(pressure.clone())),
+            pressure,
             wait_retry_interval: WAIT_RETRY_INTERVAL,
         }
     }
@@ -535,6 +544,12 @@ impl OpdsService {
                 dependencies,
             }),
         }
+    }
+
+    /// Which request classes any OPDS listener turned requests away from,
+    /// for want of a slot, within `within`.
+    pub fn refused_within(&self, within: Duration) -> Vec<RequestClass> {
+        self.inner.dependencies.pressure.refused_within(within)
     }
 
     pub async fn status(&self) -> OpdsServiceStatus {
@@ -1100,6 +1115,7 @@ mod tests {
             ServiceDependencies {
                 interfaces,
                 listeners,
+                pressure: Pressure::default(),
                 wait_retry_interval,
             },
         )
@@ -1403,7 +1419,7 @@ mod tests {
         let port = probe.local_addr().unwrap().port();
         drop(probe);
 
-        let factory = TcpListenerFactory;
+        let factory = TcpListenerFactory(Pressure::default());
         let v4 = factory
             .start(
                 SocketAddr::new(IpAddr::V4(Ipv4Addr::UNSPECIFIED), port),
@@ -1656,7 +1672,7 @@ mod tests {
         drop(probe);
 
         let address = SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), port);
-        let factory = TcpListenerFactory;
+        let factory = TcpListenerFactory(Pressure::default());
         let source = missing_source();
         let mut first = factory
             .start(

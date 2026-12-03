@@ -1054,7 +1054,7 @@ export interface components {
             detail: string | null;
             /**
              * @description `database`, `providerKeys`, `library`, `webApp`, `opds`, `metadata`,
-             *     `pdfCovers`, `stateDisk` or `libraryDisk`.
+             *     `requests`, `pdfCovers`, `stateDisk` or `libraryDisk`.
              */
             name: string;
             status: components["schemas"]["HealthStatus"];
