@@ -414,7 +414,8 @@ which sign-in limits count by, only from this machine. Set, the one list
 decides both. The client is the rightmost untrusted address in
 `forwardedHeader` (`X-Forwarded-For` by default, or `Forwarded`). While the
 list is unset, Citadel logs any private-network peer that sends forwarding
-headers, naming the address to add.
+headers, naming the address to add, and counts sign-in attempts from it as
+one client with a larger allowance until it is added.
 
 ```yaml
 services:

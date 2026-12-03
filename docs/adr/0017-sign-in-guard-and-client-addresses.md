@@ -1,6 +1,6 @@
 # 17. Sign-in guard and client addresses
 
-Status: Accepted - 2026-11-21
+Status: Accepted - 2026-11-21. Amended 2026-12-03: no request makes a client exempt from the address limits, and made-up usernames can't spend a real user's username limit.
 
 ## Context
 
@@ -18,26 +18,33 @@ was never read.
 - The client is the TCP peer unless the peer is a trusted proxy. Then it is
   the rightmost untrusted entry of one configured header (`forwardedHeader`:
   `x-forwarded-for` by default, or `forwarded`), read from the right so a
-  client's own text can't change the proxy's entry.
+  client's own text can't change the proxy's entry. Header lines are split
+  into entries as bytes, so bytes a client sent that aren't text spoil only
+  their own entry. When the nearest unvouched entry can't be read, the
+  request is the proxy's, counted like any other client.
 - With `trustedProxies` unset, client addresses trust loopback only, while
   scheme and host detection keeps trusting private networks so proxied setups
   keep working. Setting `trustedProxies` replaces both. Proxy trust is
   configuration only, never stored in `citadel.db`.
 - While `trustedProxies` is unset, an untrusted private-network peer that
   sends forwarding headers is probably an unconfigured proxy: it is logged
-  once a minute, and its clients get no address bans (only the username
-  limit applies) until it is configured.
+  once a minute, and gets 8 times a client's address allowance and in-flight
+  sign-ins until it is configured. Nothing a request sends exempts it from
+  the address limits.
 
 ### Sign-in guard
 
 One guard judges browser sign-in, the setup code and OPDS device keys. It
-never reads the database, so real and unknown usernames are treated alike.
+never reads the database: the caller says whether a username has an account
+(for OPDS, a device key), and both are answered alike.
 
 - **Per address:** a client (`/32` or `/64`) may fail 100 times an hour, its
   network (`/24`, `/56`, `/48`) 400 to 1,000. Then it is banned for an hour,
   doubling up to a day.
 - **Per username:** 10 guesses, then one every 30 s, answered 429 with
-  `Retry-After`. Nobody is locked out.
+  `Retry-After`. Nobody is locked out. Account usernames are counted one by
+  one; other names share a fixed hashed table, so a flood of made-up names
+  can't slow a real user.
 - **Known devices** skip the username limit, each with 20 failures an hour of
   its own: a browser by a signed cookie (90 days), an e-reader by its
   address (30 days, in memory).
