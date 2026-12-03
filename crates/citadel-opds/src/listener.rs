@@ -106,6 +106,9 @@ pub struct ListenerConfig {
     /// Lets tests stand many peers up on one loopback address.
     #[doc(hidden)]
     pub peer_alias: Option<PeerAlias>,
+    /// Counts the connections in the table, for tests and the fuzz target.
+    #[doc(hidden)]
+    pub open_connections: Option<Arc<AtomicUsize>>,
 }
 
 impl Default for ListenerConfig {
@@ -119,6 +122,7 @@ impl Default for ListenerConfig {
             per_peer: PER_PEER_CONNECTIONS,
             per_network: NETWORK_CAPS,
             peer_alias: None,
+            open_connections: None,
         }
     }
 }
@@ -304,6 +308,7 @@ struct Slot {
     id: u64,
     activity: Arc<Activity>,
     evict: Arc<Notify>,
+    counted: Option<Arc<AtomicUsize>>,
 }
 
 impl Slot {
@@ -362,11 +367,16 @@ impl Slot {
                 evict: evict.clone(),
             },
         );
+        let counted = config.open_connections.clone();
+        if let Some(count) = &counted {
+            count.fetch_add(1, Ordering::AcqRel);
+        }
         Some(Self {
             table: table.clone(),
             id,
             activity,
             evict,
+            counted,
         })
     }
 }
@@ -374,6 +384,9 @@ impl Slot {
 impl Drop for Slot {
     fn drop(&mut self) {
         self.table.lock().unwrap().remove(self.id);
+        if let Some(count) = &self.counted {
+            count.fetch_sub(1, Ordering::AcqRel);
+        }
     }
 }
 

@@ -1,0 +1,28 @@
+[package]
+name = "citadel-opds-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2021"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+arbitrary = { version = "1", features = ["derive"] }
+axum = "0.8.9"
+citadel-opds = { path = ".." }
+futures-util = "0.3"
+libc = "0.2"
+libfuzzer-sys = "0.4"
+tokio = { version = "1.52.3", features = ["io-util", "macros", "net", "rt-multi-thread", "sync", "time"] }
+
+# Its own workspace, built with nightly by cargo-fuzz.
+[workspace]
+members = ["."]
+
+[[bin]]
+name = "listener"
+path = "fuzz_targets/listener.rs"
+test = false
+doc = false
+bench = false

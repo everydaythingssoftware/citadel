@@ -127,6 +127,7 @@ pub struct Limits {
 }
 
 struct Inner {
+    capacities: Capacities,
     public: Arc<Semaphore>,
     short: Arc<Semaphore>,
     stream: Arc<Semaphore>,
@@ -200,6 +201,7 @@ impl Limits {
     pub fn with_rules(capacities: Capacities, classify: Classifier, rules: StreamRules) -> Self {
         Self {
             inner: Arc::new(Inner {
+                capacities,
                 public: Arc::new(Semaphore::new(capacities.public)),
                 short: Arc::new(Semaphore::new(capacities.short)),
                 stream: Arc::new(Semaphore::new(capacities.stream)),
@@ -261,6 +263,19 @@ impl Limits {
     /// Free slots in `class`.
     pub fn available(&self, class: RequestClass) -> usize {
         self.pool(class).available_permits()
+    }
+
+    /// Nothing is admitted, counted or buffered: every slot, work permit and
+    /// budget byte is back. For tests and the listener fuzz target.
+    #[doc(hidden)]
+    pub fn settled(&self) -> bool {
+        let inner = &self.inner;
+        inner.public.available_permits() == inner.capacities.public
+            && inner.short.available_permits() == inner.capacities.short
+            && inner.stream.available_permits() == inner.capacities.stream
+            && inner.work.available_permits() == inner.capacities.short + inner.capacities.stream
+            && inner.body_budget.available_permits() == BODY_BUDGET_BYTES
+            && inner.clients.lock().unwrap().is_empty()
     }
 
     /// Body bytes past the free allowance being buffered now, for tests.
