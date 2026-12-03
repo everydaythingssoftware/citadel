@@ -20,6 +20,6 @@ Switching libraries stops sharing; start it again for the new library. Quitting 
 
 Citadel serves plain HTTP, including Basic authentication. Use a trusted network or an externally managed TLS reverse proxy and firewall for remote access. The all-networks choice can include VPN and public interfaces. A catalog URL must be reachable from the reader; a firewall or network isolation can prevent connections.
 
-Feed responses have a 30-second deadline. Request bodies are limited to 16 KiB. The service shares 64 request slots across its listeners, retaining slots through response-body completion; blocking work has a separate shared 64-slot limit. Busy requests receive 503 with Retry-After. Book downloads are not cut off by the feed deadline. Failed sign-in attempts use exponential backoff. These limits begin after HTTP headers arrive and do not limit accepted sockets or slow-header connections.
+Feed responses have a 30-second deadline. Request bodies are limited to 16 KiB and are read before a request takes a slot. Each listener has its own 48 short and 24 stream slots, kept through response-body completion, and its own connection limits ([ADR 0018](adr/0018-listener-and-admission-limits.md)). Busy requests receive 503 with Retry-After. Book downloads are not cut off by the feed deadline, only if they average under 1 KiB/s over a minute. Failed sign-in attempts use exponential backoff.
 
 For a host without the desktop application, see [Headless server](headless-server.md).
