@@ -131,6 +131,9 @@ struct Inner {
     public: Arc<Semaphore>,
     short: Arc<Semaphore>,
     stream: Arc<Semaphore>,
+    /// Of the stream slots, those uploads may take, so downloads always
+    /// have the rest.
+    uploads: Arc<Semaphore>,
     work: Arc<Semaphore>,
     /// Bytes past [`FREE_BODY_BYTES`] of bodies still arriving.
     body_budget: Arc<Semaphore>,
@@ -205,6 +208,7 @@ impl Limits {
                 public: Arc::new(Semaphore::new(capacities.public)),
                 short: Arc::new(Semaphore::new(capacities.short)),
                 stream: Arc::new(Semaphore::new(capacities.stream)),
+                uploads: Arc::new(Semaphore::new(upload_slots(capacities.stream))),
                 // Every admitted request can hold one blocking job.
                 work: Arc::new(Semaphore::new(capacities.short + capacities.stream)),
                 body_budget: Arc::new(Semaphore::new(BODY_BUDGET_BYTES)),
@@ -273,6 +277,7 @@ impl Limits {
         inner.public.available_permits() == inner.capacities.public
             && inner.short.available_permits() == inner.capacities.short
             && inner.stream.available_permits() == inner.capacities.stream
+            && inner.uploads.available_permits() == upload_slots(inner.capacities.stream)
             && inner.work.available_permits() == inner.capacities.short + inner.capacities.stream
             && inner.body_budget.available_permits() == BODY_BUDGET_BYTES
             && inner.clients.lock().unwrap().is_empty()
@@ -342,7 +347,7 @@ impl Limits {
             .map_err(|_| WorkUnavailable)
     }
 
-    fn ticket(&self, class: RequestClass, client: &ClientAddress) -> Option<Ticket> {
+    fn ticket(&self, class: RequestClass, client: &ClientAddress, upload: bool) -> Option<Ticket> {
         let multiplier = if client.is_soft() {
             SOFT_MODE_MULTIPLIER
         } else {
@@ -368,9 +373,14 @@ impl Limits {
             limits: self.inner.clone(),
             class,
             key: counted.map(|_| key),
-            _permit: None,
+            _permits: Vec::with_capacity(2),
         };
-        ticket._permit = Some(self.pool(class).clone().try_acquire_owned().ok()?);
+        if upload {
+            let permit = self.inner.uploads.clone().try_acquire_owned().ok()?;
+            ticket._permits.push(permit);
+        }
+        let permit = self.pool(class).clone().try_acquire_owned().ok()?;
+        ticket._permits.push(permit);
         Some(ticket)
     }
 }
@@ -497,12 +507,13 @@ fn closing(mut response: Response) -> Response {
     response
 }
 
-/// A request's admission: a slot in its class and its client's count.
+/// A request's admission: a slot in its class (and an upload's share of the
+/// stream slots) and its client's count.
 struct Ticket {
     limits: Arc<Inner>,
     class: RequestClass,
     key: Option<AddressKey>,
-    _permit: Option<OwnedSemaphorePermit>,
+    _permits: Vec<OwnedSemaphorePermit>,
 }
 
 impl Drop for Ticket {
@@ -541,6 +552,11 @@ pub(crate) async fn run_work<T: Send + 'static>(
     .map_err(|_| WorkUnavailable)
 }
 
+/// Uploads may take half the stream slots (at least one).
+fn upload_slots(stream: usize) -> usize {
+    stream.div_ceil(2)
+}
+
 /// Whether a request's handler reads its body as it arrives (uploads) rather
 /// than having it read before admission.
 fn streams_body(class: RequestClass, method: &Method) -> bool {
@@ -551,7 +567,8 @@ fn streams_body(class: RequestClass, method: &Method) -> bool {
 /// [`StreamRules::body_stall`] and [`StreamRules::body_deadline`], so a slot
 /// is never held waiting for a client; only uploads, whose handlers stream
 /// their bodies, are admitted first, and must then keep up the same rate as
-/// answers. A request holds its slot until its response body ends or is
+/// answers. Uploads may take only half the stream slots, so an editor
+/// trickling chunks at the minimum rate can't keep readers from their books. A request holds its slot until its response body ends or is
 /// dropped. Every response body must keep moving: one slower than
 /// [`StreamRules`] allow (a client that stops reading a large answer, say)
 /// ends, gives its slot back and closes its connection. Small answers fit in
@@ -561,7 +578,8 @@ async fn admit(State(limits): State<Limits>, request: Request, next: Next) -> Re
     let class = (limits.inner.classify)(request.method(), request.uri().path());
     let client = ClientAddress::of(request.extensions());
     let rules = limits.inner.rules;
-    let request = if streams_body(class, request.method()) {
+    let upload = streams_body(class, request.method());
+    let request = if upload {
         request.map(|body| Body::new(Paced::new(body, rules)))
     } else {
         match limits.buffer(request, &client).await {
@@ -569,7 +587,7 @@ async fn admit(State(limits): State<Limits>, request: Request, next: Next) -> Re
             Err(refused) => return refused,
         }
     };
-    let Some(ticket) = limits.ticket(class, &client) else {
+    let Some(ticket) = limits.ticket(class, &client, upload) else {
         limits.inner.pressure.note(class);
         return busy();
     };
@@ -1097,6 +1115,55 @@ mod tests {
             to_bytes(response.into_body(), 100).await.unwrap(),
             (300 * 1500).to_string()
         );
+    }
+
+    #[tokio::test]
+    async fn uploads_leave_half_the_stream_slots_to_downloads() {
+        let limits = Limits::new(
+            Capacities {
+                public: 0,
+                short: 0,
+                stream: 4,
+            },
+            |_, _| RequestClass::Stream,
+        );
+        let router = uploads(&limits).route("/book", get(|| async { "book" }));
+        let from = |client: usize| {
+            let peer: SocketAddr = format!("203.0.113.{client}:1").parse().unwrap();
+            router.clone().layer(MockConnectInfo(peer))
+        };
+        let mut feeds = Vec::new();
+        let mut uploading = Vec::new();
+        for client in 1..=3 {
+            let (feed, receiver) = tokio::sync::mpsc::channel::<Result<Bytes, std::io::Error>>(1);
+            let body = Body::from_stream(futures_util::stream::unfold(
+                receiver,
+                |mut receiver| async move { receiver.recv().await.map(|item| (item, receiver)) },
+            ));
+            uploading.push(tokio::spawn(from(client).oneshot(patch(body))));
+            feeds.push(feed);
+        }
+        let refused = uploading.pop().unwrap().await.unwrap().unwrap();
+        assert_eq!(
+            refused.status(),
+            StatusCode::SERVICE_UNAVAILABLE,
+            "a third upload waits"
+        );
+        let mut reading = Vec::new();
+        for client in 4..=5 {
+            let download = from(client).oneshot(get_request("/book")).await.unwrap();
+            assert_eq!(
+                download.status(),
+                StatusCode::OK,
+                "downloads keep their half"
+            );
+            reading.push(download);
+        }
+        drop((feeds, reading));
+        for upload in uploading {
+            let _ = upload.await;
+        }
+        assert!(limits.settled());
     }
 
     #[tokio::test]
