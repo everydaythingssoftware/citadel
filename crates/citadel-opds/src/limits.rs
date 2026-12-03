@@ -347,7 +347,12 @@ impl Limits {
             .map_err(|_| WorkUnavailable)
     }
 
-    fn ticket(&self, class: RequestClass, client: &ClientAddress, upload: bool) -> Option<Ticket> {
+    fn ticket(
+        &self,
+        class: RequestClass,
+        client: &ClientAddress,
+        upload: bool,
+    ) -> Result<Ticket, Refusal> {
         let multiplier = if client.is_soft() {
             SOFT_MODE_MULTIPLIER
         } else {
@@ -364,7 +369,7 @@ impl Limits {
             let in_flight = clients.entry(key).or_default();
             let count = in_flight.count(class);
             if *count >= cap {
-                return None;
+                return Err(Refusal::ClientCap);
             }
             *count += 1;
         }
@@ -376,12 +381,21 @@ impl Limits {
             _permits: Vec::with_capacity(2),
         };
         if upload {
-            let permit = self.inner.uploads.clone().try_acquire_owned().ok()?;
+            let permit = self
+                .inner
+                .uploads
+                .clone()
+                .try_acquire_owned()
+                .map_err(|_| Refusal::Full)?;
             ticket._permits.push(permit);
         }
-        let permit = self.pool(class).clone().try_acquire_owned().ok()?;
+        let permit = self
+            .pool(class)
+            .clone()
+            .try_acquire_owned()
+            .map_err(|_| Refusal::Full)?;
         ticket._permits.push(permit);
-        Some(ticket)
+        Ok(ticket)
     }
 }
 
@@ -507,6 +521,16 @@ fn closing(mut response: Response) -> Response {
     response
 }
 
+/// Why a request wasn't admitted.
+#[derive(Debug, Eq, PartialEq)]
+enum Refusal {
+    /// Its client already has as many in flight as it may: the server may
+    /// be idle, so health doesn't count it.
+    ClientCap,
+    /// Every slot it could take is in use.
+    Full,
+}
+
 /// A request's admission: a slot in its class (and an upload's share of the
 /// stream slots) and its client's count.
 struct Ticket {
@@ -587,9 +611,14 @@ async fn admit(State(limits): State<Limits>, request: Request, next: Next) -> Re
             Err(refused) => return refused,
         }
     };
-    let Some(ticket) = limits.ticket(class, &client, upload) else {
-        limits.inner.pressure.note(class);
-        return busy();
+    let ticket = match limits.ticket(class, &client, upload) {
+        Ok(ticket) => ticket,
+        Err(refusal) => {
+            if refusal == Refusal::Full {
+                limits.inner.pressure.note(class);
+            }
+            return busy();
+        }
     };
     let control = request.extensions().get::<ConnectionControl>().cloned();
     let (parts, body) = next.run(request).await.into_parts();
@@ -934,6 +963,49 @@ mod tests {
                 .unwrap();
             assert_eq!(other.status(), StatusCode::OK, "another client gets in");
         }
+    }
+
+    #[tokio::test]
+    async fn only_a_full_pool_counts_as_pressure() {
+        let limits = Limits::new(
+            Capacities {
+                public: 0,
+                short: 100,
+                stream: 0,
+            },
+            |_, _| RequestClass::Short,
+        );
+        let app = limits
+            .admit(Router::new().route("/opds", get(|| async { "feed" })))
+            .layer(MockConnectInfo(SocketAddr::from(([203, 0, 113, 9], 1))));
+        let mut held = Vec::new();
+        for _ in 0..=CLIENT_SHORT_IN_FLIGHT {
+            held.push(app.clone().oneshot(get_request("/opds")).await.unwrap());
+        }
+        assert_eq!(
+            held.last().unwrap().status(),
+            StatusCode::SERVICE_UNAVAILABLE
+        );
+        assert!(
+            limits.pressure().refused_within(PRESSURE_MEMORY).is_empty(),
+            "one client at its own cap isn't the server being busy"
+        );
+
+        let full = Limits::new(TINY, opds_class);
+        let first = app_with(&full).oneshot(get_request("/opds")).await.unwrap();
+        let refused = app_with(&full).oneshot(get_request("/opds")).await.unwrap();
+        assert_eq!(refused.status(), StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(
+            full.pressure().refused_within(PRESSURE_MEMORY),
+            vec![RequestClass::Short]
+        );
+        drop(first);
+    }
+
+    fn app_with(limits: &Limits) -> Router {
+        limits
+            .admit(Router::new().route("/opds", get(|| async { "feed" })))
+            .layer(MockConnectInfo(SocketAddr::from(([203, 0, 113, 9], 1))))
     }
 
     #[tokio::test]
