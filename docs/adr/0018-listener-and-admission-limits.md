@@ -45,7 +45,9 @@ An editor trickling a byte every 29 s kept an upload's stream slot forever.
   listener, 2 MiB per client. Waiting costs a connection, never a slot.
 - **Connections per client and network:** the per-peer cap counts clients as
   admission does (IPv4 address, IPv6 /64), with caps of 128 per IPv4 /24, 64
-  per IPv6 /56 and 128 per IPv6 /48 for public addresses. At the global cap a
+  per IPv6 /56 and 128 per IPv6 /48 for public addresses. The caps apply only
+  once 512 connections are open, so many people behind one address aren't
+  refused while the server is quiet. At the global cap a
   newcomer evicts the oldest idle keep-alive connection, or else the oldest
   stalled one (nothing sent yet, or headers or a pre-admission body still
   arriving) of the client holding the most. Behind a reverse proxy that is the proxy, so new connections displace
@@ -53,8 +55,9 @@ An editor trickling a byte every 29 s kept an upload's stream slot forever.
 - **Uploads:** request bodies that handlers stream must keep the same
   1 KiB/s over 60 s as answers, and may take only half the stream slots, so
   downloads always have the rest.
-- **Health:** a `requests` check is degraded while any API or OPDS pool
-  turned requests away in the last 30 s. Health stays 200: restarting a busy
+- **Health:** a `requests` check is degraded while any API or OPDS pool was
+  full and turned requests away in the last 30 s (a client at its own cap
+  doesn't count). Health stays 200: restarting a busy
   or attacked server helps no one.
 
 ## Consequences

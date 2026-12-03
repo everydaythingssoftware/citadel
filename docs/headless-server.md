@@ -86,7 +86,7 @@ The container reports its health to Docker through `citadel-server health`.
 and without signing in, so Docker, Uptime Kuma and similar can ask it.
 Without a session cookie it is answered outside request limits, from a result
 refreshed every 2 seconds, so a busy server still reports itself up. While the
-API or OPDS turned requests away for want of a slot in the last 30 seconds,
+API or OPDS was full and turned requests away in the last 30 seconds,
 the `requests` check is `degraded` (still 200, so Docker doesn't restart a
 busy server), and administrators see which pools were full:
 
@@ -257,10 +257,12 @@ use a browser you signed in with before, or the `users` commands.
 
 Listeners speak HTTP/1.1 only. They close a connection whose headers take
 over 10 seconds or that sits idle for 60, and hold at most 1,024 connections,
-32 of them kept for this machine. A client (an IPv4 address or an IPv6 /64)
-may hold 32, and the clients of one public network 128 per IPv4 /24, 64 per
-IPv6 /56 and 128 per IPv6 /48; trusted proxies and private networks aren't
-capped this way. When every connection is taken, a new one replaces the oldest
+32 of them kept for this machine. Once 512 are open, a client (an IPv4
+address or an IPv6 /64) may hold 32, and the clients of one public network
+128 per IPv4 /24, 64 per IPv6 /56 and 128 per IPv6 /48; trusted proxies and
+private networks aren't capped this way. Until then a household or campus
+behind one address may open as many as it likes. Refused connections close
+without an answer, and the log says so at most once a minute. When every connection is taken, a new one replaces the oldest
 idle connection or, failing that, the oldest one that hasn't finished sending
 its request from the client holding the most connections. Each listener has its own
 request limits: the API serves 32 public, 64 short and 32 stream requests at

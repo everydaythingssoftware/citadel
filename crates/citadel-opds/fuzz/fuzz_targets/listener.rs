@@ -293,6 +293,7 @@ fn harness() -> &'static Harness {
             max_connections: 12,
             loopback_reserved: 2,
             per_peer: 4,
+            caps_from: 6,
             per_network: NetworkCaps {
                 v4_24: 6,
                 v6_56: 5,

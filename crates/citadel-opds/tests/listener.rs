@@ -225,7 +225,10 @@ async fn one_untrusted_peer_may_hold_32_connections_and_others_still_get_in() {
     let server = Server::start(
         app(),
         trusting(&["172.18.0.0/16"]),
-        ListenerConfig::default(),
+        ListenerConfig {
+            caps_from: 0,
+            ..ListenerConfig::default()
+        },
     )
     .await;
     let mut held = Vec::new();
@@ -544,7 +547,15 @@ async fn half_sent_headers_from_one_ipv6_64_dont_fill_the_table() {
 
 #[tokio::test]
 async fn a_subscribers_56_and_a_sites_48_are_capped_together() {
-    let server = Server::start(app(), ClientResolver::loopback_only(), patient()).await;
+    let server = Server::start(
+        app(),
+        ClientResolver::loopback_only(),
+        ListenerConfig {
+            caps_from: 0,
+            ..patient()
+        },
+    )
+    .await;
     let mut held = Vec::new();
     // 64 /64s of one /56, one connection each: the /56's share.
     for network in 0..64 {
@@ -850,5 +861,45 @@ async fn a_flood_reconnecting_cant_evict_a_connection_before_it_is_read() {
     closed_within(&mut flood[0], Duration::from_secs(2)).await;
     assert!(ask(&mut honest, REQUEST).await.ends_with("hello"));
     drop((flood, reconnected));
+    server.stop().await;
+}
+
+#[tokio::test]
+async fn a_quiet_listener_lets_one_network_hold_more_than_its_share() {
+    let server = Server::start(
+        app(),
+        ClientResolver::loopback_only(),
+        ListenerConfig {
+            max_connections: 200,
+            loopback_reserved: 0,
+            caps_from: 100,
+            ..ListenerConfig::default()
+        },
+    )
+    .await;
+    // A household: one /64, every device keeping connections open.
+    let mut household = Vec::new();
+    for device in 1..=90 {
+        let mut stream = server
+            .connect(Some(&format!("2001:db8:0:1::{device:x}")))
+            .await;
+        assert!(
+            ask(&mut stream, REQUEST).await.ends_with("hello"),
+            "{device}"
+        );
+        household.push(stream);
+    }
+    // Others fill the listener past half: now the caps apply.
+    let mut others = Vec::new();
+    for host in 1..=20 {
+        let mut stream = server.connect(Some(&format!("198.51.100.{host}"))).await;
+        assert!(ask(&mut stream, REQUEST).await.ends_with("hello"));
+        others.push(stream);
+    }
+    let mut one_more = server.connect(Some("2001:db8:0:1::ffff")).await;
+    assert!(refused(&mut one_more).await, "past its share while busy");
+    let mut newcomer = server.connect(Some("203.0.113.50")).await;
+    assert!(ask(&mut newcomer, REQUEST).await.ends_with("hello"));
+    drop((household, others));
     server.stop().await;
 }

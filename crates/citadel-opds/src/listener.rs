@@ -3,7 +3,8 @@
 //! header size, a global connection cap, slots only loopback peers may use
 //! (so `citadel-server health` always gets in), and, for peers that aren't
 //! trusted proxies, caps per client (an IPv4 address or an IPv6 /64, as
-//! admission counts clients) and per public network around it.
+//! admission counts clients) and per public network around it, which apply
+//! once the listener is half full.
 //!
 //! At the cap a newcomer evicts the oldest idle keep-alive connection, or
 //! failing that the oldest stalled one (nothing sent yet, headers half sent,
@@ -60,6 +61,12 @@ pub const LOOPBACK_RESERVED: usize = 32;
 /// Connections one client (an IPv4 address or an IPv6 /64) may hold, unless
 /// it is a trusted proxy.
 pub const PER_PEER_CONNECTIONS: usize = 32;
+/// Per-client and per-network caps apply once this many connections are
+/// open: a quiet listener lets a household or a campus behind one address
+/// open as many as it likes, and a busy one shares out what is left.
+pub const CAPS_FROM: usize = MAX_CONNECTIONS / 2;
+/// How often a refused connection is logged, at most.
+const REFUSAL_LOG_EVERY: Duration = Duration::from_secs(60);
 
 /// Connections the clients in one public network may hold together:
 /// [`AddressKey::aggregates`]' IPv4 /24, IPv6 /56 (one subscriber's usual
@@ -104,6 +111,7 @@ pub struct ListenerConfig {
     pub loopback_reserved: usize,
     pub per_peer: usize,
     pub per_network: NetworkCaps,
+    pub caps_from: usize,
     /// Lets tests stand many peers up on one loopback address.
     #[doc(hidden)]
     pub peer_alias: Option<PeerAlias>,
@@ -122,6 +130,7 @@ impl Default for ListenerConfig {
             loopback_reserved: LOOPBACK_RESERVED,
             per_peer: PER_PEER_CONNECTIONS,
             per_network: NETWORK_CAPS,
+            caps_from: CAPS_FROM,
             peer_alias: None,
             open_connections: None,
         }
@@ -251,6 +260,7 @@ struct Table {
     /// Connections per client and per network, for clients that aren't
     /// trusted proxies; per peer address for those that are.
     held: HashMap<AddressKey, usize>,
+    last_refusal_logged: Option<Instant>,
 }
 
 struct Entry {
@@ -261,6 +271,20 @@ struct Entry {
 }
 
 impl Table {
+    fn log_refusal(&mut self, key: AddressKey, cap: usize) {
+        let now = Instant::now();
+        if self
+            .last_refusal_logged
+            .is_some_and(|logged| now < logged + REFUSAL_LOG_EVERY)
+        {
+            return;
+        }
+        self.last_refusal_logged = Some(now);
+        log::warn!(
+            "Refusing connections from {key}: it holds {cap}, its share while the listener is busy"
+        );
+    }
+
     fn held(&self, key: &AddressKey) -> usize {
         self.held.get(key).copied().unwrap_or(0)
     }
@@ -321,17 +345,21 @@ impl Slot {
             // its connections are still counted together for eviction.
             vec![AddressKey::new(address, 128)]
         } else {
-            let client = AddressKey::client(address);
-            if locked.held(&client) >= config.per_peer {
-                return None;
-            }
-            let mut keys = vec![client];
+            let mut keys = vec![AddressKey::client(address)];
             if !is_local(address) {
-                for network in AddressKey::aggregates(address) {
-                    if locked.held(&network) >= config.per_network.cap(&network) {
-                        return None;
+                keys.extend(AddressKey::aggregates(address));
+            }
+            if locked.open.len() >= config.caps_from {
+                let cap = |key: &AddressKey| {
+                    if key.prefix() == keys[0].prefix() {
+                        config.per_peer
+                    } else {
+                        config.per_network.cap(key)
                     }
-                    keys.push(network);
+                };
+                if let Some(full) = keys.iter().find(|key| locked.held(key) >= cap(key)) {
+                    locked.log_refusal(*full, cap(full));
+                    return None;
                 }
             }
             keys
