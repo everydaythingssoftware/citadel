@@ -4,18 +4,22 @@
 //! Two tiers decide, before any work is done. The **address tier** gives each
 //! client (`/32` or `/64`) a bucket of [`ADDRESS_FAILURES_PER_HOUR`] and its
 //! neighbourhoods (`/24`, `/56`, `/48`) larger ones; a spent bucket bans that
-//! key for an hour, doubling on each re-ban up to a day. It is off for soft
-//! clients, which may stand for many people. The **username tier** slows each
-//! username to one guess every [`USERNAME_REFILL`] after a burst of
-//! [`USERNAME_BURST`], whoever asks, and never bans. Devices that signed in
-//! before (a browser's signed cookie, or an OPDS reader's address) skip the
-//! username tier within a budget of their own, so an attack on a name doesn't
-//! lock its owner out.
+//! key for an hour, doubling on each re-ban up to a day. Every client is
+//! counted: a soft client, which may stand for many people, gets
+//! [`SOFT_CLIENT_MULTIPLIER`] times the allowance, never an exemption. The
+//! **username tier** slows each username to one guess every
+//! [`USERNAME_REFILL`] after a burst of [`USERNAME_BURST`], whoever asks, and
+//! never bans. Devices that signed in before (a browser's signed cookie, or an
+//! OPDS reader's address) skip the username tier within a budget of their
+//! own, so an attack on a name doesn't lock its owner out.
 //!
 //! [`SignInGuard::reserve`] debits every tier up front and returns a
 //! [`Ticket`]; settling it as a success refunds the debits, and a ticket
-//! dropped unsettled counts as a failure. Nothing here reads a database, so
-//! real and unknown usernames are treated alike.
+//! dropped unsettled counts as a failure. Nothing here reads a database: the
+//! caller says whether a username belongs to an account. Account names are
+//! counted one by one, so a flood of made-up names, which share a fixed
+//! hashed table, can't spend a real user's allowance. Both are answered the
+//! same way.
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap, VecDeque},
     hash::Hasher,
@@ -50,8 +54,15 @@ pub const LONGEST_BAN: Duration = DAY;
 /// that isn't banned is forgotten; its failures still count in its
 /// neighbourhoods.
 pub const TRACKED_ADDRESSES: usize = 100_000;
-/// Neighbourhoods and usernames are counted in fixed hashed tables this size.
+/// Neighbourhoods and usernames without an account are counted in fixed
+/// hashed tables this size.
 pub const HASHED_BUCKETS: usize = 65_536;
+/// Account usernames counted one by one. Past this many (far more than a
+/// home server has), further accounts share the hashed table.
+pub const TRACKED_ACCOUNTS: usize = 65_536;
+/// A soft client (see [`ClientAddress::is_soft`]) is charged this fraction of
+/// a failure, and may have this many times [`SIGN_INS_IN_FLIGHT`].
+pub const SOFT_CLIENT_MULTIPLIER: u8 = 8;
 /// Guesses a username may take at once…
 pub const USERNAME_BURST: u32 = 10;
 /// …and how often it gets another.
@@ -124,18 +135,22 @@ pub fn normalise(username: &str) -> String {
 pub enum Credential<'a> {
     /// A browser's username and password, with the known-device cookie it
     /// sent for that username, if it was genuine.
+    /// `account` says whether the username belongs to an account.
     Password {
         username: &'a str,
         password: &'a [u8],
         device: Option<DeviceId>,
         stored: &'a [u8],
+        account: bool,
     },
     /// An OPDS reader's username and device key; no username when the
-    /// `Authorization` header couldn't be read.
+    /// `Authorization` header couldn't be read. `account` says whether the
+    /// username has a device key.
     DeviceKey {
         username: Option<&'a str>,
         key: &'a [u8],
         stored: &'a [u8],
+        account: bool,
     },
     /// The one-time code for creating the first administrator. Only the
     /// address tier applies.
@@ -148,6 +163,13 @@ impl<'a> Credential<'a> {
             Self::Password { username, .. } => Some(username),
             Self::DeviceKey { username, .. } => *username,
             Self::SetupCode { .. } => None,
+        }
+    }
+
+    fn account(&self) -> bool {
+        match self {
+            Self::Password { account, .. } | Self::DeviceKey { account, .. } => *account,
+            Self::SetupCode { .. } => false,
         }
     }
 
@@ -284,8 +306,12 @@ impl Bucket {
     }
 
     fn has_token(&mut self, now: u64, rule: &Rule) -> bool {
+        self.has_tokens(now, rule, 1.0)
+    }
+
+    fn has_tokens(&mut self, now: u64, rule: &Rule, weight: f64) -> bool {
         self.refill(now, rule);
-        rule.capacity - self.spent >= 1.0 - EPSILON
+        rule.capacity - self.spent >= weight - EPSILON
     }
 
     /// Milliseconds until the bucket has a token again.
@@ -310,13 +336,13 @@ impl Bucket {
         length
     }
 
-    fn debit(&mut self) {
-        self.spent += 1.0;
+    fn debit(&mut self, weight: f64) {
+        self.spent += weight;
     }
 
-    fn refund(&mut self, now: u64, rule: &Rule) {
+    fn refund(&mut self, now: u64, rule: &Rule, weight: f64) {
         self.refill(now, rule);
-        self.spent = (self.spent - 1.0).max(0.0);
+        self.spent = (self.spent - weight).max(0.0);
     }
 }
 
@@ -557,12 +583,37 @@ struct State {
     v4_narrow: Buckets,
     v6_narrow: Buckets,
     v6_wide: Buckets,
+    /// Usernames without an account, hashed.
     usernames: Buckets,
+    /// Account usernames, one bucket each.
+    accounts: HashMap<u64, Bucket>,
     known: Buckets,
     pairs: KnownPairs,
 }
 
+/// Where a username is counted.
+#[derive(Clone, Copy)]
+enum UsernameSlot {
+    Account(u64),
+    Hashed(usize),
+}
+
 impl State {
+    fn username(&mut self, slot: UsernameSlot) -> &mut Bucket {
+        match slot {
+            UsernameSlot::Account(key) => self.accounts.entry(key).or_default(),
+            UsernameSlot::Hashed(index) => self.usernames.slot(index),
+        }
+    }
+
+    fn username_slot(&self, key: u64, account: bool) -> UsernameSlot {
+        if account && (self.accounts.len() < TRACKED_ACCOUNTS || self.accounts.contains_key(&key)) {
+            UsernameSlot::Account(key)
+        } else {
+            UsernameSlot::Hashed(key as usize % HASHED_BUCKETS)
+        }
+    }
+
     fn neighbourhood(&mut self, level: Neighbourhood) -> &mut Buckets {
         match level {
             Neighbourhood::V4Narrow => &mut self.v4_narrow,
@@ -633,9 +684,11 @@ impl Default for SignInGuard {
 struct Debits {
     address: Option<AddressKey>,
     neighbourhoods: Vec<(Neighbourhood, usize)>,
-    username: Option<usize>,
+    username: Option<UsernameSlot>,
     known: Option<usize>,
     in_flight: Option<AddressKey>,
+    /// What each address-tier debit weighs: 1, or less for a soft client.
+    weight: f64,
 }
 
 impl SignInGuard {
@@ -657,6 +710,7 @@ impl SignInGuard {
                     v6_narrow: Buckets::new(NARROW_RULE),
                     v6_wide: Buckets::new(WIDE_RULE),
                     usernames: Buckets::new(USERNAME_RULE),
+                    accounts: HashMap::new(),
                     known: Buckets::new(KNOWN_DEVICE_RULE),
                     pairs: KnownPairs::default(),
                 }),
@@ -696,18 +750,22 @@ impl SignInGuard {
                 .finalize();
             u64::from_le_bytes(hash[..8].try_into().expect("SHA-256 has 8 bytes"))
         };
-        let strict = !client.is_soft();
+        let (weight, in_flight_cap) = if client.is_soft() {
+            (
+                1.0 / f64::from(SOFT_CLIENT_MULTIPLIER),
+                SIGN_INS_IN_FLIGHT * SOFT_CLIENT_MULTIPLIER,
+            )
+        } else {
+            (1.0, SIGN_INS_IN_FLIGHT)
+        };
+        let account = credential.account();
         let password = matches!(credential, Credential::Password { .. });
         let key = client.key();
-        let neighbourhoods: Vec<(Neighbourhood, usize)> = if strict {
-            client
-                .aggregate_keys()
-                .iter()
-                .map(|aggregate| (Neighbourhood::of(aggregate), inner.address_index(aggregate)))
-                .collect()
-        } else {
-            Vec::new()
-        };
+        let neighbourhoods: Vec<(Neighbourhood, usize)> = client
+            .aggregate_keys()
+            .iter()
+            .map(|aggregate| (Neighbourhood::of(aggregate), inner.address_index(aggregate)))
+            .collect();
         let identity = |device: &[u8]| {
             username_key.map(|username| {
                 inner.keyed(&[b"known-device", &username.to_le_bytes(), device]) as usize
@@ -727,20 +785,17 @@ impl SignInGuard {
         let mut guard = inner.lock();
         let state = &mut *guard;
         let tracked = state.clients.touch(key, now);
-        if strict {
-            if let Some(entry) = state.clients.get(&key) {
-                if let Some(remaining) = entry.bucket.ban_remaining(now) {
-                    return Err(Refusal::after(Slowdown::Address, remaining));
-                }
-                if password && entry.in_flight >= SIGN_INS_IN_FLIGHT {
-                    return Err(Refusal::after(Slowdown::InFlight, 1000));
-                }
+        if let Some(entry) = state.clients.get(&key) {
+            if let Some(remaining) = entry.bucket.ban_remaining(now) {
+                return Err(Refusal::after(Slowdown::Address, remaining));
             }
-            for (level, index) in &neighbourhoods {
-                if let Some(remaining) = state.neighbourhood(*level).slot(*index).ban_remaining(now)
-                {
-                    return Err(Refusal::after(Slowdown::Neighbourhood, remaining));
-                }
+            if password && entry.in_flight >= in_flight_cap {
+                return Err(Refusal::after(Slowdown::InFlight, 1000));
+            }
+        }
+        for (level, index) in &neighbourhoods {
+            if let Some(remaining) = state.neighbourhood(*level).slot(*index).ban_remaining(now) {
+                return Err(Refusal::after(Slowdown::Neighbourhood, remaining));
             }
         }
 
@@ -751,25 +806,26 @@ impl SignInGuard {
         if repeat {
             return Err(Refusal::after(Slowdown::Repeat, 0));
         }
-        let mut debits = Debits::default();
+        let mut debits = Debits {
+            weight,
+            ..Debits::default()
+        };
         let mut known = false;
-        if strict {
-            let spent = state
-                .clients
-                .get(&key)
-                .is_some_and(|entry| !entry.bucket.has_token(now, &ADDRESS_RULE));
-            if spent {
-                let length = state.clients.ban(key, now);
-                return Err(Refusal::after(Slowdown::Address, length));
-            }
-            for (level, index) in &neighbourhoods {
-                let buckets = state.neighbourhood(*level);
-                let rule = buckets.rule;
-                let bucket = buckets.slot(*index);
-                if !bucket.has_token(now, &rule) {
-                    let length = bucket.ban(now, &rule);
-                    return Err(Refusal::after(Slowdown::Neighbourhood, length));
-                }
+        let spent = state
+            .clients
+            .get(&key)
+            .is_some_and(|entry| !entry.bucket.has_tokens(now, &ADDRESS_RULE, weight));
+        if spent {
+            let length = state.clients.ban(key, now);
+            return Err(Refusal::after(Slowdown::Address, length));
+        }
+        for (level, index) in &neighbourhoods {
+            let buckets = state.neighbourhood(*level);
+            let rule = buckets.rule;
+            let bucket = buckets.slot(*index);
+            if !bucket.has_tokens(now, &rule, weight) {
+                let length = bucket.ban(now, &rule);
+                return Err(Refusal::after(Slowdown::Neighbourhood, length));
             }
         }
         if let Some(username_key) = username_key {
@@ -789,32 +845,30 @@ impl SignInGuard {
                 }
             }
             if !known {
-                let index = username_key as usize % HASHED_BUCKETS;
-                let bucket = state.usernames.slot(index);
+                let slot = state.username_slot(username_key, account);
+                let bucket = state.username(slot);
                 if !bucket.has_token(now, &USERNAME_RULE) {
                     let wait = bucket.wait_for_token(&USERNAME_RULE);
                     return Err(Refusal::after(Slowdown::Username, wait));
                 }
-                debits.username = Some(index);
+                debits.username = Some(slot);
             }
         }
         if let Some(index) = debits.known {
-            state.known.slot(index).debit();
+            state.known.slot(index).debit(1.0);
         }
-        if let Some(index) = debits.username {
-            state.usernames.slot(index).debit();
+        if let Some(slot) = debits.username {
+            state.username(slot).debit(1.0);
         }
-        if strict {
-            if let Some(entry) = state.clients.get(&key) {
-                entry.bucket.debit();
-                debits.address = Some(key);
-            }
-            for (level, index) in &neighbourhoods {
-                state.neighbourhood(*level).slot(*index).debit();
-            }
-            debits.neighbourhoods = neighbourhoods;
+        if let Some(entry) = state.clients.get(&key) {
+            entry.bucket.debit(weight);
+            debits.address = Some(key);
         }
-        if strict && password && tracked {
+        for (level, index) in &neighbourhoods {
+            state.neighbourhood(*level).slot(*index).debit(weight);
+        }
+        debits.neighbourhoods = neighbourhoods;
+        if password && tracked {
             if let Some(entry) = state.clients.get(&key) {
                 entry.in_flight += 1;
                 debits.in_flight = Some(key);
@@ -897,21 +951,22 @@ impl Ticket {
             }
         }
         if matches!(finish, Finish::Success | Finish::Refund) {
+            let weight = self.debits.weight;
             if let Some(key) = self.debits.address {
                 if let Some(entry) = state.clients.get(&key) {
-                    entry.bucket.refund(now, &ADDRESS_RULE);
+                    entry.bucket.refund(now, &ADDRESS_RULE, weight);
                 }
             }
             for (level, index) in &self.debits.neighbourhoods {
                 let buckets = state.neighbourhood(*level);
                 let rule = buckets.rule;
-                buckets.slot(*index).refund(now, &rule);
+                buckets.slot(*index).refund(now, &rule, weight);
             }
-            if let Some(index) = self.debits.username {
-                state.usernames.slot(index).refund(now, &USERNAME_RULE);
+            if let Some(slot) = self.debits.username {
+                state.username(slot).refund(now, &USERNAME_RULE, 1.0);
             }
             if let Some(index) = self.debits.known {
-                state.known.slot(index).refund(now, &KNOWN_DEVICE_RULE);
+                state.known.slot(index).refund(now, &KNOWN_DEVICE_RULE, 1.0);
             }
         }
         match finish {
@@ -1029,12 +1084,18 @@ mod tests {
         client
     }
 
+    /// The usernames these tests treat as accounts.
+    fn is_account(username: &str) -> bool {
+        ["phil", "reader"].contains(&normalise(username).as_str())
+    }
+
     fn password<'a>(username: &'a str, secret: &'a [u8]) -> Credential<'a> {
         Credential::Password {
             username,
             password: secret,
             device: None,
             stored: b"",
+            account: is_account(username),
         }
     }
 
@@ -1043,6 +1104,7 @@ mod tests {
             username: Some(username),
             key: secret,
             stored: b"",
+            account: is_account(username),
         }
     }
 
@@ -1245,6 +1307,7 @@ mod tests {
                 password: secret,
                 device,
                 stored: b"",
+                account: true,
             }
         };
         let ticket = guard
@@ -1300,6 +1363,7 @@ mod tests {
             password: b"right",
             device: cookies.recognise(&later, "phil", now),
             stored: b"",
+            account: true,
         };
         hammer(200);
         assert!(guard.reserve(&browser, forged).is_err());
@@ -1457,7 +1521,7 @@ mod tests {
     }
 
     #[test]
-    fn the_same_wrong_credential_counts_once_and_soft_mode_never_bans() {
+    fn the_same_wrong_credential_counts_once_and_soft_mode_only_raises_the_allowance() {
         let (clock, guard) = new_guard();
         let reader = at("203.0.113.7");
         assert!(fail(&guard, &reader, key("reader", b"stale key")));
@@ -1489,22 +1553,36 @@ mod tests {
             .reserve(&spread(10), password("phil", b"tenth"))
             .is_err());
 
+        // Soft mode raises the allowance; it never lifts it.
         let (_clock, guard) = new_guard();
         let proxy = soft("192.168.1.30");
         let admitted = (0..5_000)
             .filter(|attempt| guess(&guard, &proxy, *attempt))
             .count();
-        assert_eq!(admitted, 5_000, "soft mode: no address tier at all");
-        // A fresh guard, so none of those 5,000 names shares phil's slot.
+        let allowance = ADDRESS_FAILURES_PER_HOUR as usize * SOFT_CLIENT_MULTIPLIER as usize;
+        assert_eq!(admitted, allowance, "soft mode: a larger address allowance");
+        assert_eq!(
+            guard
+                .reserve(&proxy, password("next", WRONG))
+                .err()
+                .unwrap()
+                .reason,
+            Slowdown::Address
+        );
         let (_clock, guard) = new_guard();
         let slowed = (0..20)
             .filter(|attempt| !fail(&guard, &proxy, password("phil", &nth(*attempt))))
             .count();
         assert_eq!(slowed, 10, "the username tier still applies");
-        let in_flight: Vec<_> = (0..10)
+        let in_flight: Vec<_> = (0..20)
             .map(|attempt| guard.reserve(&proxy, password(&name(attempt), WRONG)))
             .collect();
-        assert!(in_flight.iter().all(Result::is_ok), "no in-flight cap");
+        let admitted = in_flight.iter().filter(|result| result.is_ok()).count();
+        assert_eq!(
+            admitted,
+            usize::from(SIGN_INS_IN_FLIGHT * SOFT_CLIENT_MULTIPLIER),
+            "a larger in-flight cap"
+        );
     }
 
     #[test]
@@ -1574,5 +1652,307 @@ mod tests {
             .reserve(&spread(21), password("Phil ", WRONG))
             .is_err());
         assert!(guard.reserve(&spread(22), password("Ärger", WRONG)).is_ok());
+    }
+
+    /// Resolved as behind nginx on this machine, with
+    /// `$proxy_add_x_forwarded_for`: whatever the client sent, then its
+    /// address.
+    fn behind_nginx(sent: &[u8], address: &str) -> ClientAddress {
+        let mut line = sent.to_vec();
+        line.extend_from_slice(b", ");
+        line.extend_from_slice(address.as_bytes());
+        let mut headers = HeaderMap::new();
+        headers.insert(
+            "x-forwarded-for",
+            axum::http::HeaderValue::from_bytes(&line).unwrap(),
+        );
+        ClientResolver::loopback_only().resolve(
+            Some(SocketAddr::new("127.0.0.1".parse().unwrap(), 50_000)),
+            &headers,
+        )
+    }
+
+    #[test]
+    fn a_private_peer_sending_forwarding_headers_is_still_address_limited() {
+        for peer in [
+            "10.1.2.3",
+            "172.20.0.5",
+            "192.168.1.30",
+            "100.100.1.2",
+            "169.254.1.1",
+            "fe80::1",
+        ] {
+            let (_clock, guard) = new_guard();
+            let proxy = soft(peer);
+            let mut admitted = 0;
+            let refusal = loop {
+                match guard.reserve(&proxy, password(&name(admitted), WRONG)) {
+                    Ok(ticket) => {
+                        ticket.settle(Outcome::Failure);
+                        admitted += 1;
+                    }
+                    Err(refusal) => break refusal,
+                }
+                assert!(admitted <= 10_000, "{peer}: never cut off");
+            };
+            assert_eq!(
+                admitted,
+                ADDRESS_FAILURES_PER_HOUR as usize * SOFT_CLIENT_MULTIPLIER as usize,
+                "{peer}"
+            );
+            assert_eq!(refusal.reason, Slowdown::Address, "{peer}");
+        }
+    }
+
+    /// A correct sign-in for account `index` from an address nobody has
+    /// used.
+    fn sign_in_fresh(guard: &SignInGuard, index: usize) -> Result<(), Refusal> {
+        let username = format!("member{index}");
+        let client = at(&format!(
+            "2001:db8:{:x}:{:x}::1",
+            0x8000 + index / 256,
+            index % 256
+        ));
+        guard
+            .reserve(
+                &client,
+                Credential::Password {
+                    username: &username,
+                    password: b"right",
+                    device: None,
+                    stored: b"",
+                    account: true,
+                },
+            )
+            .map(|ticket| ticket.settle(Outcome::Success))
+    }
+
+    #[test]
+    fn unreadable_header_bytes_cant_buy_a_spray_past_the_address_tier() {
+        let (_clock, guard) = new_guard();
+        let attacker = behind_nginx(b"\xff", "203.0.113.66");
+        assert_eq!(attacker.ip(), "203.0.113.66".parse::<IpAddr>().unwrap());
+        assert!(!attacker.is_soft());
+        let mut admitted = 0;
+        let refusal = loop {
+            match guard.reserve(&attacker, password(&format!("x{admitted}"), WRONG)) {
+                Ok(ticket) => {
+                    ticket.settle(Outcome::Failure);
+                    admitted += 1;
+                }
+                Err(refusal) => break refusal,
+            }
+            assert!(admitted <= 10_000, "never cut off");
+        };
+        assert_eq!(admitted, ADDRESS_FAILURES_PER_HOUR as usize);
+        assert_eq!(refusal.reason, Slowdown::Address);
+        for index in 0..1_000 {
+            assert_eq!(sign_in_fresh(&guard, index), Ok(()), "member{index}");
+        }
+    }
+
+    #[test]
+    fn made_up_usernames_from_many_addresses_never_slow_an_account() {
+        let (_clock, guard) = new_guard();
+        // 400,000 guesses, six for every slot of the hashed table, from
+        // 4,000 addresses that each spend their whole allowance.
+        let mut guesses = 0usize;
+        for source in 0..4_000 {
+            let client = spread(source);
+            for _ in 0..ADDRESS_FAILURES_PER_HOUR {
+                guesses += 1;
+                let made_up = format!("{:016x}", guesses.wrapping_mul(0x9e37_79b9_7f4a_7c15));
+                fail(&guard, &client, password(&made_up, WRONG));
+            }
+        }
+        let refused = (0..1_000)
+            .filter(|index| sign_in_fresh(&guard, *index).is_err())
+            .count();
+        assert_eq!(refused, 0);
+    }
+
+    mod properties {
+        use proptest::prelude::*;
+
+        use super::*;
+
+        const ACCOUNTS: &[&str] = &["alice", "bob", "carol"];
+        const RIGHT: &[u8] = b"right";
+
+        #[derive(Clone, Debug)]
+        enum Step {
+            Guess {
+                source: usize,
+                user: usize,
+                correct: bool,
+                opds: bool,
+                cookie: bool,
+            },
+            /// A burst of made-up usernames from one source.
+            Spray {
+                source: usize,
+                guesses: usize,
+            },
+            Wait(u64),
+        }
+
+        fn step() -> impl Strategy<Value = Step> {
+            prop_oneof![
+                8 => (0..8usize, 0..12usize, any::<bool>(), any::<bool>(), any::<bool>())
+                    .prop_map(|(source, user, correct, opds, cookie)| Step::Guess {
+                        source,
+                        user,
+                        correct,
+                        opds,
+                        cookie,
+                    }),
+                1 => (0..8usize, 1..1_200usize)
+                    .prop_map(|(source, guesses)| Step::Spray { source, guesses }),
+                1 => (0..900u64).prop_map(Step::Wait),
+            ]
+        }
+
+        /// Strict, soft and proxied sources, some sharing neighbourhoods.
+        fn source(index: usize) -> ClientAddress {
+            match index {
+                0 => at("203.0.113.7"),
+                1 => at("203.0.113.8"),
+                2 => at("2001:db8:1:1::1"),
+                3 => at("2001:db8:1:2::1"),
+                4 => soft("192.168.1.30"),
+                5 => soft("100.100.1.2"),
+                6 => behind_nginx(b"\xff", "198.51.100.9"),
+                _ => behind_nginx(b"\"1.2.3.4", "198.51.100.10"),
+            }
+        }
+
+        /// The most failures `client` may have had admitted after `elapsed`.
+        fn address_bound(client: &ClientAddress, elapsed: Duration) -> f64 {
+            let multiplier = if client.is_soft() {
+                f64::from(SOFT_CLIENT_MULTIPLIER)
+            } else {
+                1.0
+            };
+            let hours = elapsed.as_secs_f64() / HOUR.as_secs_f64();
+            f64::from(ADDRESS_FAILURES_PER_HOUR) * multiplier * (1.0 + hours)
+        }
+
+        proptest! {
+            #![proptest_config(ProptestConfig::with_cases(128))]
+
+            #[test]
+            fn usernames_stay_bounded_and_owners_are_only_ever_slowed(
+                steps in proptest::collection::vec(step(), 1..400)
+            ) {
+                let (clock, guard) = new_guard();
+                let cookies = DeviceCookies::new([3; 32]);
+                let issued_at = 1_700_000_000;
+                let mut cookie_for: HashMap<&str, String> = HashMap::new();
+                let mut failures: HashMap<String, u64> = HashMap::new();
+                let mut by_source = [0u64; 8];
+                let mut elapsed = Duration::ZERO;
+                let mut attempt = 0usize;
+                for step in steps {
+                    let (source_index, user, correct, opds, cookie) = match step {
+                        Step::Wait(seconds) => {
+                            clock.advance(Duration::from_secs(seconds));
+                            elapsed += Duration::from_secs(seconds);
+                            continue;
+                        }
+                        Step::Spray { source: index, guesses } => {
+                            let client = source(index);
+                            for _ in 0..guesses {
+                                attempt += 1;
+                                if fail(&guard, &client, password(&format!("made-up{attempt}"), WRONG)) {
+                                    by_source[index] += 1;
+                                }
+                            }
+                            prop_assert!(
+                                by_source[index] as f64 <= address_bound(&client, elapsed),
+                                "source {index}: {} failures in {elapsed:?}", by_source[index]
+                            );
+                            continue;
+                        }
+                        Step::Guess { source, user, correct, opds, cookie } => {
+                            (source, user, correct, opds, cookie)
+                        }
+                    };
+                    attempt += 1;
+                    let client = source(source_index);
+                    let username = ACCOUNTS
+                        .get(user)
+                        .map_or_else(|| format!("stranger{user}"), |name| (*name).to_string());
+                    let account = ACCOUNTS.contains(&username.as_str());
+                    let secret = if correct { RIGHT.to_vec() } else { nth(attempt) };
+                    let device = cookie
+                        .then(|| cookie_for.get(username.as_str()))
+                        .flatten()
+                        .and_then(|value| cookies.recognise(value, &username, issued_at));
+                    let credential = if opds {
+                        Credential::DeviceKey {
+                            username: Some(&username),
+                            key: &secret,
+                            stored: b"",
+                            account,
+                        }
+                    } else {
+                        Credential::Password {
+                            username: &username,
+                            password: &secret,
+                            device,
+                            stored: b"",
+                            account,
+                        }
+                    };
+                    let Ok(ticket) = guard.reserve(&client, credential) else {
+                        continue;
+                    };
+                    let known = ticket.known_device();
+                    if account && correct {
+                        ticket.settle(Outcome::Success);
+                        if !opds {
+                            let name = ACCOUNTS[user];
+                            cookie_for.insert(name, cookies.issue(name, issued_at));
+                        }
+                    } else {
+                        ticket.settle(Outcome::Failure);
+                        by_source[source_index] += 1;
+                        if !known {
+                            let count = failures.entry(username.clone()).or_default();
+                            *count += 1;
+                            let bound = u64::from(USERNAME_BURST)
+                                + elapsed.as_secs() / USERNAME_REFILL.as_secs();
+                            prop_assert!(
+                                *count <= bound,
+                                "{username}: {count} failures in {elapsed:?}"
+                            );
+                        }
+                    }
+                }
+                for (index, name) in ACCOUNTS.iter().enumerate() {
+                    let fresh = at(&format!("2001:db8:ffff:{index}::1"));
+                    let result = guard.reserve(
+                        &fresh,
+                        Credential::Password {
+                            username: name,
+                            password: RIGHT,
+                            device: None,
+                            stored: b"",
+                            account: true,
+                        },
+                    );
+                    match result {
+                        Ok(ticket) => ticket.settle(Outcome::Success),
+                        Err(refusal) => {
+                            prop_assert_eq!(refusal.reason, Slowdown::Username, "{}", name);
+                            prop_assert!(
+                                failures.get(*name).is_some_and(|count| *count > 0),
+                                "{} was slowed without anyone guessing at it", name
+                            );
+                        }
+                    }
+                }
+            }
+        }
     }
 }

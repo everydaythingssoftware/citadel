@@ -462,6 +462,7 @@ async fn sign_in(
             password: input.password.as_bytes(),
             device,
             stored: stored.version(),
+            account: stored.has_account(),
         },
     ) {
         Ok(ticket) => ticket,

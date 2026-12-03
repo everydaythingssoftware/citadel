@@ -132,6 +132,14 @@ impl OpdsBasicAuth {
         let parsed = parse_basic_credentials(authorization);
         let credentials = self.inner.credentials.lock().unwrap().clone();
         let generation = credentials.generation.to_le_bytes();
+        // Every key is compared, so timing doesn't show which names have one.
+        let account = parsed.as_ref().is_some_and(|provided| {
+            credentials.keys.as_deref().is_some_and(|stored| {
+                stored.iter().fold(false, |found, key| {
+                    found | key.username.eq_ignore_ascii_case(provided.username.trim())
+                })
+            })
+        });
         let credential = Credential::DeviceKey {
             username: parsed
                 .as_ref()
@@ -141,6 +149,7 @@ impl OpdsBasicAuth {
                 .as_ref()
                 .map_or(authorization, |provided| provided.password.as_slice()),
             stored: &generation,
+            account,
         };
         let ticket = match self.inner.guard.reserve(client, credential) {
             Ok(ticket) => ticket,

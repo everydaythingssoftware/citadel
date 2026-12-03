@@ -216,6 +216,12 @@ impl StoredPassword {
         self.user.filter(|_| matches)
     }
 
+    /// Whether the username belongs to an account that can sign in, for
+    /// counting guesses at it; the answer never reaches the client.
+    pub fn has_account(&self) -> bool {
+        self.user.is_some()
+    }
+
     /// Changes whenever the password does, and when the user is created.
     pub fn version(&self) -> &[u8] {
         self.hash.as_bytes()
