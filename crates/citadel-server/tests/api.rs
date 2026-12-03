@@ -3539,3 +3539,179 @@ fn response_cookie(response: &axum::response::Response, name: &str) -> String {
         .find(|cookie| cookie.starts_with(&format!("{name}=")))
         .unwrap()
 }
+
+/// The API router behind the real listener on 127.0.0.1, where each client
+/// socket stands for whichever address the test names.
+struct Listening {
+    address: SocketAddr,
+    aliases: Arc<std::sync::Mutex<std::collections::HashMap<u16, std::net::IpAddr>>>,
+    stop: Option<tokio::sync::oneshot::Sender<()>>,
+    task: tokio::task::JoinHandle<std::io::Result<()>>,
+}
+
+impl Listening {
+    async fn start(router: Router) -> Self {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let aliases = Arc::new(std::sync::Mutex::new(std::collections::HashMap::<
+            u16,
+            std::net::IpAddr,
+        >::new()));
+        let map = aliases.clone();
+        let config = citadel_opds::listener::ListenerConfig {
+            peer_alias: Some(Arc::new(move |peer: SocketAddr| {
+                match map.lock().unwrap().get(&peer.port()) {
+                    Some(address) => SocketAddr::new(*address, peer.port()),
+                    None => peer,
+                }
+            })),
+            ..Default::default()
+        };
+        let (stop, stopped) = tokio::sync::oneshot::channel();
+        let task = tokio::spawn(citadel_opds::listener::serve_with(
+            listener,
+            router,
+            citadel_opds::client::ClientResolver::loopback_only(),
+            config,
+            async move {
+                let _ = stopped.await;
+            },
+        ));
+        Self {
+            address,
+            aliases,
+            stop: Some(stop),
+            task,
+        }
+    }
+
+    async fn connect(&self, from: &str) -> tokio::net::TcpStream {
+        let socket = tokio::net::TcpSocket::new_v4().unwrap();
+        socket.bind("127.0.0.1:0".parse().unwrap()).unwrap();
+        let port = socket.local_addr().unwrap().port();
+        self.aliases
+            .lock()
+            .unwrap()
+            .insert(port, from.parse().unwrap());
+        socket.connect(self.address).await.unwrap()
+    }
+
+    async fn stop(mut self) {
+        let _ = self.stop.take().unwrap().send(());
+        tokio::time::timeout(std::time::Duration::from_secs(5), &mut self.task)
+            .await
+            .expect("stops")
+            .unwrap()
+            .unwrap();
+    }
+}
+
+/// Sends `request` and reads until the server closes or a whole answer
+/// with a `Content-Length` body has arrived.
+async fn exchange(stream: &mut tokio::net::TcpStream, request: &[u8]) -> String {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    stream.write_all(request).await.unwrap();
+    let mut text = String::new();
+    let mut buffer = [0; 4096];
+    loop {
+        if let Some((head, body)) = text.split_once("\r\n\r\n") {
+            let length = head.lines().find_map(|line| {
+                line.to_ascii_lowercase()
+                    .strip_prefix("content-length:")
+                    .map(|value| value.trim().parse::<usize>().unwrap())
+            });
+            if length.is_some_and(|length| body.len() >= length) {
+                return text;
+            }
+        }
+        let read =
+            tokio::time::timeout(std::time::Duration::from_secs(10), stream.read(&mut buffer))
+                .await
+                .expect("an answer in time")
+                .unwrap();
+        if read == 0 {
+            return text;
+        }
+        text.push_str(&String::from_utf8_lossy(&buffer[..read]));
+    }
+}
+
+/// A request that declares a body and never sends it.
+fn idle_body(path: &str, host: &str) -> Vec<u8> {
+    format!(
+        "POST {path} HTTP/1.1\r\nHost: {host}\r\nContent-Type: application/json\r\nContent-Length: 1000\r\n\r\n"
+    )
+    .into_bytes()
+}
+
+#[tokio::test]
+async fn idle_bodies_from_four_networks_dont_stop_a_sign_in() {
+    use tokio::io::AsyncWriteExt;
+    let (_directory, router, _) =
+        bare_with(Some(api::addresses::Addresses::fixed(Vec::new()))).await;
+    let server = Listening::start(router).await;
+    // One subscriber's /56 holds four /64s: four clients, each at its cap of
+    // 16 short requests, which would once fill the API's 64 short slots.
+    let mut idle = Vec::new();
+    for network in 1..=4 {
+        for host in 1..=16 {
+            let mut stream = server
+                .connect(&format!("2001:db8:0:{network}::{host}"))
+                .await;
+            stream
+                .write_all(&idle_body("/api/session", "books.example.com"))
+                .await
+                .unwrap();
+            idle.push(stream);
+        }
+    }
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    let body = json!({"username": "reader", "password": "secret-password"}).to_string();
+    let sign_in = format!(
+        "POST /api/session HTTP/1.1\r\nHost: books.example.com\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",
+        body.len()
+    );
+    let mut fifth = server.connect("2001:db8:1::1").await;
+    let answer = exchange(&mut fifth, sign_in.as_bytes()).await;
+    assert!(answer.starts_with("HTTP/1.1 200"), "{answer}");
+    drop(idle);
+    server.stop().await;
+}
+
+#[tokio::test]
+async fn idle_bodies_from_four_networks_dont_stop_an_opds_feed() {
+    use tokio::io::AsyncWriteExt;
+    let (directory, service, _router, _id, _cookie) = fixture().await;
+    let catalog: SocketAddr = service.status().await.urls[0]
+        .trim_start_matches("http://")
+        .split('/')
+        .next()
+        .unwrap()
+        .parse()
+        .unwrap();
+    // OPDS listens on this machine here, so it believes X-Forwarded-For:
+    // each request names its client as a proxy would.
+    let mut idle = Vec::new();
+    for network in 1..=4 {
+        for host in 1..=16 {
+            let mut stream = tokio::net::TcpStream::connect(catalog).await.unwrap();
+            let request = format!(
+                "GET /opds HTTP/1.1\r\nHost: books\r\nX-Forwarded-For: 2001:db8:0:{network}::{host}\r\nAuthorization: Basic {}\r\nContent-Length: 1000\r\n\r\n",
+                STANDARD.encode("reader:secret")
+            );
+            stream.write_all(request.as_bytes()).await.unwrap();
+            idle.push(stream);
+        }
+    }
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    let mut reader = tokio::net::TcpStream::connect(catalog).await.unwrap();
+    let feed = format!(
+        "GET /opds HTTP/1.1\r\nHost: books\r\nX-Forwarded-For: 2001:db8:1::1\r\nAuthorization: Basic {}\r\n\r\n",
+        STANDARD.encode("reader:secret")
+    );
+    let answer = exchange(&mut reader, feed.as_bytes()).await;
+    assert!(answer.starts_with("HTTP/1.1 200"), "{answer}");
+    drop(idle);
+    service.stop().await;
+    drop(directory);
+}

@@ -1,6 +1,10 @@
 //! Admission: how many requests each listener serves at once, by class, and
-//! how many each client may have in flight (ADR 0017). Every listener has its
+//! how many each client may have in flight (ADR 0018). Every listener has its
 //! own [`Limits`], so a flood on one never starves another.
+//!
+//! A slot is only ever held for work: a request's body is read before it
+//! takes one (see [`Limits::admit`]), so a client that declares a body and
+//! never sends it holds a connection, which the listener bounds, and no slot.
 use std::{
     collections::{HashMap, VecDeque},
     future::Future,
@@ -14,13 +18,15 @@ use std::{
 };
 
 use axum::{
-    body::{to_bytes, Body, Bytes, HttpBody},
+    body::{Body, Bytes, HttpBody},
     extract::{Request, State},
     http::{header, Method, StatusCode},
     middleware::Next,
     response::{IntoResponse, Response},
     Router,
 };
+use bytes::BytesMut;
+use futures_util::StreamExt;
 use http_body::{Frame, SizeHint};
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
@@ -29,8 +35,19 @@ use crate::{
     listener::ConnectionControl,
 };
 
-const BODY_BYTES: usize = 16 * 1024;
 const DEADLINE: Duration = Duration::from_secs(30);
+
+/// The largest request body a listener reads unless told otherwise
+/// ([`Limits::with_body_limit`]). OPDS requests carry no meaningful body.
+pub const DEFAULT_BODY_BYTES: usize = 16 * 1024;
+/// How much of its body any request may buffer before admission. Every
+/// connection can hold this much, so the listener's connection cap bounds it.
+pub const FREE_BODY_BYTES: usize = 16 * 1024;
+/// Past [`FREE_BODY_BYTES`], how much all requests still sending their
+/// bodies may buffer together on one listener, and how much of that one
+/// client may.
+pub const BODY_BUDGET_BYTES: usize = 32 * 1024 * 1024;
+pub const CLIENT_BODY_BUDGET_BYTES: usize = 2 * 1024 * 1024;
 
 /// What kind of work a request is, which decides the pool it waits in.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
@@ -79,18 +96,25 @@ pub struct StreamRules {
     /// long ends.
     pub window: Duration,
     pub min_bytes: u64,
-    /// A request body (an upload chunk) that sends nothing for this long
-    /// ends.
+    /// An upload's request body that sends nothing for this long ends.
     pub upload_stall: Duration,
+    /// Any other request body is read before admission: it ends if nothing
+    /// arrives for `body_stall`, or if it isn't all there by
+    /// `body_deadline`.
+    pub body_stall: Duration,
+    pub body_deadline: Duration,
 }
 
 impl Default for StreamRules {
-    /// 1 KiB/s averaged over 60 s; 30 s without upload progress.
+    /// 1 KiB/s averaged over 60 s; 30 s without upload progress;
+    /// other bodies within 30 s, never pausing for 10 s.
     fn default() -> Self {
         Self {
             window: Duration::from_secs(60),
             min_bytes: 60 * 1024,
             upload_stall: Duration::from_secs(30),
+            body_stall: Duration::from_secs(10),
+            body_deadline: DEADLINE,
         }
     }
 }
@@ -105,10 +129,13 @@ struct Inner {
     short: Arc<Semaphore>,
     stream: Arc<Semaphore>,
     work: Arc<Semaphore>,
+    /// Bytes past [`FREE_BODY_BYTES`] of bodies still arriving.
+    body_budget: Arc<Semaphore>,
     clients: Mutex<HashMap<AddressKey, InFlight>>,
     classify: Classifier,
     deadline: Duration,
     rules: StreamRules,
+    body_bytes: usize,
 }
 
 #[derive(Default)]
@@ -116,6 +143,8 @@ struct InFlight {
     public: usize,
     short: usize,
     stream: usize,
+    /// Body bytes charged to the budget.
+    body: usize,
 }
 
 pub(crate) struct WorkUnavailable;
@@ -149,11 +178,30 @@ impl Limits {
                 stream: Arc::new(Semaphore::new(capacities.stream)),
                 // Every admitted request can hold one blocking job.
                 work: Arc::new(Semaphore::new(capacities.short + capacities.stream)),
+                body_budget: Arc::new(Semaphore::new(BODY_BUDGET_BYTES)),
                 clients: Mutex::default(),
                 classify,
                 deadline: DEADLINE,
                 rules,
+                body_bytes: DEFAULT_BODY_BYTES,
             }),
+        }
+    }
+
+    /// Reads request bodies of up to `bytes` (the default is
+    /// [`DEFAULT_BODY_BYTES`]); longer ones get 413. Set before the limits
+    /// are shared.
+    pub fn with_body_limit(self, bytes: usize) -> Self {
+        self.change(|inner| inner.body_bytes = bytes)
+    }
+
+    fn change(self, change: impl FnOnce(&mut Inner)) -> Self {
+        let mut inner = Arc::try_unwrap(self.inner)
+            .ok()
+            .expect("changed before the limits are shared");
+        change(&mut inner);
+        Self {
+            inner: Arc::new(inner),
         }
     }
 
@@ -170,6 +218,54 @@ impl Limits {
     /// Free slots in `class`.
     pub fn available(&self, class: RequestClass) -> usize {
         self.pool(class).available_permits()
+    }
+
+    /// Body bytes past the free allowance being buffered now, for tests.
+    #[doc(hidden)]
+    pub fn buffered_body_bytes(&self) -> usize {
+        BODY_BUDGET_BYTES - self.inner.body_budget.available_permits()
+    }
+
+    /// Reads `request`'s body, unless it has none, before it is admitted.
+    async fn buffer(&self, request: Request, client: &ClientAddress) -> Result<Request, Response> {
+        if request.body().is_end_stream() {
+            return Ok(request);
+        }
+        let limit = self.inner.body_bytes;
+        let declared = request
+            .headers()
+            .get(header::CONTENT_LENGTH)
+            .and_then(|value| value.to_str().ok())
+            .and_then(|value| value.parse::<u64>().ok());
+        if declared.is_some_and(|length| length > limit as u64) {
+            return Err(closing(StatusCode::PAYLOAD_TOO_LARGE.into_response()));
+        }
+        let (parts, body) = request.into_parts();
+        let _waiting = parts
+            .extensions
+            .get::<ConnectionControl>()
+            .map(ConnectionControl::waiting_for_body);
+        let multiplier = if client.is_soft() {
+            SOFT_MODE_MULTIPLIER
+        } else {
+            1
+        };
+        let mut charge = BodyCharge {
+            limits: self.inner.clone(),
+            key: client.key(),
+            client_budget: CLIENT_BODY_BUDGET_BYTES * multiplier,
+            bytes: 0,
+            permit: None,
+        };
+        match read_body(body, limit, self.inner.rules, &mut charge).await {
+            Ok(bytes) => Ok(Request::from_parts(parts, Body::from(bytes))),
+            Err(unread) => Err(closing(match unread {
+                Unread::TooLarge => StatusCode::PAYLOAD_TOO_LARGE.into_response(),
+                Unread::Slow => StatusCode::REQUEST_TIMEOUT.into_response(),
+                Unread::Broken => StatusCode::BAD_REQUEST.into_response(),
+                Unread::OverBudget => busy(),
+            })),
+        }
     }
 
     fn pool(&self, class: RequestClass) -> &Arc<Semaphore> {
@@ -229,6 +325,108 @@ impl InFlight {
             RequestClass::Stream => &mut self.stream,
         }
     }
+
+    fn is_empty(&self) -> bool {
+        self.public == 0 && self.short == 0 && self.stream == 0 && self.body == 0
+    }
+}
+
+/// Why a body couldn't be read before admission.
+enum Unread {
+    TooLarge,
+    /// Paused for too long, or not all there by the deadline.
+    Slow,
+    /// The connection failed mid-body.
+    Broken,
+    /// The listener's or the client's share of the budget is spent.
+    OverBudget,
+}
+
+/// The body bytes a request has charged to its listener's budget and its
+/// client's share of it, given back when the body is read or abandoned.
+struct BodyCharge {
+    limits: Arc<Inner>,
+    key: AddressKey,
+    client_budget: usize,
+    bytes: usize,
+    permit: Option<OwnedSemaphorePermit>,
+}
+
+impl BodyCharge {
+    /// Raises the charge to `bytes` in all.
+    fn cover(&mut self, bytes: usize) -> Result<(), Unread> {
+        let Some(more) = bytes.checked_sub(self.bytes).filter(|more| *more > 0) else {
+            return Ok(());
+        };
+        let permits = u32::try_from(more).map_err(|_| Unread::OverBudget)?;
+        let mut clients = self.limits.clients.lock().unwrap();
+        let in_flight = clients.entry(self.key).or_default();
+        if in_flight.body + more > self.client_budget {
+            return Err(Unread::OverBudget);
+        }
+        let extra = self
+            .limits
+            .body_budget
+            .clone()
+            .try_acquire_many_owned(permits)
+            .map_err(|_| Unread::OverBudget)?;
+        in_flight.body += more;
+        drop(clients);
+        match &mut self.permit {
+            Some(permit) => permit.merge(extra),
+            None => self.permit = Some(extra),
+        }
+        self.bytes = bytes;
+        Ok(())
+    }
+}
+
+impl Drop for BodyCharge {
+    fn drop(&mut self) {
+        let mut clients = self.limits.clients.lock().unwrap();
+        if let Some(in_flight) = clients.get_mut(&self.key) {
+            in_flight.body = in_flight.body.saturating_sub(self.bytes);
+            if in_flight.is_empty() {
+                clients.remove(&self.key);
+            }
+        }
+    }
+}
+
+async fn read_body(
+    body: Body,
+    limit: usize,
+    rules: StreamRules,
+    charge: &mut BodyCharge,
+) -> Result<Bytes, Unread> {
+    let deadline = tokio::time::Instant::now() + rules.body_deadline;
+    let mut stream = body.into_data_stream();
+    let mut buffer = BytesMut::new();
+    loop {
+        let due = deadline.min(tokio::time::Instant::now() + rules.body_stall);
+        let chunk = match tokio::time::timeout_at(due, stream.next()).await {
+            Err(_) => return Err(Unread::Slow),
+            Ok(None) => return Ok(buffer.freeze()),
+            Ok(Some(Err(_))) => return Err(Unread::Broken),
+            Ok(Some(Ok(chunk))) => chunk,
+        };
+        let total = buffer.len() + chunk.len();
+        if total > limit {
+            return Err(Unread::TooLarge);
+        }
+        charge.cover(total.saturating_sub(FREE_BODY_BYTES))?;
+        buffer.extend_from_slice(&chunk);
+    }
+}
+
+/// The rest of an unread body would be taken for the next request, so the
+/// connection closes after this answer.
+fn closing(mut response: Response) -> Response {
+    response.headers_mut().insert(
+        header::CONNECTION,
+        header::HeaderValue::from_static("close"),
+    );
+    response
 }
 
 /// A request's admission: a slot in its class and its client's count.
@@ -246,7 +444,7 @@ impl Drop for Ticket {
         if let Some(in_flight) = clients.get_mut(&key) {
             let count = in_flight.count(self.class);
             *count = count.saturating_sub(1);
-            if in_flight.public == 0 && in_flight.short == 0 && in_flight.stream == 0 {
+            if in_flight.is_empty() {
                 clients.remove(&key);
             }
         }
@@ -275,26 +473,37 @@ pub(crate) async fn run_work<T: Send + 'static>(
     .map_err(|_| WorkUnavailable)
 }
 
-/// A request holds its slot until its response body ends or is dropped.
-/// Every response body must keep moving: one slower than [`StreamRules`]
-/// allow (a client that stops reading a large answer, say) ends, gives its
-/// slot back and closes its connection. Upload bodies that stall end too.
-/// Small answers fit in the socket's buffer, so they finish whatever the
-/// client does. Body sizes and deadlines are each listener's own (see
-/// [`bound_feeds`]).
+/// Whether a request's handler reads its body as it arrives (uploads) rather
+/// than having it read before admission.
+fn streams_body(class: RequestClass, method: &Method) -> bool {
+    class == RequestClass::Stream && !matches!(*method, Method::GET | Method::HEAD)
+}
+
+/// A request's body is read before it takes a slot, within
+/// [`StreamRules::body_stall`] and [`StreamRules::body_deadline`], so a slot
+/// is never held waiting for a client; only uploads, whose handlers stream
+/// their bodies, are admitted first, and end if they stall. A request holds its slot until its response body ends or is
+/// dropped. Every response body must keep moving: one slower than
+/// [`StreamRules`] allow (a client that stops reading a large answer, say)
+/// ends, gives its slot back and closes its connection. Small answers fit in
+/// the socket's buffer, so they finish whatever the client does. Handler
+/// deadlines are each listener's own (see [`bound_feeds`]).
 async fn admit(State(limits): State<Limits>, request: Request, next: Next) -> Response {
     let class = (limits.inner.classify)(request.method(), request.uri().path());
     let client = ClientAddress::of(request.extensions());
+    let rules = limits.inner.rules;
+    let request = if streams_body(class, request.method()) {
+        request.map(|body| Body::new(Stalling::new(body, rules.upload_stall)))
+    } else {
+        match limits.buffer(request, &client).await {
+            Ok(request) => request,
+            Err(refused) => return refused,
+        }
+    };
     let Some(ticket) = limits.ticket(class, &client) else {
         return busy();
     };
-    let rules = limits.inner.rules;
     let control = request.extensions().get::<ConnectionControl>().cloned();
-    let request = if class == RequestClass::Stream {
-        request.map(|body| Body::new(Stalling::new(body, rules.upload_stall)))
-    } else {
-        request
-    };
     let (parts, body) = next.run(request).await.into_parts();
     Response::from_parts(parts, Body::new(Metered::new(body, ticket, rules, control)))
 }
@@ -466,9 +675,9 @@ impl HttpBody for Stalling {
     }
 }
 
-/// OPDS request bounds: catalog requests carry no meaningful body, so bodies
-/// are capped small, and feeds must answer within the deadline. Downloads are
-/// exempt from the deadline so slow readers can finish.
+/// OPDS request bounds: feeds must answer within the deadline. Downloads are
+/// exempt so slow readers can finish. Admission has already read the (small)
+/// body.
 pub(crate) async fn bound_feeds(
     State(limits): State<Limits>,
     request: Request,
@@ -476,14 +685,6 @@ pub(crate) async fn bound_feeds(
 ) -> Response {
     let feed = !request.uri().path().starts_with("/opds/books/");
     let deadline = limits.inner.deadline;
-    let (parts, body) = request.into_parts();
-    // Bound even chunked bodies under a deadline.
-    let body = match tokio::time::timeout(deadline, to_bytes(body, BODY_BYTES)).await {
-        Ok(Ok(bytes)) => bytes,
-        Ok(Err(_)) => return StatusCode::PAYLOAD_TOO_LARGE.into_response(),
-        Err(_) => return busy(),
-    };
-    let request = Request::from_parts(parts, Body::from(body));
     if !feed {
         return next.run(request).await;
     }
@@ -498,7 +699,7 @@ mod tests {
     use std::net::SocketAddr;
 
     use super::*;
-    use axum::{extract::connect_info::MockConnectInfo, routing::get};
+    use axum::{body::to_bytes, extract::connect_info::MockConnectInfo, routing::get};
     use tower::ServiceExt;
 
     const TINY: Capacities = Capacities {
@@ -705,14 +906,91 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn bodies_past_the_free_allowance_share_a_budget_per_client() {
+        let limits = Limits::new(
+            Capacities {
+                public: 0,
+                short: 64,
+                stream: 0,
+            },
+            |_, _| RequestClass::Short,
+        )
+        .with_body_limit(1024 * 1024);
+        let app = limits.admit(Router::new().route(
+            "/api/echo",
+            axum::routing::post(|body: Bytes| async move { body.len().to_string() }),
+        ));
+        let from = |address: &str| {
+            let peer: SocketAddr = format!("{address}:1").parse().unwrap();
+            app.clone().layer(MockConnectInfo(peer))
+        };
+        // Bodies that send most of a mebibyte, then stop.
+        let stalled = || {
+            let (feed, receiver) = tokio::sync::mpsc::channel::<Result<Bytes, std::io::Error>>(1);
+            let body = Body::from_stream(futures_util::stream::unfold(
+                receiver,
+                |mut receiver| async move { receiver.recv().await.map(|item| (item, receiver)) },
+            ));
+            (feed, body)
+        };
+        let mut waiting = Vec::new();
+        for _ in 0..3 {
+            let (feed, body) = stalled();
+            feed.send(Ok(Bytes::from(vec![b'x'; 900 * 1024])))
+                .await
+                .unwrap();
+            let request = Request::builder()
+                .method("POST")
+                .uri("/api/echo")
+                .body(body)
+                .unwrap();
+            let task = tokio::spawn(from("203.0.113.9").oneshot(request));
+            waiting.push((feed, task));
+        }
+        tokio::time::timeout(Duration::from_secs(2), async {
+            while limits.buffered_body_bytes() < 2 * (900 - 16) * 1024 {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .unwrap();
+        let third = waiting.pop().unwrap();
+        let refused = third.1.await.unwrap().unwrap();
+        assert_eq!(
+            refused.status(),
+            StatusCode::SERVICE_UNAVAILABLE,
+            "past the client's share"
+        );
+        let other = from("203.0.113.10")
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/echo")
+                    .body(Body::from(vec![b'x'; 512 * 1024]))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(other.status(), StatusCode::OK, "another client still sends");
+        assert_eq!(limits.available(RequestClass::Short), 64 - 1);
+        drop(other);
+        for (feed, task) in waiting {
+            drop(feed);
+            let _ = task.await;
+        }
+        assert_eq!(limits.buffered_body_bytes(), 0, "the budget is given back");
+        assert!(limits.inner.clients.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
     async fn body_limit_covers_declared_and_chunked_bodies() {
         for declared in [false, true] {
             let mut request = Request::builder().uri("/opds");
             if declared {
-                request = request.header(header::CONTENT_LENGTH, BODY_BYTES + 1);
+                request = request.header(header::CONTENT_LENGTH, DEFAULT_BODY_BYTES + 1);
             }
             let chunks = futures_util::stream::iter([
-                Ok::<_, std::io::Error>(vec![b'x'; BODY_BYTES]),
+                Ok::<_, std::io::Error>(vec![b'x'; DEFAULT_BODY_BYTES]),
                 Ok(vec![b'x']),
             ]);
             let response = app(Limits::opds())
@@ -724,26 +1002,33 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn admission_alone_leaves_bodies_to_the_listener() {
-        let router = Limits::opds().admit(Router::new().route(
-            "/api/echo",
-            axum::routing::post(|body: axum::body::Bytes| async move { body.len().to_string() }),
-        ));
-        let response = router
-            .oneshot(
-                Request::builder()
-                    .method("POST")
-                    .uri("/api/echo")
-                    .body(Body::from(vec![b'x'; BODY_BYTES * 4]))
-                    .unwrap(),
+    async fn admission_reads_bodies_up_to_its_listeners_limit() {
+        let echo = || {
+            Router::new().route(
+                "/api/echo",
+                axum::routing::post(
+                    |body: axum::body::Bytes| async move { body.len().to_string() },
+                ),
             )
-            .await
-            .unwrap();
+        };
+        let post = || {
+            Request::builder()
+                .method("POST")
+                .uri("/api/echo")
+                .body(Body::from(vec![b'x'; DEFAULT_BODY_BYTES * 4]))
+                .unwrap()
+        };
+        let refused = Limits::opds().admit(echo()).oneshot(post()).await.unwrap();
+        assert_eq!(refused.status(), StatusCode::PAYLOAD_TOO_LARGE);
+        let limits = Limits::opds().with_body_limit(DEFAULT_BODY_BYTES * 4);
+        let response = limits.admit(echo()).oneshot(post()).await.unwrap();
         assert_eq!(response.status(), StatusCode::OK);
         assert_eq!(
             to_bytes(response.into_body(), 100).await.unwrap(),
-            (BODY_BYTES * 4).to_string()
+            (DEFAULT_BODY_BYTES * 4).to_string()
         );
+        assert_eq!(limits.buffered_body_bytes(), 0, "the budget is given back");
+        assert!(limits.inner.clients.lock().unwrap().is_empty());
     }
 
     #[tokio::test]

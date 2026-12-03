@@ -635,3 +635,119 @@ async fn behind_a_proxy_stalled_connections_give_way_to_new_ones() {
     closed_within(&mut stalled[0], Duration::from_secs(2)).await;
     server.stop().await;
 }
+
+/// The API's own pools and caps, admitting a sign-in-like route.
+fn admitted(limits: &Limits, clients: &ClientResolver) -> Router {
+    limits
+        .admit(Router::new().route(
+            "/api/session",
+            axum::routing::post(|body: Bytes| async move { format!("signed in {}", body.len()) }),
+        ))
+        .layer(axum::middleware::from_fn_with_state(
+            clients.clone(),
+            resolve_client,
+        ))
+}
+
+const SIGN_IN: &[u8] =
+    b"POST /api/session HTTP/1.1\r\nHost: citadel\r\nContent-Length: 2\r\n\r\n{}";
+const IDLE_BODY: &[u8] =
+    b"POST /api/session HTTP/1.1\r\nHost: citadel\r\nContent-Length: 1000\r\n\r\n";
+
+#[tokio::test]
+async fn requests_waiting_for_their_bodies_hold_no_admission_slot() {
+    let limits = Limits::new(
+        Capacities {
+            public: 32,
+            short: 64,
+            stream: 32,
+        },
+        |_, _| RequestClass::Short,
+    )
+    .with_body_limit(1024 * 1024);
+    let clients = ClientResolver::loopback_only();
+    let server = Server::start(admitted(&limits, &clients), clients, patient()).await;
+    // Four /64s of one /56, each at its per-client cap of 16.
+    let mut idle = Vec::new();
+    for network in 1..=4 {
+        for host in 1..=16 {
+            let mut stream = server
+                .connect(Some(&format!("2001:db8:0:{network}::{host}")))
+                .await;
+            stream.write_all(IDLE_BODY).await.unwrap();
+            idle.push(stream);
+        }
+    }
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert_eq!(limits.available(RequestClass::Short), 64);
+    let mut fifth = server.connect(Some("2001:db8:1::1")).await;
+    let answer = ask(&mut fifth, SIGN_IN).await;
+    assert!(answer.starts_with("HTTP/1.1 200"), "{answer}");
+    assert!(answer.ends_with("signed in 2"), "{answer}");
+    drop(idle);
+    server.stop().await;
+}
+
+#[tokio::test]
+async fn a_body_that_stops_arriving_is_refused_without_ever_taking_a_slot() {
+    let limits = Limits::with_rules(
+        Capacities {
+            public: 0,
+            short: 1,
+            stream: 0,
+        },
+        |_, _| RequestClass::Short,
+        StreamRules {
+            body_stall: Duration::from_millis(300),
+            ..StreamRules::default()
+        },
+    );
+    let clients = ClientResolver::loopback_only();
+    let server = Server::start(admitted(&limits, &clients), clients, patient()).await;
+    let mut stream = server.connect(None).await;
+    stream.write_all(IDLE_BODY).await.unwrap();
+    stream.write_all(b"{\"username\":").await.unwrap();
+    let mut answer = Vec::new();
+    let _ = tokio::time::timeout(Duration::from_secs(3), stream.read_to_end(&mut answer)).await;
+    assert!(
+        answer.starts_with(b"HTTP/1.1 408"),
+        "{:?}",
+        String::from_utf8_lossy(&answer)
+    );
+    assert_eq!(limits.available(RequestClass::Short), 1);
+    server.stop().await;
+}
+
+#[tokio::test]
+async fn at_the_cap_a_request_waiting_for_its_body_can_be_evicted() {
+    let limits = Limits::new(
+        Capacities {
+            public: 0,
+            short: 8,
+            stream: 0,
+        },
+        |_, _| RequestClass::Short,
+    );
+    let clients = ClientResolver::loopback_only();
+    let server = Server::start(
+        admitted(&limits, &clients),
+        clients,
+        ListenerConfig {
+            header_read_timeout: Duration::from_secs(60),
+            ..small_cap()
+        },
+    )
+    .await;
+    let mut waiting = Vec::new();
+    for _ in 0..6 {
+        let mut stream = server.connect(Some("203.0.113.9")).await;
+        stream.write_all(IDLE_BODY).await.unwrap();
+        waiting.push(stream);
+    }
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    let mut newcomer = server.connect(Some("198.51.100.1")).await;
+    let answer = ask(&mut newcomer, SIGN_IN).await;
+    assert!(answer.ends_with("signed in 2"), "{answer}");
+    closed_within(&mut waiting[0], Duration::from_secs(2)).await;
+    server.stop().await;
+}

@@ -652,7 +652,7 @@ pub fn router(
             state.clone(),
             session::require_session,
         ));
-    let limits = Limits::new(API_CAPACITIES, request_class);
+    let limits = Limits::new(API_CAPACITIES, request_class).with_body_limit(JSON_BODY_BYTES);
     let assets = citadel_opds::asset_routes(source, &limits, "/api");
     let schema = openapi();
     let library = library
@@ -817,22 +817,11 @@ pub fn unavailable_router(reason: String, web_directory: Option<&std::path::Path
 const JSON_BODY_BYTES: usize = 1024 * 1024;
 const REQUEST_DEADLINE: std::time::Duration = std::time::Duration::from_secs(30);
 
-// JSON requests are small: buffer the body (even when chunked) under the
-// deadline so slow clients can't hold handlers, then bound the handler too.
-// Asset responses only need their headers within the deadline.
+// Admission has already read the body (at most `JSON_BODY_BYTES`) before
+// taking a slot; this bounds the handler. Asset responses only need their
+// headers within the deadline.
 async fn bound_requests(request: Request, next: Next) -> Response {
-    let (parts, body) = request.into_parts();
-    let body = match tokio::time::timeout(REQUEST_DEADLINE, to_bytes(body, JSON_BODY_BYTES)).await {
-        Ok(Ok(bytes)) => bytes,
-        Ok(Err(_)) => return StatusCode::PAYLOAD_TOO_LARGE.into_response(),
-        Err(_) => return ApiFailure(LibraryError::unavailable()).into_response(),
-    };
-    match tokio::time::timeout(
-        REQUEST_DEADLINE,
-        next.run(Request::from_parts(parts, Body::from(body))),
-    )
-    .await
-    {
+    match tokio::time::timeout(REQUEST_DEADLINE, next.run(request)).await {
         Ok(response) => response,
         Err(_) => ApiFailure(LibraryError::unavailable()).into_response(),
     }
