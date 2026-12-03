@@ -373,7 +373,7 @@ async fn a_trickling_download_gives_its_stream_slot_back() {
         StreamRules {
             window: Duration::from_millis(400),
             min_bytes: 256 * 1024,
-            upload_stall: Duration::from_secs(30),
+            ..StreamRules::default()
         },
     );
     let clients = ClientResolver::loopback_only();
@@ -440,7 +440,7 @@ async fn an_unread_large_answer_gives_its_short_slot_back() {
         StreamRules {
             window: Duration::from_millis(400),
             min_bytes: 256 * 1024,
-            upload_stall: Duration::from_secs(30),
+            ..StreamRules::default()
         },
     );
     let clients = ClientResolver::loopback_only();
@@ -509,4 +509,129 @@ async fn shutdown_closes_idle_connections_and_lets_requests_finish() {
     assert!(response(&mut working).await.ends_with("done"));
     closed_within(&mut idle, Duration::from_secs(2)).await;
     stopping.await.unwrap();
+}
+
+const PARTIAL_HEAD: &[u8] = b"GET / HTTP/1.1\r\nHost: citadel\r\n";
+
+/// Headers that never finish, held well past the test.
+fn patient() -> ListenerConfig {
+    ListenerConfig {
+        header_read_timeout: Duration::from_secs(60),
+        ..ListenerConfig::default()
+    }
+}
+
+#[tokio::test]
+async fn half_sent_headers_from_one_ipv6_64_dont_fill_the_table() {
+    let server = Server::start(app(), ClientResolver::loopback_only(), patient()).await;
+    // Every address differs, but they are all one /64: one client.
+    let mut held = Vec::new();
+    for host in 1..=992 {
+        let mut stream = server
+            .connect(Some(&format!("2001:db8:0:1::{host:x}")))
+            .await;
+        let _ = stream.write_all(PARTIAL_HEAD).await;
+        held.push(stream);
+    }
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    let mut other = server.connect(Some("2001:db8:5::1")).await;
+    assert!(ask(&mut other, REQUEST).await.ends_with("hello"));
+    let mut neighbour = server.connect(Some("2001:db8:0:1::ffff")).await;
+    assert!(refused(&mut neighbour).await, "the /64 is at its cap");
+    drop(held);
+    server.stop().await;
+}
+
+#[tokio::test]
+async fn a_subscribers_56_and_a_sites_48_are_capped_together() {
+    let server = Server::start(app(), ClientResolver::loopback_only(), patient()).await;
+    let mut held = Vec::new();
+    // 64 /64s of one /56, one connection each: the /56's share.
+    for network in 0..64 {
+        let mut stream = server
+            .connect(Some(&format!("2001:db8:0:{network:x}::1")))
+            .await;
+        let _ = stream.write_all(PARTIAL_HEAD).await;
+        held.push(stream);
+    }
+    let mut same_56 = server.connect(Some("2001:db8:0:ff::1")).await;
+    assert!(refused(&mut same_56).await, "the /56 is at its cap");
+    // A second /56 of the same /48 fills the /48's share.
+    for network in 0..64 {
+        let mut stream = server
+            .connect(Some(&format!("2001:db8:0:1{network:02x}::1")))
+            .await;
+        let _ = stream.write_all(PARTIAL_HEAD).await;
+        held.push(stream);
+    }
+    let mut same_48 = server.connect(Some("2001:db8:0:ff00::1")).await;
+    assert!(refused(&mut same_48).await, "the /48 is at its cap");
+    let mut elsewhere = server.connect(Some("2001:db8:1::1")).await;
+    assert!(ask(&mut elsewhere, REQUEST).await.ends_with("hello"));
+    // A private network isn't capped as a whole: each device is its own.
+    for host in 1..=40 {
+        let mut stream = server.connect(Some(&format!("192.168.1.{host}"))).await;
+        let _ = stream.write_all(PARTIAL_HEAD).await;
+        held.push(stream);
+    }
+    let mut lan = server.connect(Some("192.168.1.200")).await;
+    assert!(ask(&mut lan, REQUEST).await.ends_with("hello"));
+    drop(held);
+    server.stop().await;
+}
+
+#[tokio::test]
+async fn at_the_cap_the_client_holding_most_loses_its_oldest_stalled_connection() {
+    let server = Server::start(
+        app(),
+        ClientResolver::loopback_only(),
+        ListenerConfig {
+            header_read_timeout: Duration::from_secs(60),
+            ..small_cap()
+        },
+    )
+    .await;
+    let mut flood = Vec::new();
+    for _ in 0..5 {
+        let mut stream = server.connect(Some("203.0.113.9")).await;
+        stream.write_all(PARTIAL_HEAD).await.unwrap();
+        flood.push(stream);
+    }
+    let mut slow = server.connect(Some("203.0.113.10")).await;
+    slow.write_all(PARTIAL_HEAD).await.unwrap();
+    tokio::time::sleep(Duration::from_millis(100)).await;
+
+    let mut newcomer = server.connect(Some("198.51.100.1")).await;
+    assert!(ask(&mut newcomer, REQUEST).await.ends_with("hello"));
+    closed_within(&mut flood[0], Duration::from_secs(2)).await;
+    slow.write_all(b"\r\n").await.unwrap();
+    assert!(
+        response(&mut slow).await.ends_with("hello"),
+        "a client with one connection keeps it"
+    );
+    server.stop().await;
+}
+
+#[tokio::test]
+async fn behind_a_proxy_stalled_connections_give_way_to_new_ones() {
+    let server = Server::start(
+        app(),
+        trusting(&["172.18.0.0/16"]),
+        ListenerConfig {
+            header_read_timeout: Duration::from_secs(60),
+            ..small_cap()
+        },
+    )
+    .await;
+    let mut stalled = Vec::new();
+    for _ in 0..6 {
+        let mut stream = server.connect(Some("172.18.0.5")).await;
+        stream.write_all(PARTIAL_HEAD).await.unwrap();
+        stalled.push(stream);
+    }
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    let mut health = server.connect(Some("172.18.0.5")).await;
+    assert!(ask(&mut health, REQUEST).await.ends_with("hello"));
+    closed_within(&mut stalled[0], Duration::from_secs(2)).await;
+    server.stop().await;
 }

@@ -1,8 +1,14 @@
 //! The accept loop every Citadel listener uses: the JSON API and each OPDS
-//! address (ADR 0017). HTTP/1.1 only, with header and idle timeouts, a cap on
-//! header size, a global connection cap that evicts the oldest idle
-//! connection, slots only loopback peers may use (so `citadel-server health`
-//! always gets in), and a per-peer cap for peers that aren't trusted proxies.
+//! address (ADR 0018). HTTP/1.1 only, with header and idle timeouts, a cap on
+//! header size, a global connection cap, slots only loopback peers may use
+//! (so `citadel-server health` always gets in), and, for peers that aren't
+//! trusted proxies, caps per client (an IPv4 address or an IPv6 /64, as
+//! admission counts clients) and per public network around it.
+//!
+//! At the cap a newcomer evicts the oldest idle connection, or failing that
+//! the oldest stalled one (headers half sent, or a body awaited before
+//! admission) of the client holding the most connections, so neither one
+//! source nor a proxy carrying it can keep everyone else out.
 //!
 //! Hyper's own header-read timeout starts again whenever a keep-alive
 //! connection goes idle, which would close idle connections after the header
@@ -14,7 +20,10 @@ use std::{
     io,
     net::{IpAddr, SocketAddr},
     pin::Pin,
-    sync::{Arc, Mutex},
+    sync::{
+        atomic::{AtomicUsize, Ordering},
+        Arc, Mutex,
+    },
     task::{Context, Poll},
     time::Duration,
 };
@@ -36,7 +45,7 @@ use tokio::{
 };
 use tower::ServiceExt;
 
-use crate::client::ClientResolver;
+use crate::client::{is_local, AddressKey, ClientResolver};
 
 /// A request's headers must arrive within this long of its first byte (or
 /// of the connection opening).
@@ -47,8 +56,37 @@ pub const MAX_HEADER_BYTES: usize = 32 * 1024;
 pub const MAX_CONNECTIONS: usize = 1024;
 /// Of [`MAX_CONNECTIONS`], how many only loopback peers may use.
 pub const LOOPBACK_RESERVED: usize = 32;
-/// Connections one peer may hold, unless it is a trusted proxy.
+/// Connections one client (an IPv4 address or an IPv6 /64) may hold, unless
+/// it is a trusted proxy.
 pub const PER_PEER_CONNECTIONS: usize = 32;
+
+/// Connections the clients in one public network may hold together:
+/// [`AddressKey::aggregates`]' IPv4 /24, IPv6 /56 (one subscriber's usual
+/// delegation) and IPv6 /48 (one site's). Local networks and trusted proxies
+/// aren't capped this way.
+#[derive(Clone, Copy, Debug)]
+pub struct NetworkCaps {
+    pub v4_24: usize,
+    pub v6_56: usize,
+    pub v6_48: usize,
+}
+
+pub const NETWORK_CAPS: NetworkCaps = NetworkCaps {
+    v4_24: 128,
+    v6_56: 64,
+    v6_48: 128,
+};
+
+impl NetworkCaps {
+    fn cap(&self, key: &AddressKey) -> usize {
+        match (key.network().is_ipv4(), key.prefix()) {
+            (true, 24) => self.v4_24,
+            (false, 56) => self.v6_56,
+            (false, 48) => self.v6_48,
+            _ => usize::MAX,
+        }
+    }
+}
 
 /// Maps the address a connection came from to the one it is treated as.
 #[doc(hidden)]
@@ -64,6 +102,7 @@ pub struct ListenerConfig {
     pub max_connections: usize,
     pub loopback_reserved: usize,
     pub per_peer: usize,
+    pub per_network: NetworkCaps,
     /// Lets tests stand many peers up on one loopback address.
     #[doc(hidden)]
     pub peer_alias: Option<PeerAlias>,
@@ -78,21 +117,44 @@ impl Default for ListenerConfig {
             max_connections: MAX_CONNECTIONS,
             loopback_reserved: LOOPBACK_RESERVED,
             per_peer: PER_PEER_CONNECTIONS,
+            per_network: NETWORK_CAPS,
             peer_alias: None,
         }
     }
 }
 
 /// Lets a request's handlers close its connection, as admission does when
-/// a transfer is too slow. In every request's extensions.
+/// a transfer is too slow, and say when it is only waiting for the client.
+/// In every request's extensions.
 #[derive(Clone, Default)]
 pub struct ConnectionControl {
     close: Arc<Notify>,
+    activity: Option<Arc<Activity>>,
 }
 
 impl ConnectionControl {
     pub fn close(&self) {
         self.close.notify_one();
+    }
+
+    /// Until the guard drops, the request is waiting for its body before any
+    /// work starts, so at the connection cap it may be evicted like a
+    /// connection whose headers are still arriving.
+    pub fn waiting_for_body(&self) -> BodyWait {
+        if let Some(activity) = &self.activity {
+            activity.body_waits.fetch_add(1, Ordering::AcqRel);
+        }
+        BodyWait(self.activity.clone())
+    }
+}
+
+pub struct BodyWait(Option<Arc<Activity>>);
+
+impl Drop for BodyWait {
+    fn drop(&mut self) {
+        if let Some(activity) = &self.0 {
+            activity.body_waits.fetch_sub(1, Ordering::AcqRel);
+        }
     }
 }
 
@@ -181,25 +243,58 @@ struct Table {
     next_id: u64,
     /// By age: ids only grow.
     open: BTreeMap<u64, Entry>,
-    per_peer: HashMap<IpAddr, usize>,
+    /// Connections per client and per network, for clients that aren't
+    /// trusted proxies; per peer address for those that are.
+    held: HashMap<AddressKey, usize>,
 }
 
 struct Entry {
-    address: IpAddr,
+    /// The client's key first, then any capped networks around it.
+    keys: Vec<AddressKey>,
     activity: Arc<Activity>,
     evict: Arc<Notify>,
 }
 
 impl Table {
+    fn held(&self, key: &AddressKey) -> usize {
+        self.held.get(key).copied().unwrap_or(0)
+    }
+
     fn remove(&mut self, id: u64) -> Option<Entry> {
         let entry = self.open.remove(&id)?;
-        if let Some(count) = self.per_peer.get_mut(&entry.address) {
-            *count = count.saturating_sub(1);
-            if *count == 0 {
-                self.per_peer.remove(&entry.address);
+        for key in &entry.keys {
+            if let Some(count) = self.held.get_mut(key) {
+                *count = count.saturating_sub(1);
+                if *count == 0 {
+                    self.held.remove(key);
+                }
             }
         }
         Some(entry)
+    }
+
+    /// Whom a newcomer holding `held` connections already may evict: the
+    /// oldest idle connection, or else the oldest stalled one of the client
+    /// holding the most, if that is at least as many as the newcomer holds.
+    fn eviction(&self, held: usize) -> Option<u64> {
+        if let Some((id, _)) = self
+            .open
+            .iter()
+            .find(|(_, entry)| entry.activity.evictable())
+        {
+            return Some(*id);
+        }
+        let mut chosen: Option<(u64, usize)> = None;
+        for (id, entry) in &self.open {
+            if !entry.activity.stalled() {
+                continue;
+            }
+            let count = self.held(&entry.keys[0]);
+            if chosen.is_none_or(|(_, most)| count > most) {
+                chosen = Some((*id, count));
+            }
+        }
+        chosen.filter(|(_, most)| *most >= held).map(|(id, _)| id)
     }
 }
 
@@ -219,9 +314,26 @@ impl Slot {
         trusted: bool,
     ) -> Option<Self> {
         let mut locked = table.lock().unwrap();
-        if !trusted && locked.per_peer.get(&address).copied().unwrap_or(0) >= config.per_peer {
-            return None;
-        }
+        let keys = if trusted {
+            // A trusted proxy carries many clients: no per-client cap, but
+            // its connections are still counted together for eviction.
+            vec![AddressKey::new(address, 128)]
+        } else {
+            let client = AddressKey::client(address);
+            if locked.held(&client) >= config.per_peer {
+                return None;
+            }
+            let mut keys = vec![client];
+            if !is_local(address) {
+                for network in AddressKey::aggregates(address) {
+                    if locked.held(&network) >= config.per_network.cap(&network) {
+                        return None;
+                    }
+                    keys.push(network);
+                }
+            }
+            keys
+        };
         let limit = if address.is_loopback() {
             config.max_connections
         } else {
@@ -230,12 +342,8 @@ impl Slot {
                 .saturating_sub(config.loopback_reserved)
         };
         if locked.open.len() >= limit {
-            let oldest_idle = locked
-                .open
-                .iter()
-                .find(|(_, entry)| entry.activity.evictable())
-                .map(|(id, _)| *id)?;
-            if let Some(evicted) = locked.remove(oldest_idle) {
+            let victim = locked.eviction(locked.held(&keys[0]))?;
+            if let Some(evicted) = locked.remove(victim) {
                 evicted.evict.notify_one();
             }
         }
@@ -243,15 +351,17 @@ impl Slot {
         locked.next_id += 1;
         let activity = Arc::new(Activity::new());
         let evict = Arc::new(Notify::new());
+        for key in &keys {
+            *locked.held.entry(*key).or_default() += 1;
+        }
         locked.open.insert(
             id,
             Entry {
-                address,
+                keys,
                 activity: activity.clone(),
                 evict: evict.clone(),
             },
         );
-        *locked.per_peer.entry(address).or_default() += 1;
         Some(Self {
             table: table.clone(),
             id,
@@ -283,6 +393,8 @@ struct Activity {
     phase: Mutex<Phase>,
     /// Bytes read since the current request's head began.
     head_bytes: Mutex<usize>,
+    /// Requests waiting for their bodies before admission.
+    body_waits: AtomicUsize,
     changed: Notify,
 }
 
@@ -291,6 +403,7 @@ impl Activity {
         Self {
             phase: Mutex::new(Phase::Fresh(Instant::now())),
             head_bytes: Mutex::new(0),
+            body_waits: AtomicUsize::new(0),
             changed: Notify::new(),
         }
     }
@@ -346,6 +459,16 @@ impl Activity {
             *self.phase.lock().unwrap(),
             Phase::Fresh(_) | Phase::Idle(_)
         )
+    }
+
+    /// Waiting on the client before any work: its headers are still
+    /// arriving, or its body is awaited before admission.
+    fn stalled(&self) -> bool {
+        match *self.phase.lock().unwrap() {
+            Phase::Head(_) => true,
+            Phase::Busy(_) => self.body_waits.load(Ordering::Acquire) > 0,
+            Phase::Fresh(_) | Phase::Idle(_) => false,
+        }
     }
 
     /// When the connection should close if nothing changes.
@@ -472,7 +595,10 @@ async fn connection(
     mut stop: watch::Receiver<bool>,
 ) {
     let activity = slot.activity.clone();
-    let control = ConnectionControl::default();
+    let control = ConnectionControl {
+        close: Arc::default(),
+        activity: Some(activity.clone()),
+    };
     let service = {
         let activity = activity.clone();
         let control = control.clone();
@@ -518,7 +644,8 @@ async fn connection(
             _ = control.close.notified() => break,
             _ = stop.changed(), if !stopping => {
                 stopping = true;
-                if activity.evictable() {
+                // Nothing to finish while waiting on the client.
+                if activity.evictable() || activity.stalled() {
                     break;
                 }
                 connection.as_mut().graceful_shutdown();
