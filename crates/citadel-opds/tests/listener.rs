@@ -823,3 +823,32 @@ async fn an_upload_trickling_a_byte_at_a_time_ends_within_a_window() {
     assert_eq!(limits.available(RequestClass::Stream), 1);
     server.stop().await;
 }
+
+#[tokio::test]
+async fn a_flood_reconnecting_cant_evict_a_connection_before_it_is_read() {
+    let server = Server::start(
+        app(),
+        ClientResolver::loopback_only(),
+        ListenerConfig {
+            header_read_timeout: Duration::from_secs(60),
+            ..small_cap()
+        },
+    )
+    .await;
+    let mut flood = Vec::new();
+    for _ in 0..5 {
+        let mut stream = server.connect(Some("203.0.113.9")).await;
+        stream.write_all(PARTIAL_HEAD).await.unwrap();
+        flood.push(stream);
+    }
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    // Connected, request not yet sent: the table is full.
+    let mut honest = server.connect(Some("198.51.100.1")).await;
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    let mut reconnected = server.connect(Some("203.0.113.9")).await;
+    reconnected.write_all(PARTIAL_HEAD).await.unwrap();
+    closed_within(&mut flood[0], Duration::from_secs(2)).await;
+    assert!(ask(&mut honest, REQUEST).await.ends_with("hello"));
+    drop((flood, reconnected));
+    server.stop().await;
+}

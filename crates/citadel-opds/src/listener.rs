@@ -5,9 +5,10 @@
 //! trusted proxies, caps per client (an IPv4 address or an IPv6 /64, as
 //! admission counts clients) and per public network around it.
 //!
-//! At the cap a newcomer evicts the oldest idle connection, or failing that
-//! the oldest stalled one (headers half sent, or a body awaited before
-//! admission) of the client holding the most connections, so neither one
+//! At the cap a newcomer evicts the oldest idle keep-alive connection, or
+//! failing that the oldest stalled one (nothing sent yet, headers half sent,
+//! or a body awaited before admission) of the client holding the most
+//! connections, so neither one
 //! source nor a proxy carrying it can keep everyone else out.
 //!
 //! Hyper's own header-read timeout starts again whenever a keep-alive
@@ -281,11 +282,7 @@ impl Table {
     /// oldest idle connection, or else the oldest stalled one of the client
     /// holding the most, if that is at least as many as the newcomer holds.
     fn eviction(&self, held: usize) -> Option<u64> {
-        if let Some((id, _)) = self
-            .open
-            .iter()
-            .find(|(_, entry)| entry.activity.evictable())
-        {
+        if let Some((id, _)) = self.open.iter().find(|(_, entry)| entry.activity.idle()) {
             return Some(*id);
         }
         let mut chosen: Option<(u64, usize)> = None;
@@ -474,13 +471,21 @@ impl Activity {
         )
     }
 
-    /// Waiting on the client before any work: its headers are still
-    /// arriving, or its body is awaited before admission.
+    /// Between keep-alive requests.
+    fn idle(&self) -> bool {
+        matches!(*self.phase.lock().unwrap(), Phase::Idle(_))
+    }
+
+    /// Waiting on the client before any work: nothing sent yet, headers
+    /// still arriving, or its body awaited before admission. A new
+    /// connection is stalled rather than idle until its request arrives, so
+    /// a flood of reconnections can't evict an honest client's connection
+    /// in the moment before it is read.
     fn stalled(&self) -> bool {
         match *self.phase.lock().unwrap() {
-            Phase::Head(_) => true,
+            Phase::Fresh(_) | Phase::Head(_) => true,
             Phase::Busy(_) => self.body_waits.load(Ordering::Acquire) > 0,
-            Phase::Fresh(_) | Phase::Idle(_) => false,
+            Phase::Idle(_) => false,
         }
     }
 

@@ -261,8 +261,8 @@ over 10 seconds or that sits idle for 60, and hold at most 1,024 connections,
 may hold 32, and the clients of one public network 128 per IPv4 /24, 64 per
 IPv6 /56 and 128 per IPv6 /48; trusted proxies and private networks aren't
 capped this way. When every connection is taken, a new one replaces the oldest
-idle connection or, failing that, the oldest one still sending its headers or
-body from the client holding the most connections. Each listener has its own
+idle connection or, failing that, the oldest one that hasn't finished sending
+its request from the client holding the most connections. Each listener has its own
 request limits: the API serves 32 public, 64 short and 32 stream requests at
 once, each OPDS address 48 short and 24 stream, and one client may have 8, 16
 and 4 in flight. Uploads may take half the stream slots. A request's body is

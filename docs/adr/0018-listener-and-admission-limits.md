@@ -46,9 +46,9 @@ An editor trickling a byte every 29 s kept an upload's stream slot forever.
 - **Connections per client and network:** the per-peer cap counts clients as
   admission does (IPv4 address, IPv6 /64), with caps of 128 per IPv4 /24, 64
   per IPv6 /56 and 128 per IPv6 /48 for public addresses. At the global cap a
-  newcomer evicts the oldest idle connection, or else the oldest stalled one
-  (headers or a pre-admission body still arriving) of the client holding the
-  most. Behind a reverse proxy that is the proxy, so new connections displace
+  newcomer evicts the oldest idle keep-alive connection, or else the oldest
+  stalled one (nothing sent yet, or headers or a pre-admission body still
+  arriving) of the client holding the most. Behind a reverse proxy that is the proxy, so new connections displace
   its oldest stalled ones; limiting connections per client is the proxy's job.
 - **Uploads:** request bodies that handlers stream must keep the same
   1 KiB/s over 60 s as answers, and may take only half the stream slots, so
