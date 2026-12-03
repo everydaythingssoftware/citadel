@@ -46,6 +46,7 @@ pub use util::is_library;
 #[cfg(feature = "__internals")]
 #[doc(hidden)]
 pub mod __internals {
+    pub use crate::operations::files::{fail_file_step, is_temporary_file};
     pub use crate::persistence::*;
 
     #[cfg(feature = "epub")]

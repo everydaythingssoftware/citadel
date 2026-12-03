@@ -11,11 +11,15 @@ const UNKNOWN_AUTHOR: &str = "Unknown";
 pub const MAX_DUPLICATES: usize = 5;
 
 use crate::{
+    assets::COVER_FILENAME,
     book_file::cover_image_data,
     custom_columns::{self, CustomColumn, CustomColumnKind, CustomColumnSpec, CustomValue},
     entities::book_file::NewBookFile,
     matching::{Candidate, DuplicateMatch, MatchProfile},
-    operations,
+    operations::{
+        self,
+        files::{FolderWrite, Source},
+    },
     persistence::{establish_connection, establish_read_only_connection},
     queries::{authors as author_queries, book_files, books as book_queries},
     schema_versions::{self, SchemaUpgrade},
@@ -153,8 +157,8 @@ pub struct BookAdd {
     pub language: Option<String>,
     /// Book files to copy into the book's folder, named
     /// `{title} - {first author}.{extension}`. The first file's embedded cover,
-    /// if any, becomes `cover.jpg`. A path that does not exist is still
-    /// recorded as a format, with size 0, but nothing is copied.
+    /// if any, becomes `cover.jpg`. One file per format; a path that can't
+    /// be read fails the add.
     pub file_paths: Vec<PathBuf>,
 }
 
@@ -514,200 +518,89 @@ impl Library {
     /// it embeds one. Returns the new book. The book is queued in
     /// `metadata_dirtied`, so Calibre writes its `metadata.opf` backup.
     ///
-    /// A rating above 10 is refused with [`CalibreError::InvalidRating`]
-    /// before anything is written. The other steps are not one transaction:
-    /// if a later step fails (a failed copy gives
-    /// [`CalibreError::FileSystem`]), the records written so far remain.
-    /// Cover extraction is best-effort and never fails the add.
+    /// All or nothing: if any step fails, no records, folder or files are
+    /// left behind. A rating above 10 is refused with
+    /// [`CalibreError::InvalidRating`], two files of one format with
+    /// [`CalibreError::DuplicateBookFormat`], and a file that can't be read
+    /// or copied with [`CalibreError::FileSystem`]. Cover extraction is
+    /// best-effort and never fails the add.
     pub fn add_book(&mut self, book: BookAdd) -> Result<Book, CalibreError> {
         if let Some(rating) = book.rating.filter(|rating| !(0..=10).contains(rating)) {
             return Err(CalibreError::InvalidRating(rating));
         }
-        // 1. Create/find authors. Like Calibre, a book with no author is filed
-        // under "Unknown", so its folder is never at the library root.
-        let mut author_names: Vec<&str> = book
-            .author_names
-            .iter()
-            .map(|name| name.trim())
-            .filter(|name| !name.is_empty())
-            .collect();
-        if author_names.is_empty() {
-            author_names.push(UNKNOWN_AUTHOR);
-        }
-        let created_authors: Vec<crate::entities::author::Author> = author_names
-            .into_iter()
-            .map(|name| author_queries::create_if_not_exists(&mut self.conn, name))
-            .collect::<Result<Vec<_>, _>>()?;
-
-        // 2. Create book record
-        let new_book = NewBook {
-            title: book.title.clone(),
-            timestamp: None,
-            pubdate: Some(
-                book.publication_date
-                    .and_then(|date| date.and_hms_opt(0, 0, 0))
-                    .unwrap_or_else(crate::queries::book_details::undefined_date),
-            ),
-            series_index: book.series_index.unwrap_or(1.0),
-            has_cover: None,
-        };
-        let book_row = book_queries::create(&mut self.conn, new_book)?;
-
-        // Re-fetch to get trigger-generated uuid and sort
-        let book_row = book_queries::get(&mut self.conn, BookId(book_row.id))?
-            .ok_or(CalibreError::BookNotFound(BookId(book_row.id)))?;
-
-        // 3. Set author_sort and link authors
-        let combined_sort = created_authors
-            .iter()
-            .map(|a| sorting::sort_author_name_apa(&a.name))
-            .collect::<Vec<String>>()
-            .join(" & ");
-        let _ = book_queries::update(
-            &mut self.conn,
-            BookId(book_row.id),
-            UpdateBookData {
-                author_sort: Some(combined_sort),
-                ..Default::default()
-            },
-        );
-
-        for author in &created_authors {
-            author_queries::link_book(&mut self.conn, AuthorId(author.id), BookId(book_row.id))?;
-        }
-
-        if let Some(tags) = &book.tags {
-            for tag_name in unique_tag_names(tags) {
-                let tag = crate::queries::tags::create_if_not_exists(&mut self.conn, tag_name)?;
-                crate::queries::tags::link_book(&mut self.conn, tag.id, BookId(book_row.id))?;
-            }
-        }
-
-        if let Some(series_name) = &book.series {
-            let series = crate::queries::series::create_if_not_exists(&mut self.conn, series_name)?;
-            crate::queries::series::link_book(&mut self.conn, series.id, BookId(book_row.id))?;
-        }
-
-        if let Some(language) = &book.language {
-            crate::queries::languages::set_for_book(
-                &mut self.conn,
-                BookId(book_row.id),
-                std::slice::from_ref(language),
-            )?;
-        }
-
-        if let Some(publisher) = book.publisher.as_deref().map(str::trim) {
-            if !publisher.is_empty() {
-                crate::queries::publishers::set_for_book(
-                    &mut self.conn,
-                    BookId(book_row.id),
-                    publisher,
-                )?;
-            }
-        }
-
-        if let Some(description) = book.description.as_ref().filter(|c| !c.trim().is_empty()) {
-            crate::queries::book_descriptions::create(
-                &mut self.conn,
-                BookId(book_row.id),
-                description.clone(),
-            )?;
-        }
-
-        if let Some(rating) = book.rating {
-            crate::queries::book_details::set_rating(&mut self.conn, BookId(book_row.id), rating)?;
-        }
-
-        let mut identifiers: Vec<_> = book.identifiers.iter().collect();
-        identifiers.sort();
-        for (label, value) in identifiers {
-            self.upsert_book_identifier(BookId(book_row.id), label.clone(), value.clone(), None)?;
-        }
-
-        // 4. Create directories
-        let primary_author = created_authors
-            .first()
-            .map(|a| a.name.clone())
-            .unwrap_or_default();
-        let author_dir_name = sanitise(&primary_author);
-        let book_dir_name = sanitise(&format!("{} ({})", book.title, book_row.id));
-        let book_dir_relative = Path::new(&author_dir_name).join(&book_dir_name);
-        let library_root = Path::new(&self.db_path.library_path);
-
-        std::fs::create_dir_all(library_root.join(&book_dir_relative))
-            .map_err(|e| CalibreError::FileSystem(e.to_string()))?;
-
-        // Update book with relative path
-        let _ = book_queries::update(
-            &mut self.conn,
-            BookId(book_row.id),
-            UpdateBookData {
-                path: Some(book_dir_relative.to_str().unwrap().to_string()),
-                ..Default::default()
-            },
-        );
-
-        // 5. Copy book files
-        let mut created_files = Vec::new();
-        for file_path in &book.file_paths {
-            let extension = file_path
-                .extension()
-                .and_then(|e| e.to_str())
-                .unwrap_or("")
-                .to_uppercase();
-            let file_stem = sanitise(&format!("{} - {}", book.title, primary_author));
-            let file_size = std::fs::metadata(file_path)
-                .map(|m| m.len() as i32)
-                .unwrap_or(0);
-
-            let new_file = NewBookFile {
-                book: book_row.id,
-                format: extension.clone(),
-                uncompressed_size: file_size,
-                name: file_stem.clone(),
-            };
-            book_files::create(&mut self.conn, new_file)?;
-
-            // Copy file to library
-            let dest_filename = if extension.is_empty() {
-                file_stem.clone()
-            } else {
-                format!("{}.{}", file_stem, extension.to_lowercase())
-            };
-            let dest_path = library_root.join(&book_dir_relative).join(&dest_filename);
-            if file_path.exists() {
-                std::fs::copy(file_path, &dest_path)
-                    .map_err(|e| CalibreError::FileSystem(e.to_string()))?;
-            }
-
-            created_files.push(crate::entities::book_file::BookFile {
-                id: 0, // We don't have the ID from create, but it's fine for now
-                book: book_row.id,
-                format: extension,
-                uncompressed_size: file_size,
-                name: file_stem,
-            });
-        }
-
-        // 6. Extract cover image
-        if let Some(primary_file) = book.file_paths.first() {
-            if let Some(cover_data) = cover_image_data(primary_file) {
-                let cover_path = library_root.join(&book_dir_relative).join("cover.jpg");
-                let _ = std::fs::write(&cover_path, &cover_data);
-                let _ = book_queries::update(
-                    &mut self.conn,
-                    BookId(book_row.id),
+        let formats = distinct_formats(&book.file_paths)?;
+        let library_root = PathBuf::from(&self.db_path.library_path);
+        let mut folder: Option<FolderWrite> = None;
+        let book_id =
+            self.conn.transaction(|conn| {
+                let book_id = insert_book_records(conn, &book)?;
+                let primary_author = book
+                    .author_names
+                    .iter()
+                    .map(|name| name.trim())
+                    .find(|name| !name.is_empty())
+                    .unwrap_or(UNKNOWN_AUTHOR);
+                let book_dir_relative = Path::new(&sanitise(primary_author))
+                    .join(sanitise(&format!("{} ({})", book.title, book_id.as_i32())));
+                let book_dir_relative = book_dir_relative
+                    .to_str()
+                    .ok_or_else(|| CalibreError::NonUtf8Path(book_dir_relative.clone()))?
+                    .to_string();
+                book_queries::update(
+                    conn,
+                    book_id,
                     UpdateBookData {
-                        has_cover: Some(true),
+                        path: Some(book_dir_relative.clone()),
                         ..Default::default()
                     },
-                );
-            }
+                )?;
+
+                let mut write = FolderWrite::open(&library_root, book_id, &book_dir_relative)?;
+                let file_stem = sanitise(&format!("{} - {}", book.title, primary_author));
+                for (file_path, format) in book.file_paths.iter().zip(&formats) {
+                    let size = write.stage(
+                        &format_file_name(&file_stem, format),
+                        Source::File(file_path),
+                    )?;
+                    book_files::create(
+                        conn,
+                        NewBookFile {
+                            book: book_id.as_i32(),
+                            format: format.clone(),
+                            uncompressed_size: recorded_size(size),
+                            name: file_stem.clone(),
+                        },
+                    )?;
+                }
+
+                // Cover extraction is best-effort and never fails the add.
+                let cover = book
+                    .file_paths
+                    .first()
+                    .and_then(|path| cover_image_data(path));
+                if let Some(cover) = cover {
+                    if write.stage(COVER_FILENAME, Source::Bytes(&cover)).is_ok() {
+                        book_queries::update(
+                            conn,
+                            book_id,
+                            UpdateBookData {
+                                has_cover: Some(true),
+                                ..Default::default()
+                            },
+                        )?;
+                    }
+                }
+
+                book_queries::touch(conn, book_id)?;
+                write.place()?;
+                folder = Some(write);
+                Ok::<_, CalibreError>(book_id)
+            })?;
+        if let Some(folder) = folder {
+            folder.commit();
         }
 
-        book_queries::touch(&mut self.conn, BookId(book_row.id))?;
-
-        self.get_book(BookId(book_row.id))
+        self.get_book(book_id)
     }
 
     /// Every book in the library, fully hydrated, in no particular order.
@@ -767,9 +660,10 @@ impl Library {
     /// for the caller to dispose of, e.g. by moving them to the system
     /// trash. Fails with [`CalibreError::BookNotFound`] if any id is missing,
     /// in which case nothing is deleted. Every folder is validated before
-    /// records are removed: paths must be relative author/book directories
-    /// within the library (or, for a book without an author, a root folder
-    /// ending in the book's own ` (id)`), without symlinks or inaccessible
+    /// records are removed: it must be the book's own, an `Author/Title (id)`
+    /// folder ending in this book's id (or, for a book once added without an
+    /// author, a root `Title (id)` folder holding no other book folders),
+    /// outside Calibre's `.caltrash`, without symlinks or inaccessible
     /// ancestors.
     pub fn delete_books(&mut self, book_ids: &[BookId]) -> Result<Vec<PathBuf>, CalibreError> {
         let library_root = PathBuf::from(&self.db_path.library_path);
@@ -778,7 +672,7 @@ impl Library {
             for &book_id in book_ids {
                 let book =
                     book_queries::get(conn, book_id)?.ok_or(CalibreError::BookNotFound(book_id))?;
-                dirs.push(operations::assets::validated_book_delete_dir(
+                dirs.push(operations::files::validated_book_dir(
                     &library_root,
                     book_id,
                     &book.path,
@@ -838,77 +732,76 @@ impl Library {
 
     /// Adds files to an existing book as further formats, copied into its
     /// folder and named like [`Library::add_book`] names them. A format the
-    /// book already has is replaced: its old file is deleted and its record
-    /// updated. Returns the updated book, which is queued in
-    /// `metadata_dirtied`.
+    /// book already has is replaced: its record is updated and its old file
+    /// deleted. A file that already is the book's file (the same file or a
+    /// hard link to it) is kept as it is. Returns the updated book, which is
+    /// queued in `metadata_dirtied`.
     ///
-    /// Fails with [`CalibreError::BookNotFound`] for an unknown book and
-    /// [`CalibreError::FileSystem`] when a file can't be read or copied;
-    /// every file is checked before anything is written, but files copied
-    /// before a later failure remain.
+    /// All or nothing: each file is copied and synced beside its destination
+    /// before anything is replaced, and replaced files are deleted only once
+    /// the records are committed. Fails with [`CalibreError::BookNotFound`]
+    /// for an unknown book, [`CalibreError::DuplicateBookFormat`] for two
+    /// files of one format, [`CalibreError::DatabaseIntegrity`] when the
+    /// book's folder or a file name in the database is unsafe (see
+    /// [`Library::delete_books`]), and [`CalibreError::FileSystem`] when a
+    /// file can't be read, copied or moved into place.
     pub fn add_book_files(
         &mut self,
         book_id: BookId,
         file_paths: Vec<PathBuf>,
     ) -> Result<Book, CalibreError> {
         let book = self.get_book(book_id)?;
-        let sizes = file_paths
-            .iter()
-            .map(|path| {
-                std::fs::metadata(path)
-                    .ok()
-                    .filter(|metadata| metadata.is_file())
-                    .map(|metadata| metadata.len() as i32)
-                    .ok_or_else(|| {
-                        CalibreError::FileSystem(format!("Can't read {}", path.display()))
-                    })
-            })
-            .collect::<Result<Vec<_>, _>>()?;
+        let formats = distinct_formats(&file_paths)?;
+        for path in &file_paths {
+            if !std::fs::metadata(path).is_ok_and(|metadata| metadata.is_file()) {
+                return Err(CalibreError::FileSystem(format!(
+                    "Can't read {}",
+                    path.display()
+                )));
+            }
+        }
         let primary_author = book
             .authors
             .first()
             .map(|author| author.name.as_str())
             .unwrap_or(UNKNOWN_AUTHOR);
         let file_stem = sanitise(&format!("{} - {}", book.title, primary_author));
-        let book_dir = Path::new(&self.db_path.library_path).join(&book.book_dir_path);
-        std::fs::create_dir_all(&book_dir).map_err(|e| CalibreError::FileSystem(e.to_string()))?;
+        let library_root = PathBuf::from(&self.db_path.library_path);
+        let mut folder = FolderWrite::open(&library_root, book_id, &book.book_dir_path)?;
+        let sizes = file_paths
+            .iter()
+            .zip(&formats)
+            .map(|(path, format)| {
+                folder.stage(&format_file_name(&file_stem, format), Source::File(path))
+            })
+            .collect::<Result<Vec<_>, _>>()?;
 
-        for (file_path, size) in file_paths.iter().zip(sizes) {
-            let extension = file_path
-                .extension()
-                .and_then(|e| e.to_str())
-                .unwrap_or("")
-                .to_uppercase();
-            let file_name = |stem: &str| {
-                if extension.is_empty() {
-                    stem.to_string()
-                } else {
-                    format!("{}.{}", stem, extension.to_lowercase())
-                }
-            };
-            let dest_path = book_dir.join(file_name(&file_stem));
-            std::fs::copy(file_path, &dest_path)
-                .map_err(|e| CalibreError::FileSystem(e.to_string()))?;
-            match book_files::find_by_book_and_format(&mut self.conn, book_id, extension.clone())? {
-                Some(existing) => {
-                    if existing.name != file_stem {
-                        let _ = std::fs::remove_file(book_dir.join(file_name(&existing.name)));
+        self.conn.transaction(|conn| {
+            for (format, size) in formats.iter().zip(sizes) {
+                match book_files::find_by_book_and_format(conn, book_id, format.clone())? {
+                    Some(existing) => {
+                        let old_name = format_file_name(&existing.name, &existing.format);
+                        if old_name != format_file_name(&file_stem, format) {
+                            folder.retire(&old_name)?;
+                        }
+                        book_files::update(conn, existing.id, &file_stem, recorded_size(size))?;
                     }
-                    book_files::update(&mut self.conn, existing.id, &file_stem, size)?;
+                    None => book_files::create(
+                        conn,
+                        NewBookFile {
+                            book: book_id.as_i32(),
+                            format: format.clone(),
+                            uncompressed_size: recorded_size(size),
+                            name: file_stem.clone(),
+                        },
+                    )?,
                 }
-                None => book_files::create(
-                    &mut self.conn,
-                    NewBookFile {
-                        book: book_id.as_i32(),
-                        format: extension.clone(),
-                        uncompressed_size: size,
-                        name: file_stem.clone(),
-                    },
-                )?,
             }
-        }
+            book_queries::touch(conn, book_id)?;
+            folder.place()
+        })?;
+        folder.commit();
 
-        book_queries::touch(&mut self.conn, book_id)?;
         self.get_book(book_id)
     }
 
@@ -944,9 +837,11 @@ impl Library {
     }
 
     /// Writes `cover_data` as the book's `cover.jpg`, unconverted, marks the
-    /// book as having a cover and sets its `last_modified`. Fails with
-    /// [`CalibreError::BookNotFound`], or [`CalibreError::FileSystem`] when
-    /// the file can't be written.
+    /// book as having a cover and sets its `last_modified`; the old cover is
+    /// replaced only once that is committed. Fails with
+    /// [`CalibreError::BookNotFound`], [`CalibreError::DatabaseIntegrity`]
+    /// when the book's folder is unsafe (see [`Library::delete_books`]), or
+    /// [`CalibreError::FileSystem`] when the file can't be written.
     pub fn set_book_cover(
         &mut self,
         book_id: BookId,
@@ -1074,35 +969,8 @@ impl Library {
         value: String,
         existing_id: Option<i32>,
     ) -> Result<i32, CalibreError> {
-        use crate::schema::identifiers::dsl;
-
-        self.conn.transaction(|conn| {
-            let identifier_id = match existing_id {
-                Some(identifier_id) => diesel::update(
-                    dsl::identifiers
-                        .filter(dsl::id.eq(identifier_id))
-                        .filter(dsl::book.eq(book_id.as_i32())),
-                )
-                .set((dsl::type_.eq(&label), dsl::val.eq(&value)))
-                .returning(dsl::id)
-                .get_result::<i32>(conn)
-                .map_err(CalibreError::from),
-                None => {
-                    let lowercased_label = label.to_lowercase();
-                    diesel::insert_into(dsl::identifiers)
-                        .values((
-                            dsl::book.eq(book_id.as_i32()),
-                            dsl::type_.eq(lowercased_label),
-                            dsl::val.eq(&value),
-                        ))
-                        .returning(dsl::id)
-                        .get_result::<i32>(conn)
-                        .map_err(CalibreError::from)
-                }
-            }?;
-            book_queries::touch(conn, book_id)?;
-            Ok(identifier_id)
-        })
+        self.conn
+            .transaction(|conn| upsert_identifier(conn, book_id, &label, &value, existing_id))
     }
 
     /// Removes the book's identifier with id `identifier_id`, if it has one,
@@ -1555,6 +1423,159 @@ fn set_custom_value_and_touch(
         book_queries::touch(conn, book_id)?;
     }
     Ok(())
+}
+
+/// Writes a new book's rows: the book, its authors (`Unknown` when it has
+/// none, as Calibre files it), tags, series, language, publisher,
+/// description, rating and identifiers. Run inside a transaction.
+fn insert_book_records(
+    conn: &mut SqliteConnection,
+    book: &BookAdd,
+) -> Result<BookId, CalibreError> {
+    let mut author_names: Vec<&str> = book
+        .author_names
+        .iter()
+        .map(|name| name.trim())
+        .filter(|name| !name.is_empty())
+        .collect();
+    if author_names.is_empty() {
+        author_names.push(UNKNOWN_AUTHOR);
+    }
+    let created_authors: Vec<crate::entities::author::Author> = author_names
+        .into_iter()
+        .map(|name| author_queries::create_if_not_exists(conn, name))
+        .collect::<Result<Vec<_>, _>>()?;
+
+    let new_book = NewBook {
+        title: book.title.clone(),
+        timestamp: None,
+        pubdate: Some(
+            book.publication_date
+                .and_then(|date| date.and_hms_opt(0, 0, 0))
+                .unwrap_or_else(crate::queries::book_details::undefined_date),
+        ),
+        series_index: book.series_index.unwrap_or(1.0),
+        has_cover: None,
+    };
+    let book_id = BookId(book_queries::create(conn, new_book)?.id);
+
+    let combined_sort = created_authors
+        .iter()
+        .map(|a| sorting::sort_author_name_apa(&a.name))
+        .collect::<Vec<String>>()
+        .join(" & ");
+    book_queries::update(
+        conn,
+        book_id,
+        UpdateBookData {
+            author_sort: Some(combined_sort),
+            ..Default::default()
+        },
+    )?;
+    for author in &created_authors {
+        author_queries::link_book(conn, AuthorId(author.id), book_id)?;
+    }
+
+    if let Some(tags) = &book.tags {
+        for tag_name in unique_tag_names(tags) {
+            let tag = crate::queries::tags::create_if_not_exists(conn, tag_name)?;
+            crate::queries::tags::link_book(conn, tag.id, book_id)?;
+        }
+    }
+
+    if let Some(series_name) = &book.series {
+        let series = crate::queries::series::create_if_not_exists(conn, series_name)?;
+        crate::queries::series::link_book(conn, series.id, book_id)?;
+    }
+
+    if let Some(language) = &book.language {
+        crate::queries::languages::set_for_book(conn, book_id, std::slice::from_ref(language))?;
+    }
+
+    if let Some(publisher) = book.publisher.as_deref().map(str::trim) {
+        if !publisher.is_empty() {
+            crate::queries::publishers::set_for_book(conn, book_id, publisher)?;
+        }
+    }
+
+    if let Some(description) = book.description.as_ref().filter(|c| !c.trim().is_empty()) {
+        crate::queries::book_descriptions::create(conn, book_id, description.clone())?;
+    }
+
+    if let Some(rating) = book.rating {
+        crate::queries::book_details::set_rating(conn, book_id, rating)?;
+    }
+
+    let mut identifiers: Vec<_> = book.identifiers.iter().collect();
+    identifiers.sort();
+    for (label, value) in identifiers {
+        upsert_identifier(conn, book_id, label, value, None)?;
+    }
+
+    Ok(book_id)
+}
+
+fn upsert_identifier(
+    conn: &mut SqliteConnection,
+    book_id: BookId,
+    label: &str,
+    value: &str,
+    existing_id: Option<i32>,
+) -> Result<i32, CalibreError> {
+    use crate::schema::identifiers::dsl;
+
+    let identifier_id = match existing_id {
+        Some(identifier_id) => diesel::update(
+            dsl::identifiers
+                .filter(dsl::id.eq(identifier_id))
+                .filter(dsl::book.eq(book_id.as_i32())),
+        )
+        .set((dsl::type_.eq(label), dsl::val.eq(value)))
+        .returning(dsl::id)
+        .get_result::<i32>(conn)?,
+        None => diesel::insert_into(dsl::identifiers)
+            .values((
+                dsl::book.eq(book_id.as_i32()),
+                dsl::type_.eq(label.to_lowercase()),
+                dsl::val.eq(value),
+            ))
+            .returning(dsl::id)
+            .get_result::<i32>(conn)?,
+    };
+    book_queries::touch(conn, book_id)?;
+    Ok(identifier_id)
+}
+
+/// Each file's format, its uppercased extension, refusing two files of one
+/// format before anything is written.
+fn distinct_formats(file_paths: &[PathBuf]) -> Result<Vec<String>, CalibreError> {
+    let mut formats: Vec<String> = Vec::with_capacity(file_paths.len());
+    for path in file_paths {
+        let format = path
+            .extension()
+            .and_then(|e| e.to_str())
+            .unwrap_or("")
+            .to_uppercase();
+        if formats.contains(&format) {
+            return Err(CalibreError::DuplicateBookFormat(format));
+        }
+        formats.push(format);
+    }
+    Ok(formats)
+}
+
+/// A book file's name on disk: `{stem}.{format, lowercased}`.
+fn format_file_name(stem: &str, format: &str) -> String {
+    if format.is_empty() {
+        stem.to_string()
+    } else {
+        format!("{stem}.{}", format.to_lowercase())
+    }
+}
+
+/// `data.uncompressed_size` is a 32-bit column.
+fn recorded_size(size: u64) -> i32 {
+    i32::try_from(size).unwrap_or(i32::MAX)
 }
 
 fn unique_tag_names(tag_names: &[String]) -> Vec<&str> {

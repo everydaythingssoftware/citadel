@@ -6,6 +6,7 @@ use diesel::sql_query;
 use diesel::sql_types::{Integer, Text};
 use diesel::{Connection, SqliteConnection};
 
+use super::files::{FolderWrite, Source};
 use crate::{
     assets::{self, COVER_FILENAME},
     custom_columns,
@@ -13,63 +14,6 @@ use crate::{
     types::BookId,
     CalibreError, UpdateBookData,
 };
-
-pub(crate) fn validated_book_delete_dir(
-    library_root: &Path,
-    book_id: BookId,
-    book_path: &str,
-) -> Result<PathBuf, CalibreError> {
-    use std::path::Component;
-
-    let relative = Path::new(book_path);
-    let components: Vec<_> = relative.components().collect();
-    // A book imported without an author has its folder at the library root.
-    // Only accept that when the folder carries this book's own " (id)"
-    // suffix, so a bare author folder holding other books is never taken.
-    let own_root_folder = || {
-        relative
-            .to_str()
-            .is_some_and(|name| name.ends_with(&format!(" ({})", book_id.as_i32())))
-    };
-    let shape_is_safe = match components.len() {
-        0 => false,
-        1 => own_root_folder(),
-        _ => true,
-    };
-    if !shape_is_safe
-        || components
-            .iter()
-            .any(|part| !matches!(part, Component::Normal(_)))
-    {
-        return Err(CalibreError::DatabaseIntegrity(format!(
-            "Unsafe book folder path: {book_path:?}"
-        )));
-    }
-
-    let root = library_root.canonicalize()?;
-    let target = root.join(relative);
-    let mut current = root.clone();
-    for component in components {
-        current.push(component.as_os_str());
-        match std::fs::symlink_metadata(&current) {
-            Ok(metadata) => {
-                if metadata.file_type().is_symlink() || !metadata.is_dir() {
-                    return Err(CalibreError::DatabaseIntegrity(format!(
-                        "Book folder must contain only real directories: {}",
-                        current.display()
-                    )));
-                }
-                let canonical = current.canonicalize()?;
-                if canonical == root || !canonical.starts_with(&root) {
-                    return Err(CalibreError::AssetOutsideLibrary);
-                }
-            }
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => break,
-            Err(error) => return Err(error.into()),
-        }
-    }
-    Ok(target)
-}
 
 /// A book file or cover found on disk and confirmed to be inside the
 /// library folder. Returned by [`Library::resolve_book_file`] and
@@ -209,26 +153,29 @@ pub fn get_book_file(
     assets::read(asset.canonical_path())
 }
 
+/// Writes the cover beside the book's files, refusing a folder that isn't
+/// the book's own. The old cover is replaced only once the database records
+/// it, so a failure leaves both as they were.
 pub fn set_book_cover(
     library_root: &str,
     conn: &mut SqliteConnection,
     book_id: BookId,
     cover_data: Vec<u8>,
 ) -> Result<(), CalibreError> {
+    let book = books::get(conn, book_id)?.ok_or(CalibreError::BookNotFound(book_id))?;
+    let mut folder = FolderWrite::open(Path::new(library_root), book_id, &book.path)?;
+    folder.stage(COVER_FILENAME, Source::Bytes(&cover_data))?;
     conn.transaction::<(), CalibreError, _>(|conn| {
-        let book = books::get(conn, book_id)?.ok_or(CalibreError::BookNotFound(book_id))?;
-        let cover_path = assets::asset_path(library_root, &book.path, COVER_FILENAME);
-
-        assets::write(&cover_path, &cover_data)?;
-
         let update = UpdateBookData {
             has_cover: Some(true),
             ..Default::default()
         };
         books::update(conn, book_id, update)?;
         books::touch(conn, book_id)?;
-        Ok(())
-    })
+        folder.place()
+    })?;
+    folder.commit();
+    Ok(())
 }
 
 /// Tables keyed by `book` that Calibre clears when a book is deleted. Most

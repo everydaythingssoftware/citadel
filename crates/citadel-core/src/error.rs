@@ -91,6 +91,7 @@ impl From<libcalibre::CalibreError> for LibraryError {
             | CalibreError::CustomColumnNotFound(_)
             | CalibreError::NotALibrary(_) => LibraryErrorCode::NotFound,
             CalibreError::InvalidBookFormat(_)
+            | CalibreError::DuplicateBookFormat(_)
             | CalibreError::InvalidCustomColumn(_)
             | CalibreError::InvalidCustomValue(_)
             | CalibreError::UnsupportedCustomColumn(_)

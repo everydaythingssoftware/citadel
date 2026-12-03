@@ -54,6 +54,13 @@ pub enum CalibreError {
     #[error("Invalid book format: {0}")]
     InvalidBookFormat(String),
 
+    /// Two of the files given to
+    /// [`Library::add_book`](crate::Library::add_book) or
+    /// [`Library::add_book_files`](crate::Library::add_book_files) have this
+    /// format. A book holds one file per format.
+    #[error("More than one {0} file was given; a book holds one file per format")]
+    DuplicateBookFormat(String),
+
     /// [`Library::remove_author`](crate::Library::remove_author) was asked to
     /// delete an author still linked to these books.
     #[error("Author cannot be deleted; they have associated books")]

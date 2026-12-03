@@ -289,6 +289,8 @@ fn main() {
 
 `add_book_files` adds files to a book that already exists, replacing a format it already has.
 
+`add_book`, `add_book_files` and `set_book_cover` are all or nothing: each file is copied and synced beside its destination before anything is replaced, replaced files are deleted only after the database commits, and a failure leaves the records and files as they were. They write only into the book's own folder (`Author/Title (id)`, inside the library, outside `.caltrash`, without symlinks) and refuse a `books.path` or `data.name` that points anywhere else. New files get ordinary permissions, not the source's.
+
 ## Possible duplicates
 
 `matching` recognizes a book the library may already hold: the same ISBN (ISBN-10 or 13, any formatting), or the same title (ignoring case and punctuation) with an author in common and no clashing language, or the same title where one side has no author. The same title by different authors is not a match. `Library::find_duplicates` checks many candidates in one read; nothing is ever refused.

@@ -80,9 +80,14 @@ fn rejects_symlink_ancestors_and_book_folders() {
             symlink(outside.path(), temp.path().join("Link")).unwrap();
         } else {
             std::fs::create_dir(temp.path().join("Link")).unwrap();
-            symlink(outside.path(), temp.path().join("Link/Book")).unwrap();
+            symlink(
+                outside.path(),
+                temp.path()
+                    .join(format!("Link/Book ({})", book.id.as_i32())),
+            )
+            .unwrap();
         }
-        set_path(&lib, book.id, "Link/Book");
+        set_path(&lib, book.id, &format!("Link/Book ({})", book.id.as_i32()));
         assert!(lib.delete_books(&[book.id]).is_err());
         assert!(lib.get_book(book.id).is_ok());
         assert!(outside.path().join("untouched").exists());
@@ -96,8 +101,9 @@ fn inaccessible_folder_preserves_records() {
     let (temp, mut lib) = common::setup_with_library();
     let book = lib.add_book(common::standard_test_book()).unwrap();
     let author = temp.path().join("Blocked");
-    std::fs::create_dir_all(author.join("Book")).unwrap();
-    set_path(&lib, book.id, "Blocked/Book");
+    let folder = format!("Book ({})", book.id.as_i32());
+    std::fs::create_dir_all(author.join(&folder)).unwrap();
+    set_path(&lib, book.id, &format!("Blocked/{folder}"));
     std::fs::set_permissions(&author, std::fs::Permissions::from_mode(0o0)).unwrap();
     if std::fs::read_dir(&author).is_ok() {
         std::fs::set_permissions(&author, std::fs::Permissions::from_mode(0o700)).unwrap();
