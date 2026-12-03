@@ -17,6 +17,8 @@ pub const MAX_ATTRIBUTES: usize = 128;
 pub const MAX_NAMESPACE_BINDINGS: usize = 256;
 /// `dc:*` and `meta` elements in the package metadata.
 pub const MAX_METADATA_ITEMS: usize = 4_096;
+/// `meta refines` elements naming one ID.
+pub const MAX_REFINEMENTS: usize = 64;
 /// Bytes of one text value or attribute value.
 pub const MAX_VALUE_BYTES: usize = 64 * 1024;
 /// Entries the archive's central directory may declare.

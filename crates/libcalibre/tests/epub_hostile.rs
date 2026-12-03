@@ -2,6 +2,8 @@
 //! stack, so a stack overflow aborts the child rather than this test. The
 //! child also counts the reading thread's heap: it fails above 32 MiB at
 //! once, or above 256 MiB allocated in all, which catches repeated copying.
+//! Past 1 GiB at once the thread's allocations fail, aborting the child
+//! before a runaway case can exhaust the machine's memory.
 #![cfg(feature = "epub")]
 use libcalibre::__internals::epub::fixtures as support;
 
@@ -10,6 +12,7 @@ use std::{
     cell::Cell,
     io::Cursor,
     process::Command,
+    time::{Duration, Instant},
 };
 
 use libcalibre::__internals::epub::{self, fixtures::Build, EpubError, Part, Refusal, Unreadable};
@@ -31,12 +34,22 @@ fn grew(bytes: usize) {
     });
 }
 
+/// Whether the reading thread may hold `bytes` more.
+fn within_cap(bytes: usize) -> bool {
+    CURRENT
+        .try_with(|current| current.get().saturating_add(bytes) <= HARD_CAP)
+        .unwrap_or(true)
+}
+
 fn shrank(bytes: usize) {
     let _ = CURRENT.try_with(|current| current.set(current.get().saturating_sub(bytes)));
 }
 
 unsafe impl GlobalAlloc for Counting {
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
+        if !within_cap(layout.size()) {
+            return std::ptr::null_mut();
+        }
         let pointer = unsafe { System.alloc(layout) };
         if !pointer.is_null() {
             grew(layout.size());
@@ -50,6 +63,9 @@ unsafe impl GlobalAlloc for Counting {
     }
 
     unsafe fn alloc_zeroed(&self, layout: Layout) -> *mut u8 {
+        if !within_cap(layout.size()) {
+            return std::ptr::null_mut();
+        }
         let pointer = unsafe { System.alloc_zeroed(layout) };
         if !pointer.is_null() {
             grew(layout.size());
@@ -58,6 +74,9 @@ unsafe impl GlobalAlloc for Counting {
     }
 
     unsafe fn realloc(&self, pointer: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
+        if !within_cap(new_size.saturating_sub(layout.size())) {
+            return std::ptr::null_mut();
+        }
         let moved = unsafe { System.realloc(pointer, layout, new_size) };
         if !moved.is_null() {
             shrank(layout.size());
@@ -73,12 +92,37 @@ static ALLOCATOR: Counting = Counting;
 const CHILD_STACK: usize = 256 * 1024;
 const MAX_PEAK_HEAP: usize = 32 * 1024 * 1024;
 const MAX_TOTAL_HEAP: usize = 256 * 1024 * 1024;
+const HARD_CAP: usize = 1024 * 1024 * 1024;
+const MAX_TIME: Duration = Duration::from_secs(1);
 const CASE: &str = "CITADEL_EPUB_HOSTILE_CASE";
 
 type Expectation = fn(&Result<epub::Package, EpubError>) -> bool;
 
 fn refused(result: &Result<epub::Package, EpubError>, check: fn(&Refusal) -> bool) -> bool {
     matches!(result, Err(EpubError::Refused(refusal)) if check(refusal))
+}
+
+fn too_many_refinements(result: &Result<epub::Package, EpubError>) -> bool {
+    refused(result, |r| {
+        matches!(r, Refusal::TooManyRefinements { limit: 64 })
+    })
+}
+
+/// Read with `creators` creators of which only the first, the one its
+/// refinements' ID names first, has `roles`.
+fn refined_once(
+    result: &Result<epub::Package, EpubError>,
+    creators: usize,
+    roles: &[&str],
+) -> bool {
+    let Ok(package) = result else {
+        return false;
+    };
+    package.creators.len() == creators
+        && package.creators.iter().enumerate().all(|(at, creator)| {
+            let expected: &[&str] = if at == 0 { roles } else { &[] };
+            creator.roles == expected
+        })
 }
 
 /// Each hostile fixture and what reading it must give.
@@ -143,7 +187,7 @@ fn cases() -> Vec<(&'static str, Build, Expectation)> {
         "every hostile fixture has an expectation"
     );
 
-    let extra: [(&str, Build, Expectation); 10] = [
+    let extra: [(&str, Build, Expectation); 17] = [
         (
             "opf-9mib-declared-small",
             || {
@@ -288,6 +332,52 @@ fn cases() -> Vec<(&'static str, Build, Expectation)> {
                 })
             },
         ),
+        (
+            // 3,900 creators share one ID that 120 role refinements of
+            // 64,000 bytes name: refining every creator copied 30 GB.
+            "shared-id-3900-creators-120-roles-64000b",
+            || support::shared_id_refinements("creator", "role", 3_900, 120, 64_000).build(),
+            too_many_refinements,
+        ),
+        (
+            "shared-id-200-creators-120-roles-64000b",
+            || support::shared_id_refinements("creator", "role", 200, 120, 64_000).build(),
+            too_many_refinements,
+        ),
+        (
+            // 2,048 of each passes the metadata item limit; this is the most
+            // within it, and refining every creator copied 226 MB.
+            "shared-id-2045-creators-2048-roles-3b",
+            || support::shared_id_refinements("creator", "role", 2_045, 2_048, 3).build(),
+            too_many_refinements,
+        ),
+        (
+            // Within the refinement limit, refining every creator would copy
+            // 16 GB: only the first creator with the ID is refined.
+            "shared-id-3900-creators-64-roles-64000b",
+            || support::shared_id_refinements("creator", "role", 3_900, 64, 64_000).build(),
+            |result| refined_once(result, 3_900, &[]),
+        ),
+        (
+            "shared-id-4000-creators-64-roles-3b",
+            || support::shared_id_refinements("creator", "role", 4_000, 64, 3).build(),
+            |result| refined_once(result, 4_000, &["aaa"]),
+        ),
+        (
+            // Copying one 64,000-byte file-as to each creator took 250 MB.
+            "shared-id-3900-creators-64-file-as-64000b",
+            || support::shared_id_refinements("creator", "file-as", 3_900, 64, 64_000).build(),
+            |result| {
+                matches!(result, Ok(package) if package.creators.len() == 3_900
+                    && package.creators[0].sort_as.as_ref().is_some_and(|sort| sort.len() == 64_000)
+                    && package.creators[1..].iter().all(|creator| creator.sort_as.is_none()))
+            },
+        ),
+        (
+            "shared-id-4000-titles-64-title-types",
+            || support::shared_id_refinements("title", "title-type", 4_000, 64, 4).build(),
+            |result| matches!(result, Ok(package) if package.title.as_deref() == Some("A Hostile Book")),
+        ),
     ];
     cases.extend(extra);
     cases
@@ -300,30 +390,35 @@ fn run_case(name: &str) {
         .find(|(case, ..)| *case == name)
         .unwrap_or_else(|| panic!("no case {name}"));
     let bytes = build();
-    let (outcome, peak, total) = std::thread::Builder::new()
+    let (outcome, peak, total, elapsed) = std::thread::Builder::new()
         .stack_size(CHILD_STACK)
         .spawn(move || {
+            let started = Instant::now();
             let result = epub::read(Cursor::new(bytes));
+            let elapsed = started.elapsed();
             let ok = expectation(&result);
             let description = format!("{result:?}");
             (
                 (ok, description.chars().take(300).collect::<String>()),
                 PEAK.with(Cell::get),
                 TOTAL.with(Cell::get),
+                elapsed,
             )
         })
         .unwrap()
         .join()
         .unwrap();
     println!(
-        "case {name}: peak heap {} KiB, {} MiB in all, {}",
+        "case {name}: peak heap {} KiB, {} MiB in all, {} ms, {}",
         peak / 1024,
         total / 1024 / 1024,
+        elapsed.as_millis(),
         outcome.1
     );
     assert!(outcome.0, "{name}: unexpected result {}", outcome.1);
     assert!(peak < MAX_PEAK_HEAP, "{name}: peak heap {peak} bytes");
     assert!(total < MAX_TOTAL_HEAP, "{name}: {total} bytes allocated");
+    assert!(elapsed < MAX_TIME, "{name}: took {elapsed:?}");
 }
 
 #[test]

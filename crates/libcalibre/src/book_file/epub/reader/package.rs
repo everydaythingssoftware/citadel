@@ -5,7 +5,7 @@ use std::collections::HashMap;
 
 use super::{
     error::{EpubError, Part, Refusal, Unreadable},
-    limits::{MAX_METADATA_ITEMS, MAX_VALUE_BYTES},
+    limits::{MAX_METADATA_ITEMS, MAX_REFINEMENTS, MAX_VALUE_BYTES},
     paths,
     xml::{self, Element, Namespace, Node, Reader},
 };
@@ -279,6 +279,85 @@ fn capture(element: &Element) -> Captured {
     }
 }
 
+/// MARC relator codes are three letters; a longer `role` is dropped.
+const MAX_ROLE_BYTES: usize = 8;
+/// Roles kept for one creator or contributor.
+const MAX_ROLES: usize = 16;
+
+/// What `meta refines` elements say about one `dc:*` element.
+#[derive(Default)]
+struct Refinements<'a> {
+    /// A `title-type` refinement is `main`.
+    main_title: bool,
+    /// The first `file-as` refinement.
+    file_as: Option<&'a str>,
+    /// Lowercase MARC relator codes from `role` refinements, deduplicated.
+    roles: Vec<String>,
+}
+
+/// The refinements of each `dc:*` element, by its index. IDs are unique in
+/// XML, so a refinement only applies to the first element with the ID it
+/// names: a file repeating one ID can't multiply the work done or the
+/// values copied. Refused when one ID is refined too often.
+fn refinements(document: &Document) -> Result<Vec<Refinements<'_>>, EpubError> {
+    let mut first_with_id: HashMap<&str, usize> = HashMap::new();
+    for (index, item) in document.dc.iter().enumerate() {
+        if let Some(id) = item.id.as_deref() {
+            first_with_id.entry(id).or_insert(index);
+        }
+    }
+    let mut refinements: Vec<Refinements> =
+        document.dc.iter().map(|_| Default::default()).collect();
+    let mut per_id: HashMap<&str, usize> = HashMap::new();
+    for meta in &document.metas {
+        let Some(target) = meta.refines.as_deref() else {
+            continue;
+        };
+        let id = target.strip_prefix('#').unwrap_or(target);
+        let count = per_id.entry(id).or_default();
+        *count += 1;
+        if *count > MAX_REFINEMENTS {
+            return Err(Refusal::TooManyRefinements {
+                limit: MAX_REFINEMENTS,
+            }
+            .into());
+        }
+        let Some(property) = meta.property.as_deref() else {
+            continue;
+        };
+        if meta.value.is_empty() {
+            continue;
+        }
+        let Some(refined) = first_with_id
+            .get(id)
+            .and_then(|&index| refinements.get_mut(index))
+        else {
+            continue;
+        };
+        match property {
+            "title-type" => refined.main_title |= meta.value.eq_ignore_ascii_case("main"),
+            "file-as" => {
+                refined.file_as.get_or_insert(meta.value.as_str());
+            }
+            "role"
+                if meta.value.len() <= MAX_ROLE_BYTES
+                    && refined.roles.len() < MAX_ROLES
+                    && meta
+                        .scheme
+                        .as_deref()
+                        .is_none_or(|scheme| scheme == "marc:relators") =>
+            {
+                let role = meta.value.to_ascii_lowercase();
+                if !refined.roles.contains(&role) {
+                    refined.roles.push(role);
+                }
+            }
+            _ => {}
+        }
+    }
+    Ok(refinements)
+}
+
 /// Reads the package document at `path`; `exists` says whether the archive
 /// has an entry, to resolve the cover's path.
 pub(crate) fn parse(
@@ -289,56 +368,30 @@ pub(crate) fn parse(
     let text = xml::decode(bytes, Part::Package)?;
     let document = read_document(&text)?;
 
-    let mut refinements: HashMap<&str, Vec<&Meta>> = HashMap::new();
-    for meta in &document.metas {
-        if let Some(target) = meta.refines.as_deref() {
-            let id = target.strip_prefix('#').unwrap_or(target);
-            refinements.entry(id).or_default().push(meta);
-        }
-    }
-    let refined = |item: &DcItem, property: &str| -> Vec<&Meta> {
-        item.id
-            .as_deref()
-            .and_then(|id| refinements.get(id))
-            .map(|metas| {
-                metas
-                    .iter()
-                    .copied()
-                    .filter(|meta| {
-                        meta.property.as_deref() == Some(property) && !meta.value.is_empty()
-                    })
-                    .collect()
-            })
-            .unwrap_or_default()
-    };
+    let refinements = refinements(&document)?;
     let elements = |name: &'static str| {
         document
             .dc
             .iter()
-            .filter(move |item| item.element == name && !item.value.is_empty())
+            .zip(&refinements)
+            .filter(move |(item, _)| item.element == name && !item.value.is_empty())
     };
-    let values = |name: &'static str| elements(name).map(|item| item.value.clone()).collect();
+    let values = |name: &'static str| elements(name).map(|(item, _)| item.value.clone()).collect();
 
     let identifier = document
         .unique_identifier
         .as_deref()
-        .and_then(|unique| elements("identifier").find(|item| item.id.as_deref() == Some(unique)))
+        .and_then(|unique| {
+            elements("identifier").find(|(item, _)| item.id.as_deref() == Some(unique))
+        })
         .or_else(|| elements("identifier").next())
-        .map(|item| item.value.clone());
+        .map(|(item, _)| item.value.clone());
 
     let main_title = elements("title")
-        .find(|item| {
-            refined(item, "title-type")
-                .iter()
-                .any(|meta| meta.value.eq_ignore_ascii_case("main"))
-        })
+        .find(|(_, refined)| refined.main_title)
         .or_else(|| elements("title").next());
     let title_sort = main_title
-        .and_then(|title| {
-            refined(title, "file-as")
-                .first()
-                .map(|meta| meta.value.clone())
-        })
+        .and_then(|(_, refined)| refined.file_as.map(str::to_string))
         .or_else(|| {
             document
                 .metas
@@ -347,24 +400,21 @@ pub(crate) fn parse(
                 .and_then(|meta| meta.content.clone())
         });
 
-    let contributor = |item: &DcItem| {
-        let mut roles: Vec<String> = refined(item, "role")
-            .iter()
-            .filter(|meta| {
-                meta.scheme
-                    .as_deref()
-                    .is_none_or(|scheme| scheme == "marc:relators")
-            })
-            .map(|meta| meta.value.to_ascii_lowercase())
-            .collect();
+    let contributor = |(item, refined): (&DcItem, &Refinements)| {
+        let mut roles = refined.roles.clone();
         if roles.is_empty() {
-            roles.extend(item.role.as_deref().map(str::to_ascii_lowercase));
+            roles.extend(
+                item.role
+                    .as_deref()
+                    .filter(|role| role.len() <= MAX_ROLE_BYTES)
+                    .map(str::to_ascii_lowercase),
+            );
         }
         Contributor {
             name: item.value.clone(),
-            sort_as: refined(item, "file-as")
-                .first()
-                .map(|meta| meta.value.clone())
+            sort_as: refined
+                .file_as
+                .map(str::to_string)
                 .or_else(|| item.file_as.clone()),
             roles,
         }
@@ -375,11 +425,12 @@ pub(crate) fn parse(
             .as_deref()
             .is_some_and(|event| event.eq_ignore_ascii_case(name))
     };
-    let published = elements("date")
+    let dates = || elements("date").map(|(item, _)| item);
+    let published = dates()
         .find(|item| is_event(item, "publication"))
-        .or_else(|| elements("date").find(|item| is_event(item, "original-publication")))
-        .or_else(|| elements("date").find(|item| item.event.is_none()))
-        .or_else(|| elements("date").find(|item| !is_event(item, "modification")))
+        .or_else(|| dates().find(|item| is_event(item, "original-publication")))
+        .or_else(|| dates().find(|item| item.event.is_none()))
+        .or_else(|| dates().find(|item| !is_event(item, "modification")))
         .map(|item| item.value.clone());
 
     let package_dir = paths::parent(&path).to_string();
@@ -410,16 +461,18 @@ pub(crate) fn parse(
         version: document.version.clone(),
         identifier,
         identifiers: values("identifier"),
-        title: main_title.map(|item| item.value.clone()),
+        title: main_title.map(|(item, _)| item.value.clone()),
         title_sort,
         creators: elements("creator").map(contributor).collect(),
         contributors: elements("contributor").map(contributor).collect(),
         languages: values("language"),
-        publisher: elements("publisher").next().map(|item| item.value.clone()),
+        publisher: elements("publisher")
+            .next()
+            .map(|(item, _)| item.value.clone()),
         subjects: values("subject"),
         description: elements("description")
             .next()
-            .map(|item| item.value.clone()),
+            .map(|(item, _)| item.value.clone()),
         published,
         cover,
         path,

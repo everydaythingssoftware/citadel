@@ -58,6 +58,8 @@ pub enum Refusal {
     TooManyNamespaces { part: Part, limit: usize },
     #[error("This EPUB's package file has more than {limit} metadata entries.")]
     TooManyMetadataItems { limit: usize },
+    #[error("This EPUB's package file refines one element more than {limit} times.")]
+    TooManyRefinements { limit: usize },
     #[error("This EPUB's {part} has a value longer than {}.", size(*.limit as u64))]
     ValueTooLong { part: Part, limit: usize },
     #[error("This EPUB holds more than {limit} files.")]

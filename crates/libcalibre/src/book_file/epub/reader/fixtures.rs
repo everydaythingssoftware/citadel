@@ -181,6 +181,40 @@ pub fn padded_container(bytes: usize) -> Builder {
         .entry(PACKAGE_PATH, package("3.0", METADATA, ""))
 }
 
+/// `items` `dc:{element}`s sharing the ID `c`, then `refinements`
+/// `property` refinements of `#c`, each `value_bytes` long.
+pub fn shared_id_refinements(
+    element: &'static str,
+    property: &'static str,
+    items: usize,
+    refinements: usize,
+    value_bytes: usize,
+) -> Builder {
+    Builder::empty()
+        .entry("META-INF/container.xml", container(PACKAGE_PATH))
+        .stream(PACKAGE_PATH, move |out| {
+            write!(
+                out,
+                r#"<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/">{METADATA}"#
+            )?;
+            let item = format!(r#"<dc:{element} id="c">A</dc:{element}>"#);
+            repeat(out, item.as_bytes(), items)?;
+            let mut meta = if property == "role" {
+                format!(r##"<meta refines="#c" property="{property}" scheme="marc:relators">"##)
+            } else {
+                format!(r##"<meta refines="#c" property="{property}">"##)
+            }
+            .into_bytes();
+            meta.resize(meta.len() + value_bytes, b'a');
+            meta.extend_from_slice(b"</meta>");
+            repeat(out, &meta, refinements)?;
+            write!(
+                out,
+                r#"</metadata><manifest><item id="text" href="text.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="text"/></spine></package>"#
+            )
+        })
+}
+
 /// A book whose container names `full_path`.
 pub fn rootfile(full_path: &str) -> Builder {
     Builder::empty()
