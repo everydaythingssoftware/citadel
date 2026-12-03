@@ -92,8 +92,8 @@ pub const SOFT_MODE_MULTIPLIER: usize = 8;
 /// How long transfers must keep moving.
 #[derive(Clone, Copy, Debug)]
 pub struct StreamRules {
-    /// A response body sending less than `min_bytes` in any window this
-    /// long ends.
+    /// A response body, or an upload's request body, moving less than
+    /// `min_bytes` in any window this long ends.
     pub window: Duration,
     pub min_bytes: u64,
     /// An upload's request body that sends nothing for this long ends.
@@ -106,7 +106,7 @@ pub struct StreamRules {
 }
 
 impl Default for StreamRules {
-    /// 1 KiB/s averaged over 60 s; 30 s without upload progress;
+    /// 1 KiB/s averaged over 60 s each way; 30 s without upload progress;
     /// other bodies within 30 s, never pausing for 10 s.
     fn default() -> Self {
         Self {
@@ -482,7 +482,8 @@ fn streams_body(class: RequestClass, method: &Method) -> bool {
 /// A request's body is read before it takes a slot, within
 /// [`StreamRules::body_stall`] and [`StreamRules::body_deadline`], so a slot
 /// is never held waiting for a client; only uploads, whose handlers stream
-/// their bodies, are admitted first, and end if they stall. A request holds its slot until its response body ends or is
+/// their bodies, are admitted first, and must then keep up the same rate as
+/// answers. A request holds its slot until its response body ends or is
 /// dropped. Every response body must keep moving: one slower than
 /// [`StreamRules`] allow (a client that stops reading a large answer, say)
 /// ends, gives its slot back and closes its connection. Small answers fit in
@@ -493,7 +494,7 @@ async fn admit(State(limits): State<Limits>, request: Request, next: Next) -> Re
     let client = ClientAddress::of(request.extensions());
     let rules = limits.inner.rules;
     let request = if streams_body(class, request.method()) {
-        request.map(|body| Body::new(Stalling::new(body, rules.upload_stall)))
+        request.map(|body| Body::new(Paced::new(body, rules)))
     } else {
         match limits.buffer(request, &client).await {
             Ok(request) => request,
@@ -552,13 +553,15 @@ impl Metered {
     }
 }
 
+/// Transfers are checked this many times a window, over the latest window.
+const STEPS: usize = 4;
+
 /// Checks four times a window, over the latest window.
 async fn watch_rate(
     shared: Weak<MeterShared>,
     rules: StreamRules,
     control: Option<ConnectionControl>,
 ) {
-    const STEPS: usize = 4;
     let step = rules.window / STEPS as u32;
     let mut recent = VecDeque::with_capacity(STEPS);
     loop {
@@ -622,24 +625,61 @@ impl HttpBody for Metered {
     }
 }
 
-/// A request body that errors once it has sent nothing for `stall`.
-struct Stalling {
+/// An upload's request body, which must keep up [`StreamRules`]' rate (the
+/// same as answers') and never pause for `upload_stall`. A client that
+/// trickles a byte now and then is cut off within a window and a step.
+/// The handler is waiting on the body, so it is polled when the timers fire.
+struct Paced {
     body: Body,
-    stall: Duration,
-    timer: Pin<Box<tokio::time::Sleep>>,
+    rules: StreamRules,
+    stall: Pin<Box<tokio::time::Sleep>>,
+    step: Pin<Box<tokio::time::Sleep>>,
+    /// Bytes in the current step, then in each of the latest steps.
+    current: u64,
+    recent: VecDeque<u64>,
 }
 
-impl Stalling {
-    fn new(body: Body, stall: Duration) -> Self {
+impl Paced {
+    fn new(body: Body, rules: StreamRules) -> Self {
+        let now = tokio::time::Instant::now();
         Self {
             body,
-            stall,
-            timer: Box::pin(tokio::time::sleep(stall)),
+            rules,
+            stall: Box::pin(tokio::time::sleep_until(now + rules.upload_stall)),
+            step: Box::pin(tokio::time::sleep_until(now + rules.window / STEPS as u32)),
+            current: 0,
+            recent: VecDeque::with_capacity(STEPS),
         }
+    }
+
+    /// Closes the steps that have ended; false once the latest window fell
+    /// short.
+    fn keeping_up(&mut self, now: tokio::time::Instant) -> bool {
+        let step = self.rules.window / STEPS as u32;
+        while now >= self.step.deadline() {
+            let next = self.step.deadline() + step;
+            self.step.as_mut().reset(next);
+            self.recent.push_back(std::mem::take(&mut self.current));
+            if self.recent.len() > STEPS {
+                self.recent.pop_front();
+            }
+            if self.recent.len() == STEPS && self.recent.iter().sum::<u64>() < self.rules.min_bytes
+            {
+                return false;
+            }
+        }
+        true
     }
 }
 
-impl HttpBody for Stalling {
+fn too_slow(reason: &'static str) -> Poll<Option<Result<Frame<Bytes>, axum::Error>>> {
+    Poll::Ready(Some(Err(axum::Error::new(std::io::Error::new(
+        std::io::ErrorKind::TimedOut,
+        reason,
+    )))))
+}
+
+impl HttpBody for Paced {
     type Data = Bytes;
     type Error = axum::Error;
 
@@ -647,23 +687,32 @@ impl HttpBody for Stalling {
         mut self: Pin<&mut Self>,
         cx: &mut Context<'_>,
     ) -> Poll<Option<Result<Frame<Bytes>, axum::Error>>> {
-        match Pin::new(&mut self.body).poll_frame(cx) {
-            Poll::Pending => {
-                if self.timer.as_mut().poll(cx).is_ready() {
-                    Poll::Ready(Some(Err(axum::Error::new(std::io::Error::new(
-                        std::io::ErrorKind::TimedOut,
-                        "upload stalled",
-                    )))))
-                } else {
-                    Poll::Pending
+        let this = &mut *self;
+        let polled = Pin::new(&mut this.body).poll_frame(cx);
+        let now = tokio::time::Instant::now();
+        match &polled {
+            Poll::Ready(Some(Ok(frame))) => {
+                if let Some(data) = frame.data_ref() {
+                    this.current += data.len() as u64;
+                    if !data.is_empty() {
+                        this.stall.as_mut().reset(now + this.rules.upload_stall);
+                    }
                 }
             }
-            ready => {
-                let deadline = tokio::time::Instant::now() + self.stall;
-                self.timer.as_mut().reset(deadline);
-                ready
-            }
+            Poll::Ready(_) => return polled,
+            Poll::Pending => {}
         }
+        if !this.keeping_up(now) {
+            return too_slow("upload too slow");
+        }
+        if polled.is_pending() {
+            if this.stall.as_mut().poll(cx).is_ready() {
+                return too_slow("upload stalled");
+            }
+            // Registers the waker for the next step.
+            let _ = this.step.as_mut().poll(cx);
+        }
+        polled
     }
 
     fn is_end_stream(&self) -> bool {
@@ -903,6 +952,82 @@ mod tests {
             .unwrap();
         assert_eq!(response.status(), StatusCode::REQUEST_TIMEOUT);
         drop(sender);
+    }
+
+    /// A body fed from a task, as a client on a socket would send it.
+    fn fed(sends: Vec<(Duration, usize)>) -> Body {
+        let (sender, receiver) = tokio::sync::mpsc::channel::<Result<Bytes, std::io::Error>>(1);
+        tokio::spawn(async move {
+            for (pause, bytes) in sends {
+                tokio::time::sleep(pause).await;
+                if sender
+                    .send(Ok(Bytes::from(vec![b'x'; bytes])))
+                    .await
+                    .is_err()
+                {
+                    return;
+                }
+            }
+        });
+        Body::from_stream(futures_util::stream::unfold(
+            receiver,
+            |mut receiver| async move { receiver.recv().await.map(|item| (item, receiver)) },
+        ))
+    }
+
+    fn uploads(limits: &Limits) -> Router {
+        limits.admit(Router::new().route(
+            "/upload",
+            axum::routing::patch(|body: Body| async move {
+                match to_bytes(body, 64 * 1024 * 1024).await {
+                    Ok(bytes) => (StatusCode::OK, bytes.len().to_string()),
+                    Err(_) => (StatusCode::REQUEST_TIMEOUT, "cut off".to_string()),
+                }
+            }),
+        ))
+    }
+
+    fn patch(body: Body) -> Request {
+        Request::builder()
+            .method("PATCH")
+            .uri("/upload")
+            .body(body)
+            .unwrap()
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_upload_sending_a_byte_every_25_seconds_ends_within_75() {
+        let limits = Limits::new(TINY, |_, _| RequestClass::Stream);
+        let started = tokio::time::Instant::now();
+        // An hour of trickle, if nothing stops it.
+        let body = fed(vec![(Duration::from_secs(25), 1); 144]);
+        let response = uploads(&limits).oneshot(patch(body)).await.unwrap();
+        let elapsed = started.elapsed();
+        assert_eq!(response.status(), StatusCode::REQUEST_TIMEOUT);
+        assert!(
+            elapsed <= Duration::from_secs(75),
+            "cut off after {elapsed:?}"
+        );
+        drop(response);
+        assert_eq!(limits.available(RequestClass::Stream), 1);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_slow_steady_upload_finishes() {
+        let limits = Limits::new(TINY, |_, _| RequestClass::Stream);
+        // An e-reader on a poor link: 1.5 KB/s for five minutes, in bursts
+        // with pauses of up to 20 s between them.
+        let mut sends = Vec::new();
+        for second in 0..300u64 {
+            let pause = if second % 60 == 59 { 20 } else { 1 };
+            sends.push((Duration::from_secs(pause), 1500));
+        }
+        let response = uploads(&limits).oneshot(patch(fed(sends))).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(
+            to_bytes(response.into_body(), 100).await.unwrap(),
+            (300 * 1500).to_string()
+        );
     }
 
     #[tokio::test]

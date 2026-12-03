@@ -751,3 +751,75 @@ async fn at_the_cap_a_request_waiting_for_its_body_can_be_evicted() {
     closed_within(&mut waiting[0], Duration::from_secs(2)).await;
     server.stop().await;
 }
+
+#[tokio::test]
+async fn an_upload_trickling_a_byte_at_a_time_ends_within_a_window() {
+    // A tenth of a second here stands for three seconds in production: a
+    // byte every 2.5 s against a 3 s stall timer and a 6 s window.
+    let rules = StreamRules {
+        window: Duration::from_millis(6_000),
+        min_bytes: 6 * 1024,
+        upload_stall: Duration::from_millis(3_000),
+        ..StreamRules::default()
+    };
+    let limits = Limits::with_rules(
+        Capacities {
+            public: 0,
+            short: 1,
+            stream: 1,
+        },
+        |_, path| {
+            if path == "/upload" {
+                RequestClass::Stream
+            } else {
+                RequestClass::Short
+            }
+        },
+        rules,
+    );
+    let clients = ClientResolver::loopback_only();
+    let router = limits
+        .admit(Router::new().route(
+            "/upload",
+            axum::routing::patch(|body: Body| async move {
+                match axum::body::to_bytes(body, 1024 * 1024).await {
+                    Ok(bytes) => format!("stored {}", bytes.len()),
+                    Err(_) => "cut off".to_string(),
+                }
+            }),
+        ))
+        .layer(axum::middleware::from_fn_with_state(
+            clients.clone(),
+            resolve_client,
+        ));
+    let server = Server::start(router, clients, ListenerConfig::default()).await;
+    let mut stream = server.connect(None).await;
+    stream
+        .write_all(b"PATCH /upload HTTP/1.1\r\nHost: citadel\r\nContent-Length: 100000\r\n\r\n")
+        .await
+        .unwrap();
+    let started = Instant::now();
+    let (mut reader, mut writer) = stream.into_split();
+    let trickle = tokio::spawn(async move {
+        loop {
+            if writer.write_all(b"x").await.is_err() {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(2_500)).await;
+        }
+    });
+    let mut answer = Vec::new();
+    let mut buffer = [0; 1024];
+    let bound = rules.window + rules.window / 4 + Duration::from_secs(2);
+    while !String::from_utf8_lossy(&answer).contains("cut off") {
+        match tokio::time::timeout_at((started + bound).into(), reader.read(&mut buffer)).await {
+            Err(_) => panic!("still uploading after {:?}", started.elapsed()),
+            Ok(Ok(0)) | Ok(Err(_)) => break,
+            Ok(Ok(read)) => answer.extend_from_slice(&buffer[..read]),
+        }
+    }
+    assert!(started.elapsed() >= rules.window, "{:?}", started.elapsed());
+    trickle.abort();
+    assert_eq!(limits.available(RequestClass::Stream), 1);
+    server.stop().await;
+}
