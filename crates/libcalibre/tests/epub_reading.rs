@@ -64,6 +64,34 @@ fn epub3_refinements_name_the_title_and_creators() {
 }
 
 #[test]
+fn a_refinement_applies_to_the_first_element_with_its_id() {
+    let package = read(
+        Builder::book(
+            &format!(
+                r##"{METADATA}
+            <dc:creator id="c">First</dc:creator>
+            <dc:creator id="c">Second</dc:creator>
+            <meta refines="#c" property="file-as">First, The</meta>
+            <meta refines="#c" property="role" scheme="marc:relators">AUT</meta>
+            <meta refines="#c" property="role" scheme="marc:relators">aut</meta>
+            <meta refines="#c" property="role" scheme="marc:relators">ill</meta>
+            <meta refines="#c" property="role" scheme="other">edt</meta>
+            <meta refines="#c" property="role" scheme="marc:relators">not a relator code</meta>"##
+            ),
+            "",
+        )
+        .build(),
+    );
+    assert_eq!(
+        package.creators,
+        vec![
+            person("First", Some("First, The"), &["aut", "ill"]),
+            person("Second", None, &[]),
+        ]
+    );
+}
+
+#[test]
 fn epub2_attributes_give_file_as_role_and_publication_date() {
     let package = read(
         Builder::with_package(package(

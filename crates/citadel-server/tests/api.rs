@@ -1886,6 +1886,38 @@ async fn a_cancelled_chunk_request_still_rolls_back_and_frees_the_upload() {
 }
 
 #[tokio::test]
+async fn uploads_refuse_an_epub_refining_one_element_too_often() {
+    let (directory, service, router, _, cookie) = uploads_fixture(small_uploads()).await;
+    // 3,900 creators sharing an ID that 120 64,000-byte roles refine: the
+    // reader once copied every role to every creator, 30 GB in all.
+    let epub = libcalibre::__internals::epub::fixtures::shared_id_refinements(
+        "creator", "role", 3_900, 120, 64_000,
+    )
+    .build();
+    let (_, upload) = start_upload(&router, &cookie, "hostile.epub", epub.len()).await;
+    let id = upload["id"].as_str().unwrap().to_string();
+    let mut last = (StatusCode::OK, Value::Null);
+    for (index, chunk) in epub.chunks(4096).enumerate() {
+        last = send_chunk(&router, &cookie, &id, index * 4096, chunk.to_vec()).await;
+        if last.0 != StatusCode::OK {
+            break;
+        }
+    }
+    let (status, error) = last;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{error}");
+    assert_eq!(
+        error["message"],
+        "This EPUB's package file refines one element more than 64 times."
+    );
+    assert!(!directory
+        .path()
+        .join(format!("state/uploads/{id}.epub"))
+        .exists());
+
+    service.stop().await;
+}
+
+#[tokio::test]
 async fn uploads_reject_unsupported_mislabelled_and_oversized_files() {
     let (_directory, service, router, _, cookie) = uploads_fixture(small_uploads()).await;
     let (status, error) = start_upload(&router, &cookie, "archive.zip", 10).await;
