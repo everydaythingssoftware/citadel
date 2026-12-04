@@ -47,7 +47,41 @@ describe("useLibraryView", () => {
 		expect(state.query).toBe("");
 		expect(state.sortOrder).toBe("authorAz");
 		expect(state.hideRead).toBe(false);
+		expect(state.view).toBe("covers");
 		expect(state.activeShelfId).toBe(null);
+	});
+
+	it("remembers the layout without changing the active shelf or its filters", async () => {
+		const storage = createFakeLocalStorage();
+		const { useLibraryView } = await importStore(storage);
+		useLibraryView.getState().applyShelf(shelf);
+		useLibraryView.getState().setView("list");
+
+		const restarted = await importStore(storage);
+		expect(restarted.useLibraryView.getState()).toMatchObject({
+			view: "list",
+			activeShelfId: shelf.id,
+			...shelf.filter,
+		});
+		restarted.useLibraryView.getState().resetToAllBooks();
+		expect(restarted.useLibraryView.getState().view).toBe("list");
+
+		restarted.useLibraryView.getState().setView("covers");
+		const switchedBack = await importStore(storage);
+		expect(switchedBack.useLibraryView.getState().view).toBe("covers");
+	});
+
+	it("falls back to covers for an unknown saved layout", async () => {
+		const storage = createFakeLocalStorage();
+		storage.setItem(
+			PREFS_KEY,
+			JSON.stringify({ view: "table", query: "dune" }),
+		);
+		const { useLibraryView } = await importStore(storage);
+		expect(useLibraryView.getState()).toMatchObject({
+			view: "covers",
+			query: "dune",
+		});
 	});
 
 	it("detachShelf drops the active shelf but keeps the filters", async () => {
