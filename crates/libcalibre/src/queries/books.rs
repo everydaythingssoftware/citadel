@@ -211,24 +211,25 @@ fn filter_where_sql(filters: &BookPageFilters) -> String {
 
 /// ORDER BY clause for [`query_page`]. Uses Calibre's precomputed sort
 /// columns (`books.sort` for titles, the primary linked author's
-/// `authors.sort` for authors), with `books.id` as a stable tiebreak.
+/// `authors.sort` for authors) in the Unicode order, with `books.id` as a
+/// stable tiebreak.
 fn order_by_sql(sort: BookSortOrder) -> String {
-    const AUTHOR_SORT: &str = "(SELECT a.sort FROM books_authors_link bal \
+    const TITLE_SORT: &str = "collation_key(books.sort)";
+    const AUTHOR_SORT: &str = "collation_key((SELECT a.sort FROM books_authors_link bal \
          JOIN authors a ON a.id = bal.author \
-         WHERE bal.book = books.id ORDER BY bal.id LIMIT 1)";
+         WHERE bal.book = books.id ORDER BY bal.id LIMIT 1))";
 
     match sort {
-        BookSortOrder::TitleAsc => "books.sort ASC, books.id ASC".to_string(),
-        BookSortOrder::TitleDesc => "books.sort DESC, books.id DESC".to_string(),
+        BookSortOrder::TitleAsc => format!("{TITLE_SORT} ASC, books.id ASC"),
+        BookSortOrder::TitleDesc => format!("{TITLE_SORT} DESC, books.id DESC"),
         BookSortOrder::AuthorAsc => format!("{AUTHOR_SORT} ASC, books.id ASC"),
         BookSortOrder::AuthorDesc => format!("{AUTHOR_SORT} DESC, books.id DESC"),
         BookSortOrder::AddedDesc => "books.timestamp DESC, books.id DESC".to_string(),
         BookSortOrder::AddedAsc => "books.timestamp ASC, books.id ASC".to_string(),
         BookSortOrder::UpdatedDesc => "books.last_modified DESC, books.id DESC".to_string(),
-        BookSortOrder::SeriesIndexAsc => {
-            "books.series_index IS NULL ASC, books.series_index ASC, books.sort ASC, books.id ASC"
-                .to_string()
-        }
+        BookSortOrder::SeriesIndexAsc => format!(
+            "books.series_index IS NULL ASC, books.series_index ASC, {TITLE_SORT} ASC, books.id ASC"
+        ),
     }
 }
 

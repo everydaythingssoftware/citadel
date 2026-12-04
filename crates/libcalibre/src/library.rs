@@ -1413,7 +1413,7 @@ impl Library {
     }
 
     /// List every tag in the library (the whole vocabulary, including tags
-    /// no longer linked to any book), sorted case-insensitively by name.
+    /// no longer linked to any book), sorted in the Unicode order by name.
     pub fn list_tags(&mut self) -> Result<Vec<TagSummary>, CalibreError> {
         crate::queries::tags::list_all(&mut self.conn)
     }
@@ -1646,7 +1646,7 @@ impl Library {
         } else {
             "name"
         };
-        let rows: Vec<Link> = sql_query(format!("SELECT f.id AS id, f.{name} AS name, l.book AS book FROM {table} f JOIN {links} l ON l.{value} = f.id ORDER BY f.{name} COLLATE NOCASE, f.{name}, f.id")).load(&mut self.conn)?;
+        let rows: Vec<Link> = sql_query(format!("SELECT f.id AS id, f.{name} AS name, l.book AS book FROM {table} f JOIN {links} l ON l.{value} = f.id ORDER BY collation_key(f.{name}), f.{name}, f.id")).load(&mut self.conn)?;
         let filters = book_queries::BookPageFilters {
             text: None,
             author_id: None,

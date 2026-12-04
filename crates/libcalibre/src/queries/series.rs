@@ -28,7 +28,7 @@ pub(crate) fn list_with_book_counts(
          FROM series s
          LEFT JOIN books_series_link bsl ON bsl.series = s.id
          GROUP BY s.id, s.name
-         ORDER BY s.name COLLATE NOCASE, s.id",
+         ORDER BY collation_key(s.name), s.id",
     )
     .load(conn)
     .map_err(CalibreError::from)?;

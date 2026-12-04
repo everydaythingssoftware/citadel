@@ -131,6 +131,8 @@ fn main() -> Result<(), CalibreError> {
 }
 ```
 
+Titles, author sorts, tags, series, publishers and custom column values sort in the root order of the Unicode Collation Algorithm, not in code point order. Thus "Éloge" sorts between "Bel-Ami" and "Zadig", and "Ёжик" sorts between "Арбуз" and "Жук". The letters decide the order first, then the accents, then the case.
+
 `author_id`, `series_id`, `tag_id` and `publisher_id` take ids from `authors()`, `list_series()`, `list_tags()` and `list_publishers()`, which also carry book counts. `author_book_counts` returns a map keyed by author id.
 
 ```rust,no_run
