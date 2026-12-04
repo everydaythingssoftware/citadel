@@ -29,6 +29,7 @@ pub mod contracts;
 pub mod cover_colors;
 pub mod error;
 pub mod genres;
+pub mod http;
 pub mod library;
 pub mod password;
 pub mod pdf_cover;
