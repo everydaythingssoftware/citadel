@@ -76,12 +76,7 @@ impl CollationKeySink for PrefixSink {
 #[cfg_attr(not(feature = "__internals"), allow(dead_code))]
 pub fn primary_prefix(text: &[u8]) -> u64 {
     if !text.is_ascii() {
-        let mut sink = PrefixSink {
-            bytes: [0; 8],
-            len: 0,
-        };
-        let _ = PRIMARY_COLLATOR.write_sort_key_utf8_to(text, &mut sink);
-        return u64::from_be_bytes(sink.bytes);
+        return icu_prefix(text);
     }
     let table = &*ASCII_PRIMARIES;
     let mut bytes = [0; 8];
@@ -99,6 +94,15 @@ pub fn primary_prefix(text: &[u8]) -> u64 {
     u64::from_be_bytes(bytes)
 }
 
+fn icu_prefix(text: &[u8]) -> u64 {
+    let mut sink = PrefixSink {
+        bytes: [0; 8],
+        len: 0,
+    };
+    let _ = PRIMARY_COLLATOR.write_sort_key_utf8_to(text, &mut sink);
+    u64::from_be_bytes(sink.bytes)
+}
+
 /// The order of the root collation, the same order as [`collation_key`].
 #[cfg_attr(not(feature = "__internals"), allow(dead_code))]
 pub fn compare(a: &[u8], b: &[u8]) -> std::cmp::Ordering {
@@ -108,15 +112,6 @@ pub fn compare(a: &[u8], b: &[u8]) -> std::cmp::Ordering {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn icu_prefix(text: &[u8]) -> u64 {
-        let mut sink = PrefixSink {
-            bytes: [0; 8],
-            len: 0,
-        };
-        let _ = PRIMARY_COLLATOR.write_sort_key_utf8_to(text, &mut sink);
-        u64::from_be_bytes(sink.bytes)
-    }
 
     #[test]
     fn ascii_prefix_matches_icu_for_every_string_of_two_characters() {
