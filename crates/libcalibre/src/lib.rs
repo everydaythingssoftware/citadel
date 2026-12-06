@@ -47,6 +47,7 @@ pub use util::is_library;
 #[cfg(feature = "__internals")]
 #[doc(hidden)]
 pub mod __internals {
+    pub use crate::collation::{compare, primary_prefix};
     pub use crate::persistence::*;
 
     #[cfg(feature = "epub")]
