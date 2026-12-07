@@ -11,6 +11,8 @@ import { opdsClientForPlatform } from "@/lib/services/opds";
 
 /** Only surface the busy state when an action is actually slow. */
 const ACTING_DELAY_MS = 200;
+/** How long to wait before trying a failed first load again. */
+const LOAD_RETRY_MS = 1_000;
 
 /** Which part of the pane an error belongs to, so it renders next to the
  * control that caused it. */
@@ -154,8 +156,10 @@ export const useOpdsSharing = (supported: boolean): OpdsSharingController => {
 
 	const clearError = useCallback(() => setError(null), []);
 
-	const refresh = useCallback(async () => {
-		if (!client || refreshing.current || mutating.current) return;
+	/** Resolves to whether the pane is loaded: false when the load failed or
+	 * had to give way to another one or to a mutation. */
+	const loadOnce = useCallback(async (): Promise<boolean> => {
+		if (!client || refreshing.current || mutating.current) return false;
 		refreshing.current = true;
 		const seq = mutationSeq.current;
 		const countBeforeRead = announced.current.count;
@@ -168,16 +172,21 @@ export const useOpdsSharing = (supported: boolean): OpdsSharingController => {
 			// its own fresh status; ours is stale by definition. Loads never
 			// clear mutation errors — those belong to the action that set
 			// them.
-			if (seq !== mutationSeq.current) return;
+			if (seq !== mutationSeq.current) return true;
 			setStatus(newestOf(nextStatus, countBeforeRead));
 			setDeviceKeys(nextKeys);
+			return true;
 		} catch {
-			// A failed load says nothing new; the next status change recovers.
+			// A failed load says nothing new; the caller tries again.
+			return false;
 		} finally {
 			refreshing.current = false;
 			setIsLoading(false);
 		}
 	}, [client, newestOf]);
+	const refresh = useCallback(async (): Promise<void> => {
+		await loadOnce();
+	}, [loadOnce]);
 
 	useEffect(() => {
 		if (!client) {
@@ -190,6 +199,17 @@ export const useOpdsSharing = (supported: boolean): OpdsSharingController => {
 		let stopListening: (() => void) | null = null;
 		let stopKeyListening: (() => void) | null = null;
 		let unmounted = false;
+		let retryTimer: number | null = null;
+		// Nothing else reloads the keys, and an idle service announces
+		// nothing, so a first load that fails is tried again until it works.
+		const load = async () => {
+			if (unmounted || (await loadOnce()) || unmounted) return;
+			retryTimer = window.setTimeout(() => void load(), LOAD_RETRY_MS);
+		};
+		const handleVisibility = () => {
+			if (document.visibilityState === "visible") void refresh();
+		};
+		document.addEventListener("visibilitychange", handleVisibility);
 		// A key's "Last used" changes when an e-reader signs in with it, which
 		// is how a reader confirms a key they just typed in works.
 		void client
@@ -225,15 +245,15 @@ export const useOpdsSharing = (supported: boolean): OpdsSharingController => {
 				},
 				() => {},
 			)
-			.then(() => {
-				if (!unmounted) void refresh();
-			});
+			.then(() => void load());
 		return () => {
 			unmounted = true;
+			if (retryTimer !== null) window.clearTimeout(retryTimer);
+			document.removeEventListener("visibilitychange", handleVisibility);
 			stopListening?.();
 			stopKeyListening?.();
 		};
-	}, [client, refresh]);
+	}, [client, loadOnce, refresh]);
 
 	const run = useCallback(
 		async <TValue>(
@@ -245,6 +265,7 @@ export const useOpdsSharing = (supported: boolean): OpdsSharingController => {
 			mutationSeq.current += 1;
 			beginActing();
 			setError(null);
+			const countBeforeAction = announced.current.count;
 			try {
 				const value = await action(client);
 				const countBeforeRead = announced.current.count;
@@ -255,6 +276,10 @@ export const useOpdsSharing = (supported: boolean): OpdsSharingController => {
 			} catch (cause) {
 				const failure = { source, code: null, message: message(cause) };
 				setError(failure);
+				// Changes announced during the action were held back, and the
+				// read that would have replaced them didn't happen.
+				const { status: latest, count } = announced.current;
+				if (latest && count !== countBeforeAction) setStatus(latest);
 				return { ok: false, error: failure };
 			} finally {
 				mutating.current = false;
