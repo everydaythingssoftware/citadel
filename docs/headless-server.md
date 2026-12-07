@@ -157,6 +157,12 @@ chosen, library routes answer 503 and OPDS doesn't listen. A new code is
 printed at every start while no administrator exists, and the code is
 consumed once it has been used.
 
+Once a library is open, OPDS listens on its port even if no reader has a
+device key yet, and refuses every request until one exists. A server used only
+from the browser therefore needs the OPDS port free as well: if the port can't
+be bound, the server stops and logs why. Set `CITADEL_OPDS_PORT` (or
+`sharing.port`) when something else already uses 8080.
+
 Deployments that would rather script this use the command line instead:
 
 ```sh
