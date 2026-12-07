@@ -22,18 +22,7 @@ Calibre sorts with the ICU collator of its interface language. Calibre opens the
 - Latin sorts before Greek, and Greek sorts before Cyrillic. Letters that a language puts after "Z" sort with their base letter, for example Swedish "Å", "Ä" and "Ö" with "A" and "O". Spanish "Ñ" sorts with "N".
 - Values that differ only in case sort lowercase first, for example "apple" before "Apple". Before the change, `NOCASE` sorted such a pair by the raw name, which put the uppercase value first.
 - The Authors page and the tag autocomplete use the language of the browser. For a language with its own rules, for example Swedish, their order can differ from the order of the lists that the server sorts.
-- A sorted query cannot use `books_idx`, which is an index on `sort COLLATE NOCASE`. Each sorted query computes one key for each matching row, and then SQLite sorts the rows. Thus the cost grows with the number of matching books.
-- We measured `bench_library_queries` on two libraries of 12000 books. In one library, about 2% of the titles are not ASCII. In the other library, about 31% of the titles are not ASCII. Each scenario ran 7 times after 2 warmup runs, in two rounds. The table gives the range of the medians over both libraries and both rounds:
-
-  | Scenario | Before (ms) | After (ms) |
-  | --- | ---: | ---: |
-  | A page of 100 books by title, first, middle or last, ascending or descending | 1.3 to 1.9 | 9.2 to 17.5, with one outlier of 31.0 |
-  | A page of 100 books by author, ascending or descending | 12.1 to 17.0 | 19.3 to 28.0 |
-  | A text search for a common word | 7.5 to 12.9 | 22.1 to 39.9 |
-  | A page with read books hidden | 6.8 to 8.5 | 18.0 to 27.7 |
-  | A text search for a rare word | 24.7 to 43.2 | 29.0 to 38.4 |
-  | `list_series()` and the queries that hydrate all books | no clear change | no clear change |
-
-- The `sqlite3` CLI sorts all 12000 titles with no index in about 1 ms. Thus the keys cause most of the new time, approximately 0.7 µs for each row. If a larger library needs a faster title page, a cache of keys in the process can remove most of this cost.
-- libcalibre depends on `icu_collator` 2 and its compiled CLDR data. The release build of `bench_library_queries` grows from 3.2 MB to 4.5 MB.
+- A sorted query cannot use `books_idx`, which is an index on `sort COLLATE NOCASE`. Each sorted query computes one key for each matching row, and then SQLite sorts the rows. Thus the cost grows with the number of matching books. In a library of 12000 books, a page of 100 books by title took 1.3 to 1.9 ms before the change and 9.2 to 17.5 ms after it.
+- A cache of keys in the process can remove most of this cost. Decision 2 excludes an index on the keys in `metadata.db`.
+- libcalibre depends on `icu_collator` 2 and its compiled CLDR data.
 - No key is stored. Thus an update of ICU4X or of CLDR can change the order of some characters, and nothing needs a rebuild.
