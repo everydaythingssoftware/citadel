@@ -30,4 +30,4 @@ utoipa = { version = "6", optional = true }
 [dev-dependencies]
 axum = "0.8.9"
 citadel-host = { path = "../citadel-host" }
-tokio = { version = "1.52.3", features = ["macros", "net", "rt-multi-thread", "sync", "time"] }
+tokio = { version = "1.52.3", features = ["macros", "net", "rt-multi-thread", "sync", "test-util", "time"] }

@@ -27,7 +27,6 @@ libcalibre = { path = "../crates/libcalibre" }
 log = "0.4"
 quick-xml = "0.38"
 regex = "1.10.2"
-reqwest = { version = "0.12", features = ["json"] }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 specta = { version = "=2.0.0-rc.22", features = ["chrono"] }
@@ -71,6 +70,7 @@ windows = { version = "0.62", features = ["Data_Pdf", "Foundation", "Graphics_Im
 axum = "0.8.9"
 libcalibre = { path = "../crates/libcalibre", features = ["__internals"] }
 tempfile = "3.8"
+tower = { version = "0.5", features = ["util"] }
 
 [features]
 # This feature is used for production builds or when a dev server is not specified, DO NOT REMOVE!!

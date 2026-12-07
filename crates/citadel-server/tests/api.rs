@@ -9,6 +9,7 @@ use axum::{
 use base64::{engine::general_purpose::STANDARD, Engine};
 use citadel_core::store::{CitadelStore, DeviceKeyVerifier, LibraryPermission};
 use citadel_core::{contracts::LibraryBookQuery, library::LibraryService, HttpUrlBuilder};
+use citadel_host::InProcessHost;
 use citadel_opds::{OpdsBindTarget, OpdsService, OpdsStartConfig};
 use citadel_server::{api, CalibreCatalogSource};
 use libcalibre::{BookAdd, Library};
@@ -101,12 +102,31 @@ async fn uploads_fixture(
     fixture_opened(CalibreCatalogSource::open_writable, uploads).await
 }
 
-/// No provider is reachable unless a test stands one up locally.
+type Provider = (String, Arc<dyn citadel_core::http::HttpClient>);
+
+/// No provider is reachable unless a test stands one in.
 fn metadata() -> Arc<api::Metadata> {
-    metadata_at("http://127.0.0.1:9".into(), api::MetadataConfig::default())
+    struct Refused;
+    impl citadel_core::http::HttpClient for Refused {
+        fn send(
+            &self,
+            _: citadel_core::http::HttpRequest,
+        ) -> citadel_core::http::HttpFuture<'static, citadel_core::http::HttpResponse> {
+            Box::pin(async {
+                Err(citadel_core::http::HttpError::new(
+                    citadel_core::http::HttpErrorKind::Connection,
+                    "connection refused",
+                ))
+            })
+        }
+    }
+    metadata_at(
+        ("http://127.0.0.1".into(), Arc::new(Refused)),
+        api::MetadataConfig::default(),
+    )
 }
 
-fn metadata_at(base: String, config: api::MetadataConfig) -> Arc<api::Metadata> {
+fn metadata_at((base, http): Provider, config: api::MetadataConfig) -> Arc<api::Metadata> {
     let client = citadel_metadata::MetadataClient::with_endpoints(
         citadel_metadata::ClientOptions {
             version: "test".into(),
@@ -131,7 +151,7 @@ fn metadata_at(base: String, config: api::MetadataConfig) -> Arc<api::Metadata> 
                 https_only: false,
             },
         },
-        std::sync::Arc::new(citadel_host::ReqwestHttp::new()),
+        http,
     )
     .unwrap();
     Arc::new(api::Metadata::with_client(config, client))
@@ -148,6 +168,18 @@ async fn fixture_with_metadata(
     open: fn(&std::path::Path) -> Result<CalibreCatalogSource, String>,
     uploads: api::UploadConfig,
     metadata: Arc<api::Metadata>,
+) -> (tempfile::TempDir, OpdsService, Router, String, String) {
+    fixture_with_host(open, uploads, metadata, InProcessHost::default()).await
+}
+
+/// Where the fixture's OPDS serves, through `opds`.
+const FIXTURE_OPDS: &str = "127.0.0.1:8080";
+
+async fn fixture_with_host(
+    open: fn(&std::path::Path) -> Result<CalibreCatalogSource, String>,
+    uploads: api::UploadConfig,
+    metadata: Arc<api::Metadata>,
+    opds: InProcessHost,
 ) -> (tempfile::TempDir, OpdsService, Router, String, String) {
     let directory = tempfile::tempdir().unwrap();
     let mut library = Library::create_library_at(directory.path().to_str().unwrap()).unwrap();
@@ -181,14 +213,11 @@ async fn fixture_with_metadata(
     let service = OpdsService::with_ephemeral_credentials(
         source.clone(),
         vec![DeviceKeyVerifier::new("kobo", "reader", "secret")],
-        Arc::new(citadel_host::SystemHost),
+        Arc::new(opds),
     );
-    let reservation = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let port = reservation.local_addr().unwrap().port();
-    drop(reservation);
     service
         .start(OpdsStartConfig {
-            port: u32::from(port),
+            port: 8080,
             authentication_enabled: true,
             target: OpdsBindTarget::Addresses {
                 addresses: vec!["127.0.0.1".into()],
@@ -2451,7 +2480,8 @@ async fn commits_need_a_finished_upload_a_title_its_owner_and_a_writable_library
 }
 
 /// Stands in for Open Library, counting the requests that reach it.
-async fn fake_openlibrary() -> (String, Arc<std::sync::atomic::AtomicUsize>) {
+/// Open Library and Hardcover stand-ins, answered in-process.
+async fn fake_openlibrary() -> (Provider, Arc<std::sync::atomic::AtomicUsize>) {
     use axum::{extract::State, routing::get};
     let hits = Arc::new(std::sync::atomic::AtomicUsize::new(0));
     let router = axum::Router::new()
@@ -2490,10 +2520,13 @@ async fn fake_openlibrary() -> (String, Arc<std::sync::atomic::AtomicUsize>) {
             }),
         )
         .with_state(hits.clone());
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let address = listener.local_addr().unwrap();
-    tokio::spawn(async move { axum::serve(listener, router).await });
-    (format!("http://{address}"), hits)
+    (
+        (
+            "http://127.0.0.1".to_string(),
+            Arc::new(citadel_host::RouterHttp::new(router)),
+        ),
+        hits,
+    )
 }
 
 use axum::response::IntoResponse;
@@ -2570,13 +2603,13 @@ async fn fake_hardcover(
 
 #[tokio::test]
 async fn metadata_lookups_are_signed_in_cached_and_rate_limited_per_user() {
-    let (base, hits) = fake_openlibrary().await;
+    let (provider, hits) = fake_openlibrary().await;
     let config: api::MetadataConfig =
         serde_json::from_value(json!({"search": {"perUserPerMinute": 3}})).unwrap();
     let (_directory, service, router, _, cookie) = fixture_with_metadata(
         CalibreCatalogSource::open,
         api::UploadConfig::default(),
-        metadata_at(base, config),
+        metadata_at(provider, config),
     )
     .await;
     let get = |path: &str, cookie: Option<&str>| {
@@ -2682,11 +2715,11 @@ async fn metadata_lookups_are_signed_in_cached_and_rate_limited_per_user() {
 
 #[tokio::test]
 async fn provider_keys_are_verified_saved_per_user_and_never_returned() {
-    let (base, _) = fake_openlibrary().await;
+    let (provider, _) = fake_openlibrary().await;
     let (_directory, service, router, _, cookie) = fixture_with_metadata(
         CalibreCatalogSource::open,
         api::UploadConfig::default(),
-        metadata_at(base, api::MetadataConfig::default()),
+        metadata_at(provider, api::MetadataConfig::default()),
     )
     .await;
     let call = |method: &str, path: &str, body: Value| {
@@ -2797,13 +2830,13 @@ async fn provider_keys_are_verified_saved_per_user_and_never_returned() {
 
 #[tokio::test]
 async fn covers_are_previewed_and_applied_by_id_never_by_url() {
-    let (base, _) = fake_openlibrary().await;
+    let (provider, _) = fake_openlibrary().await;
     let config: api::MetadataConfig =
         serde_json::from_value(json!({"maxImageBytes": 2 * 1024 * 1024})).unwrap();
     let (_directory, service, router, id, cookie) = fixture_with_metadata(
         CalibreCatalogSource::open_writable,
         api::UploadConfig::default(),
-        metadata_at(base.clone(), config.clone()),
+        metadata_at(provider.clone(), config.clone()),
     )
     .await;
     let call = |method: &str, path: &str, body: Value| {
@@ -2946,7 +2979,7 @@ async fn covers_are_previewed_and_applied_by_id_never_by_url() {
     let (_directory, service, router, id, cookie) = fixture_with_metadata(
         CalibreCatalogSource::open,
         api::UploadConfig::default(),
-        metadata_at(base, config),
+        metadata_at(provider, config),
     )
     .await;
     let (status, _, error) = request(
@@ -3486,49 +3519,65 @@ async fn forwarded_addresses_from_an_untrusted_peer_dont_change_who_is_banned() 
 
 #[tokio::test]
 async fn opds_readers_keep_reading_while_their_username_is_guessed_at() {
-    let (directory, service, _router, id, _) = fixture().await;
-    let catalog = service.status().await.urls[0].clone();
-    let client = reqwest::Client::builder().no_proxy().build().unwrap();
-    let get = |url: String, from: &str, key: Option<&str>| {
-        let mut request = client.get(url).header("x-forwarded-for", from);
+    let opds = InProcessHost::default();
+    let (directory, service, _router, id, _) = fixture_with_host(
+        CalibreCatalogSource::open,
+        api::UploadConfig::default(),
+        metadata(),
+        opds.clone(),
+    )
+    .await;
+    let catalog = opds
+        .router(FIXTURE_OPDS.parse().unwrap())
+        .expect("OPDS serves at the fixture's address");
+    // Each request arrives from this machine, a trusted proxy, naming the
+    // client it forwards for.
+    let get = |path: String, from: &str, key: Option<String>| {
+        let mut request = Request::get(path)
+            .header("x-forwarded-for", from)
+            .extension(MockConnectInfo(SocketAddr::from(([127, 0, 0, 1], 40_000))));
         if let Some(key) = key {
-            request = request.basic_auth("reader", Some(key));
+            request = request.header(
+                axum::http::header::AUTHORIZATION,
+                format!("Basic {}", STANDARD.encode(format!("reader:{key}"))),
+            );
         }
-        async move { request.send().await.unwrap().status() }
+        let catalog = catalog.clone();
+        async move {
+            let response = catalog
+                .oneshot(request.body(Body::empty()).unwrap())
+                .await
+                .unwrap();
+            (response.status(), response.headers().clone())
+        }
+    };
+    let status = |path: &str, from: &str, key: &str| {
+        let answer = get(path.to_string(), from, Some(key.to_string()));
+        async move { answer.await.0 }
     };
     // The reader's address becomes known when it signs in.
     let reader = "192.0.2.50";
-    assert_eq!(get(catalog.clone(), reader, Some("secret")).await, 200);
+    assert_eq!(status("/opds", reader, "secret").await, 200);
     // Someone guesses at the reader's key from all over.
     for guess in 0..30 {
-        let status = get(
-            catalog.clone(),
+        let guessed = status(
+            "/opds",
             &format!("203.0.{guess}.1"),
-            Some(&format!("guess-{guess}")),
+            &format!("guess-{guess}"),
         )
         .await;
-        assert!(status == 401 || status == 429, "{status}");
+        assert!(guessed == 401 || guessed == 429, "{guessed}");
     }
-    let refused = client
-        .get(&catalog)
-        .header("x-forwarded-for", "192.0.2.99")
-        .basic_auth("reader", Some("secret"))
-        .send()
-        .await
-        .unwrap();
-    assert_eq!(refused.status(), 429, "a new reader waits for the username");
-    let wait: u64 = refused.headers()["retry-after"]
-        .to_str()
-        .unwrap()
-        .parse()
-        .unwrap();
+    let (refused, headers) = get("/opds".into(), "192.0.2.99", Some("secret".into())).await;
+    assert_eq!(refused, 429, "a new reader waits for the username");
+    let wait: u64 = headers["retry-after"].to_str().unwrap().parse().unwrap();
     assert!((1..=30).contains(&wait));
-    assert_eq!(get(catalog.clone(), reader, Some("secret")).await, 200);
+    assert_eq!(status("/opds", reader, "secret").await, 200);
 
     // A reader fetching a grid of covers at once is never refused by the
     // guard. Past 16 in flight, admission's per-client cap answers 503.
-    let cover = catalog.replace("/opds", &format!("/opds/books/{id}/cover"));
-    let covers = (0..20).map(|_| get(cover.clone(), reader, Some("secret")));
+    let cover = format!("/opds/books/{id}/cover");
+    let covers = (0..20).map(|_| status(&cover, reader, "secret"));
     let statuses = futures_util::future::join_all(covers).await;
     assert!(
         statuses
