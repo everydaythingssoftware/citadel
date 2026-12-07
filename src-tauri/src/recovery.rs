@@ -353,7 +353,7 @@ mod tests {
         let [backup] = files(directory.path(), "citadel.db.backup-")
             .try_into()
             .unwrap();
-        let taken = std::fs::metadata(&backup).unwrap().modified().unwrap();
+        let taken = written(&backup);
         drop(opened(directory.path()));
         // A second snapshot within the same second would replace the file
         // under the same name, so check the file itself is untouched.
@@ -361,10 +361,19 @@ mod tests {
             .try_into()
             .unwrap();
         assert_eq!(after, backup);
-        assert_eq!(
-            std::fs::metadata(&after).unwrap().modified().unwrap(),
-            taken
-        );
+        assert_eq!(written(&after), taken);
+    }
+
+    /// When the file was written and, on Unix, its inode: a replacement
+    /// written within one tick of the clock has the same time but not the
+    /// same inode.
+    fn written(path: &Path) -> (std::time::SystemTime, u64) {
+        let metadata = std::fs::metadata(path).unwrap();
+        #[cfg(unix)]
+        let inode = std::os::unix::fs::MetadataExt::ino(&metadata);
+        #[cfg(not(unix))]
+        let inode = 0;
+        (metadata.modified().unwrap(), inode)
     }
 
     #[test]
