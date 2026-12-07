@@ -79,7 +79,7 @@ const FIRST_NAMES: &[&str] = &[
     "Keiko", "Lars", "Mona", "Nadia", "Otto", "Priya", "Quentin", "Rosa", "Sven", "Tomoko",
     "Ulrich", "Vera", "Wendell", "Ximena", "Yusuf", "Zora", "Anders", "Beatriz", "Cormac",
     "Daphne", "Emeka", "Frances", "Gustav", "Halima", "Ivar", "Jolene", "Kazimir", "Leona",
-    "Marcus", "Noor",
+    "Marcus", "Noor", "Лев", "Пётр", "Анна", "José", "Zoë", "Søren", "Åsa", "Émile",
 ];
 
 const LAST_NAMES: &[&str] = &[
@@ -133,6 +133,14 @@ const LAST_NAMES: &[&str] = &[
     "Whitlock",
     "Xiang",
     "Yamamoto",
+    "Толстой",
+    "Королёв",
+    "Ахматова",
+    "García",
+    "Müller",
+    "Ødegård",
+    "Παπαδόπουλος",
+    "Dvořák",
 ];
 
 const TITLE_ADJECTIVES: &[&str] = &[

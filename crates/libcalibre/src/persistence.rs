@@ -32,15 +32,23 @@ define_sql_function!(fn uuid4() -> diesel::sql_types::Text);
 define_sql_function!(fn author_to_author_sort(name: diesel::sql_types::Text) -> diesel::sql_types::Text);
 define_sql_function!(fn collation_key(text: diesel::sql_types::Nullable<diesel::sql_types::Binary>) -> diesel::sql_types::Nullable<diesel::sql_types::Binary>);
 
+// A SQL function that only libcalibre's queries call (see `crate::casefold`).
+// Calibre does not have it, so no trigger, view or index may use it.
+define_sql_function!(fn casefold(text: diesel::sql_types::Nullable<diesel::sql_types::Text>) -> diesel::sql_types::Nullable<diesel::sql_types::Text>);
+
 /// Register Calibre's custom SQL functions (`title_sort`, `uuid4`,
-/// `author_to_author_sort`) and libcalibre's `collation_key` on `conn`. These
-/// are per-connection, so they must be registered on every connection.
+/// `author_to_author_sort`), libcalibre's `collation_key` and the query
+/// function `casefold` on `conn`. These are per-connection, so they must be
+/// registered on every connection.
 pub fn register_sql_functions(conn: &mut SqliteConnection) -> Result<(), diesel::result::Error> {
     title_sort_utils::register_impl(conn, sort_book_title)?;
     uuid4_utils::register_impl(conn, || uuid::Uuid::new_v4().to_string())?;
     author_to_author_sort_utils::register_impl(conn, sort_author_name)?;
     collation_key_utils::register_impl(conn, |text: Option<Vec<u8>>| {
         text.map(|bytes| collation::collation_key(&bytes))
+    })?;
+    casefold_utils::register_impl(conn, |text: Option<String>| {
+        text.map(|text| crate::casefold::fold(&text))
     })?;
     Ok(())
 }
