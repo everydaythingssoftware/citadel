@@ -39,7 +39,8 @@ impl OpdsService {
 
     /// Called with a key's id after it signs in, at most hourly per key, on a
     /// blocking thread, so the host can record when each device was last seen.
-    /// The request is served once it returns.
+    /// The request is served once it returns, or after a short wait if it is
+    /// slow.
     pub fn on_device_key_used(&self, hook: impl Fn(&str) + Send + Sync + 'static) {
         self.inner.auth.set_key_used_hook(Arc::new(hook));
     }

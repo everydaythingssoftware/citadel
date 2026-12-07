@@ -37,6 +37,9 @@ const BASIC_CHALLENGE: &str = "Basic realm=\"Citadel\", charset=\"UTF-8\"";
 /// How often a key's use is reported to the host, so busy readers (every
 /// cover is a request) don't write to the host's database each time.
 const KEY_USE_REPORT_INTERVAL: Duration = Duration::from_secs(60 * 60);
+/// How long a request waits for its key's use to be recorded. A host whose
+/// database is busy finishes recording after the request is answered.
+const KEY_USE_RECORD_WAIT: Duration = Duration::from_millis(250);
 
 /// The device keys requests are checked against. `generation` changes
 /// whenever they do, so failures the guard remembers for the old keys stop
@@ -240,7 +243,8 @@ pub(crate) async fn require_basic_auth(
                 if let Some(hook) = auth.key_use_to_report(&key_id, Instant::now()) {
                     // At most hourly per key; recorded before answering, so
                     // whoever saw the response can see the use.
-                    let _ = tokio::task::spawn_blocking(move || hook(&key_id)).await;
+                    let recorded = tokio::task::spawn_blocking(move || hook(&key_id));
+                    let _ = tokio::time::timeout(KEY_USE_RECORD_WAIT, recorded).await;
                 }
             }
             next.run(request).await
