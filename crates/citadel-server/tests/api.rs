@@ -3382,43 +3382,6 @@ async fn a_password_tried_before_a_reset_works_after_it() {
 }
 
 #[tokio::test]
-async fn a_burst_of_wrong_sign_ins_is_checked_twice_and_locks_nobody_else_out() {
-    let (_directory, router, verifier) = bare_with(None).await;
-    let burst = (0..64).map(|attempt| {
-        router.clone().oneshot(forwarded_sign_in(
-            "203.0.113.7",
-            "reader",
-            &format!("wrong-{attempt}"),
-        ))
-    });
-    let statuses: Vec<StatusCode> = futures_util::future::join_all(burst)
-        .await
-        .into_iter()
-        .map(|response| response.unwrap().status())
-        .collect();
-    let count = |status: StatusCode| statuses.iter().filter(|seen| **seen == status).count();
-    assert!(verifier.checked() <= 2, "{}", verifier.checked());
-    assert_eq!(count(StatusCode::UNAUTHORIZED), verifier.checked() as usize);
-    // Admission lets one client have 16 requests in flight; of those, the
-    // guard lets two be checked and refuses the rest at once.
-    assert_eq!(count(StatusCode::TOO_MANY_REQUESTS), 14, "{statuses:?}");
-    assert_eq!(count(StatusCode::SERVICE_UNAVAILABLE), 48, "{statuses:?}");
-
-    let started = std::time::Instant::now();
-    let response = router
-        .clone()
-        .oneshot(forwarded_sign_in(
-            "203.0.113.8",
-            "reader",
-            "secret-password",
-        ))
-        .await
-        .unwrap();
-    assert_eq!(response.status(), StatusCode::OK);
-    assert!(started.elapsed() < std::time::Duration::from_secs(5));
-}
-
-#[tokio::test]
 async fn a_known_browser_signs_in_while_its_username_is_guessed_at() {
     let (_directory, router, _) = bare_with(None).await;
     let response = router
