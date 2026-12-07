@@ -9,6 +9,7 @@ on:
       - ".dockerignore"
       - "docker/**"
       - "crates/citadel-core/**"
+      - "crates/citadel-host/**"
       - "crates/citadel-metadata/**"
       - "crates/citadel-opds/**"
       - "crates/citadel-server/**"
