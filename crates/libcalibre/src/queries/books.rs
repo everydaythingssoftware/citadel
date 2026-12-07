@@ -100,7 +100,7 @@ pub(crate) fn cover_sources_for(
 pub(crate) struct BookPageFilters<'a> {
     /// Case-insensitive substring match (LIKE wildcards escaped) across the
     /// book title, linked author names, and linked series names. The case
-    /// folding is the Unicode full case folding ([`crate::casefold::fold`]).
+    /// folding is the Unicode simple case folding ([`crate::casefold::fold`]).
     /// Accents stay significant, except that "ё" matches "е".
     pub text: Option<&'a str>,
     pub author_id: Option<AuthorId>,

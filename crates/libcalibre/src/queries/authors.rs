@@ -186,7 +186,7 @@ pub(crate) fn find_books(
 }
 
 /// Links the book to the author. A link that exists stays as it is, because
-/// two names can fold to one author ([`crate::casefold::fold_simple`]).
+/// two names can fold to one author ([`crate::casefold::fold`]).
 pub(crate) fn link_book(
     conn: &mut SqliteConnection,
     author_id: AuthorId,

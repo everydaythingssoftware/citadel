@@ -111,7 +111,7 @@ pub(crate) fn find_for_book(
 }
 
 /// Links the book to the tag. A link that exists stays as it is, because two
-/// names can fold to one tag ([`crate::casefold::fold_simple`]).
+/// names can fold to one tag ([`crate::casefold::fold`]).
 pub(crate) fn link_book(
     conn: &mut SqliteConnection,
     tag_id: i32,

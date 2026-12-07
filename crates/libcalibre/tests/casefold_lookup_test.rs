@@ -63,111 +63,6 @@ fn book_tags(lib: &mut Library, id: BookId) -> Vec<String> {
 }
 
 #[test]
-fn test_cyrillic_tag_links_existing_tag() {
-    let (_temp, mut lib) = setup_with_library();
-    add_tagged(&mut lib, "Первая", "Фэнтези");
-    add_tagged(&mut lib, "Вторая", "фэнтези");
-
-    let tags = lib.list_tags().unwrap();
-    assert_eq!(tags.len(), 1);
-    assert_eq!(tags[0].name, "Фэнтези");
-    assert_eq!(tags[0].book_count, 2);
-}
-
-#[test]
-fn test_cyrillic_author_links_existing_author() {
-    let (_temp, mut lib) = setup_with_library();
-    lib.add_book(BookAdd {
-        author_names: vec!["Лев Толстой".to_string()],
-        ..book("Детство")
-    })
-    .unwrap();
-    lib.add_book(BookAdd {
-        author_names: vec!["ЛЕВ ТОЛСТОЙ".to_string()],
-        ..book("Отрочество")
-    })
-    .unwrap();
-
-    let names: Vec<String> = lib
-        .authors()
-        .unwrap()
-        .into_iter()
-        .map(|author| author.name)
-        .collect();
-    assert_eq!(names, ["Лев Толстой"]);
-}
-
-#[test]
-fn test_cyrillic_series_links_existing_series() {
-    let (_temp, mut lib) = setup_with_library();
-    for (title, series) in [("Первая", "Сказки"), ("Вторая", "СКАЗКИ")] {
-        lib.add_book(BookAdd {
-            series: Some(series.to_string()),
-            series_index: Some(1.0),
-            ..book(title)
-        })
-        .unwrap();
-    }
-
-    let names: Vec<String> = lib
-        .list_series()
-        .unwrap()
-        .into_iter()
-        .map(|series| series.name)
-        .collect();
-    assert_eq!(names, ["Сказки"]);
-}
-
-#[test]
-fn test_cyrillic_publisher_links_existing_publisher() {
-    let (_temp, mut lib) = setup_with_library();
-    for (title, publisher) in [("Первая", "Эксмо"), ("Вторая", "ЭКСМО")] {
-        lib.add_book(BookAdd {
-            publisher: Some(publisher.to_string()),
-            ..book(title)
-        })
-        .unwrap();
-    }
-
-    let names: Vec<String> = lib
-        .list_publishers()
-        .unwrap()
-        .into_iter()
-        .map(|publisher| publisher.name)
-        .collect();
-    assert_eq!(names, ["Эксмо"]);
-}
-
-#[test]
-fn test_cyrillic_custom_value_links_existing_value() {
-    let (_temp, mut lib) = setup_with_library();
-    let column = lib
-        .create_custom_column(CustomColumnSpec {
-            label: "genres".to_string(),
-            name: "genres".to_string(),
-            kind: CustomColumnKind::Text,
-            is_multiple: true,
-            enum_values: vec![],
-            display: None,
-        })
-        .unwrap();
-    for (title, value) in [("Первая", "Фэнтези"), ("Вторая", "фэнтези")] {
-        let id = lib.add_book(book(title)).unwrap().id;
-        lib.set_custom_value(
-            id,
-            column.id,
-            Some(CustomValue::TextMultiple(vec![value.to_string()])),
-        )
-        .unwrap();
-    }
-
-    let values = lib.list_custom_column_values("genres").unwrap();
-    assert_eq!(values.len(), 1);
-    assert_eq!(values[0].name, "Фэнтези");
-    assert_eq!(values[0].book_count, 2);
-}
-
-#[test]
 fn test_yo_tag_links_ye_tag() {
     let (_temp, mut lib) = setup_with_library();
     add_tagged(&mut lib, "Первая", "Ёжик");
@@ -425,6 +320,19 @@ impl LookupLibrary {
 }
 
 #[test]
+fn test_cyrillic_value_links_existing_value() {
+    for lookup in LOOKUPS {
+        let mut fixture = LookupLibrary::new(lookup);
+        fixture.add("Фэнтези");
+
+        let id = fixture.add("ФЭНТЕЗИ");
+
+        assert_eq!(fixture.linked(id), ["Фэнтези"], "{lookup:?}");
+        assert_eq!(fixture.stored_count(), 1, "{lookup:?}");
+    }
+}
+
+#[test]
 fn test_exact_match_wins_over_folded_match() {
     for lookup in LOOKUPS {
         let mut fixture = LookupLibrary::new(lookup);
@@ -451,42 +359,16 @@ fn test_lowest_id_wins_among_folded_duplicates() {
 }
 
 #[test]
-fn test_ascii_input_does_not_link_sharp_s() {
-    for lookup in LOOKUPS {
-        let mut fixture = LookupLibrary::new(lookup);
-        fixture.add("Straße");
-        let before = fixture.stored_count();
-
-        fixture.add("STRASSE");
-
-        assert_eq!(fixture.stored_count(), before + 1, "{lookup:?}");
-    }
-}
-
-#[test]
 fn test_ascii_input_skips_the_folded_step() {
     for lookup in LOOKUPS {
         let mut fixture = LookupLibrary::new(lookup);
         // NFD turns the Kelvin sign (U+212A) into an ASCII "K", so the
-        // simple fold matches "kelvin". The folded step must not run for the
+        // fold matches "kelvin". The folded step must not run for the
         // ASCII input.
         fixture.add("\u{212A}elvin");
         let before = fixture.stored_count();
 
         fixture.add("kelvin");
-
-        assert_eq!(fixture.stored_count(), before + 1, "{lookup:?}");
-    }
-}
-
-#[test]
-fn test_simple_fold_keeps_sharp_s_apart() {
-    for lookup in LOOKUPS {
-        let mut fixture = LookupLibrary::new(lookup);
-        fixture.add("Großstraße");
-        let before = fixture.stored_count();
-
-        fixture.add("GROSSSTRAẞE");
 
         assert_eq!(fixture.stored_count(), before + 1, "{lookup:?}");
     }

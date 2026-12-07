@@ -202,15 +202,6 @@ fn test_search_keeps_accents_significant() {
 }
 
 #[test]
-fn test_search_sharp_s_matches_ss() {
-    let (_temp, mut lib) = setup_with_library();
-    add_titles(&mut lib, &["STRASSE", "Straße", "Unrelated Book"]);
-
-    assert_eq!(search_titles(&mut lib, "straße"), ["STRASSE", "Straße"]);
-    assert_eq!(search_titles(&mut lib, "strasse"), ["STRASSE", "Straße"]);
-}
-
-#[test]
 fn test_search_escapes_wildcards_in_non_ascii_text() {
     let (_temp, mut lib) = setup_with_library();
     add_titles(&mut lib, &["100% Правда", "1000 Правда"]);

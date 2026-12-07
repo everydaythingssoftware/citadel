@@ -149,7 +149,7 @@ pub fn update_book(
             let existing_tags = tags::find_for_book(conn, book_id)?;
 
             let same_tag = |name: &str, tag: &crate::Tag| {
-                crate::casefold::fold_simple(name) == crate::casefold::fold_simple(&tag.name)
+                crate::casefold::fold(name) == crate::casefold::fold(&tag.name)
             };
             let to_unlink: Vec<i32> = existing_tags
                 .iter()
@@ -183,10 +183,10 @@ fn unique_tag_names(tag_names: &[String]) -> Vec<&str> {
     let mut unique = Vec::new();
 
     for tag_name in tag_names {
-        let folded = crate::casefold::fold_simple(tag_name);
+        let folded = crate::casefold::fold(tag_name);
         if !unique
             .iter()
-            .any(|existing: &&str| crate::casefold::fold_simple(existing) == folded)
+            .any(|existing: &&str| crate::casefold::fold(existing) == folded)
         {
             unique.push(tag_name.as_str());
         }
