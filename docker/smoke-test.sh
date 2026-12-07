@@ -10,8 +10,10 @@ image=$1
 name=citadel-smoke-$$
 port=${SMOKE_PORT:-18081}
 opds_port=${SMOKE_OPDS_PORT:-18080}
+cookies=
 cleanup() {
 	status=$?
+	[ -z "$cookies" ] || rm -f "$cookies"
 	if [ "$status" != 0 ]; then docker logs "$name" 2>&1 | tail -40 || true; fi
 	docker rm -f "$name" >/dev/null 2>&1 || true
 	docker volume rm "$name" >/dev/null 2>&1 || true
@@ -22,7 +24,7 @@ fail() { echo "smoke test: $*" >&2; exit 1; }
 
 docker run -d --name "$name" -p "127.0.0.1:$port:8081" -p "127.0.0.1:$opds_port:8080" \
 	-v "$name:/var/lib/citadel" \
-	-e CITADEL_UPDATE_CHECK=false "$image" >/dev/null
+	-e CITADEL_UPDATE_CHECK=false -e CITADEL_PUBLICURL=http://typo.example "$image" >/dev/null
 
 health=starting
 for _ in $(seq 1 60); do
@@ -41,6 +43,9 @@ curl -fsS -H 'accept: text/html' "http://127.0.0.1:$port/books/1" | grep -q '<di
 echo "web app served"
 docker logs "$name" 2>&1 | grep -q '"setup_code":"' || fail "no setup code in the log"
 echo "setup code printed"
+docker logs "$name" 2>&1 | grep -q 'CITADEL_PUBLICURL configure nothing' \
+	|| fail "a misspelled setting isn't pointed out"
+echo "misspelled setting pointed out"
 
 owner=$(docker exec "$name" stat -c %u:%g /var/lib/citadel/citadel.db)
 [ "$owner" = 1000:1000 ] || fail "citadel.db belongs to $owner, not PUID:PGID 1000:1000"
@@ -53,7 +58,6 @@ echo "CLI works through docker exec as PUID"
 # The administrator sets up a library in the browser.
 api="http://127.0.0.1:$port"
 cookies=$(mktemp)
-trap 'rm -f "$cookies"; cleanup' EXIT
 curl -fsS -c "$cookies" -H "Origin: $api" -H 'content-type: application/json' \
 	-d '{"username":"smoke","password":"a long password"}' "$api/api/session" >/dev/null \
 	|| fail "the administrator couldn't sign in"
