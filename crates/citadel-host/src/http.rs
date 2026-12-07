@@ -12,43 +12,73 @@ use citadel_core::http::{
 
 /// One connection pool per redirect limit asked for, since reqwest sets
 /// redirects per client.
-#[derive(Clone, Default)]
+#[derive(Clone)]
 pub struct ReqwestHttp {
     clients: Arc<Mutex<HashMap<u8, reqwest::Client>>>,
 }
 
 impl ReqwestHttp {
+    /// Builds the client that follows no redirects straight away, so a
+    /// computer that can't set up HTTP is found out at startup rather than
+    /// on its first request.
+    ///
+    /// # Panics
+    ///
+    /// If HTTP can't be set up, as `reqwest::Client::new` does.
     pub fn new() -> Self {
-        Self::default()
+        let client = build(0).expect("HTTP client builds");
+        Self {
+            clients: Arc::new(Mutex::new(HashMap::from([(0, client)]))),
+        }
     }
 
-    fn client(&self, follow_redirects: u8) -> Result<reqwest::Client, HttpError> {
-        let mut clients = self
-            .clients
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        if let Some(client) = clients.get(&follow_redirects) {
-            return Ok(client.clone());
+    async fn client(&self, follow_redirects: u8) -> Result<reqwest::Client, HttpError> {
+        let ready = self.clients().get(&follow_redirects).cloned();
+        if let Some(client) = ready {
+            return Ok(client);
         }
-        let policy = match follow_redirects {
-            0 => reqwest::redirect::Policy::none(),
-            limit => reqwest::redirect::Policy::limited(usize::from(limit)),
-        };
-        let client = reqwest::Client::builder()
-            .connect_timeout(Duration::from_secs(5))
-            .redirect(policy)
-            .build()
-            .map_err(|error| HttpError::other(format!("could not set up HTTP: {error}")))?;
-        clients.insert(follow_redirects, client.clone());
-        Ok(client)
+        // Building one can read the system's certificates, so it is kept
+        // off the threads that serve requests.
+        let built = tokio::task::spawn_blocking(move || build(follow_redirects))
+            .await
+            .map_err(|error| HttpError::other(format!("could not set up HTTP: {error}")))??;
+        Ok(self
+            .clients()
+            .entry(follow_redirects)
+            .or_insert(built)
+            .clone())
     }
+
+    fn clients(&self) -> std::sync::MutexGuard<'_, HashMap<u8, reqwest::Client>> {
+        self.clients
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+}
+
+impl Default for ReqwestHttp {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+fn build(follow_redirects: u8) -> Result<reqwest::Client, HttpError> {
+    let policy = match follow_redirects {
+        0 => reqwest::redirect::Policy::none(),
+        limit => reqwest::redirect::Policy::limited(usize::from(limit)),
+    };
+    reqwest::Client::builder()
+        .connect_timeout(Duration::from_secs(5))
+        .redirect(policy)
+        .build()
+        .map_err(|error| HttpError::other(format!("could not set up HTTP: {error}")))
 }
 
 impl HttpClient for ReqwestHttp {
     fn send(&self, request: HttpRequest) -> HttpFuture<'static, HttpResponse> {
-        let client = self.client(request.follow_redirects);
+        let http = self.clone();
         Box::pin(async move {
-            let client = client?;
+            let client = http.client(request.follow_redirects).await?;
             let mut builder = match request.method {
                 HttpMethod::Get => client.get(&request.url),
                 HttpMethod::Post => client.post(&request.url),
