@@ -114,3 +114,34 @@ fn interface_type(interface_type: InterfaceType) -> HostInterfaceType {
         _ => HostInterfaceType::Other,
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn interface_types_keep_what_sharing_tells_apart() {
+        for wired in [
+            InterfaceType::Ethernet,
+            InterfaceType::FastEthernetT,
+            InterfaceType::FastEthernetFx,
+            InterfaceType::GigabitEthernet,
+        ] {
+            assert_eq!(interface_type(wired), HostInterfaceType::Ethernet);
+        }
+        for (system, expected) in [
+            (InterfaceType::Loopback, HostInterfaceType::Loopback),
+            (InterfaceType::Wireless80211, HostInterfaceType::Wireless),
+            (InterfaceType::Tunnel, HostInterfaceType::Tunnel),
+            (InterfaceType::Ppp, HostInterfaceType::Ppp),
+            (
+                InterfaceType::ProprietaryVirtual,
+                HostInterfaceType::Virtual,
+            ),
+            (InterfaceType::Bridge, HostInterfaceType::Bridge),
+            (InterfaceType::Unknown, HostInterfaceType::Other),
+        ] {
+            assert_eq!(interface_type(system), expected);
+        }
+    }
+}
