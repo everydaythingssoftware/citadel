@@ -105,6 +105,7 @@ pub enum Invocation {
 pub struct CalibreCatalogSource {
     library: Mutex<Option<Opened>>,
     read_only: AtomicBool,
+    log: Arc<dyn shell::ServerLog>,
 }
 
 struct Opened {
@@ -121,9 +122,15 @@ impl Default for CalibreCatalogSource {
 impl CalibreCatalogSource {
     /// No library yet.
     pub fn empty() -> Self {
+        Self::logging_to(Arc::new(shell::StdLog))
+    }
+
+    /// No library yet; why one is opened read-only goes to `log`.
+    pub fn logging_to(log: Arc<dyn shell::ServerLog>) -> Self {
         Self {
             library: Mutex::new(None),
             read_only: AtomicBool::new(false),
+            log,
         }
     }
 
@@ -164,7 +171,8 @@ impl CalibreCatalogSource {
         // SQLite opens a write-protected database read-only without saying
         // so, which would leave writes to fail later. Ask first.
         if let Some(fix) = access::explain_library(library_path) {
-            eprintln!("citadel_server library=read-only reason=\"{fix}\"");
+            self.log
+                .warn(format!("citadel_server library=read-only reason=\"{fix}\""));
             self.replace(
                 open_library(library_path, |path| Library::open_read_only(path))?,
                 true,
@@ -178,8 +186,12 @@ impl CalibreCatalogSource {
             }
             Err(error) => {
                 match access::explain_library(library_path) {
-                    Some(fix) => eprintln!("citadel_server library=read-only reason=\"{fix}\""),
-                    None => eprintln!("citadel_server library=read-only reason={error}"),
+                    Some(fix) => self
+                        .log
+                        .warn(format!("citadel_server library=read-only reason=\"{fix}\"")),
+                    None => self
+                        .log
+                        .warn(format!("citadel_server library=read-only reason={error}")),
                 }
                 self.replace(
                     open_library(library_path, |path| Library::open_read_only(path))?,
@@ -439,7 +451,11 @@ pub async fn health_with(
     }
     let url = format!("http://{address}/api/health");
     let response = http
-        .send(citadel_core::http::HttpRequest::get(&url).timeout(Duration::from_secs(5)))
+        .send(
+            citadel_core::http::HttpRequest::get(&url)
+                .timeout(Duration::from_secs(5))
+                .follow_redirects(10),
+        )
         .await
         .map_err(|error| format!("no answer from {url}: {error}"))?;
     let status = axum::http::StatusCode::from_u16(response.status)
@@ -671,10 +687,11 @@ pub async fn run_in(config: ServerConfig, shell: shell::Shell) -> Result<(), Str
         }
     };
     let accounts = Arc::new(accounts);
-    let source = Arc::new(CalibreCatalogSource::empty());
+    let source = Arc::new(CalibreCatalogSource::logging_to(log.clone()));
     let served = Arc::new(
         ServedLibrary::new(accounts.clone(), source.clone(), state_directory.clone())
-            .with_library_roots(config.library_roots.clone()),
+            .with_library_roots(config.library_roots.clone())
+            .logging_to(log.clone()),
     );
     let clients = config.api.client_resolver()?;
     let addresses = api::addresses::Addresses::new(
@@ -775,7 +792,7 @@ pub async fn run_in(config: ServerConfig, shell: shell::Shell) -> Result<(), Str
         ),
         verifier: citadel_opds::verifier::VerifierPool::start(),
     };
-    access.updates.spawn(http.clone());
+    access.updates.spawn(http.clone(), log.clone());
     let staging = match api::Staging::open(
         state_directory.join(UPLOADS_DIRECTORY),
         config.api.uploads.clone(),

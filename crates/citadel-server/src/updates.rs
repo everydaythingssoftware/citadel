@@ -168,6 +168,14 @@ impl Updates {
 
     /// Asks once. Failures are logged and leave the last answer in place.
     pub async fn check_now(&self, client: &dyn HttpClient) -> Result<(), String> {
+        self.check(client, &crate::shell::StdLog).await
+    }
+
+    async fn check(
+        &self,
+        client: &dyn HttpClient,
+        log: &dyn crate::shell::ServerLog,
+    ) -> Result<(), String> {
         // No version or other detail about this server in the request.
         let response = client
             .send(
@@ -208,28 +216,32 @@ impl Updates {
             .as_ref()
             .filter(|release| self.is_newer(&release.version))
         {
-            println!(
+            log.info(format!(
                 "citadel_server update_available={} url={}",
                 release.version, release.url
-            );
+            ));
         }
         Ok(())
     }
 
     /// Checks now and then daily, while checks are on.
-    pub fn spawn(self: &Arc<Self>, client: Arc<dyn HttpClient>) {
+    pub fn spawn(
+        self: &Arc<Self>,
+        client: Arc<dyn HttpClient>,
+        log: Arc<dyn crate::shell::ServerLog>,
+    ) {
         if self.checks != UpdateChecks::On {
             return;
         }
         let updates = self.clone();
         tokio::spawn(async move {
             loop {
-                let wait = match updates.check_now(client.as_ref()).await {
+                let wait = match updates.check(client.as_ref(), log.as_ref()).await {
                     Ok(()) => CHECK_EVERY,
                     Err(error) => {
-                        eprintln!(
+                        log.warn(format!(
                             "citadel_server warning=\"could not check for updates: {error}\""
-                        );
+                        ));
                         RETRY_AFTER_FAILURE
                     }
                 };
