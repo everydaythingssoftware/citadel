@@ -37,6 +37,7 @@ pub struct ServedLibrary {
     library_roots: Vec<PathBuf>,
     served: Mutex<Served>,
     changed: tokio::sync::Notify,
+    log: Arc<dyn crate::shell::ServerLog>,
 }
 
 /// What the administrator sees about the served library.
@@ -190,7 +191,14 @@ impl ServedLibrary {
             library_roots: Vec::new(),
             served: Mutex::default(),
             changed: tokio::sync::Notify::new(),
+            log: Arc::new(crate::shell::StdLog),
         }
+    }
+
+    /// Sends warnings to `log` instead of the process's stderr.
+    pub fn logging_to(mut self, log: Arc<dyn crate::shell::ServerLog>) -> Self {
+        self.log = log;
+        self
     }
 
     /// Looks for libraries under `roots` (see [`ServedLibrary::found`]).
@@ -709,10 +717,10 @@ impl ServedLibrary {
             let path = Path::new(&inspection.path);
             if let Some(id) = library_uuid(path) {
                 if let Err(error) = self.accounts.register_library(&id, path, None) {
-                    eprintln!(
+                    self.log.warn(format!(
                         "citadel_server warning=\"could not record the library at {}: {error}\"",
                         path.display()
-                    );
+                    ));
                 }
             }
         }
