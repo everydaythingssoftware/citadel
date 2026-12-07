@@ -557,6 +557,7 @@ struct ServiceInner {
     dependencies: ServiceDependencies,
     /// The latest retry loop for a share waiting for a network, so a test can
     /// see it end rather than wait to see nothing happen.
+    #[cfg(test)]
     wait_poll: Mutex<Option<JoinHandle<()>>>,
 }
 
@@ -630,6 +631,7 @@ impl OpdsService {
                 clients: Mutex::new(ClientResolver::loopback_only()),
                 op_lock: tokio::sync::Mutex::new(()),
                 dependencies,
+                #[cfg(test)]
                 wait_poll: Mutex::new(None),
             }),
         }
@@ -834,7 +836,7 @@ impl OpdsService {
 
     fn spawn_wait_poll(&self, gen: u64, config: OpdsStartConfig, port: u16) {
         let inner = self.inner.clone();
-        let poll = tokio::spawn(async move {
+        let _poll = tokio::spawn(async move {
             loop {
                 tokio::time::sleep(inner.dependencies.wait_retry_interval).await;
                 {
@@ -894,7 +896,10 @@ impl OpdsService {
                 }
             }
         });
-        *self.inner.wait_poll.lock().unwrap() = Some(poll);
+        #[cfg(test)]
+        {
+            *self.inner.wait_poll.lock().unwrap() = Some(_poll);
+        }
     }
 }
 
