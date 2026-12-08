@@ -23,7 +23,17 @@ export interface ContextMenuSeparatorEntry {
 	id: string;
 }
 
-export type ContextMenuEntry = ContextMenuItemEntry | ContextMenuSeparatorEntry;
+/** A group's heading, as macOS 14 and later title a menu's sections. */
+export interface ContextMenuHeaderEntry {
+	type: "header";
+	id: string;
+	label: string;
+}
+
+export type ContextMenuEntry =
+	| ContextMenuItemEntry
+	| ContextMenuSeparatorEntry
+	| ContextMenuHeaderEntry;
 
 /** Anchored at viewport coordinates; null closes the menu. */
 export interface ContextMenuState {
@@ -36,7 +46,8 @@ export interface ContextMenuState {
 
 export const isMenuItem = (
 	entry: ContextMenuEntry,
-): entry is ContextMenuItemEntry => entry.type !== "separator";
+): entry is ContextMenuItemEntry =>
+	entry.type === undefined || entry.type === "item";
 
 const isNavigable = (
 	entry: ContextMenuEntry | undefined,
@@ -52,6 +63,7 @@ export const tidyEntries = (entries: ContextMenuEntry[]): ContextMenuEntry[] =>
 		if (isMenuItem(entry)) return true;
 		const before = all.slice(0, index);
 		const after = all.slice(index + 1);
+		if (entry.type === "header") return isMenuItem(after[0] ?? entry);
 		const previous = before.at(-1);
 		return (
 			before.some(isMenuItem) &&

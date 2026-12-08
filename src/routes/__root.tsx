@@ -9,6 +9,7 @@ import {
 	type CSSProperties,
 	type ReactNode,
 	useCallback,
+	useLayoutEffect,
 	useMemo,
 	useState,
 } from "react";
@@ -104,6 +105,10 @@ const Root = () => {
 	useAppKeymap();
 	useWindowShortcuts();
 	const frame = useFrame();
+	// Popovers are portalled out of the shell; they read the frame here.
+	useLayoutEffect(() => {
+		document.documentElement.dataset.frame = frame;
+	}, [frame]);
 	const history = useHistoryButtons();
 	const search = useLibrarySearch();
 	const [toolbarItems, setToolbarItems] = useState<HTMLElement | null>(null);

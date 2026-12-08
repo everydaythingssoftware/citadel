@@ -9,6 +9,10 @@ import styles from "./SearchField.module.css";
  */
 export interface SearchFieldToken {
 	label: string;
+	/** A field shown quietly before the token's text ("Tag"). */
+	scope?: string;
+	/** What the token shows, if not its label. */
+	text?: string;
 	onRemove: () => void;
 	/** Optional hover explanation for the token. */
 	title?: string;
@@ -45,7 +49,12 @@ export const SearchField = forwardRef<HTMLInputElement, SearchFieldProps>(
 			</svg>
 			{tokens?.map((token) => (
 				<span key={token.label} className={styles.token} title={token.title}>
-					{token.label}
+					<span className={styles.tokenText}>
+						{token.scope !== undefined && (
+							<span className={styles.tokenScope}>{token.scope} </span>
+						)}
+						{token.text ?? token.label}
+					</span>
 					<button
 						type="button"
 						aria-label={`Remove ${token.label}`}

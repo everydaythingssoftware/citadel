@@ -9,6 +9,7 @@ import {
 	primaryRemoteFile,
 } from "@/lib/book-files";
 import { BOOK_COMMAND } from "@/lib/book-menu";
+import { isMenuItem } from "@/lib/context-menu";
 import {
 	bookClickIntent,
 	clearSelection,
@@ -118,7 +119,7 @@ export const useBookGridInteraction = (
 					) === 1;
 				const env = shortcutEnvironment(platform);
 				const items = menuEntries().map((entry) => {
-					if (entry.type === "separator") return entry;
+					if (!isMenuItem(entry)) return entry;
 					const hint = bookShortcutHint(entry.id, env);
 					return hint.isSome
 						? {

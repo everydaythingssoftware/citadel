@@ -86,7 +86,12 @@ const placeName = (place: Place, names: LocationNames): string =>
 
 export interface LocationToken {
 	kind: "place" | "filter";
+	/** The whole token in words, e.g. "Tag is Fiction". */
 	label: string;
+	/** A filter's field ("Tag"), shown quietly before its value. */
+	scope?: string;
+	/** What the token shows after its scope. */
+	text: string;
 	/** Where removing the token leads: widening for a place. */
 	without: BookRouteFilters;
 }
@@ -112,6 +117,7 @@ export const locationTokens = (
 					{
 						kind: "place" as const,
 						label: placeName(place.value, names),
+						text: placeName(place.value, names),
 						without: widen(route),
 					},
 				]
@@ -121,6 +127,8 @@ export const locationTokens = (
 					{
 						kind: "filter" as const,
 						label: `Tag is ${tag}`,
+						scope: "Tag",
+						text: tag,
 						without: withoutFilter(route, "tag"),
 					},
 				]
@@ -130,6 +138,8 @@ export const locationTokens = (
 					{
 						kind: "filter" as const,
 						label: `Publisher is ${publisher}`,
+						scope: "Publisher",
+						text: publisher,
 						without: withoutFilter(route, "publisher"),
 					},
 				]

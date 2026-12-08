@@ -237,3 +237,14 @@
 :global([data-frame="windows"]) .settingsButton > span {
 	display: inline;
 }
+
+/* Glyphs lead NavigationView's rows; the Mac sidebar has none. */
+.navGlyph {
+	display: none;
+}
+
+:global([data-frame="windows"]) .navGlyph {
+	display: flex;
+	flex: none;
+	margin-right: 14px;
+}

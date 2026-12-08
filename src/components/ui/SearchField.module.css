@@ -82,15 +82,26 @@
 	align-items: center;
 	gap: 4px;
 	flex-shrink: 0;
-	padding: 1px 4px 1px 8px;
-	border-radius: 999px;
-	background-color: var(--ctd-nav-active-bg);
-	color: var(--ctd-nav-active-text);
-	font-size: var(--ctd-text-subheadline);
-	font-weight: 600;
-	line-height: var(--ctd-leading-subheadline);
+	padding: 1px 3px 1px 6px;
+	border-radius: 4px;
+	background-color: oklch(from var(--ctd-ink) l c h / 0.08);
+	color: var(--ctd-ink);
+	font-size: var(--ctd-text-callout);
+	font-weight: 400;
+	line-height: var(--ctd-leading-callout);
 	white-space: nowrap;
+	max-width: 200px;
 	cursor: default;
+}
+
+.tokenText {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.tokenScope {
+	color: var(--ctd-ink-soft);
 }
 
 .tokenRemove {
@@ -103,7 +114,7 @@
 	border: none;
 	border-radius: 50%;
 	background: none;
-	color: inherit;
+	color: var(--ctd-ink-soft);
 }
 
 .tokenRemove:hover,

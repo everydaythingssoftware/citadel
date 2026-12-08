@@ -93,7 +93,7 @@
 	justify-content: flex-start;
 	padding-inline: var(--ctd-content-inset, 16px);
 	background-color: transparent;
-	border-top: 0;
+	border-top-color: oklch(from var(--ctd-ink) l c h / 0.06);
 }
 
 .footerText {

@@ -338,12 +338,13 @@ export const Books = ({
 				onSelect: () => setHideRead(!hideRead),
 			},
 			{ type: "separator", id: "tags-start" },
+			{ type: "header", id: "tags-header", label: "Tags" },
 			...[...(tags ?? [])]
 				.sort((a, b) => b.book_count - a.book_count)
 				.slice(0, 8)
 				.map((tag) => ({
 					id: `tag-${tag.id}`,
-					label: `Tag: ${tag.name}`,
+					label: tag.name,
 					checked: tag.id === tag_id,
 					onSelect: () =>
 						void navigate({

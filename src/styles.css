@@ -460,6 +460,45 @@
 }
 
 /*
+ * The Windows frame sets type in WinUI's ramp (Segoe UI Variable): Title
+ * 28/36, Subtitle 20/28, Body 14/20, Caption 12/16. Apple's styles map to
+ * the nearest of them, so components keep using --ctd-text-* unchanged.
+ */
+:root[data-frame="windows"] {
+	--ctd-text-large-title: calc(28rem / 14);
+	--ctd-text-title-1: calc(20rem / 14);
+	--ctd-text-title-2: calc(20rem / 14);
+	--ctd-text-title-3: calc(14rem / 14);
+	--ctd-text-headline: calc(14rem / 14);
+	--ctd-text-body: calc(14rem / 14);
+	--ctd-text-callout: calc(12rem / 14);
+	--ctd-text-subheadline: calc(12rem / 14);
+	--ctd-text-footnote: calc(12rem / 14);
+	--ctd-text-caption-1: calc(12rem / 14);
+	--ctd-text-caption-2: calc(12rem / 14);
+	--ctd-leading-large-title: calc(36 / 28);
+	--ctd-leading-title-1: calc(28 / 20);
+	--ctd-leading-title-2: calc(28 / 20);
+	--ctd-leading-title-3: calc(20 / 14);
+	--ctd-leading-headline: calc(20 / 14);
+	--ctd-leading-body: calc(20 / 14);
+	--ctd-leading-callout: calc(16 / 12);
+	--ctd-leading-subheadline: calc(16 / 12);
+	--ctd-leading-footnote: calc(16 / 12);
+	--ctd-leading-caption-1: calc(16 / 12);
+	--ctd-leading-caption-2: calc(16 / 12);
+
+	/* MenuFlyout: 32px items in an 8px-round flyout, a quiet grey highlight. */
+	--ctd-menu-radius: 8px;
+	--ctd-menu-padding: 4px;
+	--ctd-menu-item-radius: 4px;
+	--ctd-menu-item-height: 32px;
+	--ctd-menu-item-pad-x: 11px;
+	--ctd-menu-highlight-bg: oklch(from var(--ctd-ink) l c h / 0.06);
+	--ctd-menu-highlight-text: var(--ctd-ink);
+}
+
+/*
  * Menus (ContextMenu, Select's pop-up list) share one material and one
  * highlight, so every menu in the app reads alike. Generic: an opaque
  * surface with a quiet grey highlight. macOS: NSMenu's glass, compact 22px

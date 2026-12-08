@@ -6,6 +6,7 @@ import {
 	KeyboardShortcut,
 } from "@/components/atoms/KeyboardShortcut";
 import { RowAccessory, RowLabel } from "@/components/atoms/RowAccessory";
+import { NAV_GLYPHS, ShelfNavGlyph } from "@/components/icons/NavGlyphs";
 import { TablerLogout } from "@/components/icons/TablerLogout";
 import { SettingsButton } from "@/components/molecules/SettingsButton";
 import { UpdateNoticeRow } from "@/components/molecules/UpdateNoticeRow";
@@ -141,6 +142,7 @@ export const SidebarView = ({
 							data-active={active || undefined}
 							onClick={onSelect}
 						>
+							<span className={styles.navGlyph}>{NAV_GLYPHS[id]}</span>
 							<RowLabel>{label}</RowLabel>
 							{shortcutHints && (
 								<ShortcutDigit position={position} os={shortcutOs} />
@@ -249,6 +251,9 @@ const ShelfRow = ({
 			onClick={onOpen}
 			{...keys}
 		>
+			<span className={styles.navGlyph}>
+				<ShelfNavGlyph />
+			</span>
 			<RowLabel>{shelf.name}</RowLabel>
 			{shortcutPosition !== null && (
 				<ShortcutDigit position={shortcutPosition} os={shortcutOs} />

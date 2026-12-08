@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { none, some } from "@/lib/option";
+import { isMenuItem } from "@/lib/context-menu";
 import { type BookFormatRow, bookFileName } from "./book-downloads";
 import {
 	type BookFileRowView,
@@ -129,7 +130,7 @@ describe("fileMenuEntries", () => {
 	it("runs the chosen command", () => {
 		const run = vi.fn();
 		const [first] = fileMenuEntries(web, everything, run);
-		if (first?.type !== "separator") first?.onSelect();
+		if (first && isMenuItem(first)) first.onSelect();
 		expect(run).toHaveBeenCalledWith(FILE_COMMAND.download);
 	});
 });

@@ -114,6 +114,15 @@
 	color: var(--ctd-control-disabled-text);
 }
 
+/* A section's heading: small, bold and secondary, as NSMenu draws one. */
+.header {
+	padding: 4px var(--ctd-menu-item-pad-x) 1px;
+	font-size: var(--ctd-text-footnote);
+	line-height: var(--ctd-leading-footnote);
+	font-weight: 600;
+	color: var(--ctd-ink-soft);
+}
+
 .separator {
 	flex: none;
 	height: 1px;

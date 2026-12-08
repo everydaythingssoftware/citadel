@@ -70,20 +70,22 @@
 }
 
 /* ---- Windows: the page header is the path, as in Settings, with the
-   command bar under it. ---- */
+   command bar at the end of its row, as in Photos. ---- */
 
 .windows {
 	display: flex;
-	flex-direction: column;
-	gap: 10px;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 8px 16px;
 	flex: none;
-	padding: 22px var(--ctd-content-inset, 32px) 10px;
+	padding: 24px var(--ctd-content-inset, 32px) 14px;
 }
 
 .crumbs {
 	display: flex;
 	align-items: baseline;
 	gap: 10px;
+	flex: 1 1 auto;
 	min-width: 0;
 	font-family: var(--ctd-font-display, var(--ctd-font-ui));
 	font-size: var(--ctd-text-large-title);
@@ -92,7 +94,7 @@
 }
 
 .crumb {
-	color: var(--ctd-ink-soft);
+	color: oklch(from var(--ctd-ink) l c h / 0.6);
 	text-decoration: none;
 	white-space: nowrap;
 	cursor: default;
@@ -109,7 +111,7 @@
 }
 
 .crumbSeparator {
-	color: var(--ctd-ink-soft);
+	color: oklch(from var(--ctd-ink) l c h / 0.6);
 	font-weight: 400;
 }
 
@@ -127,7 +129,8 @@
 	display: flex;
 	align-items: center;
 	gap: 12px;
-	min-width: 0;
+	flex: none;
+	margin-left: auto;
 }
 
 .commandBar {
@@ -135,7 +138,7 @@
 	align-items: center;
 	gap: 2px;
 	flex-wrap: wrap;
-	margin-left: -10px;
+	margin-right: -10px;
 }
 
 /* Command bar buttons: flat until hovered, a glyph then the label. */

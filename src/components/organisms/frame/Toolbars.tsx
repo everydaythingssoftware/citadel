@@ -91,10 +91,10 @@ export const MacToolbar = ({
 					</button>
 				</Tooltip>
 			</div>
-			<AddBookButton className={styles.macItem} />
 			<UploadToolbarStatus />
 		</div>
 		<div className={styles.toolbarTrailing} data-tauri-drag-region>
+			<AddBookButton className={styles.macItem} />
 			<div ref={toolbarItemsRef} className={styles.toolbarItems} />
 			<LibrarySearch search={search} className={styles.macSearch} />
 		</div>

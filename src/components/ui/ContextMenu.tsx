@@ -90,6 +90,10 @@ export const ContextMenu = ({
 							</span>
 						)}
 					</button>
+				) : entry.type === "header" ? (
+					<div key={entry.id} role="presentation" className={styles.header}>
+						{entry.label}
+					</div>
 				) : (
 					<hr key={entry.id} className={styles.separator} />
 				),

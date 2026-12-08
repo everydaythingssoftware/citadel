@@ -137,6 +137,8 @@ export const useLibrarySearch = (): LibrarySearchModel => {
 	const tokens: SearchFieldToken[] = onLibrary
 		? locationTokens(route, names).map((token) => ({
 				label: token.label,
+				scope: token.scope,
+				text: token.text,
 				title:
 					token.kind === "place"
 						? "Remove to search the whole library, keeping the filters"
