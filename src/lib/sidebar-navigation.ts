@@ -49,13 +49,22 @@ export const shelfPosition = (index: number): number =>
 export const activeSidebarPosition = ({
 	pathname,
 	openShelfIndex,
+	place = null,
 }: {
 	pathname: string;
 	/** The open shelf's index; -1 if it isn't showing, null if none is open. */
 	openShelfIndex: number | null;
+	/** The place the library shows: its section is the one showing. */
+	place?: "author" | "series" | null;
 }): number => {
 	if (pathname === "/" || pathname.startsWith("/books/")) {
-		if (openShelfIndex === null) return 0;
+		if (openShelfIndex === null) {
+			if (pathname === "/" && place === "author")
+				return SIDEBAR_ROUTE_IDS.indexOf("authors");
+			if (pathname === "/" && place === "series")
+				return SIDEBAR_ROUTE_IDS.indexOf("series");
+			return 0;
+		}
 		return pathname === "/" && openShelfIndex >= 0
 			? shelfPosition(openShelfIndex)
 			: -1;

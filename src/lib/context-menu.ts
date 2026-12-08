@@ -14,6 +14,8 @@ export interface ContextMenuItemEntry {
 	shortcut?: string;
 	/** The same, spelled for `aria-keyshortcuts` ("Meta+I"). */
 	keyShortcuts?: string;
+	/** A choice that is on or off: shown with a checkmark when on. */
+	checked?: boolean;
 }
 
 export interface ContextMenuSeparatorEntry {

@@ -1,0 +1,293 @@
+import type {
+	LibraryAuthor,
+	LibraryPublisher,
+	LibrarySeries,
+	LibraryTag,
+} from "@/bindings";
+import { none, type Option, some } from "@/lib/option";
+import type { BookRouteFilters } from "@/lib/shelves";
+import { rankSuggestions } from "@/lib/suggestions";
+
+/**
+ * Where the library is open. A place (an author or a series) is what the
+ * page is about; filters (a tag, a publisher) narrow whatever is showing.
+ * There is one place at a time, and filters survive moving between places.
+ */
+export type Place =
+	| { kind: "author"; id: string }
+	| { kind: "series"; id: number };
+
+export type FilterKind = "tag" | "publisher";
+
+export type Destination =
+	| { kind: "place"; place: Place }
+	| { kind: "filter"; filter: FilterKind; id: number };
+
+/** The names the library's lists give each id, for labels. */
+export interface LocationNames {
+	authors: LibraryAuthor[];
+	series: LibrarySeries[];
+	tags: LibraryTag[] | null;
+	publishers: LibraryPublisher[] | null;
+}
+
+export const placeOf = (route: BookRouteFilters): Option<Place> => {
+	if (route.author_id !== undefined)
+		return some({ kind: "author", id: route.author_id });
+	if (route.series_id !== undefined)
+		return some({ kind: "series", id: route.series_id });
+	return none();
+};
+
+/** The filters alone: what widening keeps. */
+export const widen = ({
+	tag_id,
+	publisher_id,
+}: BookRouteFilters): BookRouteFilters => ({
+	...(tag_id !== undefined && { tag_id }),
+	...(publisher_id !== undefined && { publisher_id }),
+});
+
+export const withoutFilter = (
+	route: BookRouteFilters,
+	filter: FilterKind,
+): BookRouteFilters => {
+	const { tag_id, publisher_id, ...rest } = route;
+	return {
+		...rest,
+		...(filter !== "tag" && tag_id !== undefined && { tag_id }),
+		...(filter !== "publisher" &&
+			publisher_id !== undefined && { publisher_id }),
+	};
+};
+
+const placeRoute = (place: Place): BookRouteFilters =>
+	place.kind === "author" ? { author_id: place.id } : { series_id: place.id };
+
+/**
+ * Going somewhere from here: a place replaces the current one and keeps the
+ * filters; a filter is added to (or replaces one of its kind in) the view.
+ */
+export const goTo = (
+	route: BookRouteFilters,
+	destination: Destination,
+): BookRouteFilters => {
+	if (destination.kind === "place") {
+		return { ...placeRoute(destination.place), ...widen(route) };
+	}
+	const key = destination.filter === "tag" ? "tag_id" : "publisher_id";
+	return { ...route, [key]: destination.id };
+};
+
+const placeName = (place: Place, names: LocationNames): string =>
+	place.kind === "author"
+		? (names.authors.find((author) => author.id === place.id)?.name ?? "Author")
+		: (names.series.find((series) => series.id === place.id)?.name ?? "Series");
+
+export interface LocationToken {
+	kind: "place" | "filter";
+	label: string;
+	/** Where removing the token leads: widening for a place. */
+	without: BookRouteFilters;
+}
+
+/** The search field's tokens: the place first, then each filter. */
+export const locationTokens = (
+	route: BookRouteFilters,
+	names: LocationNames,
+): LocationToken[] => {
+	const place = placeOf(route);
+	const tag =
+		route.tag_id === undefined
+			? undefined
+			: (names.tags?.find((entry) => entry.id === route.tag_id)?.name ?? "Tag");
+	const publisher =
+		route.publisher_id === undefined
+			? undefined
+			: (names.publishers?.find((entry) => entry.id === route.publisher_id)
+					?.name ?? "Publisher");
+	return [
+		...(place.isSome
+			? [
+					{
+						kind: "place" as const,
+						label: placeName(place.value, names),
+						without: widen(route),
+					},
+				]
+			: []),
+		...(tag !== undefined
+			? [
+					{
+						kind: "filter" as const,
+						label: `Tag is ${tag}`,
+						without: withoutFilter(route, "tag"),
+					},
+				]
+			: []),
+		...(publisher !== undefined
+			? [
+					{
+						kind: "filter" as const,
+						label: `Publisher is ${publisher}`,
+						without: withoutFilter(route, "publisher"),
+					},
+				]
+			: []),
+	];
+};
+
+export const SECTION = {
+	allBooks: "allBooks",
+	authors: "authors",
+	series: "series",
+	tags: "tags",
+	publishers: "publishers",
+} as const;
+
+export type Section = (typeof SECTION)[keyof typeof SECTION];
+
+const SECTION_PATHS: Record<Section, { path: string; label: string }> = {
+	allBooks: { path: "/", label: "All Books" },
+	authors: { path: "/authors", label: "Authors" },
+	series: { path: "/series", label: "Series" },
+	tags: { path: "/tags", label: "Tags" },
+	publishers: { path: "/publishers", label: "Publishers" },
+};
+
+export interface Heading {
+	title: string;
+	/** The section above the page, which its name links to: Up. */
+	parent: Option<{ label: string; path: string }>;
+	/** The section the page belongs to, for the sidebar and a subtitle. */
+	section: Section;
+}
+
+/** The page's name and the section it sits in. */
+export const headingFor = (
+	pathname: string,
+	route: BookRouteFilters,
+	names: LocationNames,
+): Heading => {
+	const listSection = (
+		Object.entries(SECTION_PATHS) as [Section, { path: string }][]
+	).find(([id, { path }]) => id !== "allBooks" && path === pathname);
+	if (listSection !== undefined) {
+		const [section] = listSection;
+		return { title: SECTION_PATHS[section].label, parent: none(), section };
+	}
+	const place = placeOf(route);
+	if (!place.isSome) {
+		return {
+			title: SECTION_PATHS.allBooks.label,
+			parent: none(),
+			section: SECTION.allBooks,
+		};
+	}
+	const section =
+		place.value.kind === "author" ? SECTION.authors : SECTION.series;
+	return {
+		title: placeName(place.value, names),
+		parent: some(SECTION_PATHS[section]),
+		section,
+	};
+};
+
+export interface Suggestion {
+	label: string;
+	/** What kind of thing it is and how many books, e.g. "Author · 23". */
+	detail: string;
+	destination: Destination;
+}
+
+export interface SuggestionGroup {
+	heading: string;
+	items: Suggestion[];
+}
+
+const MAX_PER_KIND = 4;
+
+const ranked = <TEntry extends { name: string }>(
+	entries: TEntry[],
+	query: string,
+): TEntry[] => {
+	const byName = new Map<string, TEntry>();
+	for (const entry of entries)
+		if (!byName.has(entry.name)) byName.set(entry.name, entry);
+	return rankSuggestions([...byName.keys()], [], query)
+		.slice(0, MAX_PER_KIND)
+		.flatMap((name) => {
+			const entry = byName.get(name);
+			return entry === undefined ? [] : [entry];
+		});
+};
+
+const books = (count: number) => `${count} ${count === 1 ? "book" : "books"}`;
+
+/**
+ * What typing in the search field offers besides searching titles and
+ * authors: places to go to, then filters to add. What the view already
+ * shows is left out.
+ */
+export const searchSuggestions = (
+	query: string,
+	route: BookRouteFilters,
+	names: LocationNames,
+): SuggestionGroup[] => {
+	const places: Suggestion[] = [
+		...ranked(
+			names.authors.filter((author) => author.id !== route.author_id),
+			query,
+		).map((author) => ({
+			label: author.name,
+			detail: `Author · ${books(author.book_count)}`,
+			destination: {
+				kind: "place" as const,
+				place: { kind: "author" as const, id: author.id },
+			},
+		})),
+		...ranked(
+			names.series.filter((series) => series.id !== route.series_id),
+			query,
+		).map((series) => ({
+			label: series.name,
+			detail: `Series · ${books(series.book_count)}`,
+			destination: {
+				kind: "place" as const,
+				place: { kind: "series" as const, id: series.id },
+			},
+		})),
+	];
+	const filters: Suggestion[] = [
+		...ranked(
+			(names.tags ?? []).filter((tag) => tag.id !== route.tag_id),
+			query,
+		).map((tag) => ({
+			label: `Tag is ${tag.name}`,
+			detail: books(tag.book_count),
+			destination: {
+				kind: "filter" as const,
+				filter: "tag" as const,
+				id: tag.id,
+			},
+		})),
+		...ranked(
+			(names.publishers ?? []).filter(
+				(publisher) => publisher.id !== route.publisher_id,
+			),
+			query,
+		).map((publisher) => ({
+			label: `Publisher is ${publisher.name}`,
+			detail: books(publisher.book_count),
+			destination: {
+				kind: "filter" as const,
+				filter: "publisher" as const,
+				id: publisher.id,
+			},
+		})),
+	];
+	return [
+		...(places.length > 0 ? [{ heading: "Go to", items: places }] : []),
+		...(filters.length > 0 ? [{ heading: "Filter", items: filters }] : []),
+	];
+};

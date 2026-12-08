@@ -14,6 +14,7 @@
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
+	gap: 16px;
 	flex-shrink: 0;
 	height: var(--ctd-toolbar-height);
 	padding: 0 16px;
@@ -35,14 +36,6 @@
    vibrancy flag marks exactly that native window. Full screen hides them. */
 :root[data-vibrancy]:not([data-fullscreen]) .header {
 	padding-left: 110px;
-}
-
-.headerControls {
-	display: flex;
-	align-items: center;
-	gap: 10px;
-	flex-wrap: nowrap;
-	height: 100%;
 }
 
 .body {
@@ -171,22 +164,22 @@
 /* A toolbar glyph the size of macOS's (about 18px in a 30px-wide item at the
    control height), so it reads as one set with Add Book beside it. Scoped
    to the toolbar to outrank IconButton's own square size. */
-.headerControls .sidebarToggle {
+.header .sidebarToggle {
 	width: calc(var(--ctd-control-height) + 6px);
 	color: var(--ctd-ink);
 }
 
-.headerControls .sidebarToggle > svg {
+.header .sidebarToggle > svg {
 	width: 18px;
 	height: 18px;
 }
 
 @media (pointer: coarse) {
-	.headerControls .sidebarToggle {
+	.header .sidebarToggle {
 		width: var(--ctd-control-height);
 	}
 
-	.headerControls .sidebarToggle > svg {
+	.header .sidebarToggle > svg {
 		width: 22px;
 		height: 22px;
 	}
@@ -202,9 +195,8 @@
 		padding: 0 8px;
 	}
 
-	.headerControls {
+	.header {
 		gap: 6px;
-		min-width: 0;
 	}
 
 	.desktopOnly {
@@ -257,5 +249,48 @@
 		padding: 0;
 		border: 0;
 		background: oklch(0% 0 0 / 0.2);
+	}
+}
+
+/*
+ * Windows 11: the window's Mica shows behind the title bar and the
+ * navigation pane; the page sits on a lighter layer with a rounded corner,
+ * as in Settings and File Explorer. The title bar is the app's own.
+ */
+.shell[data-frame="windows"] {
+	--ctd-toolbar-height: 48px;
+	background: var(--ctd-win-mica);
+}
+
+.shell[data-frame="windows"] .header {
+	padding: 0 16px 0 4px;
+	gap: 12px;
+	background: transparent;
+}
+
+.shell[data-frame="windows"] .nav {
+	background: transparent;
+}
+
+.shell[data-frame="windows"] .main {
+	background: transparent;
+}
+
+.shell[data-frame="windows"] .content {
+	background: var(--ctd-win-layer);
+	border-color: var(--ctd-win-layer-border);
+	border-top-left-radius: 8px;
+}
+
+/* The pane's toggle sits beside Back, as NavigationView's does. */
+.header .windowsToggle {
+	width: 40px;
+	height: 32px;
+	border-radius: 4px;
+}
+
+@media (max-width: 47.99em) {
+	.shell[data-frame="windows"] .nav {
+		display: none;
 	}
 }

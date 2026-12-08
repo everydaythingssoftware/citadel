@@ -9,18 +9,22 @@ import {
 } from "react";
 
 import type { AuthorUpdate, LibraryAuthor } from "@/bindings";
-import { AuthorFilterControls } from "@/components/organisms/AuthorFilterControls";
+import { PageHeader } from "@/components/organisms/frame/PageHeader";
 import {
 	AlertDialog,
 	Button,
 	ContextMenu,
 	FormField,
 	IconButton,
+	PullDownButton,
 	Sheet,
 	TextInput,
 	Tooltip,
 } from "@/components/ui";
-import { useAuthorFilters } from "@/lib/hooks/use-author-filters";
+import {
+	sortOrderOptions,
+	useAuthorFilters,
+} from "@/lib/hooks/use-author-filters";
 import { useAuthorRowMenu } from "@/lib/hooks/use-author-row-menu";
 import type { ContextMenuTarget } from "@/lib/hooks/use-context-menu";
 import { useVirtualListRows } from "@/lib/hooks/use-virtual-list-rows";
@@ -180,15 +184,40 @@ export const Authors = () => {
 					</IconButton>
 				</div>
 			)}
-			<div className={styles.filterBar}>
-				<AuthorFilterControls
-					filters={filters}
-					onSearchChange={setSearchTerm}
-					onSortOrderChange={setSortOrder}
-					onShowOnlyAuthorsWithoutBooksChange={setShowOnlyAuthorsWithoutBooks}
-				/>
-			</div>
-
+			<PageHeader
+				subtitle={`${authors.length} ${authorNoun(authors.length)}`}
+				controls={
+					<>
+						<PullDownButton
+							label="Sort"
+							menuLabel="Sort by"
+							items={() =>
+								sortOrderOptions.map((option) => ({
+									id: option.value,
+									label: option.label,
+									checked: option.value === filters.sortOrder,
+									onSelect: () => setSortOrder(option.value),
+								}))
+							}
+						/>
+						<PullDownButton
+							label="Filter"
+							menuLabel="Filter"
+							items={() => [
+								{
+									id: "without-books",
+									label: "Authors Without Books",
+									checked: filters.showOnlyAuthorsWithoutBooks,
+									onSelect: () =>
+										setShowOnlyAuthorsWithoutBooks(
+											!filters.showOnlyAuthorsWithoutBooks,
+										),
+								},
+							]}
+						/>
+					</>
+				}
+			/>
 			{noMatches ? (
 				searchTerm.length > 0 ? (
 					<EmptyState

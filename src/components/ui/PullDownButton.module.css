@@ -1,0 +1,36 @@
+/* The look comes from the frame around it (Frame.module.css): a toolbar
+   item on the Mac, a command bar button on Windows. */
+.button {
+	appearance: none;
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	height: var(--ctd-control-height);
+	margin: 0;
+	padding: 0 8px;
+	border: 0;
+	border-radius: 6px;
+	background: transparent;
+	font: inherit;
+	font-size: var(--ctd-text-body);
+	line-height: var(--ctd-leading-body);
+	color: var(--ctd-ink);
+	white-space: nowrap;
+	cursor: default;
+}
+
+.button:focus-visible {
+	outline: 2px solid var(--ctd-focus-ring);
+	outline-offset: 1px;
+}
+
+.label {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.chevron {
+	flex: none;
+	opacity: 0.7;
+}

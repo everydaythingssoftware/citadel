@@ -30,6 +30,10 @@ export const ContextMenu = ({
 	const { shown, entries, highlighted, position } = surface;
 	if (!shown) return null;
 
+	// Items line up behind a checkmark column once any item can show one.
+	const hasChecks = entries.some(
+		(entry) => isMenuItem(entry) && entry.checked !== undefined,
+	);
 	const highlightedEntry =
 		highlighted === null ? undefined : entries[highlighted];
 
@@ -63,7 +67,9 @@ export const ContextMenu = ({
 						type="button"
 						tabIndex={-1}
 						id={surface.itemDomId(entry)}
-						role="menuitem"
+						{...(entry.checked === undefined
+							? { role: "menuitem" }
+							: { role: "menuitemcheckbox", "aria-checked": entry.checked })}
 						aria-disabled={entry.disabled || undefined}
 						aria-keyshortcuts={entry.keyShortcuts}
 						className={styles.item}
@@ -72,6 +78,11 @@ export const ContextMenu = ({
 						onPointerMove={() => surface.onItemPointerMove(index)}
 						onClick={() => surface.activate(index)}
 					>
+						{hasChecks && (
+							<span className={styles.check} aria-hidden="true">
+								{entry.checked ? "✓" : ""}
+							</span>
+						)}
 						<span className={styles.label}>{entry.label}</span>
 						{entry.shortcut && (
 							<span className={styles.shortcut} aria-hidden="true">

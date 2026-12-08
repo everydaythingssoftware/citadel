@@ -1,0 +1,78 @@
+.root {
+	position: relative;
+	min-width: 0;
+}
+
+.field {
+	width: 100%;
+}
+
+/* A menu's material, so the suggestions read as one with the app's menus. */
+.suggestions {
+	position: absolute;
+	top: calc(100% + 6px);
+	left: 0;
+	right: 0;
+	z-index: 300;
+	display: flex;
+	flex-direction: column;
+	max-height: min(420px, 60vh);
+	overflow-y: auto;
+	padding: var(--ctd-menu-padding);
+	background-color: var(--ctd-menu-bg);
+	-webkit-backdrop-filter: var(--ctd-menu-backdrop);
+	backdrop-filter: var(--ctd-menu-backdrop);
+	border: 0.5px solid var(--ctd-menu-border);
+	border-radius: var(--ctd-menu-radius);
+	box-shadow:
+		inset 0 0.5px 0 var(--ctd-menu-inner-highlight),
+		var(--ctd-popover-shadow);
+	font-family: var(--ctd-font-ui);
+	font-size: var(--ctd-menu-font-size);
+	color: var(--ctd-ink);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+	.suggestions {
+		background-color: var(--ctd-menu-bg-opaque);
+		-webkit-backdrop-filter: none;
+		backdrop-filter: none;
+	}
+}
+
+.heading {
+	padding: 6px var(--ctd-menu-item-pad-x) 2px;
+	font-size: var(--ctd-text-subheadline);
+	line-height: var(--ctd-leading-subheadline);
+	font-weight: 600;
+	color: var(--ctd-ink-soft);
+}
+
+.row {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	min-height: var(--ctd-menu-item-height);
+	padding: 0 var(--ctd-menu-item-pad-x);
+	border-radius: var(--ctd-menu-item-radius);
+	cursor: default;
+	white-space: nowrap;
+}
+
+.row:hover,
+.row[data-highlighted] {
+	background-color: var(--ctd-menu-highlight-bg);
+	color: var(--ctd-menu-highlight-text);
+}
+
+.label {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.detail {
+	flex: none;
+	opacity: 0.65;
+}

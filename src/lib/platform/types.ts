@@ -101,6 +101,14 @@ export interface DefaultApp {
 	iconDataUrl: string;
 }
 
+export interface CaptionButtons {
+	minimize(): Promise<void>;
+	toggleMaximize(): Promise<void>;
+	close(): Promise<void>;
+	/** Called at once with the current value, then on every change. */
+	onMaximizedChange(handler: (maximized: boolean) => void): Promise<() => void>;
+}
+
 export interface WindowAdapter {
 	/** The library window, as opposed to the separate Settings window. */
 	readonly isMain: boolean;
@@ -129,6 +137,11 @@ export interface WindowAdapter {
 	 * current value, then on every change.
 	 */
 	onActiveChange(handler: (active: boolean) => void): Promise<() => void>;
+	/**
+	 * Minimize, maximize and close, for a window that draws its own title
+	 * bar (Windows); none where the system draws them.
+	 */
+	readonly captionButtons: Option<CaptionButtons>;
 	/** Full screen entered or left; called at once with the current value. */
 	onFullscreenChange(
 		handler: (fullscreen: boolean) => void,

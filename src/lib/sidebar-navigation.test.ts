@@ -27,6 +27,23 @@ describe("activeSidebarPosition", () => {
 		expect(at("/", 1)).toBe(6);
 	});
 
+	it("highlights the section of the place the library shows", () => {
+		expect(
+			activeSidebarPosition({
+				pathname: "/",
+				openShelfIndex: null,
+				place: "author",
+			}),
+		).toBe(1);
+		expect(
+			activeSidebarPosition({
+				pathname: "/",
+				openShelfIndex: null,
+				place: "series",
+			}),
+		).toBe(2);
+	});
+
 	it("highlights nothing while a shelf is open but not showing", () => {
 		expect(at("/books/12", 1)).toBe(-1);
 		expect(at("/", -1)).toBe(-1);

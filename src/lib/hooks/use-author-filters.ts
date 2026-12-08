@@ -1,6 +1,7 @@
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import type { LibraryAuthor } from "@/bindings";
 import { sortAuthors } from "@/lib/domain/author";
+import { LIST_SECTION, useListSearch } from "@/stores/library-view/search";
 
 export const AuthorSortOrder = {
 	nameAz: "name-asc",
@@ -43,7 +44,13 @@ export interface UseAuthorFiltersReturn {
 export const useAuthorFilters = (
 	authors: LibraryAuthor[],
 ): UseAuthorFiltersReturn => {
-	const [searchTerm, setSearchTerm] = useState("");
+	// The window's search field narrows this list while it shows.
+	const searchTerm = useListSearch((s) => s.terms.authors);
+	const setTerm = useListSearch((s) => s.setTerm);
+	const setSearchTerm = useCallback(
+		(term: string) => setTerm(LIST_SECTION.authors, term),
+		[setTerm],
+	);
 	const [sortOrder, setSortOrder] = useState<AuthorSortOrderValue>(
 		AuthorSortOrder.nameAz,
 	);

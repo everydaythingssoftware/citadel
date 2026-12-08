@@ -3,9 +3,10 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { commands } from "@/bindings";
 import { dragOutGuard } from "@/lib/drag-out-guard";
-import { some } from "@/lib/option";
+import { none, some } from "@/lib/option";
+import type { OperatingSystem } from "../os";
 import { localFile } from "../local-file";
-import type { WindowAdapter } from "../types";
+import type { CaptionButtons, WindowAdapter } from "../types";
 
 // The drag plugin needs an image; this one shows nothing.
 const BLANK_PNG =
@@ -14,7 +15,22 @@ const BLANK_PNG =
 const dragIconFor = async (path: string): Promise<string> =>
 	(await commands.clbQueryFileIcon(path)) ?? BLANK_PNG;
 
-export const createTauriWindow = (): WindowAdapter => ({
+const tauriCaptionButtons: CaptionButtons = {
+	minimize: () => getCurrentWindow().minimize(),
+	toggleMaximize: () => getCurrentWindow().toggleMaximize(),
+	close: () => getCurrentWindow().close(),
+	onMaximizedChange: async (handler) => {
+		const window = getCurrentWindow();
+		const unlisten = await window.onResized(async () => {
+			handler(await window.isMaximized());
+		});
+		handler(await window.isMaximized());
+		return unlisten;
+	},
+};
+
+/** Windows' main window has no system title bar: Citadel draws it. */
+export const createTauriWindow = (os: OperatingSystem): WindowAdapter => ({
 	isMain: getCurrentWindow().label === "main",
 	show: async () => {
 		const window = getCurrentWindow();
@@ -63,6 +79,10 @@ export const createTauriWindow = (): WindowAdapter => ({
 			throw error;
 		}
 	}),
+	captionButtons:
+		os === "windows" && getCurrentWindow().label === "main"
+			? some(tauriCaptionButtons)
+			: none(),
 	onActiveChange: async (handler) => {
 		const window = getCurrentWindow();
 		// The window starts hidden and is shown after first paint, so the

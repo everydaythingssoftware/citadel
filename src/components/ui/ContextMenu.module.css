@@ -121,3 +121,12 @@
 	margin: 4px var(--ctd-menu-item-pad-x);
 	background-color: var(--ctd-border);
 }
+
+/* The checkmark column, as in an NSMenu: present on every item once any
+   item is a choice, so the labels line up. */
+.check {
+	flex: none;
+	width: 1em;
+	margin-inline-start: -2px;
+	text-align: center;
+}

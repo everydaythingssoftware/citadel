@@ -11,20 +11,6 @@
 	min-height: 100%;
 }
 
-.filterBar {
-	display: flex;
-	align-items: center;
-	gap: 12px;
-	flex-shrink: 0;
-	padding: 10px 24px;
-	border-bottom: 1px solid var(--ctd-border);
-}
-
-.searchInput {
-	flex: 1 1 220px;
-	max-width: 320px;
-}
-
 /* Shared column template so the header row and every row align: the count
  * sits at the end of a reading-length name column, not across the panel. */
 .grid {
@@ -139,11 +125,4 @@
 :global(.ctd-author-row):hover.row::after,
 :global(.ctd-author-row):focus-within.row::after {
 	opacity: 1;
-}
-
-@media (max-width: 36em) {
-	.searchInput {
-		flex-basis: 100%;
-		max-width: none;
-	}
 }

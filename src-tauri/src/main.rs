@@ -227,6 +227,13 @@ fn run_tauri_backend() -> std::io::Result<()> {
                 window::place_main_window(&main_window);
                 #[cfg(target_os = "macos")]
                 window::apply_glass(&main_window);
+                // The library draws Windows' title bar itself: Back, the
+                // search box and the caption buttons share one row, as in
+                // File Explorer. The recovery screen above keeps the system's.
+                #[cfg(target_os = "windows")]
+                if let Err(error) = main_window.set_decorations(false) {
+                    log::warn!("could not hand the title bar to the app: {error}");
+                }
             }
 
             Ok(())

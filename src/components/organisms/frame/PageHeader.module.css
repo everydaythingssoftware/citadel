@@ -1,0 +1,143 @@
+/* ---- Mac: a large title, its parent above it as a link (as Music links an
+   album to its artist), and the controls in the toolbar. ---- */
+
+.mac {
+	display: flex;
+	flex-direction: column;
+	gap: 1px;
+	flex: none;
+	padding: 14px 24px 10px;
+}
+
+.parent {
+	align-self: flex-start;
+	font-size: var(--ctd-text-title-3);
+	line-height: var(--ctd-leading-title-3);
+	font-weight: 600;
+	/* Outranks the plain link rule (a:any-link) in styles.css. */
+	&:any-link {
+		color: var(--ctd-text-link);
+	}
+	text-decoration: none;
+	cursor: default;
+}
+
+.parent:focus-visible {
+	outline: 2px solid var(--ctd-focus-ring);
+	outline-offset: 2px;
+	border-radius: 3px;
+}
+
+.macTitle {
+	margin: 0;
+	font-size: var(--ctd-text-large-title);
+	line-height: var(--ctd-leading-large-title);
+	font-weight: 700;
+	letter-spacing: -0.01em;
+	color: var(--ctd-ink);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.subtitle {
+	margin: 2px 0 0;
+	font-size: var(--ctd-text-callout);
+	line-height: var(--ctd-leading-callout);
+	color: var(--ctd-ink-soft);
+}
+
+.narrowControls {
+	display: none;
+}
+
+@media (max-width: 47.99em) {
+	.narrowControls {
+		display: flex;
+		gap: 4px;
+		margin: 6px 0 0 -8px;
+	}
+}
+
+/* The page's group of toolbar items: one capsule, as macOS groups them. */
+.toolbarGroup {
+	display: flex;
+	align-items: center;
+	gap: 2px;
+}
+
+/* ---- Windows: the page header is the path, as in Settings, with the
+   command bar under it. ---- */
+
+.windows {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	flex: none;
+	padding: 22px 32px 10px;
+}
+
+.crumbs {
+	display: flex;
+	align-items: baseline;
+	gap: 10px;
+	min-width: 0;
+	font-family: var(--ctd-font-display, var(--ctd-font-ui));
+	font-size: var(--ctd-text-large-title);
+	line-height: var(--ctd-leading-large-title);
+	font-weight: 600;
+}
+
+.crumb {
+	color: var(--ctd-ink-soft);
+	text-decoration: none;
+	white-space: nowrap;
+	cursor: default;
+}
+
+.crumb:hover {
+	color: var(--ctd-ink);
+}
+
+.crumb:focus-visible {
+	outline: 2px solid var(--ctd-focus-ring);
+	outline-offset: 2px;
+	border-radius: 4px;
+}
+
+.crumbSeparator {
+	color: var(--ctd-ink-soft);
+	font-weight: 400;
+}
+
+.windowsTitle {
+	margin: 0;
+	font: inherit;
+	color: var(--ctd-ink);
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.commandRow {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	min-width: 0;
+}
+
+.commandBar {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	flex-wrap: wrap;
+}
+
+.windowsSubtitle {
+	margin-left: auto;
+	font-size: var(--ctd-text-callout);
+	line-height: var(--ctd-leading-callout);
+	color: var(--ctd-ink-soft);
+	white-space: nowrap;
+}

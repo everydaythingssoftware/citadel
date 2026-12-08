@@ -1,17 +1,18 @@
 import { useNavigate } from "@tanstack/react-router";
 import clsx from "clsx";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { PageHeader } from "@/components/organisms/frame/PageHeader";
 import {
 	AlertDialog,
 	Button,
-	Checkbox,
 	ContextMenu,
-	SearchField,
-	Select,
+	type ContextMenuEntry,
+	PullDownButton,
 	Sheet,
 	TextInput,
-	Tooltip,
 } from "@/components/ui";
+import { tidyEntries } from "@/lib/context-menu";
+import { goTo, withoutFilter } from "@/lib/navigation/location";
 import { bookCountStatus } from "@/lib/book-count";
 import {
 	BOOK_PAGE_SIZE,
@@ -40,14 +41,13 @@ import {
 	routeFiltersToShelf,
 } from "@/lib/shelves";
 import { closeBookDetails } from "@/stores/book-selection/store";
+import { librarySearchInput } from "@/stores/library-view/search";
 import {
-	useAuthors,
 	useBookCache,
 	useLibraryActions,
 	useLibraryReady,
 	useLibraryTotal,
 	usePublishers,
-	useSeriesList,
 	useStaleBookSnapshot,
 	useTags,
 } from "@/stores/library/store";
@@ -62,7 +62,6 @@ import {
 } from "@/stores/menu-requests/store";
 import { createSmartShelf } from "@/stores/settings/actions";
 import { useSettings } from "@/stores/settings/store";
-import { F7Bookmark } from "../icons/F7Bookmark";
 import { BookGrid, type BookGridHandle } from "../molecules/BookGrid";
 import { EmptyLibrary, EmptyState } from "../molecules/EmptyState";
 import { BookDetailsDrawer } from "../organisms/BookDrawer";
@@ -128,8 +127,6 @@ export const Books = ({
 	const cache = useBookCache();
 	const staleSnapshot = useStaleBookSnapshot();
 	const libraryTotal = useLibraryTotal();
-	const authors = useAuthors();
-	const seriesList = useSeriesList();
 	const tags = useTags();
 	const publishers = usePublishers();
 
@@ -213,35 +210,18 @@ export const Books = ({
 		void navigate({ to: "/", search: {} });
 	}, [navigate]);
 
-	const authorTokenName =
-		author_id !== undefined
-			? (authors.find((author) => author.id === author_id)?.name ?? "Author")
-			: undefined;
-	const seriesTokenName =
-		series_id !== undefined
-			? (seriesList.find((series) => series.id === series_id)?.name ?? "Series")
-			: undefined;
-	const tagTokenName =
-		tag_id !== undefined
-			? (tags?.find((tag) => tag.id === tag_id)?.name ?? "Tag")
-			: undefined;
-	const publisherTokenName =
-		publisher_id !== undefined
-			? (publishers?.find((publisher) => publisher.id === publisher_id)?.name ??
-				"Publisher")
-			: undefined;
-
 	// Tag and publisher lists load lazily; a deep link straight into a
 	// filtered view still needs the name for its token.
 	useEffect(() => {
 		if (!libraryReady) return;
-		if (tag_id !== undefined && tags === null) {
+		// The Filter menu lists the most used tags.
+		if (tags === null) {
 			void actions.loadTags();
 		}
 		if (publisher_id !== undefined && publishers === null) {
 			void actions.loadPublishers();
 		}
-	}, [libraryReady, tag_id, publisher_id, tags, publishers, actions]);
+	}, [libraryReady, publisher_id, tags, publishers, actions]);
 
 	const details = useBookDetails(books);
 
@@ -256,7 +236,7 @@ export const Books = ({
 	const { selectedCount, isSelected } = useBookSelection();
 	const grid = useBookGridInteraction(books);
 
-	const searchInputRef = useRef<HTMLInputElement>(null);
+	const searchInputRef = librarySearchInput;
 	const gridContainerRef = useRef<HTMLDivElement>(null);
 	// Filled in by the virtualized BookGrid; lets keyboard selection scroll
 	// rows into view even when their cards are not mounted.
@@ -328,94 +308,99 @@ export const Books = ({
 	};
 	const trimmedQuery = query.trim();
 
-	const searchTokens = [
-		...(authorTokenName !== undefined
+	const routeFilters = { author_id, series_id, tag_id, publisher_id };
+	const filtered =
+		hasRouteFilters({ author_id, series_id, tag_id, publisher_id }) ||
+		hideRead ||
+		trimmedQuery.length > 0;
+	const subtitle = filtered
+		? `${total} of ${libraryTotal ?? total} ${(libraryTotal ?? total) === 1 ? "book" : "books"}`
+		: `${total} ${total === 1 ? "book" : "books"}`;
+
+	const sortMenu: ContextMenuEntry[] =
+		series_id !== undefined
 			? [
 					{
-						label: `Author: ${authorTokenName}`,
-						onRemove: onClearDeepLinkFilter,
-						title: "Showing only books by this author",
+						id: "series-order",
+						label: "Series Order",
+						checked: true,
+						onSelect: () => {},
 					},
 				]
-			: []),
-		...(seriesTokenName !== undefined
-			? [
-					{
-						label: `Series: ${seriesTokenName}`,
-						onRemove: onClearDeepLinkFilter,
-						title:
-							"Books are sorted in series order while this filter is active",
-					},
-				]
-			: []),
-		...(tagTokenName !== undefined
-			? [
-					{
-						label: `Tag: ${tagTokenName}`,
-						onRemove: onClearDeepLinkFilter,
-						title: "Showing only books with this tag",
-					},
-				]
-			: []),
-		...(publisherTokenName !== undefined
-			? [
-					{
-						label: `Publisher: ${publisherTokenName}`,
-						onRemove: onClearDeepLinkFilter,
-						title: "Showing only books from this publisher",
-					},
-				]
-			: []),
-	];
+			: (Object.keys(LibraryBookSortOrder) as LibraryBookSortOrderKey[]).map(
+					(key) => ({
+						id: key,
+						label: SORT_LABELS[key],
+						checked: key === sortOrder,
+						onSelect: () => setSortOrder(key),
+					}),
+				);
+
+	const filterMenu = (): ContextMenuEntry[] =>
+		tidyEntries([
+			{
+				id: "unread",
+				label: "Unread Only",
+				checked: hideRead,
+				onSelect: () => setHideRead(!hideRead),
+			},
+			{ type: "separator", id: "tags-start" },
+			...[...(tags ?? [])]
+				.sort((a, b) => b.book_count - a.book_count)
+				.slice(0, 8)
+				.map((tag) => ({
+					id: `tag-${tag.id}`,
+					label: `Tag: ${tag.name}`,
+					checked: tag.id === tag_id,
+					onSelect: () =>
+						void navigate({
+							to: "/",
+							search:
+								tag.id === tag_id
+									? withoutFilter(routeFilters, "tag")
+									: goTo(routeFilters, {
+											kind: "filter",
+											filter: "tag",
+											id: tag.id,
+										}),
+						}),
+				})),
+			{ type: "separator", id: "shelf-start" },
+			{
+				id: "save-shelf",
+				label: "Save as Shelf…",
+				onSelect: () => setShelfSheetOpen(true),
+			},
+		]);
 
 	return (
 		<div className={styles.page} data-owns-scroll>
-			{/*
-			 * Finder-style scope bar above the grid's scroll region. It is a
-			 * size container: the sidebar and window both change the panel's
-			 * width, so its controls reflow on the bar's own width.
-			 */}
-			<div className={styles.scopeBar}>
-				<div className={styles.scopeControls}>
-					<span className={styles.searchWrap}>
-						<SearchField
-							ref={searchInputRef}
-							placeholder={searchTokens.length > 0 ? undefined : "Search"}
-							aria-label="Search book titles and authors"
-							value={query}
-							onChange={(event) => setQuery(event.currentTarget.value)}
-							className={styles.searchInput}
-							tokens={searchTokens.length > 0 ? searchTokens : undefined}
+			<PageHeader
+				subtitle={loading ? undefined : subtitle}
+				controls={
+					<>
+						<PullDownButton
+							label="Sort"
+							menuLabel="Sort by"
+							items={() => sortMenu}
 						/>
-					</span>
-					<Select
-						width={150}
-						aria-label="Sort order"
-						options={(
-							Object.keys(LibraryBookSortOrder) as LibraryBookSortOrderKey[]
-						).map((key) => ({
-							value: key,
-							label: SORT_LABELS[key],
-						}))}
-						value={sortOrder}
-						onChange={(value) => setSortOrder(value as LibraryBookSortOrderKey)}
-						disabled={series_id !== undefined}
-					/>
-					<span className={styles.unreadToggle}>
-						<Checkbox
-							label="Unread only"
-							checked={hideRead}
-							onCheckedChange={setHideRead}
+						<PullDownButton
+							label="Filter"
+							menuLabel="Filter"
+							onOpen={() => {
+								if (tags === null) void actions.loadTags();
+							}}
+							items={() => filterMenu()}
 						/>
-					</span>
-					<SaveAsShelfControl
-						query={query}
-						sortOrder={sortOrder}
-						hideRead={hideRead}
-						routeFilters={{ author_id, series_id, tag_id, publisher_id }}
-					/>
-				</div>
-			</div>
+					</>
+				}
+			/>
+			<SaveAsShelfSheet
+				query={query}
+				sortOrder={sortOrder}
+				hideRead={hideRead}
+				routeFilters={{ author_id, series_id, tag_id, publisher_id }}
+			/>
 			{showGrid ? (
 				// The scroll region is the listbox VoiceOver reads: it keeps focus
 				// while arrows move the cursor (aria-activedescendant), since the
@@ -533,23 +518,22 @@ const DeleteBooksDialogs = () => {
 	);
 };
 
-interface SaveAsShelfControlProps {
+interface SaveAsShelfSheetProps {
 	query: string;
 	sortOrder: LibraryBookSortOrderKey;
 	hideRead: boolean;
 	routeFilters: BookRouteFilters;
 }
 
-const SaveAsShelfControl = ({
+/** Filter > Save as Shelf… and Library > New Shelf… open this sheet. */
+const SaveAsShelfSheet = ({
 	query,
 	sortOrder,
 	hideRead,
 	routeFilters,
-}: SaveAsShelfControlProps) => {
+}: SaveAsShelfSheetProps) => {
 	const applyShelf = useLibraryView((s) => s.applyShelf);
 	const libraryId = useLibrarySelection().activeLibrary?.id;
-	const bookmarkButtonRef = useRef<HTMLButtonElement>(null);
-
 	// Library > New Shelf… opens the same sheet from the menu bar.
 	const isOpen = useMenuRequests((s) => s.shelfSheetOpen);
 	const [name, setName] = useState("");
@@ -593,20 +577,6 @@ const SaveAsShelfControl = ({
 
 	return (
 		<>
-			<Tooltip label="Keep these filters as a shelf in the sidebar">
-				<Button
-					ref={bookmarkButtonRef}
-					variant="subtle"
-					className={styles.shelfButton}
-					onClick={() => setShelfSheetOpen(true)}
-				>
-					<F7Bookmark
-						aria-hidden="true"
-						style={{ fontSize: "var(--ctd-text-body)" }}
-					/>
-					<span className={styles.shelfLabel}>Save as shelf…</span>
-				</Button>
-			</Tooltip>
 			<Sheet
 				open={isOpen}
 				onOpenChange={(open) => {
@@ -615,10 +585,10 @@ const SaveAsShelfControl = ({
 				title="Save as shelf"
 				width={420}
 				onCloseAutoFocus={(event) => {
-					// The sheet has no Dialog.Trigger; return focus to the bookmark
-					// button ourselves.
+					// The sheet has no Dialog.Trigger; return focus to the search
+					// field, which holds what the shelf saves.
 					event.preventDefault();
-					bookmarkButtonRef.current?.focus();
+					librarySearchInput.current?.focus();
 				}}
 			>
 				<div className={styles.shelfForm}>

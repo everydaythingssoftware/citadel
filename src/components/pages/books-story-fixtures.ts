@@ -1,4 +1,10 @@
-import type { LibraryBook, LibraryBookQuery } from "@/bindings";
+import type {
+	LibraryAuthor,
+	LibraryBook,
+	LibraryBookQuery,
+	LibrarySeries,
+	LibraryTag,
+} from "@/bindings";
 import { none, some } from "@/lib/option";
 import { createWebPlatform } from "@/lib/platform/create";
 import { fileManagerNameFor } from "@/lib/platform/file-opener/file-manager-name";
@@ -48,6 +54,14 @@ const AUTHORS = [
 	"Italo Calvino",
 	"Penelope Fitzgerald",
 ];
+const SERIES = ["Collected Novels", "The Emigrants", "Mrs Dalloway's Party"];
+const GENRES = [
+	"Literary Fiction",
+	"Historical Fiction",
+	"Modernism",
+	"Fantasy",
+];
+
 const PALETTES = [
 	["#2f4858", "#f6ae2d"],
 	["#7a2e3a", "#f2d0a4"],
@@ -90,7 +104,7 @@ export const makeStoryBooks = (count: number, local: boolean): LibraryBook[] =>
 					book_count: 1,
 				},
 			],
-			tag_list: ["Fiction", "Classics"],
+			tag_list: ["Fiction", GENRES[index % GENRES.length] ?? "Classics"],
 			description: DESCRIPTION,
 			file_list: local
 				? [
@@ -121,12 +135,52 @@ export const makeStoryBooks = (count: number, local: boolean): LibraryBook[] =>
 				{ id: 2, label: "openlibrary", value: "OL45804W" },
 			],
 			is_read: index % 5 === 3,
-			series: index % 3 === 0 ? "Collected Novels" : null,
+			series:
+				index % 3 === 0 ? (SERIES[(index / 3) % SERIES.length] ?? null) : null,
 			series_index: index % 3 === 0 ? 2 : null,
 			language_list: ["eng"],
 			added_at: "2026-11-10T10:00:00Z",
 		};
 	});
+
+const countBy = (names: string[]): Map<string, number> => {
+	const counts = new Map<string, number>();
+	for (const name of names) counts.set(name, (counts.get(name) ?? 0) + 1);
+	return counts;
+};
+
+/** The library's lists, with book counts, as the store holds them. */
+export const storyLists = (
+	books: LibraryBook[],
+): {
+	authors: LibraryAuthor[];
+	series: LibrarySeries[];
+	tags: LibraryTag[];
+} => {
+	const authorCounts = countBy(
+		books.flatMap((book) => book.author_list.map((author) => author.id)),
+	);
+	const seriesCounts = countBy(books.flatMap((book) => book.series ?? []));
+	const tagCounts = countBy(books.flatMap((book) => book.tag_list));
+	return {
+		authors: AUTHORS.map((name, index) => ({
+			id: `author-${index}`,
+			name,
+			sortable_name: name,
+			book_count: authorCounts.get(`author-${index}`) ?? 0,
+		})),
+		series: [...seriesCounts].map(([name, book_count]) => ({
+			id: SERIES.indexOf(name) + 1,
+			name,
+			book_count,
+		})),
+		tags: [...tagCounts].map(([name, book_count], index) => ({
+			id: index + 1,
+			name,
+			book_count,
+		})),
+	};
+};
 
 /** An in-memory library: pages, search, finished flags and deletes all work. */
 export const fakeStoryLibrary = (
@@ -142,11 +196,25 @@ export const fakeStoryLibrary = (
 			list: async () => ({ uploads: [] }),
 		} as Partial<LocalBookImports> as LocalBookImports,
 		queryBooks: async (query: LibraryBookQuery) => {
+			const lists = storyLists(books);
+			const seriesName = lists.series.find(
+				(series) => series.id === query.series_id,
+			)?.name;
+			const tagName = lists.tags.find((tag) => tag.id === query.tag_id)?.name;
+			const text = query.text?.toLowerCase() ?? "";
 			const matching = shelf.filter(
 				(book) =>
 					(!query.hide_read || !book.is_read) &&
-					(query.text === null ||
-						book.title.toLowerCase().includes(query.text.toLowerCase())),
+					(query.author_id === null ||
+						book.author_list.some((author) => author.id === query.author_id)) &&
+					(query.series_id === null || book.series === seriesName) &&
+					(query.tag_id === null ||
+						(tagName !== undefined && book.tag_list.includes(tagName))) &&
+					(text === "" ||
+						book.title.toLowerCase().includes(text) ||
+						book.author_list.some((author) =>
+							author.name.toLowerCase().includes(text),
+						)),
 			);
 			const offset = query.offset ?? 0;
 			const items =
@@ -159,9 +227,9 @@ export const fakeStoryLibrary = (
 		ensureCoverThumbnails: async () => [],
 		listCoverThumbnails: async () => [],
 		warmCoverThumbnails: async () => [],
-		listAuthors: async () => [],
-		listSeries: async () => [],
-		listTags: async () => [],
+		listAuthors: async () => storyLists(books).authors,
+		listSeries: async () => storyLists(books).series,
+		listTags: async () => storyLists(books).tags,
 		listPublishers: async () => [],
 		updateBook: async (id, update) => {
 			shelf = shelf.map((book) =>

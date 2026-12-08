@@ -74,6 +74,11 @@ On the desktop, never a website in a window.
   Windows gets Ctrl+Y, the Recycle Bin and File Explorer.
   The Mac gets the menu bar, and Settings under ⌘, with no gear in the window.
   A browser keeps its own shortcuts, and a book downloads where the desktop app would open it.
+- Do: give each platform its own frame, chosen once at the root (`src/lib/platform/frame.ts`).
+  The Mac (and every browser) gets a unified toolbar: Back and Forward, the page's labelled pull-downs and the search field, with a large title whose parent is a link above it.
+  Windows gets its own title bar (Back, the search box in the middle, the caption buttons), a navigation pane and a breadcrumb header with a command bar.
+  Places, filters and history are the same in both (`src/lib/navigation/location.ts`); pages describe their header and controls once (`PageHeader`) and the frame presents them.
+  A development build shows the other frame after `localStorage.setItem("citadel.frame", "windows")` and a reload.
 - Do: decide by what the platform can do.
   A feature that may be missing is `Option`-typed (`platform.menu`, `fileOpener.quickLook`).
 - Do: use the platform's standard keyboard shortcuts, and define each one once, in the menu bar's table (`MENU_ACCELERATORS`).

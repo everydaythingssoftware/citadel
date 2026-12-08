@@ -126,7 +126,16 @@ export const useSidebarNavigation = () => {
 		routeFilters,
 		shelves,
 		/** The item showing, by display position, or -1; ⌃Tab steps from it. */
-		activePosition: activeSidebarPosition({ pathname, openShelfIndex }),
+		activePosition: activeSidebarPosition({
+			pathname,
+			openShelfIndex,
+			place:
+				routeFilters.author_id !== undefined
+					? "author"
+					: routeFilters.series_id !== undefined
+						? "series"
+						: null,
+		}),
 	};
 };
 

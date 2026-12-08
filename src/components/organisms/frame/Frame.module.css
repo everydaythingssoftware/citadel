@@ -1,0 +1,201 @@
+/* ===================== Mac toolbar ===================== */
+
+.toolbarLeading,
+.toolbarTrailing,
+.titleLeading,
+.titleCentre,
+.titleTrailing {
+	display: flex;
+	align-items: center;
+	height: 100%;
+	min-width: 0;
+}
+
+.toolbarLeading {
+	gap: 10px;
+	flex: none;
+}
+
+.toolbarTrailing {
+	gap: 10px;
+	flex: 1;
+	justify-content: flex-end;
+}
+
+/* Back and Forward as one control, as Safari and Finder draw them. */
+.historyGroup {
+	display: flex;
+	height: calc(var(--ctd-control-height) + 4px);
+	border-radius: 999px;
+	background: var(--ctd-chrome-control-bg);
+	box-shadow: var(--ctd-chrome-control-shadow);
+}
+
+.historyButton {
+	appearance: none;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 30px;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	background: transparent;
+	color: var(--ctd-ink);
+	cursor: default;
+}
+
+.historyButton:first-child {
+	border-radius: 999px 0 0 999px;
+	padding-left: 3px;
+}
+
+.historyButton:last-child {
+	border-radius: 0 999px 999px 0;
+	padding-right: 3px;
+}
+
+.historyButton:disabled {
+	color: var(--ctd-ink-soft);
+	opacity: 0.5;
+}
+
+.historyButton:focus-visible {
+	outline: 2px solid var(--ctd-focus-ring);
+	outline-offset: -2px;
+}
+
+/* The page's controls: labelled pull-downs grouped in one capsule. */
+.toolbarItems {
+	display: flex;
+	align-items: center;
+	min-width: 0;
+}
+
+.toolbarItems:not(:empty) {
+	height: calc(var(--ctd-control-height) + 4px);
+	padding: 0 3px;
+	border-radius: 999px;
+	background: var(--ctd-chrome-control-bg);
+	box-shadow: var(--ctd-chrome-control-shadow);
+}
+
+.toolbarItems :global(button[aria-haspopup="menu"]) {
+	border-radius: 999px;
+}
+
+.toolbarItems :global(button[aria-haspopup="menu"]:hover),
+.toolbarItems :global(button[aria-haspopup="menu"][data-open]) {
+	background: var(--ctd-nav-hover-bg);
+}
+
+.macSearch {
+	flex: 0 1 340px;
+}
+
+.macSearch :global(input),
+.windowsSearch :global(input) {
+	min-width: 60px;
+}
+
+@media (max-width: 47.99em) {
+	.toolbarItems:not(:empty) {
+		display: none;
+	}
+}
+
+/* ===================== Windows title bar ===================== */
+
+.titleLeading {
+	flex: 1 1 0;
+	gap: 4px;
+}
+
+.titleCentre {
+	flex: 0 1 460px;
+	justify-content: center;
+}
+
+.titleTrailing {
+	flex: 1 1 0;
+	justify-content: flex-end;
+	gap: 8px;
+	align-self: stretch;
+}
+
+.titleBack {
+	appearance: none;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 40px;
+	height: 32px;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	border-radius: 4px;
+	background: transparent;
+	color: var(--ctd-ink);
+	cursor: default;
+}
+
+.titleBack:hover:not(:disabled) {
+	background: var(--ctd-nav-hover-bg);
+}
+
+.titleBack:disabled {
+	opacity: 0.4;
+}
+
+.titleBack:focus-visible {
+	outline: 2px solid var(--ctd-focus-ring);
+	outline-offset: -2px;
+}
+
+.appMark {
+	flex: none;
+	width: 16px;
+	height: 16px;
+	margin: 0 8px 0 6px;
+	border-radius: 4px;
+	background: var(--ctd-ink);
+}
+
+.appName {
+	font-size: var(--ctd-text-callout);
+	line-height: var(--ctd-leading-callout);
+	white-space: nowrap;
+}
+
+.windowsSearch {
+	flex: 1;
+}
+
+.captionButtons {
+	display: flex;
+	align-self: stretch;
+	margin-right: -16px;
+}
+
+.captionButton {
+	appearance: none;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 46px;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	background: transparent;
+	color: var(--ctd-ink);
+	cursor: default;
+}
+
+.captionButton:hover {
+	background: oklch(from var(--ctd-ink) l c h / 0.07);
+}
+
+.captionButton[data-close]:hover {
+	background: #c42b1c;
+	color: #ffffff;
+}

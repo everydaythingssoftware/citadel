@@ -1,9 +1,10 @@
 import { Link } from "@tanstack/react-router";
 import clsx from "clsx";
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 
-import { SearchField } from "@/components/ui";
+import { PageHeader } from "@/components/organisms/frame/PageHeader";
 import { useVirtualListRows } from "@/lib/hooks/use-virtual-list-rows";
+import { type ListSection, useListSearch } from "@/stores/library-view/search";
 import styles from "./NamedCountList.module.css";
 
 /** A named library entity with its linked-book count. */
@@ -23,10 +24,11 @@ interface NamedCountListProps<T extends NamedCount> {
 	/** Rows, already sorted by name. */
 	items: T[];
 	/**
-	 * Names the page's `data-{kind}-header` / `data-{kind}-footer` hooks,
-	 * which the list regression tooling (tools/testing) looks for.
+	 * Which list this is: its search term in the window's search field, and
+	 * the page's `data-{kind}-header` / `data-{kind}-footer` hooks, which
+	 * the list regression tooling (tools/testing) looks for.
 	 */
-	kind: string;
+	kind: ListSection;
 	/** Singular and plural nouns, e.g. ["tag", "tags"]. */
 	noun: readonly [one: string, many: string];
 	/** Where a row links to: the library filtered by this entry. */
@@ -44,7 +46,7 @@ export const NamedCountList = <T extends NamedCount>({
 	noun,
 	toSearch,
 }: NamedCountListProps<T>) => {
-	const [searchTerm, setSearchTerm] = useState("");
+	const searchTerm = useListSearch((s) => s.terms[kind]);
 	const [one, many] = noun;
 
 	const filteredItems = useMemo(() => {
@@ -56,15 +58,7 @@ export const NamedCountList = <T extends NamedCount>({
 
 	return (
 		<div className={styles.page}>
-			<div className={styles.filterBar}>
-				<SearchField
-					placeholder={`Search ${many}`}
-					aria-label={`Search ${many}`}
-					value={searchTerm}
-					onChange={(event) => setSearchTerm(event.currentTarget.value)}
-					className={styles.searchInput}
-				/>
-			</div>
+			<PageHeader subtitle={`${items.length} ${countNoun(items.length)}`} />
 
 			<div
 				{...{ [`data-${kind}-header`]: "" }}

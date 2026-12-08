@@ -48,7 +48,7 @@ export const SearchField = forwardRef<HTMLInputElement, SearchFieldProps>(
 					{token.label}
 					<button
 						type="button"
-						aria-label={`Remove filter ${token.label}`}
+						aria-label={`Remove ${token.label}`}
 						className={styles.tokenRemove}
 						onClick={token.onRemove}
 					>

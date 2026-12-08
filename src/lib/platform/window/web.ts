@@ -11,6 +11,7 @@ export const createWebWindow = (): WindowAdapter => ({
 	hideOnClose: async () => () => {},
 	onFileDrag: async () => () => {},
 	startDrag: none(),
+	captionButtons: none(),
 	onActiveChange: async (handler) => {
 		const onFocus = () => handler(true);
 		const onBlur = () => handler(false);
