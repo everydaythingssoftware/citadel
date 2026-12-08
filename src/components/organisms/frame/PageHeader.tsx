@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { FluentAdd } from "@/components/icons/FluentGlyphs";
 import { AddBookButton } from "@/components/organisms/AddBook";
 import { FRAME } from "@/lib/platform/frame";
 import { useFrameSlots } from "./FrameContext";
@@ -76,7 +77,7 @@ const WindowsPageHeader = ({ subtitle, controls }: PageHeaderProps) => {
 			</nav>
 			<div className={styles.commandRow}>
 				<div className={styles.commandBar}>
-					<AddBookButton className={styles.command} />
+					<AddBookButton className={styles.command} glyph={<FluentAdd />} />
 					{controls}
 				</div>
 				{subtitle !== undefined && (

@@ -15,7 +15,17 @@ interface LibrarySearchProps {
 export const LibrarySearch = ({ search, className }: LibrarySearchProps) => {
 	const expanded = search.groups.length > 0;
 	return (
-		<div className={clsx(styles.root, className)}>
+		// Focus events bubble from the input and the tokens' buttons: the
+		// field counts as focused while either holds it.
+		// biome-ignore lint/a11y/noStaticElementInteractions: listens only, no action
+		<div
+			className={clsx(styles.root, className)}
+			onFocus={() => search.onFocusWithin(true)}
+			onBlur={(event) => {
+				if (!event.currentTarget.contains(event.relatedTarget))
+					search.onFocusWithin(false);
+			}}
+		>
 			<SearchField
 				ref={search.inputRef}
 				className={styles.field}

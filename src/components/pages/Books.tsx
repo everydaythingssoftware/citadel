@@ -1,7 +1,7 @@
 import { useNavigate } from "@tanstack/react-router";
 import clsx from "clsx";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { FilterGlyph, SortGlyph } from "@/components/icons/CommandGlyphs";
+import { FluentArrowSort, FluentFilter } from "@/components/icons/FluentGlyphs";
 import { PageHeader } from "@/components/organisms/frame/PageHeader";
 import {
 	AlertDialog,
@@ -374,13 +374,13 @@ export const Books = ({
 					<>
 						<PullDownButton
 							label="Sort"
-							icon={<SortGlyph />}
+							icon={<FluentArrowSort />}
 							menuLabel="Sort by"
 							items={() => sortMenu}
 						/>
 						<PullDownButton
 							label="Filter"
-							icon={<FilterGlyph />}
+							icon={<FluentFilter />}
 							menuLabel="Filter"
 							active={
 								hideRead || tag_id !== undefined || publisher_id !== undefined

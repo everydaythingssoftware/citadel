@@ -1,7 +1,7 @@
 /* The layout supplies bounds; the surface always hugs the complete artwork. */
 :where(.cover),
 :global(button):has(> .cover) {
-	--cover-radius: 2px;
+	--cover-radius: var(--ctd-cover-radius);
 }
 :where(.cover) {
 	position: relative;

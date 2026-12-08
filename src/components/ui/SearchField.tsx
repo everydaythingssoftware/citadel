@@ -59,6 +59,8 @@ export const SearchField = forwardRef<HTMLInputElement, SearchFieldProps>(
 						type="button"
 						aria-label={`Remove ${token.label}`}
 						className={styles.tokenRemove}
+						// A click leaves focus in the field, where typing goes on.
+						onMouseDown={(event) => event.preventDefault()}
 						onClick={token.onRemove}
 					>
 						<svg

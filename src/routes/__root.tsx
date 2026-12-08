@@ -13,7 +13,7 @@ import {
 	useMemo,
 	useState,
 } from "react";
-import { HamburgerGlyph } from "@/components/icons/CommandGlyphs";
+import { FluentNavigation } from "@/components/icons/FluentGlyphs";
 import { NavigationProgress } from "@/components/atoms/NavigationProgress";
 import { F7SidebarLeft } from "@/components/icons/F7SidebarLeft";
 import { BookUploads } from "@/components/organisms/BookUploads";
@@ -145,7 +145,7 @@ const Root = () => {
 								<SidebarToggle
 									open={desktopOpened}
 									className={classes.windowsToggle}
-									glyph={<HamburgerGlyph />}
+									glyph={<FluentNavigation />}
 									onToggle={toggleSidebar}
 								/>
 							}

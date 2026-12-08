@@ -9,7 +9,7 @@ import {
 } from "react";
 
 import type { AuthorUpdate, LibraryAuthor } from "@/bindings";
-import { FilterGlyph, SortGlyph } from "@/components/icons/CommandGlyphs";
+import { FluentArrowSort, FluentFilter } from "@/components/icons/FluentGlyphs";
 import { PageHeader } from "@/components/organisms/frame/PageHeader";
 import {
 	AlertDialog,
@@ -190,7 +190,7 @@ export const Authors = () => {
 					<>
 						<PullDownButton
 							label="Sort"
-							icon={<SortGlyph />}
+							icon={<FluentArrowSort />}
 							menuLabel="Sort by"
 							items={() =>
 								sortOrderOptions.map((option) => ({
@@ -203,7 +203,7 @@ export const Authors = () => {
 						/>
 						<PullDownButton
 							label="Filter"
-							icon={<FilterGlyph />}
+							icon={<FluentFilter />}
 							menuLabel="Filter"
 							items={() => [
 								{

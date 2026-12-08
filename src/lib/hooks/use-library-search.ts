@@ -62,6 +62,8 @@ export interface LibrarySearchModel {
 	onChange: (event: ChangeEvent<HTMLInputElement>) => void;
 	onFocus: () => void;
 	onBlur: () => void;
+	/** Focus entered or left the field as a whole (input and tokens). */
+	onFocusWithin: (inside: boolean) => void;
 	onKeyDown: (event: KeyboardEvent<HTMLInputElement>) => void;
 }
 
@@ -101,6 +103,7 @@ export const useLibrarySearch = (): LibrarySearchModel => {
 	);
 
 	const [open, setOpen] = useState(false);
+	const [focused, setFocused] = useState(false);
 	const [highlight, setHighlight] = useState<number | null>(null);
 
 	const suggestionGroups = useMemo<SuggestionGroup[]>(
@@ -135,16 +138,20 @@ export const useLibrarySearch = (): LibrarySearchModel => {
 	}));
 
 	const tokens: SearchFieldToken[] = onLibrary
-		? locationTokens(route, names).map((token) => ({
-				label: token.label,
-				scope: token.scope,
-				text: token.text,
-				title:
-					token.kind === "place"
-						? "Remove to search the whole library, keeping the filters"
-						: undefined,
-				onRemove: () => void navigate({ to: "/", search: token.without }),
-			}))
+		? locationTokens(route, names)
+				// The title and Back already name the place: it joins the field
+				// as the search's scope only while searching, as Finder's does.
+				.filter((token) => token.kind !== "place" || focused || value !== "")
+				.map((token) => ({
+					label: token.label,
+					scope: token.scope,
+					text: token.text,
+					title:
+						token.kind === "place"
+							? "Remove to search the whole library, keeping the filters"
+							: undefined,
+					onRemove: () => void navigate({ to: "/", search: token.without }),
+				}))
 		: [];
 
 	const onChange = (event: ChangeEvent<HTMLInputElement>) => {
@@ -215,5 +222,6 @@ export const useLibrarySearch = (): LibrarySearchModel => {
 			setHighlight(null);
 		},
 		onKeyDown,
+		onFocusWithin: setFocused,
 	};
 };

@@ -6,6 +6,7 @@ import type { HistoryButtons } from "@/lib/hooks/use-history-buttons";
 import type { LibrarySearchModel } from "@/lib/hooks/use-library-search";
 import type { Option } from "@/lib/option";
 import type { CaptionButtons } from "@/lib/platform/types";
+import { FluentArrowLeft } from "@/components/icons/FluentGlyphs";
 import appIcon from "@/assets/app-icon-32.png";
 import styles from "./Frame.module.css";
 import { LibrarySearch } from "./LibrarySearch";
@@ -128,21 +129,7 @@ export const WindowsTitleBar = ({
 					disabled={!history.canGoBack}
 					onClick={history.back}
 				>
-					<svg
-						width="16"
-						height="16"
-						viewBox="0 0 16 16"
-						fill="none"
-						aria-hidden="true"
-					>
-						<path
-							d="M13 8H3M7.5 3.5 3 8l4.5 4.5"
-							stroke="currentColor"
-							strokeWidth="1.2"
-							strokeLinecap="round"
-							strokeLinejoin="round"
-						/>
-					</svg>
+					<FluentArrowLeft />
 				</button>
 			</Tooltip>
 			{sidebarToggle}

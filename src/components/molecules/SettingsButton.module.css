@@ -10,3 +10,22 @@
 .label {
 	display: none;
 }
+
+/* The gear in the frame's own icon set: Fluent on Windows. */
+.macGlyph,
+.windowsGlyph {
+	display: flex;
+}
+
+.windowsGlyph,
+:global([data-frame="windows"]) .macGlyph {
+	display: none;
+}
+
+:global([data-frame="windows"]) .windowsGlyph {
+	display: flex;
+}
+
+:global([data-frame="windows"]) .label {
+	display: inline;
+}

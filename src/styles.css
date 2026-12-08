@@ -74,6 +74,8 @@
 	--ctd-danger-border: oklch(from var(--pal-red) calc(l - 0.06) c h);
 	/* Red for words: dark enough to read on grey, light enough in dark mode. */
 	--ctd-danger-ink: oklch(47% 0.17 25);
+	/* A cover's corner: Books rounds them a little. */
+	--ctd-cover-radius: 3px;
 	/* Cover contour and contact shadows. */
 	--ctd-cover-shadow:
 		0 0 0 0.5px rgb(0 0 0 / 0.14), 0 0 1.5px rgb(0 0 0 / 0.12), 0 1px 2px rgb(
@@ -262,7 +264,7 @@
 	--ctd-danger-border: oklch(from var(--pal-red) calc(l - 0.07) c h);
 	--ctd-danger-ink: oklch(78% 0.13 22);
 	--ctd-cover-shadow:
-		0 0 0 0.5px rgb(255 255 255 / 0.12), 0 1px 2px rgb(0 0 0 / 0.3),
+		0 0 0 0.5px rgb(255 255 255 / 0.18), 0 1px 2px rgb(0 0 0 / 0.3),
 		0 8px 18px rgb(0 0 0 / 0.5), 0 10px 8px -8px rgb(0 0 0 / 0.6);
 	--ctd-cover-overlay: #12161a;
 	--ctd-cover-title: oklch(98% 0.003 280);
@@ -487,6 +489,9 @@
 	--ctd-leading-footnote: calc(16 / 12);
 	--ctd-leading-caption-1: calc(16 / 12);
 	--ctd-leading-caption-2: calc(16 / 12);
+
+	/* Photos rounds thumbnails to the control corner. */
+	--ctd-cover-radius: 4px;
 
 	/* MenuFlyout: 32px items in an 8px-round flyout, a quiet grey highlight. */
 	--ctd-menu-radius: 8px;
