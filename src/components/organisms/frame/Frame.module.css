@@ -107,14 +107,14 @@
 }
 
 /* The search field is a toolbar item too: the same capsule, not a well. */
+/* One width in every state: toolbar items never move under the pointer. */
 .macSearch {
-	flex: 0 1 240px;
-	transition: flex-basis 200ms ease;
+	flex: 0 1 320px;
+	min-width: 0;
 }
 
-/* Room for the tokens and a few letters after them. */
-.macSearch[data-tokens] {
-	flex-basis: 400px;
+.macSearch > :global(span) {
+	overflow: hidden;
 }
 
 .macSearch > :global(span) {

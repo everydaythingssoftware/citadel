@@ -44,3 +44,8 @@
 :global([data-frame="windows"]) .icon {
 	display: inline-flex;
 }
+
+/* A filter is on: lit, as Mail's filter button stays while it filters. */
+.button[data-active] {
+	background: oklch(from var(--ctd-ink) l c h / 0.08);
+}

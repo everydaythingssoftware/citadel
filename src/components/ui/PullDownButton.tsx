@@ -15,6 +15,8 @@ export interface PullDownButtonProps {
 	items: () => ContextMenuEntry[];
 	/** Called as the menu opens: a chance to load what it lists. */
 	onOpen?: () => void;
+	/** Something it sets is on (a filter applied): the button stays lit. */
+	active?: boolean;
 	className?: string;
 }
 
@@ -28,6 +30,7 @@ export const PullDownButton = ({
 	menuLabel,
 	items,
 	onOpen,
+	active = false,
 	className,
 }: PullDownButtonProps) => {
 	const buttonRef = useRef<HTMLButtonElement>(null);
@@ -52,6 +55,7 @@ export const PullDownButton = ({
 				aria-haspopup="menu"
 				aria-expanded={menu !== null}
 				data-open={menu !== null || undefined}
+				data-active={active || undefined}
 				onPointerDown={(event) => {
 					// Opens on press, as a menu does, not on release.
 					if (event.button !== 0 || menu !== null) return;

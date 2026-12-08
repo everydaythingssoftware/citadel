@@ -4,8 +4,21 @@
 .mac {
 	display: flex;
 	flex-direction: column;
+	justify-content: flex-end;
 	gap: 1px;
 	flex: none;
+	/* Room for the parent link whether or not there is one, so the title
+	   and the content under it hold still between pages. */
+	min-height: calc(
+		18px +
+		var(--ctd-text-body) *
+		var(--ctd-leading-body) +
+		1px +
+		var(--ctd-text-large-title) *
+		var(--ctd-leading-large-title) +
+		6px
+	);
+	box-sizing: border-box;
 	padding: 18px var(--ctd-content-inset, 24px) 6px;
 }
 
@@ -138,7 +151,6 @@
 	align-items: center;
 	gap: 2px;
 	flex-wrap: wrap;
-	margin-right: -10px;
 }
 
 /* Command bar buttons: flat until hovered, a glyph then the label. */

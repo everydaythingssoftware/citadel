@@ -15,10 +15,7 @@ interface LibrarySearchProps {
 export const LibrarySearch = ({ search, className }: LibrarySearchProps) => {
 	const expanded = search.groups.length > 0;
 	return (
-		<div
-			className={clsx(styles.root, className)}
-			data-tokens={search.tokens.length > 0 || undefined}
-		>
+		<div className={clsx(styles.root, className)}>
 			<SearchField
 				ref={search.inputRef}
 				className={styles.field}

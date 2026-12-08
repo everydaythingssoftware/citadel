@@ -382,6 +382,9 @@ export const Books = ({
 							label="Filter"
 							icon={<FilterGlyph />}
 							menuLabel="Filter"
+							active={
+								hideRead || tag_id !== undefined || publisher_id !== undefined
+							}
 							onOpen={() => {
 								if (tags === null) void actions.loadTags();
 							}}
