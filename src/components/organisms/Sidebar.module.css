@@ -219,3 +219,21 @@
 :global([data-frame="windows"]) .sectionLabel {
 	padding: 8px 12px 4px;
 }
+
+/* NavigationView ends its pane in a Settings row, gear and label. */
+:global([data-frame="windows"]) .settingsButton {
+	flex: 1;
+	justify-content: flex-start;
+	gap: 14px;
+	width: auto;
+	height: 36px;
+	margin-left: 0;
+	padding: 0 12px 0 14px;
+	border-radius: 4px;
+	font-size: var(--ctd-text-headline);
+	line-height: var(--ctd-leading-headline);
+}
+
+:global([data-frame="windows"]) .settingsButton > span {
+	display: inline;
+}

@@ -29,6 +29,8 @@ export const SettingsButton = ({
 		>
 			{/* F7Gear hardcodes width/height 56; size it to fit the button. */}
 			<F7Gear width={16} height={16} />
+			{/* Shown where the pane ends in a Settings row (Windows). */}
+			<span className={styles.label}>Settings</span>
 		</IconButton>
 	</Tooltip>
 );

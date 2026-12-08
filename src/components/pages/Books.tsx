@@ -1,6 +1,7 @@
 import { useNavigate } from "@tanstack/react-router";
 import clsx from "clsx";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { FilterGlyph, SortGlyph } from "@/components/icons/CommandGlyphs";
 import { PageHeader } from "@/components/organisms/frame/PageHeader";
 import {
 	AlertDialog,
@@ -309,14 +310,6 @@ export const Books = ({
 	const trimmedQuery = query.trim();
 
 	const routeFilters = { author_id, series_id, tag_id, publisher_id };
-	const filtered =
-		hasRouteFilters({ author_id, series_id, tag_id, publisher_id }) ||
-		hideRead ||
-		trimmedQuery.length > 0;
-	const subtitle = filtered
-		? `${total} of ${libraryTotal ?? total} ${(libraryTotal ?? total) === 1 ? "book" : "books"}`
-		: `${total} ${total === 1 ? "book" : "books"}`;
-
 	const sortMenu: ContextMenuEntry[] =
 		series_id !== undefined
 			? [
@@ -376,16 +369,17 @@ export const Books = ({
 	return (
 		<div className={styles.page} data-owns-scroll>
 			<PageHeader
-				subtitle={loading ? undefined : subtitle}
 				controls={
 					<>
 						<PullDownButton
 							label="Sort"
+							icon={<SortGlyph />}
 							menuLabel="Sort by"
 							items={() => sortMenu}
 						/>
 						<PullDownButton
 							label="Filter"
+							icon={<FilterGlyph />}
 							menuLabel="Filter"
 							onOpen={() => {
 								if (tags === null) void actions.loadTags();

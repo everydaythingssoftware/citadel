@@ -58,7 +58,7 @@ export const NamedCountList = <T extends NamedCount>({
 
 	return (
 		<div className={styles.page}>
-			<PageHeader subtitle={`${items.length} ${countNoun(items.length)}`} />
+			<PageHeader />
 
 			<div
 				{...{ [`data-${kind}-header`]: "" }}

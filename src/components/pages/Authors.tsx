@@ -9,6 +9,7 @@ import {
 } from "react";
 
 import type { AuthorUpdate, LibraryAuthor } from "@/bindings";
+import { FilterGlyph, SortGlyph } from "@/components/icons/CommandGlyphs";
 import { PageHeader } from "@/components/organisms/frame/PageHeader";
 import {
 	AlertDialog,
@@ -185,11 +186,11 @@ export const Authors = () => {
 				</div>
 			)}
 			<PageHeader
-				subtitle={`${authors.length} ${authorNoun(authors.length)}`}
 				controls={
 					<>
 						<PullDownButton
 							label="Sort"
+							icon={<SortGlyph />}
 							menuLabel="Sort by"
 							items={() =>
 								sortOrderOptions.map((option) => ({
@@ -202,6 +203,7 @@ export const Authors = () => {
 						/>
 						<PullDownButton
 							label="Filter"
+							icon={<FilterGlyph />}
 							menuLabel="Filter"
 							items={() => [
 								{

@@ -7,6 +7,8 @@ import styles from "./PullDownButton.module.css";
 export interface PullDownButtonProps {
 	/** Says what the menu sets, e.g. "Sort" or "Group by Series". */
 	label: ReactNode;
+	/** A glyph before the label, where the frame shows one (Windows). */
+	icon?: ReactNode;
 	/** The menu's accessible name. */
 	menuLabel: string;
 	/** Read when the menu opens, so it shows the current state. */
@@ -22,6 +24,7 @@ export interface PullDownButtonProps {
  */
 export const PullDownButton = ({
 	label,
+	icon,
 	menuLabel,
 	items,
 	onOpen,
@@ -66,6 +69,11 @@ export const PullDownButton = ({
 					}
 				}}
 			>
+				{icon !== undefined && (
+					<span className={styles.icon} aria-hidden="true">
+						{icon}
+					</span>
+				)}
 				<span className={styles.label}>{label}</span>
 				<svg
 					className={styles.chevron}

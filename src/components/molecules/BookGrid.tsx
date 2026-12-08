@@ -22,6 +22,7 @@ import {
 } from "@/lib/grid-virtual";
 import { bookDomId } from "@/lib/hooks/use-book-grid-interaction";
 import { useBookGridLayout } from "@/lib/hooks/use-book-grid-layout";
+import { useContentInset } from "@/lib/hooks/use-content-inset";
 import {
 	type BookActions,
 	useBookInteractions,
@@ -111,6 +112,7 @@ export const BookGrid = ({
 		onWillRelayout: () => noteAnchorRef.current?.(),
 	});
 	const { columns, cellWidth } = layout;
+	useContentInset(wrapperRef, layout.blockWidth);
 
 	// Exact row heights up front: a row is as tall as its tallest cover, and
 	// cover aspect ratios are known before mount (the thumbnail index loads

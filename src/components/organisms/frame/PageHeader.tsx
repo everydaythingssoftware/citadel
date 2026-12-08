@@ -76,7 +76,7 @@ const WindowsPageHeader = ({ subtitle, controls }: PageHeaderProps) => {
 			</nav>
 			<div className={styles.commandRow}>
 				<div className={styles.commandBar}>
-					<AddBookButton />
+					<AddBookButton className={styles.command} />
 					{controls}
 				</div>
 				{subtitle !== undefined && (

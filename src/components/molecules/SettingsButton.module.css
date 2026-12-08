@@ -6,3 +6,7 @@
 	background-color: var(--ctd-nav-active-bg);
 	color: var(--ctd-nav-active-text);
 }
+
+.label {
+	display: none;
+}

@@ -6,6 +6,7 @@ import type { HistoryButtons } from "@/lib/hooks/use-history-buttons";
 import type { LibrarySearchModel } from "@/lib/hooks/use-library-search";
 import type { Option } from "@/lib/option";
 import type { CaptionButtons } from "@/lib/platform/types";
+import appIcon from "@/assets/app-icon-32.png";
 import styles from "./Frame.module.css";
 import { LibrarySearch } from "./LibrarySearch";
 
@@ -90,7 +91,7 @@ export const MacToolbar = ({
 					</button>
 				</Tooltip>
 			</div>
-			<AddBookButton />
+			<AddBookButton className={styles.macItem} />
 			<UploadToolbarStatus />
 		</div>
 		<div className={styles.toolbarTrailing} data-tauri-drag-region>
@@ -145,7 +146,7 @@ export const WindowsTitleBar = ({
 				</button>
 			</Tooltip>
 			{sidebarToggle}
-			<span className={styles.appMark} aria-hidden="true" />
+			<img className={styles.appMark} src={appIcon} alt="" />
 			<span className={styles.appName} data-tauri-drag-region>
 				Citadel
 			</span>

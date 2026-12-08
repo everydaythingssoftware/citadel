@@ -5,7 +5,14 @@ import {
 	useRouterState,
 } from "@tanstack/react-router";
 import clsx from "clsx";
-import { type CSSProperties, useCallback, useMemo, useState } from "react";
+import {
+	type CSSProperties,
+	type ReactNode,
+	useCallback,
+	useMemo,
+	useState,
+} from "react";
+import { HamburgerGlyph } from "@/components/icons/CommandGlyphs";
 import { NavigationProgress } from "@/components/atoms/NavigationProgress";
 import { F7SidebarLeft } from "@/components/icons/F7SidebarLeft";
 import { BookUploads } from "@/components/organisms/BookUploads";
@@ -40,9 +47,16 @@ interface SidebarToggleProps {
 	open: boolean;
 	onToggle: () => void;
 	className?: string;
+	/** Windows draws the pane's toggle as a hamburger, as NavigationView does. */
+	glyph?: ReactNode;
 }
 
-const SidebarToggle = ({ open, onToggle, className }: SidebarToggleProps) => {
+const SidebarToggle = ({
+	open,
+	onToggle,
+	className,
+	glyph = <F7SidebarLeft aria-hidden="true" />,
+}: SidebarToggleProps) => {
 	const label = open ? "Hide sidebar" : "Show sidebar";
 	return (
 		<Tooltip label={label}>
@@ -52,7 +66,7 @@ const SidebarToggle = ({ open, onToggle, className }: SidebarToggleProps) => {
 				className={clsx(classes.sidebarToggle, className)}
 				onClick={onToggle}
 			>
-				<F7SidebarLeft aria-hidden="true" />
+				{glyph}
 			</IconButton>
 		</Tooltip>
 	);
@@ -126,6 +140,7 @@ const Root = () => {
 								<SidebarToggle
 									open={desktopOpened}
 									className={classes.windowsToggle}
+									glyph={<HamburgerGlyph />}
 									onToggle={toggleSidebar}
 								/>
 							}

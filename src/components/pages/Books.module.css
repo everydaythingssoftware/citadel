@@ -88,6 +88,14 @@
 	border-top: 1px solid var(--ctd-border);
 }
 
+/* Explorer's status bar: the count at the leading edge, on the layer. */
+:global([data-frame="windows"]) .footer {
+	justify-content: flex-start;
+	padding-inline: var(--ctd-content-inset, 16px);
+	background-color: transparent;
+	border-top: 0;
+}
+
 .footerText {
 	font-size: var(--ctd-text-callout);
 	color: var(--ctd-ink-soft);

@@ -1,7 +1,13 @@
-import { Button } from "@/components/ui";
+import clsx from "clsx";
 import { useAddBook } from "@/lib/hooks/use-add-book";
+import styles from "./AddBook.module.css";
 
-export const AddBookButton = () => {
+interface AddBookButtonProps {
+	/** The frame's item style: a toolbar item on the Mac, a command on Windows. */
+	className?: string;
+}
+
+export const AddBookButton = ({ className }: AddBookButtonProps) => {
 	const { startAddBook, canAddBook } = useAddBook();
 
 	if (!canAddBook) {
@@ -9,8 +15,13 @@ export const AddBookButton = () => {
 	}
 
 	return (
-		<Button variant="default" aria-label="Add Book" onClick={startAddBook}>
+		<button
+			type="button"
+			className={clsx(styles.addBook, className)}
+			onClick={startAddBook}
+		>
 			<svg
+				className={styles.glyph}
 				width="13"
 				height="13"
 				viewBox="0 0 15 15"
@@ -25,6 +36,6 @@ export const AddBookButton = () => {
 				/>
 			</svg>
 			Add Book…
-		</Button>
+		</button>
 	);
 };

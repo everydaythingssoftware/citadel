@@ -11,24 +11,35 @@
 	min-width: 0;
 }
 
+/*
+ * Every toolbar item is the same capsule, as macOS 26 draws them: one
+ * height, one material, one hairline. Items that belong together (Back and
+ * Forward; the page's pull-downs) share a capsule.
+ */
 .toolbarLeading {
-	gap: 10px;
+	gap: 8px;
 	flex: none;
 }
 
 .toolbarTrailing {
-	gap: 10px;
+	gap: 8px;
 	flex: 1;
 	justify-content: flex-end;
 }
 
-/* Back and Forward as one control, as Safari and Finder draw them. */
-.historyGroup {
-	display: flex;
-	height: calc(var(--ctd-control-height) + 4px);
+.historyGroup,
+.macItem,
+.toolbarItems:not(:empty) {
+	height: 28px;
 	border-radius: 999px;
 	background: var(--ctd-chrome-control-bg);
-	box-shadow: var(--ctd-chrome-control-shadow);
+	box-shadow:
+		0 0 0 0.5px oklch(from var(--ctd-ink) l c h / 0.1),
+		0 1px 2px oklch(0% 0 0 / 0.06);
+}
+
+.historyGroup {
+	display: flex;
 }
 
 .historyButton {
@@ -36,7 +47,7 @@
 	display: flex;
 	align-items: center;
 	justify-content: center;
-	width: 30px;
+	width: 32px;
 	margin: 0;
 	padding: 0;
 	border: 0;
@@ -47,17 +58,21 @@
 
 .historyButton:first-child {
 	border-radius: 999px 0 0 999px;
-	padding-left: 3px;
+	padding-left: 4px;
 }
 
 .historyButton:last-child {
 	border-radius: 0 999px 999px 0;
-	padding-right: 3px;
+	padding-right: 4px;
+}
+
+.historyButton:hover:not(:disabled),
+.macItem:hover {
+	background-color: oklch(from var(--ctd-ink) l c h / 0.05);
 }
 
 .historyButton:disabled {
-	color: var(--ctd-ink-soft);
-	opacity: 0.5;
+	color: oklch(from var(--ctd-ink) l c h / 0.28);
 }
 
 .historyButton:focus-visible {
@@ -65,7 +80,11 @@
 	outline-offset: -2px;
 }
 
-/* The page's controls: labelled pull-downs grouped in one capsule. */
+.macItem {
+	padding: 0 12px 0 10px;
+}
+
+/* The page's controls: labelled pull-downs sharing one capsule. */
 .toolbarItems {
 	display: flex;
 	align-items: center;
@@ -73,24 +92,42 @@
 }
 
 .toolbarItems:not(:empty) {
-	height: calc(var(--ctd-control-height) + 4px);
-	padding: 0 3px;
-	border-radius: 999px;
-	background: var(--ctd-chrome-control-bg);
-	box-shadow: var(--ctd-chrome-control-shadow);
+	padding: 0 2px;
 }
 
 .toolbarItems :global(button[aria-haspopup="menu"]) {
+	height: 24px;
+	padding: 0 9px 0 10px;
 	border-radius: 999px;
 }
 
 .toolbarItems :global(button[aria-haspopup="menu"]:hover),
 .toolbarItems :global(button[aria-haspopup="menu"][data-open]) {
-	background: var(--ctd-nav-hover-bg);
+	background: oklch(from var(--ctd-ink) l c h / 0.06);
 }
 
+/* The search field is a toolbar item too: the same capsule, not a well. */
 .macSearch {
-	flex: 0 1 340px;
+	flex: 0 1 300px;
+}
+
+.macSearch > :global(span) {
+	width: 100%;
+	height: 28px;
+	padding-left: 28px;
+	border-color: transparent;
+	border-radius: 999px;
+	background: var(--ctd-chrome-control-bg);
+	box-shadow:
+		0 0 0 0.5px oklch(from var(--ctd-ink) l c h / 0.1),
+		0 1px 2px oklch(0% 0 0 / 0.06);
+}
+
+.macSearch > :global(span:focus-within) {
+	border-color: transparent;
+	box-shadow:
+		0 0 0 0.5px oklch(from var(--ctd-ink) l c h / 0.22),
+		0 0 0 3.5px oklch(from var(--ctd-ink) l c h / 0.1);
 }
 
 .macSearch :global(input),
@@ -169,6 +206,34 @@
 
 .windowsSearch {
 	flex: 1;
+}
+
+/* Explorer's search box: a 4px rectangle with its magnifier trailing, and a
+   line under it while it has focus (ink, where Windows uses the accent). */
+.windowsSearch > :global(span) {
+	width: 100%;
+	height: 32px;
+	padding: 0 32px 0 11px;
+	border: 1px solid oklch(from var(--ctd-ink) l c h / 0.07);
+	border-bottom-color: oklch(from var(--ctd-ink) l c h / 0.16);
+	border-radius: 4px;
+	background: oklch(from var(--ctd-win-layer) l c h / 0.7);
+	box-shadow: none;
+}
+
+.windowsSearch > :global(span:hover) {
+	background: var(--ctd-win-layer);
+}
+
+.windowsSearch > :global(span:focus-within) {
+	border-color: oklch(from var(--ctd-ink) l c h / 0.07);
+	background: var(--ctd-content-bg);
+	box-shadow: inset 0 -2px 0 var(--ctd-ink);
+}
+
+.windowsSearch > :global(span) > :global(svg:first-child) {
+	left: auto;
+	right: 11px;
 }
 
 .captionButtons {
