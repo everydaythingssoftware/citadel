@@ -1,7 +1,7 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useLayoutEffect, useRef, useState } from "react";
 
-const ROW_HEIGHT = 40;
+const ROW_HEIGHT = 28;
 const OVERSCAN_ROWS = 10;
 
 const findScrollParent = (element: HTMLElement): HTMLElement | null => {

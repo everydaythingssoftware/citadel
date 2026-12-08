@@ -27,8 +27,10 @@
 	position: sticky;
 	top: 0;
 	z-index: 2;
-	margin-inline: 12px;
-	padding: 6px 12px;
+	/* Text starts at the library's content edge (--ctd-content-inset);
+	   hover and stripes reach 12px past it. */
+	margin-inline: calc(var(--ctd-content-inset, 24px) - 12px);
+	padding: 4px 12px;
 	background-color: var(--ctd-content-bg);
 	/* Covers the inset gutters so rows don't show beside it when scrolled. */
 	box-shadow:
@@ -38,9 +40,9 @@
 }
 
 .columnLabel {
-	font-size: var(--ctd-text-callout);
-	line-height: var(--ctd-leading-callout);
-	font-weight: 600;
+	font-size: var(--ctd-text-subheadline);
+	line-height: var(--ctd-leading-subheadline);
+	font-weight: 500;
 	color: var(--ctd-ink-soft);
 	white-space: nowrap;
 }
@@ -56,10 +58,24 @@
 }
 
 .row {
-	/* Inset table: text keeps its 24px column, hairlines start at 12px. */
-	margin-inline: 12px;
-	padding: 6px 12px;
-	border-bottom: 1px solid var(--ctd-border);
+	/* Finder's list: compact rows, no rules, alternate rows tinted. */
+	margin-inline: calc(var(--ctd-content-inset, 24px) - 12px);
+	padding: 2px 12px;
+	border-radius: 5px;
+}
+
+:global([data-stripe]) > .row {
+	background-color: oklch(from var(--ctd-ink) l c h / 0.035);
+}
+
+/* Explorer's details view: taller rows, no stripes, a 4px hover. */
+:global([data-frame="windows"]) .row {
+	min-height: 32px;
+	border-radius: 4px;
+}
+
+:global([data-frame="windows"] [data-stripe]) > .row {
+	background-color: transparent;
 }
 
 .cellText {
@@ -102,7 +118,7 @@
 	/* Centred under the table, not the panel. */
 	width: 100%;
 	max-width: 600px;
-	margin-inline: 12px;
+	margin-inline: calc(var(--ctd-content-inset, 24px) - 12px);
 	text-align: center;
 	font-size: var(--ctd-text-callout);
 	line-height: var(--ctd-leading-callout);
@@ -125,4 +141,10 @@
 :global(.ctd-author-row):hover.row::after,
 :global(.ctd-author-row):focus-within.row::after {
 	opacity: 1;
+}
+
+/* Explorer's status bar: the count at the leading edge. */
+:global([data-frame="windows"]) .footerText {
+	padding-inline: 12px;
+	text-align: left;
 }

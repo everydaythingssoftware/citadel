@@ -27,6 +27,7 @@ import {
 	useAuthorFilters,
 } from "@/lib/hooks/use-author-filters";
 import { useAuthorRowMenu } from "@/lib/hooks/use-author-row-menu";
+import { useLibraryContentEdge } from "@/lib/hooks/use-content-inset";
 import type { ContextMenuTarget } from "@/lib/hooks/use-context-menu";
 import { useVirtualListRows } from "@/lib/hooks/use-virtual-list-rows";
 import {
@@ -50,6 +51,8 @@ const errorText = (error: unknown): string =>
 	error instanceof Error ? error.message : String(error);
 
 export const Authors = () => {
+	const pageRef = useRef<HTMLDivElement>(null);
+	useLibraryContentEdge(pageRef);
 	const authors = useAuthors();
 	const loadingAuthors = useAuthorsLoading();
 	const actions = useLibraryActions();
@@ -139,7 +142,7 @@ export const Authors = () => {
 	// imported), so teach the two ways to populate it instead of an empty list.
 	if (authors.length === 0) {
 		return (
-			<div className={styles.page}>
+			<div ref={pageRef} className={styles.page}>
 				<EmptyLibrary />
 			</div>
 		);
@@ -149,7 +152,7 @@ export const Authors = () => {
 	const noMatches = filteredAuthors.length === 0;
 
 	return (
-		<div className={styles.page}>
+		<div ref={pageRef} className={styles.page}>
 			{authorToEdit && (
 				<EditAuthorSheet
 					opened={editSheetOpened}
@@ -431,6 +434,7 @@ const AuthorRows = ({
 						key={virtualRow.key}
 						ref={virtualizer.measureElement}
 						data-index={virtualRow.index}
+						data-stripe={virtualRow.index % 2 === 1 || undefined}
 						style={{
 							position: "absolute",
 							top: 0,
@@ -486,10 +490,11 @@ const AuthorRow = ({
 			<span className={styles.cellText}>{author.name}</span>
 
 			{author.sortable_name !== "" ? (
+				// Shown only where it says something the name doesn't.
 				<span
 					className={clsx(styles.cellText, styles.dimmed, styles.visibleFromMd)}
 				>
-					{author.sortable_name}
+					{author.sortable_name === author.name ? "" : author.sortable_name}
 				</span>
 			) : (
 				<div className={styles.visibleFromMd}>

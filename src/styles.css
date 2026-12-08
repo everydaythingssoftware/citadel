@@ -733,13 +733,19 @@ textarea {
  */
 .ctd-author-row {
 	position: relative;
-	min-height: 40px;
+	min-height: 28px;
 	transition: background-color 140ms ease-out;
 }
 
 .ctd-author-row:hover,
 .ctd-author-row:focus-within {
 	background-color: var(--ctd-nav-hover-bg);
+}
+
+@media (pointer: coarse) {
+	.ctd-author-row {
+		min-height: 44px;
+	}
 }
 
 .ctd-author-row-link {

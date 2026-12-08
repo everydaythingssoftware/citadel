@@ -1,8 +1,9 @@
 import { Link } from "@tanstack/react-router";
 import clsx from "clsx";
-import { useMemo } from "react";
+import { useMemo, useRef } from "react";
 
 import { PageHeader } from "@/components/organisms/frame/PageHeader";
+import { useLibraryContentEdge } from "@/lib/hooks/use-content-inset";
 import { useVirtualListRows } from "@/lib/hooks/use-virtual-list-rows";
 import { type ListSection, useListSearch } from "@/stores/library-view/search";
 import styles from "./NamedCountList.module.css";
@@ -48,6 +49,8 @@ export const NamedCountList = <T extends NamedCount>({
 }: NamedCountListProps<T>) => {
 	const searchTerm = useListSearch((s) => s.terms[kind]);
 	const [one, many] = noun;
+	const pageRef = useRef<HTMLDivElement>(null);
+	useLibraryContentEdge(pageRef);
 
 	const filteredItems = useMemo(() => {
 		const lowerSearch = searchTerm.toLowerCase();
@@ -57,7 +60,7 @@ export const NamedCountList = <T extends NamedCount>({
 	const countNoun = (count: number) => (count === 1 ? one : many);
 
 	return (
-		<div className={styles.page}>
+		<div ref={pageRef} className={styles.page}>
 			<PageHeader />
 
 			<div
@@ -108,6 +111,7 @@ const NamedCountRows = <T extends NamedCount>({
 						key={virtualRow.key}
 						ref={virtualizer.measureElement}
 						data-index={virtualRow.index}
+						data-stripe={virtualRow.index % 2 === 1 || undefined}
 						style={{
 							position: "absolute",
 							top: 0,

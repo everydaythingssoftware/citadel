@@ -277,6 +277,8 @@
 }
 
 .shell[data-frame="windows"] .content {
+	/* Sticky headers and footers inside paint with the layer, too. */
+	--ctd-content-bg: var(--ctd-win-layer);
 	background: var(--ctd-win-layer);
 	border-color: var(--ctd-win-layer-border);
 	border-top-left-radius: 8px;
