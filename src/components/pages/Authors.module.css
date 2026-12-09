@@ -262,3 +262,10 @@
 	padding-inline: 12px;
 	text-align: left;
 }
+
+/* Tahoe's status bar is text on the window, with no rule above it. */
+@media (min-width: 48em) {
+	:global([data-frame="mac"]) .footer {
+		border-top-color: transparent;
+	}
+}

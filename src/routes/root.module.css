@@ -296,3 +296,97 @@
 		display: none;
 	}
 }
+
+/*
+ * macOS 26: the sidebar is a pane of glass floating inside the window, the
+ * traffic lights in its corner; the toolbar and the content beside it are
+ * one surface, with no card, hairline or corner between them.
+ */
+@media (min-width: 48em) {
+	.shell[data-frame="mac"] {
+		--ctd-mac-pane-inset: 8px;
+		display: grid;
+		grid-template-columns: auto minmax(0, 1fr);
+		grid-template-rows: var(--ctd-toolbar-height) minmax(0, 1fr);
+		/* Glass shows only through the sidebar: everything else is content. */
+		background: transparent;
+	}
+
+	.shell[data-frame="mac"] .body {
+		display: contents;
+	}
+
+	.shell[data-frame="mac"] .header,
+	:root[data-vibrancy] .shell[data-frame="mac"][data-sidebar-open] .header {
+		grid-column: 2;
+		grid-row: 1;
+		padding-left: 12px;
+		background: var(--ctd-content-bg);
+	}
+
+	/* With the sidebar away the toolbar meets the traffic lights. */
+	:root[data-vibrancy]:not([data-fullscreen])
+		.shell[data-frame="mac"]:not([data-sidebar-open])
+		.header {
+		padding-left: 84px;
+	}
+
+	.shell[data-frame="mac"] .nav {
+		grid-column: 1;
+		grid-row: 1 / span 2;
+		background: transparent;
+	}
+
+	/* The pane: rounded, inset, its material showing through a hole in the
+	   content colour that its spread shadow paints around it. */
+	.shell[data-frame="mac"] .navInner {
+		box-sizing: border-box;
+		width: calc(var(--sidebar-width) - var(--ctd-mac-pane-inset));
+		height: calc(100% - 2 * var(--ctd-mac-pane-inset));
+		margin: var(--ctd-mac-pane-inset) 0 var(--ctd-mac-pane-inset)
+			var(--ctd-mac-pane-inset);
+		/* Room for the traffic lights in the pane's corner. */
+		padding-top: 34px;
+		border-radius: 16px;
+		background: var(--ctd-nav-bg);
+		background-image: linear-gradient(
+			var(--ctd-mac-pane-tint),
+			var(--ctd-mac-pane-tint)
+		);
+		box-shadow:
+			inset 0 0 0 0.5px var(--ctd-mac-glass-rim),
+			inset 0 1px 0 var(--ctd-mac-glass-highlight),
+			0 1px 3px oklch(0% 0 0 / 0.1),
+			0 0 0 200px var(--ctd-content-bg);
+	}
+
+	.shell[data-frame="mac"] .main {
+		grid-column: 2;
+		grid-row: 2;
+		background: var(--ctd-content-bg);
+	}
+
+	.shell[data-frame="mac"] .content,
+	.shell[data-frame="mac"]:not([data-sidebar-open]) .content {
+		border: 0;
+		border-radius: 0;
+	}
+
+	/* The toggle is a round button of the toolbar's glass. */
+	.shell[data-frame="mac"] .header .sidebarToggle {
+		width: 32px;
+		height: 32px;
+		border-radius: 999px;
+		background: var(--ctd-mac-glass-fill);
+		box-shadow:
+			inset 0 0 0 0.5px var(--ctd-mac-glass-rim),
+			inset 0 1px 0 var(--ctd-mac-glass-highlight),
+			0 1px 2px oklch(0% 0 0 / 0.07),
+			0 2px 8px oklch(0% 0 0 / 0.05);
+	}
+
+	.shell[data-frame="mac"] .header .sidebarToggle > svg {
+		width: 16px;
+		height: 16px;
+	}
+}

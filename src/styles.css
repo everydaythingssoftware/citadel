@@ -153,6 +153,12 @@
 	--ctd-radius-control: 6px;
 	--ctd-radius-capsule: 9999px;
 	--ctd-toolbar-height: 46px;
+	/* macOS 26 glass: the bright rim and top highlight on its panes and
+	   toolbar items. */
+	--ctd-mac-glass-rim: oklch(0% 0 0 / 0.08);
+	--ctd-mac-glass-highlight: oklch(100% 0 0 / 0.7);
+	--ctd-mac-glass-fill: oklch(100% 0 0 / 0.72);
+	--ctd-mac-pane-tint: oklch(100% 0 0 / 0.22);
 	--ctd-control-border-width: 1px;
 	--ctd-control-pad-y: 0px;
 	--ctd-control-pad-x: 12px;
@@ -351,6 +357,13 @@
 
 :root[data-vibrancy][data-theme="dark"] {
 	--ctd-shell-gradient: oklch(from var(--pal-base) l c h / 0.12);
+}
+
+:root[data-theme="dark"] {
+	--ctd-mac-glass-rim: oklch(100% 0 0 / 0.12);
+	--ctd-mac-glass-highlight: oklch(100% 0 0 / 0.16);
+	--ctd-mac-glass-fill: oklch(100% 0 0 / 0.09);
+	--ctd-mac-pane-tint: oklch(100% 0 0 / 0.06);
 }
 
 /*
