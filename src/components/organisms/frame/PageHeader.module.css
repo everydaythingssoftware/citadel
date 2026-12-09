@@ -67,6 +67,54 @@
 	display: none;
 }
 
+/* Wide windows title the page in the toolbar; the large title is for
+   narrow ones, where the toolbar has no room. */
+@media (min-width: 48em) {
+	.mac {
+		display: none;
+	}
+}
+
+.toolbarHeading {
+	display: flex;
+	flex-direction: column;
+	justify-content: center;
+	min-width: 0;
+}
+
+.toolbarTitle {
+	margin: 0;
+	font-size: var(--ctd-text-title-3);
+	line-height: var(--ctd-leading-title-3);
+	font-weight: 700;
+	color: var(--ctd-ink);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* Where the page sits, under its title, as a window subtitle is drawn. */
+.toolbarParent {
+	align-self: flex-start;
+	font-size: var(--ctd-text-subheadline);
+	line-height: var(--ctd-leading-subheadline);
+	text-decoration: none;
+	white-space: nowrap;
+	cursor: default;
+	&:any-link {
+		color: var(--ctd-ink-soft);
+	}
+	&:any-link:hover {
+		color: var(--ctd-ink);
+	}
+}
+
+.toolbarParent:focus-visible {
+	outline: 2px solid var(--ctd-focus-ring);
+	outline-offset: 2px;
+	border-radius: 3px;
+}
+
 @media (max-width: 47.99em) {
 	.narrowControls {
 		display: flex;

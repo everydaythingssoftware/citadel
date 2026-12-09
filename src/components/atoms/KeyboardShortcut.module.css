@@ -21,9 +21,13 @@
 .small {
 	min-width: 16px;
 	padding: 0 4px;
-	border-radius: 3px;
+	border: 0;
+	border-radius: 4px;
+	/* A tint of the ink, not a well of the page colour: it reads on the
+	   sidebar's glass in either appearance. */
+	background-color: oklch(from var(--ctd-ink) l c h / 0.12);
 	font-size: var(--ctd-text-caption-1);
 	font-weight: 500;
-	line-height: 14px;
-	color: var(--ctd-ink-soft);
+	line-height: 16px;
+	color: var(--ctd-ink);
 }

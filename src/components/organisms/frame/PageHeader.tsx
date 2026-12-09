@@ -31,9 +31,23 @@ export const PageHeader = (props: PageHeaderProps) => {
 
 const MacPageHeader = ({ subtitle, controls }: PageHeaderProps) => {
 	const { title, parent } = usePageHeading();
-	const { toolbarItems } = useFrameSlots();
+	const { toolbarItems, toolbarTitle } = useFrameSlots();
 	return (
 		<header className={styles.mac}>
+			{/* As Finder and Music title a window: beside Back, with where it
+			    sits under it. The large title below is for narrow windows. */}
+			{toolbarTitle !== null &&
+				createPortal(
+					<div className={styles.toolbarHeading} data-tauri-drag-region>
+						<h1 className={styles.toolbarTitle}>{title}</h1>
+						{parent.isSome && (
+							<Link to={parent.value.path} className={styles.toolbarParent}>
+								{parent.value.label}
+							</Link>
+						)}
+					</div>,
+					toolbarTitle,
+				)}
 			{parent.isSome && (
 				<Link to={parent.value.path} className={styles.parent}>
 					{parent.value.label}

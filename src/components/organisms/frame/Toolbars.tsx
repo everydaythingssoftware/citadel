@@ -53,6 +53,8 @@ interface MacToolbarProps {
 	search: LibrarySearchModel;
 	/** Receives the element pages put their view controls into. */
 	toolbarItemsRef: (element: HTMLElement | null) => void;
+	/** Receives the element pages put their title into. */
+	toolbarTitleRef: (element: HTMLElement | null) => void;
 }
 
 /**
@@ -64,6 +66,7 @@ export const MacToolbar = ({
 	history,
 	search,
 	toolbarItemsRef,
+	toolbarTitleRef,
 }: MacToolbarProps) => (
 	<>
 		<div className={styles.toolbarLeading} data-tauri-drag-region>
@@ -92,6 +95,11 @@ export const MacToolbar = ({
 					</button>
 				</Tooltip>
 			</div>
+			<div
+				ref={toolbarTitleRef}
+				className={styles.toolbarTitle}
+				data-tauri-drag-region
+			/>
 			<UploadToolbarStatus />
 		</div>
 		<div className={styles.toolbarTrailing} data-tauri-drag-region>

@@ -195,19 +195,20 @@
 	-webkit-text-size-adjust: 100%;
 }
 
-/* Dark stones (marble: polished black, marble-white accent) + shared dark
+/* Dark stones: neutral greys as macOS draws dark windows (content near
+   #1e1e1e, no blue cast), a marble-white accent, and shared dark
    semantic derivations. */
 :root[data-theme="dark"] {
 	color-scheme: dark;
 
-	--pal-base: oklch(21% 0.004 270);
-	--pal-mantle: oklch(18.5% 0.004 270);
-	--pal-crust: oklch(15% 0.004 270);
-	--pal-surface0: oklch(28% 0.005 270);
-	--pal-text: oklch(94% 0.003 90);
-	--pal-subtext: oklch(70% 0.004 90);
-	--pal-accent: oklch(94% 0.003 90);
-	--pal-accent-text: oklch(20% 0.004 270);
+	--pal-base: oklch(27% 0 0);
+	--pal-mantle: oklch(25.5% 0 0);
+	--pal-crust: oklch(22.5% 0 0);
+	--pal-surface0: oklch(33% 0 0);
+	--pal-text: oklch(94% 0 0);
+	--pal-subtext: oklch(70% 0 0);
+	--pal-accent: oklch(94% 0 0);
+	--pal-accent-text: oklch(22% 0 0);
 	--pal-red: oklch(55% 0.18 25);
 	--pal-red-text: oklch(98% 0.005 25);
 	--pal-brass: oklch(78% 0.11 80);
