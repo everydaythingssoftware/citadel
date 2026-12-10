@@ -87,7 +87,7 @@ fn test_language_filter() {
     let french = titles(
         &mut lib,
         BookQuery {
-            language: Some("fra".to_string()),
+            languages: vec!["fra".to_string()],
             ..BookQuery::default()
         },
     );
@@ -96,7 +96,7 @@ fn test_language_filter() {
     let unknown = titles(
         &mut lib,
         BookQuery {
-            language: Some("deu".to_string()),
+            languages: vec!["deu".to_string()],
             ..BookQuery::default()
         },
     );
@@ -116,7 +116,7 @@ fn test_format_filter_ignores_case() {
     let epubs = titles(
         &mut lib,
         BookQuery {
-            format: Some("EPUB".to_string()),
+            formats: vec!["EPUB".to_string()],
             ..BookQuery::default()
         },
     );
@@ -125,7 +125,7 @@ fn test_format_filter_ignores_case() {
     let pdfs = titles(
         &mut lib,
         BookQuery {
-            format: Some("pdf".to_string()),
+            formats: vec!["pdf".to_string()],
             ..BookQuery::default()
         },
     );
@@ -240,8 +240,8 @@ fn test_new_filters_compose() {
     let found = titles(
         &mut lib,
         BookQuery {
-            language: Some("fra".to_string()),
-            format: Some("epub".to_string()),
+            languages: vec!["fra".to_string()],
+            formats: vec!["epub".to_string()],
             sequence: Some(BookSequence::FirstInSeries),
             read_state: Some(ReadState::Unread),
             ..BookQuery::default()
@@ -324,20 +324,20 @@ fn test_facets_count_the_whole_library() {
 }
 
 #[test]
-fn test_facets_ignore_their_own_filter() {
+fn test_facets_count_what_adding_a_value_would_leave() {
     let (_temp, mut lib) = setup_with_library();
     facet_fixture(&mut lib);
 
     let f = facets(
         &mut lib,
         BookQuery {
-            language: Some("fra".to_string()),
+            languages: vec!["fra".to_string()],
             ..BookQuery::default()
         },
     );
     assert_eq!(f.total, 2);
-    // French is selected, but English is still counted.
-    assert_eq!(values(&f.languages), [("eng", 2), ("fra", 2)]);
+    // Filters combine: no French book is also in English.
+    assert_eq!(values(&f.languages), [("fra", 2)]);
     // Other dimensions count only the French books.
     assert_eq!(values(&f.formats), [("EPUB", 2), ("PDF", 1)]);
     assert_eq!((f.read, f.unread), (1, 1));
@@ -349,12 +349,12 @@ fn test_facets_ignore_their_own_filter() {
     let f = facets(
         &mut lib,
         BookQuery {
-            format: Some("pdf".to_string()),
+            formats: vec!["pdf".to_string()],
             ..BookQuery::default()
         },
     );
     assert_eq!(f.total, 2);
-    assert_eq!(values(&f.formats), [("EPUB", 2), ("PDF", 2)]);
+    assert_eq!(values(&f.formats), [("PDF", 2), ("EPUB", 1)]);
     assert_eq!(values(&f.languages), [("eng", 1), ("fra", 1)]);
 
     let f = facets(
@@ -389,7 +389,7 @@ fn test_facets_ignore_their_own_filter() {
     let f = facets(
         &mut lib,
         BookQuery {
-            author_id: Some(dumas.id),
+            author_ids: vec![dumas.id],
             ..BookQuery::default()
         },
     );
@@ -401,7 +401,7 @@ fn test_facets_ignore_their_own_filter() {
     let f = facets(
         &mut lib,
         BookQuery {
-            tag_id: Some(classic),
+            tag_ids: vec![classic],
             ..BookQuery::default()
         },
     );
@@ -411,7 +411,7 @@ fn test_facets_ignore_their_own_filter() {
         .iter()
         .map(|t| (t.name.as_str(), t.book_count))
         .collect();
-    assert_eq!(tags, [("classic", 2), ("fantasy", 2)]);
+    assert_eq!(tags, [("classic", 2), ("fantasy", 1)]);
     assert_eq!(values(&f.languages), [("eng", 1), ("fra", 1)]);
 }
 
@@ -424,7 +424,7 @@ fn test_facets_apply_text_filter() {
         &mut lib,
         BookQuery {
             text: Some("austen".to_string()),
-            language: Some("eng".to_string()),
+            languages: vec!["eng".to_string()],
             ..BookQuery::default()
         },
     );
@@ -513,4 +513,29 @@ fn test_start_of_a_series_is_book_one_not_a_prequel() {
         },
     );
     assert_eq!(f.total, 1);
+}
+
+#[test]
+fn test_every_value_of_a_filter_must_match() {
+    let (_temp, mut lib) = setup_with_library();
+    facet_fixture(&mut lib);
+    let tags = facets(&mut lib, BookQuery::default()).tags;
+    let id = |name: &str| tags.iter().find(|t| t.name == name).unwrap().id;
+
+    let both = BookQuery {
+        tag_ids: vec![id("fantasy"), id("classic")],
+        ..BookQuery::default()
+    };
+    assert_eq!(titles(&mut lib, both.clone()), ["Un"]);
+    assert_eq!(facets(&mut lib, both).total, 1);
+
+    let f = facets(
+        &mut lib,
+        BookQuery {
+            formats: vec!["epub".to_string(), "PDF".to_string()],
+            ..BookQuery::default()
+        },
+    );
+    assert_eq!(f.total, 1);
+    assert_eq!(values(&f.languages), [("fra", 1)]);
 }

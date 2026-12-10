@@ -273,7 +273,7 @@ async fn request(
 }
 
 fn query(limit: Value) -> Value {
-    json!({"text":null,"author_id":null,"series_id":null,"tag_id":null,"publisher_id":null,"hide_read":false,"sort":"TitleAsc","limit":limit,"offset":0})
+    json!({"text":null,"hide_read":false,"sort":"TitleAsc","limit":limit,"offset":0})
 }
 
 #[tokio::test]
@@ -299,7 +299,7 @@ async fn http_reads_match_shared_operations_without_changing_database() {
     assert_eq!(status, StatusCode::OK, "{actual}");
     assert_eq!(actual, serde_json::to_value(expected).unwrap());
     let mut facet_query = query(Value::Null);
-    facet_query["language"] = json!("fra");
+    facet_query["languages"] = json!(["fra"]);
     let expected = core
         .query_book_facets(serde_json::from_value::<LibraryBookQuery>(facet_query.clone()).unwrap())
         .unwrap();

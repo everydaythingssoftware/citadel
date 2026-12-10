@@ -32,6 +32,7 @@ import type { OperatingSystem } from "@/lib/platform/os";
 import type { SmartShelf } from "@/lib/platform/settings/types";
 import {
 	routeFiltersFromSearch,
+	routePlace,
 	shelfInLibrary,
 	shelfLeftRoute,
 	shelfHoldsPlace,
@@ -133,12 +134,7 @@ export const useSidebarNavigation = () => {
 		activePosition: activeSidebarPosition({
 			pathname,
 			openShelfIndex,
-			place:
-				routeFilters.author_id !== undefined
-					? "author"
-					: routeFilters.series_id !== undefined
-						? "series"
-						: null,
+			place: routePlace(routeFilters)?.kind ?? null,
 		}),
 	};
 };
@@ -176,7 +172,7 @@ export const useSidebarModel = (): Option<SidebarModel> => {
 		(s) => s.clearMissingActiveShelf,
 	);
 	const detachShelf = useLibraryView((s) => s.detachShelf);
-	const { author_id, series_id, tag_id, publisher_id } = routeFilters;
+	const routeKey = JSON.stringify(routeFilters);
 
 	// activeShelfId comes from localStorage, shelves from settings.json; drop a
 	// shelf id that no longer exists once settings have hydrated.
@@ -193,25 +189,10 @@ export const useSidebarModel = (): Option<SidebarModel> => {
 		if (!hydrated) return;
 		const { activeShelfId: currentId } = useLibraryView.getState();
 		const active = smartShelves.find((shelf) => shelf.id === currentId);
-		if (
-			shelfLeftRoute(
-				currentPathname,
-				{ author_id, series_id, tag_id, publisher_id },
-				active?.filter,
-			)
-		) {
+		if (shelfLeftRoute(currentPathname, JSON.parse(routeKey), active?.filter)) {
 			detachShelf();
 		}
-	}, [
-		hydrated,
-		currentPathname,
-		smartShelves,
-		author_id,
-		series_id,
-		tag_id,
-		publisher_id,
-		detachShelf,
-	]);
+	}, [hydrated, currentPathname, smartShelves, routeKey, detachShelf]);
 
 	if (state !== LibraryState.ready) return none();
 

@@ -95,7 +95,7 @@ export const SeriesShelves = ({
 										// See all is the keyboard's way in; the name is the pointer's.
 										<Link
 											to="/"
-											search={{ series_id: seriesId }}
+											search={{ series: [seriesId] }}
 											tabIndex={-1}
 											className={styles.nameLink}
 										>
@@ -107,7 +107,7 @@ export const SeriesShelves = ({
 								{seriesId !== undefined && (
 									<Link
 										to="/"
-										search={{ series_id: seriesId }}
+										search={{ series: [seriesId] }}
 										className={styles.seeAll}
 									>
 										See all

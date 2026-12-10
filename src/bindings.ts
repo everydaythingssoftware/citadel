@@ -722,8 +722,8 @@ language_code: string | null;
  */
 slug: string | null }
 /**
- * Where a book stands in a series. `FirstInSeries` is a series index of 1
- * or lower, so series numbered from 0 count.
+ * Where a book stands in a series. `FirstInSeries` is book one: a series
+ * index of 1, so a prequel numbered 0 or 0.5 is not the start.
  */
 export type BookSequence = "FirstInSeries" | "InSeries" | "Standalone"
 export type BookSortOrder = "TitleAsc" | "TitleDesc" | "AuthorAsc" | "AuthorDesc" | "AddedDesc" | "AddedAsc"
@@ -860,7 +860,7 @@ export type DetectionSource =
 export type DeviceKey = { id: string; name: string; createdAt: number; lastUsedAt: number | null }
 export type FacetAuthor = { 
 /**
- * The same form as `LibraryBookQuery.author_id`.
+ * The same form as `LibraryBookQuery.author_ids`.
  */
 id: string; name: string; count: number }
 export type FacetEntity = { id: number; name: string; count: number }
@@ -912,8 +912,10 @@ language_list: string[];
  */
 added_at: string }
 /**
- * Book counts for a `LibraryBookQuery`, by dimension. Each dimension leaves
- * out the query's own filter on it and applies every other filter.
+ * Book counts for a `LibraryBookQuery`, by dimension. A language, format,
+ * tag or author counts the books that would remain with it added to the
+ * query; read state and place in a series are each one choice, counted
+ * with the query's own choice left out.
  */
 export type LibraryBookFacets = { 
 /**
@@ -946,15 +948,20 @@ export type LibraryBookQuery = {
  * Substring match across title, author names, and series names.
  * `None` or empty text matches all books.
  */
-text: string | null; author_id: string | null; series_id: number | null; tag_id: number | null; publisher_id: number | null; 
+text: string | null; 
 /**
- * A Calibre language code, e.g. `fra`.
+ * Every filter combines with every other, and each list keeps only the
+ * books that have all of its values: two tags means books with both.
  */
-language?: string | null; 
+author_ids?: string[]; series_ids?: number[]; tag_ids?: number[]; publisher_ids?: number[]; 
 /**
- * A file format, e.g. `EPUB`, compared case-insensitively.
+ * Calibre language codes, e.g. `fra`.
  */
-format?: string | null; sequence?: BookSequence | null; 
+languages?: string[]; 
+/**
+ * File formats, e.g. `EPUB`, compared case-insensitively.
+ */
+formats?: string[]; sequence?: BookSequence | null; 
 /**
  * Without a read column, `Unread` matches every book and `Read` none.
  */

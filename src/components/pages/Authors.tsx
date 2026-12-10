@@ -474,7 +474,7 @@ const AuthorRow = ({
 			    zIndex), so they keep working on their own. */}
 			<Link
 				to="/"
-				search={{ author_id: author.id }}
+				search={{ authors: [author.id] }}
 				className="ctd-author-row-link"
 				aria-label={`Show books by ${author.name}, ${author.book_count}`}
 			/>

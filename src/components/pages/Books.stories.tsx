@@ -80,7 +80,7 @@ const Frame = ({ platform, count, readOnly = false }: FrameProps) => {
 				routeTree: createRootRoute({
 					component: () => (
 						<>
-							<Books />
+							<Books route={{}} />
 							<MenuCommandHost />
 						</>
 					),

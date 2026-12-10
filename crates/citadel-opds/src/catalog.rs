@@ -80,10 +80,12 @@ impl CatalogBookQuery {
         match self.filter {
             CatalogFilter::All => {}
             CatalogFilter::Unread => query.hide_read = true,
-            CatalogFilter::Author(id) => query.author_id = Some(AuthorId(id)),
-            CatalogFilter::Series(id) => query.series_id = Some(id),
-            CatalogFilter::Tag(id) => query.tag_id = Some(id),
-            CatalogFilter::Genre(id) => query.custom_value = Some(citadel_core::genres::filter(id)),
+            CatalogFilter::Author(id) => query.author_ids = vec![AuthorId(id)],
+            CatalogFilter::Series(id) => query.series_ids = vec![id],
+            CatalogFilter::Tag(id) => query.tag_ids = vec![id],
+            CatalogFilter::Genre(id) => {
+                query.custom_values = vec![citadel_core::genres::filter(id)];
+            }
             CatalogFilter::Search(text) => query.text = Some(text),
         }
         query
@@ -1683,7 +1685,7 @@ mod tests {
             offset: 0,
         }
         .into_calibre();
-        assert_eq!(genre.custom_value, Some(citadel_core::genres::filter(1)));
+        assert_eq!(genre.custom_values, [citadel_core::genres::filter(1)]);
     }
 
     #[tokio::test]

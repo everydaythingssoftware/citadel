@@ -4341,7 +4341,7 @@
       },
       "BookSequence": {
         "type": "string",
-        "description": "Where a book stands in a series. `FirstInSeries` is a series index of 1\nor lower, so series numbered from 0 count.",
+        "description": "Where a book stands in a series. `FirstInSeries` is book one: a series\nindex of 1, so a prequel numbered 0 or 0.5 is not the start.",
         "enum": [
           "FirstInSeries",
           "InSeries",
@@ -4904,7 +4904,7 @@
           },
           "id": {
             "type": "string",
-            "description": "The same form as `LibraryBookQuery.author_id`."
+            "description": "The same form as `LibraryBookQuery.author_ids`."
           },
           "name": {
             "type": "string"
@@ -5314,7 +5314,7 @@
       },
       "LibraryBookFacets": {
         "type": "object",
-        "description": "Book counts for a `LibraryBookQuery`, by dimension. Each dimension leaves\nout the query's own filter on it and applies every other filter.",
+        "description": "Book counts for a `LibraryBookQuery`, by dimension. A language, format,\ntag or author counts the books that would remain with it added to the\nquery; read state and place in a series are each one choice, counted\nwith the query's own choice left out.",
         "required": [
           "total",
           "has_read_column",
@@ -5422,29 +5422,30 @@
           "offset"
         ],
         "properties": {
-          "author_id": {
-            "type": [
-              "string",
-              "null"
-            ]
+          "author_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Every filter combines with every other, and each list keeps only the\nbooks that have all of its values: two tags means books with both."
           },
-          "format": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "A file format, e.g. `EPUB`, compared case-insensitively."
+          "formats": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "File formats, e.g. `EPUB`, compared case-insensitively."
           },
           "hide_read": {
             "type": "boolean",
             "description": "The same as `read_state: Unread`."
           },
-          "language": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "A Calibre language code, e.g. `fra`."
+          "languages": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Calibre language codes, e.g. `fra`."
           },
           "limit": {
             "type": [
@@ -5460,12 +5461,12 @@
             "format": "int32",
             "minimum": 0
           },
-          "publisher_id": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int32"
+          "publisher_ids": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            }
           },
           "read_state": {
             "oneOf": [
@@ -5488,22 +5489,22 @@
               }
             ]
           },
-          "series_id": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int32"
+          "series_ids": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            }
           },
           "sort": {
             "$ref": "#/components/schemas/BookSortOrder"
           },
-          "tag_id": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int32"
+          "tag_ids": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            }
           },
           "text": {
             "type": [

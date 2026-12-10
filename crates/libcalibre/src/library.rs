@@ -288,23 +288,24 @@ pub struct BookQuery {
     /// "толстой" matches "Толстой". Accents stay significant, except that
     /// "ё" matches "е".
     pub text: Option<String>,
-    /// Only books linked to this author.
-    pub author_id: Option<AuthorId>,
-    /// Only books linked to this series.
-    pub series_id: Option<i32>,
-    /// Only books linked to this tag.
-    pub tag_id: Option<i32>,
-    /// Only books linked to this publisher.
-    pub publisher_id: Option<i32>,
-    /// Only books linked to one value of a text, series or enumeration
-    /// custom column. A column that doesn't exist matches no books.
-    pub custom_value: Option<CustomValueFilter>,
-    /// Only books linked to this language, by its code as stored in the
-    /// `languages` table (e.g. `fra`).
-    pub language: Option<String>,
-    /// Only books with a file in this format (e.g. `EPUB`), compared
-    /// case-insensitively.
-    pub format: Option<String>,
+    /// Only books linked to every one of these authors.
+    pub author_ids: Vec<AuthorId>,
+    /// Only books linked to every one of these series.
+    pub series_ids: Vec<i32>,
+    /// Only books linked to every one of these tags.
+    pub tag_ids: Vec<i32>,
+    /// Only books linked to every one of these publishers.
+    pub publisher_ids: Vec<i32>,
+    /// Only books linked to every one of these values of text, series or
+    /// enumeration custom columns. A column that doesn't exist matches no
+    /// books.
+    pub custom_values: Vec<CustomValueFilter>,
+    /// Only books linked to every one of these languages, by code as stored
+    /// in the `languages` table (e.g. `fra`). Blank codes are ignored.
+    pub languages: Vec<String>,
+    /// Only books with a file in every one of these formats (e.g. `EPUB`),
+    /// compared case-insensitively. Blank formats are ignored.
+    pub formats: Vec<String>,
     /// Only books in, or not in, a series.
     pub sequence: Option<BookSequence>,
     /// Only read or only unread books, by the library's read column. Without
@@ -1597,22 +1598,28 @@ impl Library {
         query: &'q BookQuery,
     ) -> Result<Option<book_queries::BookPageFilters<'q>>, CalibreError> {
         let read_column = self.find_read_column()?.map(|column| column.id);
-        let custom_value = match &query.custom_value {
-            Some(filter) => match self.value_column(&filter.column_label)? {
-                Some(column) => Some((column.id, filter.value_id)),
+        let mut custom_values = Vec::with_capacity(query.custom_values.len());
+        for filter in &query.custom_values {
+            match self.value_column(&filter.column_label)? {
+                Some(column) => custom_values.push((column.id, filter.value_id)),
                 None => return Ok(None),
-            },
-            None => None,
+            }
+        }
+        let non_blanks = |values: &'q [String]| -> Vec<&'q str> {
+            values
+                .iter()
+                .filter_map(|value| non_blank(Some(value)))
+                .collect()
         };
         Ok(Some(book_queries::BookPageFilters {
             text: non_blank(query.text.as_deref()),
-            author_id: query.author_id,
-            series_id: query.series_id,
-            tag_id: query.tag_id,
-            publisher_id: query.publisher_id,
-            custom_value,
-            language: non_blank(query.language.as_deref()),
-            format: non_blank(query.format.as_deref()),
+            author_ids: query.author_ids.clone(),
+            series_ids: query.series_ids.clone(),
+            tag_ids: query.tag_ids.clone(),
+            publisher_ids: query.publisher_ids.clone(),
+            custom_values,
+            languages: non_blanks(&query.languages),
+            formats: non_blanks(&query.formats),
             sequence: query.sequence,
             read_column,
             only_read: query.read_state == Some(ReadState::Read),
@@ -1642,7 +1649,7 @@ impl Library {
     /// author has no books or doesn't exist.
     pub fn find_by_author(&mut self, author_id: AuthorId) -> Result<Vec<Book>, CalibreError> {
         self.query_books(BookQuery {
-            author_id: Some(author_id),
+            author_ids: vec![author_id],
             ..BookQuery::default()
         })
         .map(|page| page.items)

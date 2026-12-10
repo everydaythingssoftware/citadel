@@ -25,8 +25,8 @@ export const useOpenShelf = (): Option<OpenShelf> => {
 	const query = useLibraryView((s) => s.query);
 	const sortOrder = useLibraryView((s) => s.sortOrder);
 	const hideRead = useLibraryView((s) => s.hideRead);
-	const language = useLibraryView((s) => s.language);
-	const format = useLibraryView((s) => s.format);
+	const languages = useLibraryView((s) => s.languages);
+	const formats = useLibraryView((s) => s.formats);
 	const sequence = useLibraryView((s) => s.sequence);
 	const readState = useLibraryView((s) => s.readState);
 	const shelves = useSettings((s) => s.smartShelves);
@@ -42,8 +42,8 @@ export const useOpenShelf = (): Option<OpenShelf> => {
 				query,
 				sortOrder,
 				hideRead,
-				language,
-				format,
+				languages,
+				formats,
 				sequence,
 				readState,
 				route,
@@ -57,8 +57,8 @@ export const useOpenShelf = (): Option<OpenShelf> => {
 		query,
 		sortOrder,
 		hideRead,
-		language,
-		format,
+		languages,
+		formats,
 		sequence,
 		readState,
 	]);

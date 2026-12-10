@@ -33,7 +33,7 @@ export const Publishers = () => {
 			items={publishers}
 			kind="publishers"
 			noun={PUBLISHER_NOUN}
-			toSearch={(publisher) => ({ publisher_id: publisher.id })}
+			toSearch={(publisher) => ({ publishers: [publisher.id] })}
 		/>
 	);
 };

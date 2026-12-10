@@ -68,16 +68,22 @@ pub struct LibraryBookQuery {
     /// Substring match across title, author names, and series names.
     /// `None` or empty text matches all books.
     pub text: Option<String>,
-    pub author_id: Option<String>,
-    pub series_id: Option<i32>,
-    pub tag_id: Option<i32>,
-    pub publisher_id: Option<i32>,
-    /// A Calibre language code, e.g. `fra`.
+    /// Every filter combines with every other, and each list keeps only the
+    /// books that have all of its values: two tags means books with both.
     #[serde(default)]
-    pub language: Option<String>,
-    /// A file format, e.g. `EPUB`, compared case-insensitively.
+    pub author_ids: Vec<String>,
     #[serde(default)]
-    pub format: Option<String>,
+    pub series_ids: Vec<i32>,
+    #[serde(default)]
+    pub tag_ids: Vec<i32>,
+    #[serde(default)]
+    pub publisher_ids: Vec<i32>,
+    /// Calibre language codes, e.g. `fra`.
+    #[serde(default)]
+    pub languages: Vec<String>,
+    /// File formats, e.g. `EPUB`, compared case-insensitively.
+    #[serde(default)]
+    pub formats: Vec<String>,
     #[serde(default)]
     pub sequence: Option<BookSequence>,
     /// Without a read column, `Unread` matches every book and `Read` none.
@@ -141,14 +147,16 @@ pub struct FacetEntity {
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[derive(Serialize, Deserialize, specta::Type, Clone, Debug, PartialEq, Eq)]
 pub struct FacetAuthor {
-    /// The same form as `LibraryBookQuery.author_id`.
+    /// The same form as `LibraryBookQuery.author_ids`.
     pub id: String,
     pub name: String,
     pub count: u32,
 }
 
-/// Book counts for a `LibraryBookQuery`, by dimension. Each dimension leaves
-/// out the query's own filter on it and applies every other filter.
+/// Book counts for a `LibraryBookQuery`, by dimension. A language, format,
+/// tag or author counts the books that would remain with it added to the
+/// query; read state and place in a series are each one choice, counted
+/// with the query's own choice left out.
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[derive(Serialize, Deserialize, specta::Type, Clone, Debug, PartialEq, Eq)]
 pub struct LibraryBookFacets {

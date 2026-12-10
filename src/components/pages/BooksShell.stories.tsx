@@ -94,7 +94,7 @@ const Frame = ({
 		const index = createRoute({
 			getParentRoute: () => root,
 			path: "/",
-			component: () => <Books />,
+			component: () => <Books route={{}} />,
 		});
 		return createRouter({
 			routeTree: root.addChildren([index]),

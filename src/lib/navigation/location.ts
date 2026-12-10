@@ -5,24 +5,33 @@ import type {
 	LibraryTag,
 } from "@/bindings";
 import { none, type Option, some } from "@/lib/option";
-import type { BookRouteFilters } from "@/lib/shelves";
+import {
+	type BookRouteFilters,
+	cleanRoute,
+	ROUTE_FILTER_KINDS,
+	type RouteFilterKind,
+	routePlace,
+	routeValues,
+} from "@/lib/shelves";
 import { rankSuggestions } from "@/lib/suggestions";
 
 /**
- * Where the library is open. A place (an author or a series) is what the
- * page is about; filters (a tag, a publisher) narrow whatever is showing.
- * There is one place at a time. Going to another place starts it clean:
- * a filter from before could leave it empty, with nothing saying why.
+ * Where the library is open. Every filter combines with every other: an
+ * author, a series, tags and publishers, as many of each as wanted. The
+ * place is what the page is about, its first author or else its first
+ * series, and it names and lays out the page; every other value narrows
+ * it, as a filter.
  */
 export type Place =
 	| { kind: "author"; id: string }
 	| { kind: "series"; id: number };
 
-export type FilterKind = "tag" | "publisher";
-
+/** One value to add to the view's filters. */
 export type Destination =
-	| { kind: "place"; place: Place }
-	| { kind: "filter"; filter: FilterKind; id: number };
+	| { kind: "authors"; id: string }
+	| { kind: "series"; id: number }
+	| { kind: "tags"; id: number }
+	| { kind: "publishers"; id: number };
 
 /** The names the library's lists give each id, for labels. */
 export interface LocationNames {
@@ -33,119 +42,157 @@ export interface LocationNames {
 }
 
 export const placeOf = (route: BookRouteFilters): Option<Place> => {
-	if (route.author_id !== undefined)
-		return some({ kind: "author", id: route.author_id });
-	if (route.series_id !== undefined)
-		return some({ kind: "series", id: route.series_id });
-	return none();
+	const place = routePlace(route);
+	return place === undefined ? none() : some(place);
 };
 
-/** The filters alone: what widening keeps. */
-export const widen = ({
-	tag_id,
-	publisher_id,
-}: BookRouteFilters): BookRouteFilters => ({
-	...(tag_id !== undefined && { tag_id }),
-	...(publisher_id !== undefined && { publisher_id }),
-});
-
-export const withoutFilter = (
+/** The view without one value; the next author or series becomes the place. */
+export const withoutValue = (
 	route: BookRouteFilters,
-	filter: FilterKind,
-): BookRouteFilters => {
-	const { tag_id, publisher_id, ...rest } = route;
-	return {
-		...rest,
-		...(filter !== "tag" && tag_id !== undefined && { tag_id }),
-		...(filter !== "publisher" &&
-			publisher_id !== undefined && { publisher_id }),
-	};
+	destination: Destination,
+): BookRouteFilters =>
+	cleanRoute({
+		...route,
+		[destination.kind]: (
+			routeValues(route, destination.kind) as (string | number)[]
+		).filter((value) => value !== destination.id),
+	});
+
+/** The view without its place: what removing the place's token leaves. */
+export const widen = (route: BookRouteFilters): BookRouteFilters => {
+	const place = routePlace(route);
+	return place === undefined
+		? route
+		: withoutValue(
+				route,
+				place.kind === "author"
+					? { kind: "authors", id: place.id }
+					: { kind: "series", id: place.id },
+			);
 };
 
-const placeRoute = (place: Place): BookRouteFilters =>
-	place.kind === "author" ? { author_id: place.id } : { series_id: place.id };
+/** The view without every value of one kind. */
+export const withoutKind = (
+	route: BookRouteFilters,
+	kind: RouteFilterKind,
+): BookRouteFilters => cleanRoute({ ...route, [kind]: [] });
 
-/**
- * Going somewhere from here: a place replaces the current one, and its
- * filters with it, so it shows the books its suggestion counted; a filter
- * is added to (or replaces one of its kind in) the view.
- */
+/** Going somewhere from here adds to what the view shows. */
 export const goTo = (
 	route: BookRouteFilters,
 	destination: Destination,
-): BookRouteFilters => {
-	if (destination.kind === "place") {
-		return placeRoute(destination.place);
-	}
-	const key = destination.filter === "tag" ? "tag_id" : "publisher_id";
-	return { ...route, [key]: destination.id };
-};
+): BookRouteFilters =>
+	cleanRoute({
+		...route,
+		[destination.kind]: [
+			...(routeValues(route, destination.kind) as (string | number)[]),
+			destination.id,
+		],
+	});
+
+/** Whether the view already shows a value. */
+export const showsValue = (
+	route: BookRouteFilters,
+	destination: Destination,
+): boolean =>
+	(routeValues(route, destination.kind) as (string | number)[]).includes(
+		destination.id,
+	);
+
+/** Turns a value on, or off if it is on. */
+export const toggleValue = (
+	route: BookRouteFilters,
+	destination: Destination,
+): BookRouteFilters =>
+	showsValue(route, destination)
+		? withoutValue(route, destination)
+		: goTo(route, destination);
 
 const placeName = (place: Place, names: LocationNames): string =>
 	place.kind === "author"
 		? (names.authors.find((author) => author.id === place.id)?.name ?? "Author")
 		: (names.series.find((series) => series.id === place.id)?.name ?? "Series");
 
+const SCOPES: Record<RouteFilterKind, string> = {
+	authors: "Author",
+	series: "Series",
+	tags: "Tag",
+	publishers: "Publisher",
+};
+
+/** A value's name, from the library's lists. */
+export const valueName = (
+	destination: Destination,
+	names: LocationNames,
+): string => {
+	const scope = SCOPES[destination.kind];
+	const entries: { id: string | number; name: string }[] =
+		destination.kind === "authors"
+			? names.authors
+			: destination.kind === "series"
+				? names.series
+				: destination.kind === "tags"
+					? (names.tags ?? [])
+					: (names.publishers ?? []);
+	return entries.find((entry) => entry.id === destination.id)?.name ?? scope;
+};
+
 export interface LocationToken {
 	kind: "place" | "filter";
+	/** A stable key: the value's kind and id. */
+	key: string;
 	/** The whole token in words, e.g. "Tag is Fiction". */
 	label: string;
 	/** A filter's field ("Tag"), shown quietly before its value. */
 	scope?: string;
 	/** What the token shows after its scope. */
 	text: string;
-	/** Where removing the token leads: widening for a place. */
+	/** Where removing the token leads. */
 	without: BookRouteFilters;
 }
 
-/** The search field's tokens: the place first, then each filter. */
+/** The search field's tokens: the place first, then every other value. */
 export const locationTokens = (
 	route: BookRouteFilters,
 	names: LocationNames,
 ): LocationToken[] => {
 	const place = placeOf(route);
-	const tag =
-		route.tag_id === undefined
-			? undefined
-			: (names.tags?.find((entry) => entry.id === route.tag_id)?.name ?? "Tag");
-	const publisher =
-		route.publisher_id === undefined
-			? undefined
-			: (names.publishers?.find((entry) => entry.id === route.publisher_id)
-					?.name ?? "Publisher");
+	const placeKey = place.isSome
+		? `${place.value.kind === "author" ? "authors" : "series"}:${place.value.id}`
+		: null;
+	const filters = ROUTE_FILTER_KINDS.flatMap((kind) =>
+		(routeValues(route, kind) as (string | number)[]).map(
+			(id) => ({ kind, id }) as Destination,
+		),
+	)
+		.filter(
+			(destination) => `${destination.kind}:${destination.id}` !== placeKey,
+		)
+		.map((destination) => {
+			const scope = SCOPES[destination.kind];
+			const text = valueName(destination, names);
+			return {
+				kind: "filter" as const,
+				key: `${destination.kind}:${destination.id}`,
+				label: `${scope} is ${text}`,
+				scope,
+				text,
+				without: withoutValue(route, destination),
+			};
+		});
 	return [
-		...(place.isSome
+		...(place.isSome && placeKey !== null
 			? [
 					{
 						kind: "place" as const,
+						key: placeKey,
 						label: placeName(place.value, names),
 						text: placeName(place.value, names),
 						without: widen(route),
 					},
 				]
 			: []),
-		...(tag !== undefined
-			? [
-					{
-						kind: "filter" as const,
-						label: `Tag is ${tag}`,
-						scope: "Tag",
-						text: tag,
-						without: withoutFilter(route, "tag"),
-					},
-				]
-			: []),
-		...(publisher !== undefined
-			? [
-					{
-						kind: "filter" as const,
-						label: `Publisher is ${publisher}`,
-						scope: "Publisher",
-						text: publisher,
-						without: withoutFilter(route, "publisher"),
-					},
-				]
-			: []),
+		...filters,
 	];
 };
 
@@ -246,20 +293,16 @@ export interface ViewTag {
 const tagSuggestion = (tag: { id: number; name: string }, books: number) => ({
 	label: tag.name,
 	detail: count(books),
-	destination: {
-		kind: "filter" as const,
-		filter: "tag" as const,
-		id: tag.id,
-	},
+	destination: { kind: "tags" as const, id: tag.id },
 });
 
 /**
  * What the find field offers besides searching titles and authors. Empty,
  * it shows the tags the books on screen carry, most books first, to browse
- * by. Typed into, it offers authors and series to go to, then tags and
- * publishers to filter by, each under its kind with its book count; within
- * an author or series, only the tags its books carry. What the view
- * already shows is left out.
+ * by. Typed into, it offers authors, series, tags and publishers, each
+ * under its kind with its book count; within an author or series, only the
+ * tags its books carry. Choosing one adds it to what the view shows. What
+ * the view already shows is left out.
  */
 export const searchSuggestions = (
 	query: string,
@@ -267,13 +310,16 @@ export const searchSuggestions = (
 	names: LocationNames,
 	viewTags: ViewTag[] = [],
 ): SuggestionGroup[] => {
-	// Within an author or a series, a filter offers only what its books
-	// carry, counted there; going elsewhere still offers the whole library.
-	const inPlace =
-		route.author_id !== undefined || route.series_id !== undefined;
+	// Within an author or a series, tags offer only what its books carry,
+	// counted there.
+	const inPlace = routePlace(route) !== undefined;
+	const tagIds = routeValues(route, "tags");
+	const authorIds = routeValues(route, "authors");
+	const seriesIds = routeValues(route, "series");
+	const publisherIds = routeValues(route, "publishers");
 	if (query.trim().length === 0) {
 		const tags = viewTags
-			.filter((tag) => tag.id !== route.tag_id)
+			.filter((tag) => !tagIds.includes(tag.id))
 			.map((tag) => tagSuggestion(tag, tag.count));
 		return tags.length > 0
 			? [{ heading: "Tags on these books", items: tags }]
@@ -283,64 +329,50 @@ export const searchSuggestions = (
 		{
 			heading: "Authors",
 			items: ranked(
-				names.authors.filter((author) => author.id !== route.author_id),
+				names.authors.filter((author) => !authorIds.includes(author.id)),
 				query,
 			).map((author) => ({
 				label: author.name,
 				detail: count(author.book_count),
-				destination: {
-					kind: "place" as const,
-					place: { kind: "author" as const, id: author.id },
-				},
+				destination: { kind: "authors" as const, id: author.id },
 			})),
 		},
 		{
 			heading: "Series",
 			items: ranked(
-				names.series.filter((series) => series.id !== route.series_id),
+				names.series.filter((series) => !seriesIds.includes(series.id)),
 				query,
 			).map((series) => ({
 				label: series.name,
 				detail: count(series.book_count),
-				destination: {
-					kind: "place" as const,
-					place: { kind: "series" as const, id: series.id },
-				},
+				destination: { kind: "series" as const, id: series.id },
 			})),
 		},
 		{
 			heading: "Tags",
 			items: inPlace
 				? ranked(
-						viewTags.filter((tag) => tag.id !== route.tag_id),
+						viewTags.filter((tag) => !tagIds.includes(tag.id)),
 						query,
 					).map((tag) => tagSuggestion(tag, tag.count))
 				: ranked(
-						(names.tags ?? []).filter((tag) => tag.id !== route.tag_id),
+						(names.tags ?? []).filter((tag) => !tagIds.includes(tag.id)),
 						query,
 					).map((tag) => tagSuggestion(tag, tag.book_count)),
 		},
-		...(inPlace
-			? []
-			: [
-					{
-						heading: "Publishers",
-						items: ranked(
-							(names.publishers ?? []).filter(
-								(publisher) => publisher.id !== route.publisher_id,
-							),
-							query,
-						).map((publisher) => ({
-							label: publisher.name,
-							detail: count(publisher.book_count),
-							destination: {
-								kind: "filter" as const,
-								filter: "publisher" as const,
-								id: publisher.id,
-							},
-						})),
-					},
-				]),
+		{
+			heading: "Publishers",
+			items: ranked(
+				(names.publishers ?? []).filter(
+					(publisher) => !publisherIds.includes(publisher.id),
+				),
+				query,
+			).map((publisher) => ({
+				label: publisher.name,
+				detail: count(publisher.book_count),
+				destination: { kind: "publishers" as const, id: publisher.id },
+			})),
+		},
 	];
 	return groups.filter((group) => group.items.length > 0);
 };

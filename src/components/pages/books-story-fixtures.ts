@@ -206,10 +206,12 @@ const storyMatches = (
 	skip?: StoryDimension,
 ): boolean => {
 	const allLists = storyListsCache;
-	const seriesName = allLists?.series.find(
-		(series) => series.id === query.series_id,
-	)?.name;
-	const tagName = allLists?.tags.find((tag) => tag.id === query.tag_id)?.name;
+	const seriesNames = (query.series_ids ?? []).map(
+		(id) => allLists?.series.find((series) => series.id === id)?.name,
+	);
+	const tagNames = (query.tag_ids ?? []).map(
+		(id) => allLists?.tags.find((tag) => tag.id === id)?.name,
+	);
 	const text = query.text?.toLowerCase() ?? "";
 	const inSeries = book.series !== null;
 	return (
@@ -217,25 +219,29 @@ const storyMatches = (
 			((!query.hide_read || !book.is_read) &&
 				(query.read_state !== "Read" || book.is_read) &&
 				(query.read_state !== "Unread" || !book.is_read))) &&
-		(query.author_id === null ||
-			book.author_list.some((author) => author.id === query.author_id)) &&
-		(query.series_id === null || book.series === seriesName) &&
+		(query.author_ids ?? []).every((id) =>
+			book.author_list.some((author) => author.id === id),
+		) &&
+		seriesNames.every((name) => book.series === name) &&
 		(skip === "tag" ||
-			query.tag_id === null ||
-			(tagName !== undefined && book.tag_list.includes(tagName))) &&
+			tagNames.every(
+				(name) => name !== undefined && book.tag_list.includes(name),
+			)) &&
 		(skip === "language" ||
-			!query.language ||
-			book.language_list.includes(query.language)) &&
+			(query.languages ?? []).every((language) =>
+				book.language_list.includes(language),
+			)) &&
 		(skip === "format" ||
-			!query.format ||
-			storyFormats(book).includes(query.format.toUpperCase())) &&
+			(query.formats ?? []).every((format) =>
+				storyFormats(book).includes(format.toUpperCase()),
+			)) &&
 		(skip === "sequence" ||
 			!query.sequence ||
 			(query.sequence === "Standalone"
 				? !inSeries
 				: query.sequence === "InSeries"
 					? inSeries
-					: inSeries && (book.series_index ?? 0) <= 1)) &&
+					: inSeries && book.series_index === 1)) &&
 		(text === "" ||
 			book.title.toLowerCase().includes(text) ||
 			book.author_list.some((author) =>

@@ -446,7 +446,7 @@ export const useLibraryStore = create<LibraryStoreState>((set, get) => {
 				// backend only sorts by title/author, so the (single,
 				// unbounded) series page is sorted by series_index here.
 				const items =
-					filter.seriesId !== null && filter.bySeries !== false
+					filter.seriesIds.length > 0 && filter.bySeries !== false
 						? [...page.items].sort(compareBySeriesIndex)
 						: page.items;
 				set((state) => {
@@ -758,7 +758,7 @@ export const useLibraryStore = create<LibraryStoreState>((set, get) => {
 					const shadowPages = new Map<number, LibraryBook[]>();
 					if (firstPage.value !== null) {
 						const items =
-							filterAtStart.seriesId !== null
+							filterAtStart.seriesIds.length > 0
 								? [...firstPage.value.items].sort(compareBySeriesIndex)
 								: firstPage.value.items;
 						shadowPages.set(0, items);

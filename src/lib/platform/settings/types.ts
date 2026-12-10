@@ -20,18 +20,33 @@ export interface SmartShelfFilter {
 	query: string;
 	sortOrder: LibraryBookSortOrderKey;
 	hideRead: boolean;
-	/** Optional so shelves saved before these filters existed stay valid. */
-	language?: string | null;
-	format?: string | null;
+	/**
+	 * Optional so shelves saved before these filters existed stay valid.
+	 * Every one must match: two languages means books in both.
+	 */
+	languages?: string[];
+	formats?: string[];
 	sequence?: BookSequence | null;
 	readState?: ReadState | null;
 	/**
-	 * Author, series, tag or publisher the shelf was saved from (library ids).
-	 * Optional so shelves saved before these existed stay valid and unfiltered.
+	 * Authors, series, tags and publishers the shelf keeps (library ids);
+	 * each book must have all of them. Optional so older shelves stay valid.
 	 */
+	authorIds?: string[];
+	seriesIds?: number[];
+	tagIds?: number[];
+	publisherIds?: number[];
+	/** @deprecated One of each, as shelves saved before lists; read only. */
+	language?: string | null;
+	/** @deprecated See `language`. */
+	format?: string | null;
+	/** @deprecated See `language`. */
 	authorId?: string;
+	/** @deprecated See `language`. */
 	seriesId?: number;
+	/** @deprecated See `language`. */
 	tagId?: number;
+	/** @deprecated See `language`. */
 	publisherId?: number;
 	/**
 	 * Calibre UUID of the library those ids belong to; set only alongside

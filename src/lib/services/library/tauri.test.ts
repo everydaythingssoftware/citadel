@@ -10,12 +10,12 @@ import { createTauriLibrary } from "./tauri";
 
 const query: LibraryBookQuery = {
 	text: null,
-	author_id: null,
-	series_id: null,
-	tag_id: null,
-	publisher_id: null,
-	language: "fra",
-	format: null,
+	author_ids: [],
+	series_ids: [],
+	tag_ids: [],
+	publisher_ids: [],
+	languages: ["fra"],
+	formats: [],
 	sequence: "FirstInSeries",
 	read_state: null,
 	hide_read: false,

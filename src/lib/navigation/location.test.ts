@@ -5,8 +5,9 @@ import {
 	type LocationNames,
 	locationTokens,
 	searchSuggestions,
+	toggleValue,
 	widen,
-	withoutFilter,
+	withoutValue,
 } from "./location";
 
 const names: LocationNames = {
@@ -30,54 +31,67 @@ const names: LocationNames = {
 };
 
 describe("widen", () => {
-	it("drops the place and keeps the filters", () => {
-		expect(widen({ author_id: "a1", tag_id: 3, publisher_id: 9 })).toEqual({
-			tag_id: 3,
-			publisher_id: 9,
+	it("drops the place and keeps the other values", () => {
+		expect(widen({ authors: ["a1"], tags: [3], publishers: [9] })).toEqual({
+			tags: [3],
+			publishers: [9],
 		});
+	});
+
+	it("makes the next author the place", () => {
+		expect(widen({ authors: ["a1", "a2"] })).toEqual({ authors: ["a2"] });
 	});
 });
 
-describe("withoutFilter", () => {
-	it("removes only that filter", () => {
+describe("withoutValue", () => {
+	it("removes only that value", () => {
 		expect(
-			withoutFilter({ series_id: 7, tag_id: 3, publisher_id: 9 }, "tag"),
-		).toEqual({ series_id: 7, publisher_id: 9 });
+			withoutValue(
+				{ series: [7], tags: [3, 4], publishers: [9] },
+				{ kind: "tags", id: 3 },
+			),
+		).toEqual({ series: [7], tags: [4], publishers: [9] });
 	});
 });
 
 describe("goTo", () => {
-	it("replaces the place, filters and all", () => {
+	it("adds to what the view shows, keeping every other value", () => {
 		expect(
 			goTo(
-				{ author_id: "a2", tag_id: 3, publisher_id: 9 },
-				{ kind: "place", place: { kind: "series", id: 7 } },
+				{ authors: ["a2"], tags: [3], publishers: [9] },
+				{ kind: "series", id: 7 },
 			),
-		).toEqual({ series_id: 7 });
+		).toEqual({ authors: ["a2"], series: [7], tags: [3], publishers: [9] });
+		expect(goTo({ tags: [3] }, { kind: "tags", id: 4 })).toEqual({
+			tags: [3, 4],
+		});
 	});
+});
 
-	it("adds a filter to the place", () => {
-		expect(
-			goTo({ author_id: "a1" }, { kind: "filter", filter: "tag", id: 3 }),
-		).toEqual({ author_id: "a1", tag_id: 3 });
+describe("toggleValue", () => {
+	it("turns a value on, and off again", () => {
+		const on = toggleValue({ tags: [3] }, { kind: "tags", id: 4 });
+		expect(on).toEqual({ tags: [3, 4] });
+		expect(toggleValue(on, { kind: "tags", id: 3 })).toEqual({ tags: [4] });
 	});
 });
 
 describe("locationTokens", () => {
-	it("puts the place first and removing it widens", () => {
-		const tokens = locationTokens({ author_id: "a1", tag_id: 3 }, names);
+	it("puts the place first, then one token per other value", () => {
+		const tokens = locationTokens({ authors: ["a1", "a2"], tags: [3] }, names);
 		expect(tokens.map((token) => token.label)).toEqual([
 			"Ursula K. Le Guin",
+			"Author is Terry Pratchett",
 			"Tag is Fantasy",
 		]);
-		expect(tokens[0]?.without).toEqual({ tag_id: 3 });
-		expect(tokens[1]?.without).toEqual({ author_id: "a1" });
+		expect(tokens[0]?.without).toEqual({ authors: ["a2"], tags: [3] });
+		expect(tokens[2]?.without).toEqual({ authors: ["a1", "a2"] });
 	});
 });
 
 describe("headingFor", () => {
 	it("names an author's page and links up to Authors", () => {
-		const heading = headingFor("/", { author_id: "a1" }, names);
+		const heading = headingFor("/", { authors: ["a1"] }, names);
 		expect(heading.title).toBe("Ursula K. Le Guin");
 		expect(heading.section).toBe("authors");
 		expect(heading.parent).toEqual({
@@ -87,7 +101,7 @@ describe("headingFor", () => {
 	});
 
 	it("calls a filtered All Books All Books", () => {
-		const heading = headingFor("/", { tag_id: 3 }, names);
+		const heading = headingFor("/", { tags: [3] }, names);
 		expect(heading.title).toBe("All Books");
 		expect(heading.parent.isSome).toBe(false);
 	});
@@ -111,7 +125,7 @@ describe("searchSuggestions", () => {
 	});
 
 	it("leaves out where the view already is", () => {
-		expect(searchSuggestions("le guin", { author_id: "a1" }, names)).toEqual(
+		expect(searchSuggestions("le guin", { authors: ["a1"] }, names)).toEqual(
 			[],
 		);
 	});
@@ -131,7 +145,7 @@ describe("searchSuggestions", () => {
 			},
 		]);
 		expect(
-			searchSuggestions(" ", { tag_id: 3 }, names, viewTags)[0]?.items.map(
+			searchSuggestions(" ", { tags: [3] }, names, viewTags)[0]?.items.map(
 				(item) => item.label,
 			),
 		).toEqual(["Fiction"]);
@@ -141,12 +155,10 @@ describe("searchSuggestions", () => {
 	it("offers only the place's own tags within an author or series", () => {
 		const viewTags = [{ id: 5, name: "Fantasy - Epic", count: 2 }];
 		expect(
-			searchSuggestions("fant", { author_id: "a2" }, names, viewTags),
+			searchSuggestions("fant", { authors: ["a2"] }, names, viewTags),
 		).toMatchObject([
 			{ heading: "Tags", items: [{ label: "Fantasy - Epic", detail: "2" }] },
 		]);
-		expect(
-			searchSuggestions("goll", { series_id: 7 }, names, viewTags),
-		).toEqual([]);
+		expect(searchSuggestions("epic", { series: [7] }, names, [])).toEqual([]);
 	});
 });

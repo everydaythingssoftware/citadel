@@ -1,14 +1,18 @@
 import type { BookSequence, LibraryBookFacets, ReadState } from "@/bindings";
 import { languageNameForCode } from "@/lib/languages";
 
-/** What the page filters by, apart from its place. */
+/**
+ * What the page filters by, apart from its place. Languages, formats and
+ * tags are lists, and a book must have every one; read state and place in a
+ * series are each one choice, since their choices exclude each other.
+ */
 export interface ActiveFilters {
 	hideRead: boolean;
 	readState: ReadState | null;
 	sequence: BookSequence | null;
-	language: string | null;
-	format: string | null;
-	tagId: number | null;
+	languages: readonly string[];
+	formats: readonly string[];
+	tagIds: readonly number[];
 }
 
 /** What turning one filter on or off changes. */
@@ -95,7 +99,7 @@ const languageOption = (
 	key: `language:${value}`,
 	label: languageNameForCode(value),
 	count,
-	on: active.language === value,
+	on: active.languages.includes(value),
 	toggle: { kind: "language", value },
 });
 
@@ -107,7 +111,7 @@ const formatOption = (
 	key: `format:${value}`,
 	label: value.toUpperCase(),
 	count,
-	on: active.format === value,
+	on: active.formats.includes(value),
 	toggle: { kind: "format", value },
 });
 
@@ -135,16 +139,18 @@ export const filterSections = (
 		},
 		{
 			heading: "Language",
-			// The language that is on stays offered, even once it leaves no
+			// A language that is on stays offered, even once it leaves no
 			// books and so drops out of the counts: it must be turned off here.
 			options: [
 				...(facets?.languages ?? []),
-				...(active.language !== null &&
-				!(facets?.languages ?? []).some(
-					(entry) => entry.value === active.language,
-				)
-					? [{ value: active.language, count: 0 }]
-					: []),
+				...active.languages
+					.filter(
+						(language) =>
+							!(facets?.languages ?? []).some(
+								(entry) => entry.value === language,
+							),
+					)
+					.map((value) => ({ value, count: 0 })),
 			].map(({ value, count }) => languageOption(active, value, count)),
 		},
 	];
@@ -238,11 +244,11 @@ export const turnsOn = (
 		case "sequence":
 			return active.sequence !== toggle.value;
 		case "language":
-			return active.language !== toggle.value;
+			return !active.languages.includes(toggle.value);
 		case "format":
-			return active.format !== toggle.value;
+			return !active.formats.includes(toggle.value);
 		case "tag":
-			return active.tagId !== toggle.id;
+			return !active.tagIds.includes(toggle.id);
 	}
 };
 
@@ -339,7 +345,7 @@ const tagOption = (
 				key: `tag:${id}`,
 				label: tag.name,
 				count: tag.count,
-				on: active.tagId === id,
+				on: active.tagIds.includes(id),
 				toggle: { kind: "tag", id },
 			};
 };
@@ -404,39 +410,28 @@ export const findRowChips = (
 		...(active.sequence === null
 			? []
 			: [sequenceOption(facets, active, active.sequence)]),
-		...(active.language === null
-			? []
-			: [
-					languageOption(
-						active,
-						active.language,
-						languageCount(active.language),
-					),
-				]),
-		...(active.format === null
-			? []
-			: [
-					formatOption(
-						active,
-						active.format,
-						facets?.formats.find((entry) => entry.value === active.format)
-							?.count ?? null,
-					),
-				]),
+		...active.languages.map((language) =>
+			languageOption(active, language, languageCount(language)),
+		),
+		...active.formats.map((format) =>
+			formatOption(
+				active,
+				format,
+				facets?.formats.find((entry) => entry.value === format)?.count ?? null,
+			),
+		),
 	];
 	return [...quickChips, ...on.filter((option) => !quickKeys.has(option.key))];
 };
 
 /** How many filters are on, for the Filter button's badge. */
 export const filtersOn = (active: ActiveFilters): number =>
-	[
-		active.hideRead,
-		active.readState !== null,
-		active.sequence !== null,
-		active.language !== null,
-		active.format !== null,
-		active.tagId !== null,
-	].filter(Boolean).length;
+	[active.hideRead, active.readState !== null, active.sequence !== null].filter(
+		Boolean,
+	).length +
+	active.languages.length +
+	active.formats.length +
+	active.tagIds.length;
 
 /** The filters that are on, by name, e.g. "Unread, French". */
 export const activeFilterNames = (active: ActiveFilters): string[] =>

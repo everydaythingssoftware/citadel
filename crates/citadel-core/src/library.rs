@@ -538,24 +538,24 @@ fn book_id(raw: &str) -> Result<BookId> {
         .map_err(|error| LibraryError::invalid(format!("Invalid book id '{raw}': {error}")))
 }
 fn calibre_query(query: LibraryBookQuery) -> Result<libcalibre::BookQuery> {
-    let author_id = query
-        .author_id
-        .as_deref()
+    let author_ids = query
+        .author_ids
+        .iter()
         .map(|raw| {
             raw.parse::<libcalibre::AuthorId>().map_err(|error| {
                 LibraryError::invalid(format!("Invalid author id '{raw}': {error}"))
             })
         })
-        .transpose()?;
+        .collect::<Result<Vec<_>>>()?;
     Ok(libcalibre::BookQuery {
         text: query.text,
-        author_id,
-        series_id: query.series_id,
-        tag_id: query.tag_id,
-        publisher_id: query.publisher_id,
-        custom_value: None,
-        language: query.language,
-        format: query.format,
+        author_ids,
+        series_ids: query.series_ids,
+        tag_ids: query.tag_ids,
+        publisher_ids: query.publisher_ids,
+        custom_values: Vec::new(),
+        languages: query.languages,
+        formats: query.formats,
         sequence: query.sequence.map(Into::into),
         read_state: query.read_state.map(Into::into),
         hide_read: query.hide_read,

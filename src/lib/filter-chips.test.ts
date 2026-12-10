@@ -41,9 +41,9 @@ const nothing: ActiveFilters = {
 	hideRead: false,
 	readState: null,
 	sequence: null,
-	language: null,
-	format: null,
-	tagId: null,
+	languages: [],
+	formats: [],
+	tagIds: [],
 };
 
 const read = (options: ReturnType<typeof findRowChips>) =>
@@ -66,16 +66,16 @@ describe("find row chips", () => {
 					...nothing,
 					hideRead: true,
 					sequence: "FirstInSeries",
-					language: "deu",
+					languages: ["deu"],
 				}),
 			),
 		).toEqual(["Unread ✓", "French 18", "Start of a series ✓", "German ✓"]);
 	});
 
 	it("shows a quick chip that is on in its own place", () => {
-		expect(read(findRowChips(facets, { ...nothing, language: "fra" }))).toEqual(
-			["Unread 80", "French ✓"],
-		);
+		expect(
+			read(findRowChips(facets, { ...nothing, languages: ["fra"] })),
+		).toEqual(["Unread 80", "French ✓"]);
 	});
 
 	it("keeps the place's quick language while a search narrows it away", () => {
@@ -100,10 +100,9 @@ describe("find row chips", () => {
 			],
 		};
 		expect(read(findRowChips(few, nothing))).toEqual(["Unread 80"]);
-		expect(read(findRowChips(few, { ...nothing, language: "spa" }))).toEqual([
-			"Unread 80",
-			"Spanish ✓",
-		]);
+		expect(read(findRowChips(few, { ...nothing, languages: ["spa"] }))).toEqual(
+			["Unread 80", "Spanish ✓"],
+		);
 	});
 
 	it("offers no language chip for a library in one language", () => {
@@ -190,7 +189,7 @@ describe("most used filter", () => {
 	it("shows a tag chip once, in the quick chip's place", () => {
 		expect(
 			read(
-				findRowChips(facets, { ...nothing, tagId: 1 }, [
+				findRowChips(facets, { ...nothing, tagIds: [1] }, [
 					{ kind: "unread" },
 					{ kind: "tag", id: 1 },
 				]),
@@ -201,7 +200,7 @@ describe("most used filter", () => {
 	it("shows the quick filter once while it is on", () => {
 		expect(
 			read(
-				findRowChips(facets, { ...nothing, format: "PDF" }, [
+				findRowChips(facets, { ...nothing, formats: ["PDF"] }, [
 					{ kind: "unread" },
 					{ kind: "format", value: "PDF" },
 				]),
@@ -212,9 +211,12 @@ describe("most used filter", () => {
 	it("tells turning a filter on from turning it off", () => {
 		expect(turnsOn({ kind: "format", value: "PDF" }, nothing)).toBe(true);
 		expect(
-			turnsOn({ kind: "format", value: "PDF" }, { ...nothing, format: "PDF" }),
+			turnsOn(
+				{ kind: "format", value: "PDF" },
+				{ ...nothing, formats: ["PDF"] },
+			),
 		).toBe(false);
-		expect(turnsOn({ kind: "tag", id: 1 }, { ...nothing, tagId: 1 })).toBe(
+		expect(turnsOn({ kind: "tag", id: 1 }, { ...nothing, tagIds: [1] })).toBe(
 			false,
 		);
 	});
@@ -222,7 +224,7 @@ describe("most used filter", () => {
 
 describe("filter sections", () => {
 	it("lists each dimension with its counts", () => {
-		const sections = filterSections(facets, { ...nothing, tagId: 2 });
+		const sections = filterSections(facets, { ...nothing, tagIds: [2] });
 		expect(sections.map((section) => section.heading)).toEqual([
 			"Read",
 			"Series",
@@ -240,15 +242,22 @@ describe("filter sections", () => {
 		);
 	});
 
+	it("keeps several values of one kind on at once", () => {
+		const both = { ...nothing, languages: ["fra", "deu"], tagIds: [1, 2] };
+		expect(filtersOn(both)).toBe(4);
+		expect(turnsOn({ kind: "tag", id: 1 }, both)).toBe(false);
+		expect(turnsOn({ kind: "language", value: "eng" }, both)).toBe(true);
+	});
+
 	it("counts the filters that are on", () => {
-		expect(filtersOn({ ...nothing, hideRead: true, tagId: 3 })).toBe(2);
+		expect(filtersOn({ ...nothing, hideRead: true, tagIds: [3] })).toBe(2);
 	});
 });
 
 describe("activeFilterNames", () => {
 	it("names every filter that is on", () => {
 		expect(
-			activeFilterNames({ ...nothing, hideRead: true, language: "fra" }),
+			activeFilterNames({ ...nothing, hideRead: true, languages: ["fra"] }),
 		).toEqual(["Unread", "French"]);
 		expect(activeFilterNames(nothing)).toEqual([]);
 	});

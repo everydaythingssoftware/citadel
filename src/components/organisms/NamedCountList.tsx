@@ -17,9 +17,9 @@ export interface NamedCount {
 
 /** Deep-link search params for the library route ("/"). */
 export type BookListSearch =
-	| { series_id: number }
-	| { tag_id: number }
-	| { publisher_id: number };
+	| { series: number[] }
+	| { tags: number[] }
+	| { publishers: number[] };
 
 interface NamedCountListProps<T extends NamedCount> {
 	/** Rows, already sorted by name. */

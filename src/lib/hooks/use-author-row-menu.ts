@@ -41,7 +41,7 @@ export const useAuthorRowMenu = ({
 				id: "show-books",
 				label: "Show Books",
 				onSelect: () =>
-					void navigate({ to: "/", search: { author_id: author.id } }),
+					void navigate({ to: "/", search: { authors: [author.id] } }),
 			},
 			...(canEdit
 				? [

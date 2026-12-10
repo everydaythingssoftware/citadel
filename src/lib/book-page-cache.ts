@@ -27,15 +27,16 @@ export const BOOK_PAGE_SIZE = 100;
 export interface BookGridFilter {
 	/** Raw search text (debounced upstream); trimmed for the query/key. */
 	text: string;
-	authorId: string | null;
-	seriesId: number | null;
-	tagId: number | null;
-	publisherId: number | null;
+	/** Each list keeps the books that have every one of its values. */
+	authorIds: string[];
+	seriesIds: number[];
+	tagIds: number[];
+	publisherIds: number[];
 	hideRead: boolean;
-	/** A Calibre language code, e.g. `fra`. */
-	language?: string | null;
-	/** A file format, e.g. `EPUB`. */
-	format?: string | null;
+	/** Calibre language codes, e.g. `fra`. */
+	languages?: string[];
+	/** File formats, e.g. `EPUB`. */
+	formats?: string[];
 	sequence?: BookSequence | null;
 	readState?: ReadState | null;
 	sortOrder: LibraryBookSortOrderKey;
@@ -45,13 +46,13 @@ export interface BookGridFilter {
 
 export const ALL_BOOKS_FILTER: BookGridFilter = {
 	text: "",
-	authorId: null,
-	seriesId: null,
-	tagId: null,
-	publisherId: null,
+	authorIds: [],
+	seriesIds: [],
+	tagIds: [],
+	publisherIds: [],
 	hideRead: false,
-	language: null,
-	format: null,
+	languages: [],
+	formats: [],
 	sequence: null,
 	readState: null,
 	sortOrder: "authorAz",
@@ -75,17 +76,33 @@ const normalizedText = (filter: BookGridFilter): string | null => {
  * Cache key for a filter combination. Sorting is part of the key: a page
  * fetched under one sort order holds different indices under another.
  */
+const sorted = <TValue extends string | number>(
+	values: readonly TValue[] | undefined,
+): TValue[] =>
+	[...(values ?? [])].sort((a, b) => String(a).localeCompare(String(b)));
+
+/** The author or series the filter's page is about, as `samePlace` reads. */
+const filterPlace = (filter: BookGridFilter): string | null => {
+	const [author] = filter.authorIds;
+	if (author !== undefined) return `author:${author}`;
+	const [series] = filter.seriesIds;
+	return series === undefined ? null : `series:${series}`;
+};
+
 export const serializeBookFilter = (filter: BookGridFilter): string =>
 	JSON.stringify([
 		normalizedText(filter),
-		filter.authorId,
-		filter.seriesId,
-		filter.tagId,
-		filter.publisherId,
+		filterPlace(filter),
+		[
+			sorted(filter.authorIds),
+			sorted(filter.seriesIds),
+			sorted(filter.tagIds),
+			sorted(filter.publisherIds),
+		],
 		filter.hideRead,
 		filter.sortOrder,
-		filter.language ?? null,
-		filter.format ?? null,
+		sorted(filter.languages),
+		sorted(filter.formats),
 		filter.sequence ?? null,
 		filter.readState ?? null,
 		filter.bySeries === true,
@@ -106,12 +123,12 @@ export const toBookQuery = (
 	pageSize: number = BOOK_PAGE_SIZE,
 ): LibraryBookQuery => ({
 	text: normalizedText(filter),
-	author_id: filter.authorId,
-	series_id: filter.seriesId,
-	tag_id: filter.tagId,
-	publisher_id: filter.publisherId,
-	language: filter.language ?? null,
-	format: filter.format ?? null,
+	author_ids: filter.authorIds,
+	series_ids: filter.seriesIds,
+	tag_ids: filter.tagIds,
+	publisher_ids: filter.publisherIds,
+	languages: filter.languages ?? [],
+	formats: filter.formats ?? [],
 	sequence: filter.sequence ?? null,
 	read_state: filter.readState ?? null,
 	hide_read: filter.hideRead,
@@ -122,7 +139,7 @@ export const toBookQuery = (
 
 /** A series, or an author by series, comes back as one page: page 0. */
 export const fetchedWhole = (filter: BookGridFilter): boolean =>
-	filter.seriesId !== null || filter.bySeries === true;
+	filter.seriesIds.length > 0 || filter.bySeries === true;
 
 /**
  * Page indices covering the inclusive item-index range [start, end].
@@ -249,9 +266,7 @@ export const samePlace = (keyA: string, keyB: string): boolean => {
 	const place = (key: string): string => {
 		try {
 			const parts: unknown = JSON.parse(key);
-			return Array.isArray(parts)
-				? JSON.stringify([parts[1], parts[2], parts[11]])
-				: key;
+			return Array.isArray(parts) ? JSON.stringify([parts[1], parts[9]]) : key;
 		} catch {
 			return key;
 		}

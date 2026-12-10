@@ -36,7 +36,7 @@ import { usePageHeading } from "./usePageHeading";
 export interface Crumb {
 	label: string;
 	to: string;
-	search?: Record<string, string | number>;
+	search?: Record<string, string | number | (string | number)[]>;
 }
 
 export interface PageHeaderProps {
@@ -53,7 +53,7 @@ export interface PageHeaderProps {
 	/** The page is about its subject (an author): the find row steps back. */
 	quiet?: boolean;
 	/** A route filter a quick chip already shows, so it shows once. */
-	shownAsChip?: { scope: string; text: string };
+	shownAsChips?: readonly { scope: string; text: string }[];
 }
 
 /** How far the title has folded, 0 to 1, read by the header and its page. */
@@ -147,7 +147,7 @@ const SharedPageHeader = ({
 	chips,
 	controls,
 	quiet = false,
-	shownAsChip,
+	shownAsChips,
 }: PageHeaderProps) => {
 	// All Books is named in the toolbar alone: the library opens on its
 	// covers. Every other page, a shelf included, keeps its large title.
@@ -285,7 +285,7 @@ const SharedPageHeader = ({
 				filter={filter}
 				chips={chips}
 				controls={controls}
-				shownAsChip={shownAsChip}
+				shownAsChips={shownAsChips}
 			/>
 		</header>
 	);
@@ -353,14 +353,14 @@ const FindRow = ({
 	filter,
 	chips,
 	controls,
-	shownAsChip,
+	shownAsChips,
 }: FindRowProps) => {
 	const { search } = useFrameSlots();
 	const routeFilters = (search?.filters ?? []).filter(
 		(on) =>
-			shownAsChip === undefined ||
-			on.scope !== shownAsChip.scope ||
-			on.text !== shownAsChip.text,
+			!(shownAsChips ?? []).some(
+				(chip) => on.scope === chip.scope && on.text === chip.text,
+			),
 	);
 	const [row, setRow] = useState<HTMLDivElement | null>(null);
 	const crowded = useFindRowCrowded(row, CROWD_PARTS);

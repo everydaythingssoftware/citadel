@@ -183,7 +183,7 @@ const Byline = ({ book, onClose }: BookDrawerProps) => {
 							{joinNames(book.author_list.length, index)}
 							<Link
 								to="/"
-								search={{ author_id: author.id }}
+								search={{ authors: [author.id] }}
 								onClick={onClose}
 								className={styles.link}
 							>
@@ -201,7 +201,7 @@ const Byline = ({ book, onClose }: BookDrawerProps) => {
 					{seriesId !== undefined ? (
 						<Link
 							to="/"
-							search={{ series_id: seriesId }}
+							search={{ series: [seriesId] }}
 							onClick={onClose}
 							className={styles.link}
 						>
@@ -363,7 +363,7 @@ const Tags = ({ book, onClose }: BookDrawerProps) => {
 							{id !== undefined ? (
 								<Link
 									to="/"
-									search={{ tag_id: id }}
+									search={{ tags: [id] }}
 									onClick={onClose}
 									className={styles.tag}
 								>

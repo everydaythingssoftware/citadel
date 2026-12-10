@@ -59,7 +59,7 @@ import { useOnLibraryFlip } from "@/lib/hooks/use-on-library-flip";
 import { type OpenShelf, useOpenShelf } from "@/lib/hooks/use-open-shelf";
 import { useShownEntryKey } from "@/lib/hooks/use-shown-entry-key";
 import { SCROLL_REGION, scrollRegionAttributes } from "@/lib/navigation";
-import { goTo, withoutFilter } from "@/lib/navigation/location";
+import { toggleValue } from "@/lib/navigation/location";
 import { none, type Option, some } from "@/lib/option";
 import { type SeriesShelf, seriesShelves } from "@/lib/series-shelves";
 import {
@@ -67,6 +67,8 @@ import {
 	deepLinkClearsQuery,
 	hasRouteFilters,
 	routeFiltersToShelf,
+	routePlace,
+	routeValues,
 	type ShownView,
 	shelfHoldsPlace,
 	shelfMatchesRoute,
@@ -116,15 +118,41 @@ import { BookDetailsDrawer } from "../organisms/BookDrawer";
 import styles from "./Books.module.css";
 
 interface BookSearchOptions {
-	/** Deep-link: only books by this author (LibraryAuthor id). */
-	author_id?: string;
-	/** Deep-link: only books in this series (LibrarySeries id). */
-	series_id?: number;
-	/** Deep-link: only books with this tag (LibraryTag id). */
-	tag_id?: number;
-	/** Deep-link: only books from this publisher (LibraryPublisher id). */
-	publisher_id?: number;
+	/**
+	 * The authors, series, tags and publishers the page shows; every one
+	 * must match. Its first author, or else its first series, is the place.
+	 */
+	route: BookRouteFilters;
 }
+
+/** The grid filter's lists, from the route's. */
+const gridLists = (
+	route: BookRouteFilters,
+): Pick<
+	BookGridFilter,
+	"authorIds" | "seriesIds" | "tagIds" | "publisherIds"
+> => ({
+	authorIds: routeValues(route, "authors"),
+	seriesIds: routeValues(route, "series"),
+	tagIds: routeValues(route, "tags"),
+	publisherIds: routeValues(route, "publishers"),
+});
+
+/** The list with a value added, or taken out if it is there. */
+const toggled = (list: readonly string[], value: string): string[] =>
+	list.includes(value)
+		? list.filter((entry) => entry !== value)
+		: [...list, value];
+
+/** An updated shelf drops its one-of-each fields, now kept as lists. */
+const SHELF_LEGACY_CLEARED = {
+	language: undefined,
+	format: undefined,
+	authorId: undefined,
+	seriesId: undefined,
+	tagId: undefined,
+	publisherId: undefined,
+} as const;
 
 /**
  * How long the search text must sit still before it becomes a new paged
@@ -133,20 +161,25 @@ interface BookSearchOptions {
  */
 const QUERY_DEBOUNCE_MS = 200;
 
-export const Books = ({
-	author_id,
-	series_id,
-	tag_id,
-	publisher_id,
-}: BookSearchOptions) => {
+export const Books = ({ route: routeFilters }: BookSearchOptions) => {
+	// The page is about its place; every other value narrows it.
+	const place = routePlace(routeFilters);
+	const author_id = place?.kind === "author" ? place.id : undefined;
+	const series_id = place?.kind === "series" ? place.id : undefined;
+	const authorIds = routeValues(routeFilters, "authors");
+	const seriesIds = routeValues(routeFilters, "series");
+	const tagIds = routeValues(routeFilters, "tags");
+	const publisherIds = routeValues(routeFilters, "publishers");
+	// Stands for the route in effects: a new object on every render.
+	const routeKey = JSON.stringify(routeFilters);
 	const query = useLibraryView((s) => s.query);
 	const sortOrder = useLibraryView((s) => s.sortOrder);
 	const hideRead = useLibraryView((s) => s.hideRead);
 	const setQuery = useLibraryView((s) => s.setQuery);
 	const setSortOrder = useLibraryView((s) => s.setSortOrder);
 	const setHideRead = useLibraryView((s) => s.setHideRead);
-	const language = useLibraryView((s) => s.language);
-	const format = useLibraryView((s) => s.format);
+	const languages = useLibraryView((s) => s.languages);
+	const formats = useLibraryView((s) => s.formats);
 	const sequence = useLibraryView((s) => s.sequence);
 	const readState = useLibraryView((s) => s.readState);
 	const setFilters = useLibraryView((s) => s.setFilters);
@@ -168,13 +201,13 @@ export const Books = ({
 	// The exception is arriving through a shelf saved from that very view: its
 	// query is part of the shelf and must survive.
 	useEffect(() => {
-		const route = { author_id, series_id, tag_id, publisher_id };
+		const route = JSON.parse(routeKey) as BookRouteFilters;
 		const { activeShelfId } = useLibraryView.getState();
 		const shelf = useSettings
 			.getState()
 			.smartShelves.find((candidate) => candidate.id === activeShelfId);
 		if (deepLinkClearsQuery(route, shelf?.filter)) setQuery("");
-	}, [author_id, series_id, tag_id, publisher_id, setQuery]);
+	}, [routeKey, setQuery]);
 
 	// Opening the page on a shelf whose place it shows, but not its filters
 	// (a relaunch on a bare route), shows the shelf as saved.
@@ -185,7 +218,7 @@ export const Books = ({
 		const shelf = useSettings
 			.getState()
 			.smartShelves.find((candidate) => candidate.id === activeShelfId);
-		const route = { author_id, series_id, tag_id, publisher_id };
+		const route = routeFilters;
 		if (
 			shelf !== undefined &&
 			shelfHoldsPlace(shelf.filter, route) &&
@@ -210,29 +243,23 @@ export const Books = ({
 	const filter = useMemo<BookGridFilter>(
 		() => ({
 			text: debouncedQuery,
-			authorId: author_id ?? null,
-			seriesId: series_id ?? null,
-			tagId: tag_id ?? null,
-			publisherId: publisher_id ?? null,
+			...gridLists(JSON.parse(routeKey) as BookRouteFilters),
 			hideRead,
-			language,
-			format,
+			languages,
+			formats,
 			sequence,
 			readState,
 			sortOrder,
 			bySeries,
 		}),
 		[
-			language,
-			format,
+			languages,
+			formats,
 			sequence,
 			readState,
 			bySeries,
 			debouncedQuery,
-			author_id,
-			series_id,
-			tag_id,
-			publisher_id,
+			routeKey,
 			hideRead,
 			sortOrder,
 		],
@@ -334,10 +361,10 @@ export const Books = ({
 		if (tags === null) {
 			void actions.loadTags();
 		}
-		if (publisher_id !== undefined && publishers === null) {
+		if (publisherIds.length > 0 && publishers === null) {
 			void actions.loadPublishers();
 		}
-	}, [libraryReady, publisher_id, tags, publishers, actions]);
+	}, [libraryReady, publisherIds.length, tags, publishers, actions]);
 
 	const details = useBookDetails(books);
 
@@ -425,7 +452,6 @@ export const Books = ({
 	};
 	const trimmedQuery = query.trim();
 
-	const routeFilters = { author_id, series_id, tag_id, publisher_id };
 	const openShelf = useOpenShelf();
 	const seriesOrder: SeriesOrder =
 		series_id !== undefined || author_id !== undefined
@@ -454,8 +480,8 @@ export const Books = ({
 	const placeOnly = useMemo<BookGridFilter>(
 		() => ({
 			...ALL_BOOKS_FILTER,
-			authorId: author_id ?? null,
-			seriesId: series_id ?? null,
+			authorIds: author_id === undefined ? [] : [author_id],
+			seriesIds: series_id === undefined ? [] : [series_id],
 		}),
 		[author_id, series_id],
 	);
@@ -475,20 +501,24 @@ export const Books = ({
 		placeFacets,
 		series_id !== undefined,
 	);
-	const quickTagName = quick.some(
-		(toggle) => toggle.kind === "tag" && toggle.id === tag_id,
-	)
-		? placeFacets?.tags.find((tag) => tag.id === tag_id)?.name
-		: undefined;
-	const quickTagChip =
-		quickTagName === undefined
-			? undefined
-			: { scope: "Tag", text: quickTagName };
-	// A tag reached from the find field or a tag's page counts as a use too.
+	// A quick tag chip that is on stands for its route chip, so that one
+	// isn't shown twice.
+	const quickTagChips = quick.flatMap((toggle) => {
+		if (toggle.kind !== "tag" || !tagIds.includes(toggle.id)) return [];
+		const name = placeFacets?.tags.find((tag) => tag.id === toggle.id)?.name;
+		return name === undefined ? [] : [{ scope: "Tag", text: name }];
+	});
+	// A tag reached from the find field or a tag's page counts as a use too,
+	// once, as it arrives.
+	const countedTags = useRef<readonly number[]>([]);
 	useEffect(() => {
-		if (tag_id !== undefined && libraryId !== undefined)
-			recordFilterUse(libraryId, filterKey({ kind: "tag", id: tag_id }));
-	}, [tag_id, libraryId, recordFilterUse]);
+		if (libraryId === undefined) return;
+		const ids = (JSON.parse(routeKey) as BookRouteFilters).tags ?? [];
+		for (const id of ids)
+			if (!countedTags.current.includes(id))
+				recordFilterUse(libraryId, filterKey({ kind: "tag", id }));
+		countedTags.current = ids;
+	}, [routeKey, libraryId, recordFilterUse]);
 	const seriesAuthorFacets =
 		series_id === undefined ? [] : (placeFacets?.authors ?? []);
 	const soleAuthor =
@@ -503,9 +533,9 @@ export const Books = ({
 		hideRead,
 		readState,
 		sequence,
-		language,
-		format,
-		tagId: tag_id ?? null,
+		languages,
+		formats,
+		tagIds,
 	};
 	const onToggleFilter = (toggle: FilterToggle) => {
 		// Tags count as they arrive in the route, above.
@@ -531,35 +561,35 @@ export const Books = ({
 				});
 				return;
 			case "language":
-				setFilters({
-					language: language === toggle.value ? null : toggle.value,
-				});
+				setFilters({ languages: toggled(languages, toggle.value) });
 				return;
 			case "format":
-				setFilters({ format: format === toggle.value ? null : toggle.value });
+				setFilters({ formats: toggled(formats, toggle.value) });
 				return;
 			case "tag":
 				void navigate({
 					to: "/",
-					search:
-						toggle.id === tag_id
-							? withoutFilter(routeFilters, "tag")
-							: goTo(routeFilters, {
-									kind: "filter",
-									filter: "tag",
-									id: toggle.id,
-								}),
+					search: toggleValue(routeFilters, { kind: "tags", id: toggle.id }),
 				});
 		}
 	};
+	// Every filter but the place: clearing them stays on its author or series.
+	const placeRoute: BookRouteFilters =
+		author_id !== undefined
+			? { authors: [author_id] }
+			: series_id !== undefined
+				? { series: [series_id] }
+				: {};
+	const routeFiltersOn =
+		authorIds.length +
+		seriesIds.length +
+		tagIds.length +
+		publisherIds.length -
+		(place === undefined ? 0 : 1);
 	const onClearFilters = () => {
 		setHideRead(false);
 		setFilters(NO_VIEW_FILTERS);
-		if (tag_id !== undefined || publisher_id !== undefined)
-			void navigate({
-				to: "/",
-				search: withoutFilter(withoutFilter(routeFilters, "tag"), "publisher"),
-			});
+		if (routeFiltersOn > 0) void navigate({ to: "/", search: placeRoute });
 	};
 
 	const placeTotal =
@@ -575,7 +605,7 @@ export const Books = ({
 		of: placeTotal,
 		narrowed:
 			filtersOn(active) > 0 ||
-			publisher_id !== undefined ||
+			routeFiltersOn > tagIds.length ||
 			trimmedQuery.length > 0,
 		selectedCount,
 	});
@@ -592,7 +622,7 @@ export const Books = ({
 								{
 									label: soleAuthor.name,
 									to: "/",
-									search: { author_id: soleAuthor.id },
+									search: { authors: [soleAuthor.id] },
 								},
 							]
 				}
@@ -604,14 +634,14 @@ export const Books = ({
 				filter={
 					<FilterPopover
 						sections={filterSections(facets, active, series_id !== undefined)}
-						on={filtersOn(active) + (publisher_id === undefined ? 0 : 1)}
+						on={filtersOn(active) + routeFiltersOn - tagIds.length}
 						total={facets?.total ?? null}
 						onToggle={onToggleFilter}
 						onClear={onClearFilters}
 						phone={phone}
 					/>
 				}
-				shownAsChip={quickTagChip}
+				shownAsChips={quickTagChips}
 				chips={findRowChips(facets, active, quick)
 					// An author page keeps its find row quiet: filters show once on.
 					.filter((option) => author_id === undefined || option.on)
@@ -635,8 +665,8 @@ export const Books = ({
 								query,
 								sortOrder,
 								hideRead,
-								language,
-								format,
+								languages,
+								formats,
 								sequence,
 								readState,
 								route: routeFilters,
@@ -664,7 +694,7 @@ export const Books = ({
 				query={query}
 				sortOrder={sortOrder}
 				hideRead={hideRead}
-				routeFilters={{ author_id, series_id, tag_id, publisher_id }}
+				routeFilters={routeFilters}
 			/>
 			{showGrid ? (
 				// The scroll region is the listbox VoiceOver reads: it keeps focus
@@ -793,10 +823,11 @@ const ShelfActions = ({ openShelf, shown }: ShelfActionsProps) => {
 							query: shown.query,
 							sortOrder: shown.sortOrder,
 							hideRead: shown.hideRead,
-							language: shown.language ?? null,
-							format: shown.format ?? null,
+							languages: shown.languages ?? [],
+							formats: shown.formats ?? [],
 							sequence: shown.sequence ?? null,
 							readState: shown.readState ?? null,
+							...SHELF_LEGACY_CLEARED,
 							...routeFiltersToShelf(shown.route, libraryId),
 						})
 					}
@@ -827,7 +858,7 @@ const SeriesByline = ({ authors }: { authors: FacetAuthor[] }) => (
 		{authors.slice(0, 2).map((author, index) => (
 			<span key={author.id}>
 				{index > 0 && " and "}
-				<Link to="/" search={{ author_id: author.id }}>
+				<Link to="/" search={{ authors: [author.id] }}>
 					{author.name}
 				</Link>
 			</span>
@@ -902,12 +933,14 @@ const SaveAsShelfSheet = ({
 		hideRead,
 		readState: view.readState,
 		sequence: view.sequence,
-		language: view.language,
-		format: view.format,
-		tagId: null,
+		languages: view.languages,
+		formats: view.formats,
+		tagIds: [],
 	});
 	const summary = [
-		...(hasRouteFilters(routeFilters) ? ["this view's tag or publisher"] : []),
+		...(hasRouteFilters(routeFilters)
+			? ["this view's authors, series, tags and publishers"]
+			: []),
 		...filterNames,
 		query.trim().length > 0 ? `search "${query.trim()}"` : "no search",
 		`sorted by ${sortDescription(sortOrder)}`,
@@ -920,14 +953,14 @@ const SaveAsShelfSheet = ({
 		}
 
 		try {
-			const { language, format, sequence, readState } =
+			const { languages, formats, sequence, readState } =
 				useLibraryView.getState();
 			const shelf = await createSmartShelf(trimmed, {
 				query,
 				sortOrder,
 				hideRead,
-				language,
-				format,
+				languages,
+				formats,
 				sequence,
 				readState,
 				...routeFiltersToShelf(routeFilters, libraryId),

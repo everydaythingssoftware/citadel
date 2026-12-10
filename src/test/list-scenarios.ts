@@ -78,7 +78,7 @@ export const listScenarios = {
 		...shared,
 		label: "series",
 		route: "/series",
-		queryKey: "series_id",
+		queryKey: "series",
 		search: 'input[placeholder="Search series"]',
 		createItem: createSeries,
 		install: (count, longName) => {
@@ -96,7 +96,7 @@ export const listScenarios = {
 		...shared,
 		label: "tags",
 		route: "/tags",
-		queryKey: "tag_id",
+		queryKey: "tags",
 		search: 'input[placeholder="Search tags"]',
 		createItem: createTag,
 		install: (count, longName) => {
@@ -114,7 +114,7 @@ export const listScenarios = {
 		...shared,
 		label: "publishers",
 		route: "/publishers",
-		queryKey: "publisher_id",
+		queryKey: "publishers",
 		search: 'input[placeholder="Search publishers"]',
 		createItem: createPublisher,
 		install: (count, longName) => {
@@ -133,7 +133,7 @@ export const listScenarios = {
 		label: "authors",
 		emptyResultsHideChrome: true,
 		route: "/authors",
-		queryKey: "author_id",
+		queryKey: "authors",
 		search: 'input[placeholder="Search authors"]',
 		createItem: createAuthor,
 		install: (count, longName) => {

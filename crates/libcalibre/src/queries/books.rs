@@ -99,24 +99,25 @@ pub(crate) fn cover_sources_for(
 /// Filters shared by the paged id query, its COUNT twin and the facet counts.
 /// All of them build their WHERE clause from [`FilterSql`] so the page, the
 /// total and the facets cannot drift.
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 pub(crate) struct BookPageFilters<'a> {
     /// Case-insensitive substring match (LIKE wildcards escaped) across the
     /// book title, linked author names, and linked series names. The case
     /// folding is the Unicode simple case folding ([`crate::casefold::fold`]).
     /// Accents stay significant, except that "ё" matches "е".
     pub text: Option<&'a str>,
-    pub author_id: Option<AuthorId>,
-    pub series_id: Option<i32>,
-    pub tag_id: Option<i32>,
-    pub publisher_id: Option<i32>,
-    /// `(custom column id, value id)`: only books linked to that value.
-    pub custom_value: Option<(i32, i32)>,
-    /// A `languages.lang_code`: only books linked to that language.
-    pub language: Option<&'a str>,
-    /// A `data.format`, compared case-insensitively: only books with a file
-    /// in that format.
-    pub format: Option<&'a str>,
+    /// Each list keeps only the books linked to every one of its values.
+    pub author_ids: Vec<AuthorId>,
+    pub series_ids: Vec<i32>,
+    pub tag_ids: Vec<i32>,
+    pub publisher_ids: Vec<i32>,
+    /// `(custom column id, value id)`: only books linked to each value.
+    pub custom_values: Vec<(i32, i32)>,
+    /// `languages.lang_code`s: only books linked to each language.
+    pub languages: Vec<&'a str>,
+    /// `data.format`s, compared case-insensitively: only books with a file
+    /// in each format.
+    pub formats: Vec<&'a str>,
     pub sequence: Option<BookSequence>,
     /// Id of the read-state bool custom column, if it exists.
     pub read_column: Option<i32>,
@@ -131,13 +132,13 @@ impl BookPageFilters<'_> {
     pub(crate) fn all() -> Self {
         Self {
             text: None,
-            author_id: None,
-            series_id: None,
-            tag_id: None,
-            publisher_id: None,
-            custom_value: None,
-            language: None,
-            format: None,
+            author_ids: Vec::new(),
+            series_ids: Vec::new(),
+            tag_ids: Vec::new(),
+            publisher_ids: Vec::new(),
+            custom_values: Vec::new(),
+            languages: Vec::new(),
+            formats: Vec::new(),
             sequence: None,
             read_column: None,
             only_read: false,
@@ -236,7 +237,7 @@ impl FilterSql {
             binds.extend([pattern.clone(), pattern.clone(), pattern]);
         }
 
-        if let Some(author_id) = filters.author_id {
+        for author_id in &filters.author_ids {
             clauses.push(format!(
                 "EXISTS (SELECT 1 FROM books_authors_link bal2 \
                  WHERE bal2.book = books.id AND bal2.author = {})",
@@ -244,35 +245,35 @@ impl FilterSql {
             ));
         }
 
-        if let Some(series_id) = filters.series_id {
+        for series_id in &filters.series_ids {
             clauses.push(format!(
                 "EXISTS (SELECT 1 FROM books_series_link bsl2 \
                  WHERE bsl2.book = books.id AND bsl2.series = {series_id})"
             ));
         }
 
-        if let Some(tag_id) = filters.tag_id {
+        for tag_id in &filters.tag_ids {
             clauses.push(format!(
                 "EXISTS (SELECT 1 FROM books_tags_link btl2 \
                  WHERE btl2.book = books.id AND btl2.tag = {tag_id})"
             ));
         }
 
-        if let Some(publisher_id) = filters.publisher_id {
+        for publisher_id in &filters.publisher_ids {
             clauses.push(format!(
                 "EXISTS (SELECT 1 FROM books_publishers_link bpl2 \
                  WHERE bpl2.book = books.id AND bpl2.publisher = {publisher_id})"
             ));
         }
 
-        if let Some((column_id, value_id)) = filters.custom_value {
+        for (column_id, value_id) in &filters.custom_values {
             clauses.push(format!(
                 "EXISTS (SELECT 1 FROM books_custom_column_{column_id}_link cvl \
                  WHERE cvl.book = books.id AND cvl.value = {value_id})"
             ));
         }
 
-        if let Some(language) = filters.language {
+        for language in &filters.languages {
             clauses.push(
                 "EXISTS (SELECT 1 FROM books_languages_link bll2 \
                  JOIN languages l2 ON l2.id = bll2.lang_code \
@@ -282,7 +283,7 @@ impl FilterSql {
             binds.push(language.to_string());
         }
 
-        if let Some(format) = filters.format {
+        for format in &filters.formats {
             clauses.push(
                 "EXISTS (SELECT 1 FROM data d2 \
                  WHERE d2.book = books.id AND upper(d2.format) = ?)"
@@ -414,9 +415,11 @@ fn count(value: i64) -> u64 {
 /// How many tags and authors [`query_facets`] lists.
 const TOP_FACETS: i64 = 8;
 
-/// Facet counts over the books `filters` match. Each dimension is counted
-/// with its own filter left out, so choosing one value doesn't hide the
-/// others.
+/// Facet counts over the books `filters` match. A language, format, tag or
+/// author counts the books that would remain with it added, as filters
+/// combine: one already on counts them all. Read state and place in a
+/// series are each one choice, so they are counted with their own choice
+/// left out.
 pub(crate) fn query_facets(
     conn: &mut SqliteConnection,
     filters: &BookPageFilters,
@@ -426,7 +429,7 @@ pub(crate) fn query_facets(
     let unread_filters = BookPageFilters {
         only_read: false,
         only_unread: false,
-        ..*filters
+        ..filters.clone()
     };
     let (unfiltered, read) = match filters.read_column {
         Some(n) => {
@@ -440,7 +443,7 @@ pub(crate) fn query_facets(
         conn,
         &BookPageFilters {
             sequence: None,
-            ..*filters
+            ..filters.clone()
         },
         IN_SERIES_SQL,
         FIRST_IN_SERIES_SQL,
@@ -448,10 +451,7 @@ pub(crate) fn query_facets(
 
     let languages = value_counts(
         conn,
-        &BookPageFilters {
-            language: None,
-            ..*filters
-        },
+        filters,
         "fl.lang_code",
         "JOIN books_languages_link fll ON fll.book = books.id \
          JOIN languages fl ON fl.id = fll.lang_code",
@@ -459,20 +459,14 @@ pub(crate) fn query_facets(
 
     let formats = value_counts(
         conn,
-        &BookPageFilters {
-            format: None,
-            ..*filters
-        },
+        filters,
         "upper(fd.format)",
         "JOIN data fd ON fd.book = books.id",
     )?;
 
     let tags = entity_counts(
         conn,
-        &BookPageFilters {
-            tag_id: None,
-            ..*filters
-        },
+        filters,
         "JOIN books_tags_link ftl ON ftl.book = books.id JOIN tags fe ON fe.id = ftl.tag",
     )?
     .into_iter()
@@ -485,10 +479,7 @@ pub(crate) fn query_facets(
 
     let authors = entity_counts(
         conn,
-        &BookPageFilters {
-            author_id: None,
-            ..*filters
-        },
+        filters,
         "JOIN books_authors_link fal ON fal.book = books.id \
          JOIN authors fe ON fe.id = fal.author",
     )?

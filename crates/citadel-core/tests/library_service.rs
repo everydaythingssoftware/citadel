@@ -52,27 +52,27 @@ fn query(limit: Option<u32>) -> LibraryBookQuery {
 }
 
 #[test]
-fn book_queries_without_the_newer_filters_still_parse() {
+fn book_queries_without_the_filter_lists_still_parse() {
     let query: LibraryBookQuery = serde_json::from_value(serde_json::json!({
-        "text": null, "author_id": null, "series_id": null, "tag_id": null,
-        "publisher_id": null, "hide_read": true, "sort": "TitleAsc",
+        "text": null, "hide_read": true, "sort": "TitleAsc",
         "limit": 10, "offset": 0
     }))
     .unwrap();
-    assert!(query.language.is_none());
-    assert!(query.format.is_none());
+    assert!(query.author_ids.is_empty() && query.tag_ids.is_empty());
+    assert!(query.languages.is_empty());
+    assert!(query.formats.is_empty());
     assert!(query.sequence.is_none());
     assert!(query.read_state.is_none());
 }
 
 #[test]
-fn facets_count_books_by_dimension_and_ignore_their_own_filter() {
+fn facets_count_books_by_dimension_as_filters_combine() {
     let (_directory, mut library, _id) = fixture();
     let mut service = LibraryService::new(&mut library, &AssetUrlBuilder);
     let english = service
         .query_books(LibraryBookQuery {
-            language: Some("eng".into()),
-            format: Some("txt".into()),
+            languages: vec!["eng".into()],
+            formats: vec!["txt".into()],
             sequence: Some(BookSequence::InSeries),
             read_state: Some(ReadState::Unread),
             ..query(None)
@@ -82,18 +82,13 @@ fn facets_count_books_by_dimension_and_ignore_their_own_filter() {
 
     let facets = service
         .query_book_facets(LibraryBookQuery {
-            language: Some("fra".into()),
+            languages: vec!["fra".into()],
             ..query(Some(0))
         })
         .unwrap();
     assert_eq!(facets.total, 0);
-    assert_eq!(
-        facets.languages,
-        [FacetValue {
-            value: "eng".into(),
-            count: 1
-        }]
-    );
+    // French and anything else together match nothing here.
+    assert!(facets.languages.is_empty());
     assert!(facets.formats.is_empty());
     assert_eq!((facets.in_series, facets.first_in_series), (0, 0));
 
@@ -115,7 +110,7 @@ fn facets_count_books_by_dimension_and_ignore_their_own_filter() {
     assert_eq!((author.name.as_str(), author.count), ("Contract Author", 1));
     let by_author = service
         .query_books(LibraryBookQuery {
-            author_id: Some(author.id.clone()),
+            author_ids: vec![author.id.clone()],
             ..query(None)
         })
         .unwrap();
@@ -313,7 +308,7 @@ fn invalid_identifiers_and_missing_books_have_shared_error_codes() {
         LibraryErrorCode::NotFound
     );
     let mut invalid = query(Some(50));
-    invalid.author_id = Some("not-an-author".into());
+    invalid.author_ids = vec!["not-an-author".into()];
     assert_eq!(
         service.query_books(invalid).err().unwrap().code,
         LibraryErrorCode::InvalidArgument

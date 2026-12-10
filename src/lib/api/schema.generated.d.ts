@@ -875,8 +875,8 @@ export interface components {
             title: string;
         };
         /**
-         * @description Where a book stands in a series. `FirstInSeries` is a series index of 1
-         *     or lower, so series numbered from 0 count.
+         * @description Where a book stands in a series. `FirstInSeries` is book one: a series
+         *     index of 1, so a prequel numbered 0 or 0.5 is not the start.
          * @enum {string}
          */
         BookSequence: "FirstInSeries" | "InSeries" | "Standalone";
@@ -1051,7 +1051,7 @@ export interface components {
         FacetAuthor: {
             /** Format: int32 */
             count: number;
-            /** @description The same form as `LibraryBookQuery.author_id`. */
+            /** @description The same form as `LibraryBookQuery.author_ids`. */
             id: string;
             name: string;
         };
@@ -1184,8 +1184,10 @@ export interface components {
             uuid: string | null;
         };
         /**
-         * @description Book counts for a `LibraryBookQuery`, by dimension. Each dimension leaves
-         *     out the query's own filter on it and applies every other filter.
+         * @description Book counts for a `LibraryBookQuery`, by dimension. A language, format,
+         *     tag or author counts the books that would remain with it added to the
+         *     query; read state and place in a series are each one choice, counted
+         *     with the query's own choice left out.
          */
         LibraryBookFacets: {
             /** @description The top eight authors, most books first, then by name. */
@@ -1222,13 +1224,17 @@ export interface components {
             total: number;
         };
         LibraryBookQuery: {
-            author_id?: string | null;
-            /** @description A file format, e.g. `EPUB`, compared case-insensitively. */
-            format?: string | null;
+            /**
+             * @description Every filter combines with every other, and each list keeps only the
+             *     books that have all of its values: two tags means books with both.
+             */
+            author_ids?: string[];
+            /** @description File formats, e.g. `EPUB`, compared case-insensitively. */
+            formats?: string[];
             /** @description The same as `read_state: Unread`. */
             hide_read: boolean;
-            /** @description A Calibre language code, e.g. `fra`. */
-            language?: string | null;
+            /** @description Calibre language codes, e.g. `fra`. */
+            languages?: string[];
             /**
              * Format: int32
              * @description Page size. `None` returns all matches.
@@ -1236,15 +1242,12 @@ export interface components {
             limit?: number | null;
             /** Format: int32 */
             offset: number;
-            /** Format: int32 */
-            publisher_id?: number | null;
+            publisher_ids?: number[];
             read_state?: components["schemas"]["ReadState"] | null;
             sequence?: components["schemas"]["BookSequence"] | null;
-            /** Format: int32 */
-            series_id?: number | null;
+            series_ids?: number[];
             sort: components["schemas"]["BookSortOrder"];
-            /** Format: int32 */
-            tag_id?: number | null;
+            tag_ids?: number[];
             /**
              * @description Substring match across title, author names, and series names.
              *     `None` or empty text matches all books.

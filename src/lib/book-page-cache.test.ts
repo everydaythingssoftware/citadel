@@ -39,10 +39,10 @@ const book = (id: string, extra: Partial<LibraryBook> = {}): LibraryBook => ({
 
 const filter = (overrides: Partial<BookGridFilter> = {}): BookGridFilter => ({
 	text: "",
-	authorId: null,
-	seriesId: null,
-	tagId: null,
-	publisherId: null,
+	authorIds: [],
+	seriesIds: [],
+	tagIds: [],
+	publisherIds: [],
 	hideRead: false,
 	sortOrder: "authorAz",
 	...overrides,
@@ -64,24 +64,33 @@ describe("serializeBookFilter", () => {
 	it("changes when any filter dimension changes", () => {
 		const base = serializeBookFilter(filter());
 		expect(serializeBookFilter(filter({ text: "dune" }))).not.toBe(base);
-		expect(serializeBookFilter(filter({ authorId: "7" }))).not.toBe(base);
-		expect(serializeBookFilter(filter({ seriesId: 3 }))).not.toBe(base);
-		expect(serializeBookFilter(filter({ tagId: 4 }))).not.toBe(base);
-		expect(serializeBookFilter(filter({ publisherId: 5 }))).not.toBe(base);
+		expect(serializeBookFilter(filter({ authorIds: ["7"] }))).not.toBe(base);
+		expect(serializeBookFilter(filter({ seriesIds: [3] }))).not.toBe(base);
+		expect(serializeBookFilter(filter({ tagIds: [4] }))).not.toBe(base);
+		expect(serializeBookFilter(filter({ publisherIds: [5] }))).not.toBe(base);
 		expect(serializeBookFilter(filter({ hideRead: true }))).not.toBe(base);
 		expect(serializeBookFilter(filter({ sortOrder: "nameZa" }))).not.toBe(base);
-		expect(serializeBookFilter(filter({ language: "fra" }))).not.toBe(base);
-		expect(serializeBookFilter(filter({ format: "EPUB" }))).not.toBe(base);
+		expect(serializeBookFilter(filter({ languages: ["fra"] }))).not.toBe(base);
+		expect(serializeBookFilter(filter({ formats: ["EPUB"] }))).not.toBe(base);
 		expect(serializeBookFilter(filter({ sequence: "Standalone" }))).not.toBe(
 			base,
 		);
 		expect(serializeBookFilter(filter({ readState: "Read" }))).not.toBe(base);
 	});
 
+	it("ignores the order of values in a list", () => {
+		expect(serializeBookFilter(filter({ tagIds: [4, 7] }))).toBe(
+			serializeBookFilter(filter({ tagIds: [7, 4] })),
+		);
+		expect(serializeBookFilter(filter({ tagIds: [4, 7] }))).not.toBe(
+			serializeBookFilter(filter({ tagIds: [4] })),
+		);
+	});
+
 	it("treats a missing new filter like a null one", () => {
 		const explicit = filter({
-			language: null,
-			format: null,
+			languages: [],
+			formats: [],
 			sequence: null,
 			readState: null,
 		});
@@ -127,9 +136,13 @@ describe("toBookQuery", () => {
 	});
 
 	it("passes tag and publisher filters through, paged as usual", () => {
-		const query = toBookQuery(filter({ tagId: 4, publisherId: 5 }), 2, 50);
-		expect(query.tag_id).toBe(4);
-		expect(query.publisher_id).toBe(5);
+		const query = toBookQuery(
+			filter({ tagIds: [4], publisherIds: [5] }),
+			2,
+			50,
+		);
+		expect(query.tag_ids).toEqual([4]);
+		expect(query.publisher_ids).toEqual([5]);
 		expect(query.limit).toBe(50);
 		expect(query.offset).toBe(100);
 	});
@@ -137,8 +150,8 @@ describe("toBookQuery", () => {
 	it("passes language, format, sequence and read state through", () => {
 		const query = toBookQuery(
 			filter({
-				language: "fra",
-				format: "EPUB",
+				languages: ["fra"],
+				formats: ["EPUB"],
 				sequence: "FirstInSeries",
 				readState: "Unread",
 			}),
@@ -146,24 +159,24 @@ describe("toBookQuery", () => {
 			50,
 		);
 		expect(query).toMatchObject({
-			language: "fra",
-			format: "EPUB",
+			languages: ["fra"],
+			formats: ["EPUB"],
 			sequence: "FirstInSeries",
 			read_state: "Unread",
 			limit: 50,
 			offset: 50,
 		});
 		expect(toBookQuery(ALL_BOOKS_FILTER, 0)).toMatchObject({
-			language: null,
-			format: null,
+			languages: [],
+			formats: [],
 			sequence: null,
 			read_state: null,
 		});
 	});
 
 	it("fetches a whole series as one unbounded page", () => {
-		const query = toBookQuery(filter({ seriesId: 9 }), 2, 50);
-		expect(query.series_id).toBe(9);
+		const query = toBookQuery(filter({ seriesIds: [9] }), 2, 50);
+		expect(query.series_ids).toEqual([9]);
 		expect(query.limit).toBeNull();
 		expect(query.offset).toBe(0);
 	});
@@ -454,18 +467,23 @@ describe("samePlace", () => {
 	it("matches filters and searches within one place", () => {
 		expect(
 			samePlace(
-				key({ authorId: "a1", bySeries: true }),
-				key({ authorId: "a1", bySeries: true, hideRead: true, text: "x" }),
+				key({ authorIds: ["a1"], bySeries: true }),
+				key({ authorIds: ["a1"], bySeries: true, hideRead: true, text: "x" }),
 			),
 		).toBe(true);
-		expect(samePlace(key({}), key({ language: "fra" }))).toBe(true);
+		expect(samePlace(key({}), key({ languages: ["fra"] }))).toBe(true);
 	});
 
 	it("tells places apart", () => {
 		expect(
-			samePlace(key({ authorId: "a1", bySeries: true }), key({ seriesId: 3 })),
+			samePlace(
+				key({ authorIds: ["a1"], bySeries: true }),
+				key({ seriesIds: [3] }),
+			),
 		).toBe(false);
-		expect(samePlace(key({ seriesId: 3 }), key({ seriesId: 4 }))).toBe(false);
-		expect(samePlace(key({}), key({ authorId: "a1" }))).toBe(false);
+		expect(samePlace(key({ seriesIds: [3] }), key({ seriesIds: [4] }))).toBe(
+			false,
+		);
+		expect(samePlace(key({}), key({ authorIds: ["a1"] }))).toBe(false);
 	});
 });

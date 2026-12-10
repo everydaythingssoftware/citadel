@@ -355,7 +355,7 @@ fn test_author_id_filter() {
     let page = query(
         &mut lib,
         BookQuery {
-            author_id: Some(emma.authors[0].id),
+            author_ids: vec![emma.authors[0].id],
             ..BookQuery::default()
         },
     );
@@ -376,7 +376,7 @@ fn test_author_id_and_text_compose() {
         &mut lib,
         BookQuery {
             text: Some("emma".to_string()),
-            author_id: Some(emma.authors[0].id),
+            author_ids: vec![emma.authors[0].id],
             ..BookQuery::default()
         },
     );
@@ -408,7 +408,7 @@ fn test_series_id_filter() {
     let page = query(
         &mut lib,
         BookQuery {
-            series_id: Some(earthsea_id),
+            series_ids: vec![earthsea_id],
             ..BookQuery::default()
         },
     );
@@ -620,10 +620,10 @@ fn test_custom_column_values_are_listed_and_queryable() {
     let page = query(
         &mut lib,
         BookQuery {
-            custom_value: Some(CustomValueFilter {
+            custom_values: vec![CustomValueFilter {
                 column_label: "genre".to_string(),
                 value_id: science_fiction.id,
-            }),
+            }],
             limit: Some(1),
             offset: 1,
             ..BookQuery::default()
@@ -642,10 +642,10 @@ fn test_custom_value_filter_on_missing_column_matches_nothing() {
     let page = query(
         &mut lib,
         BookQuery {
-            custom_value: Some(CustomValueFilter {
+            custom_values: vec![CustomValueFilter {
                 column_label: "genre".to_string(),
                 value_id: 1,
-            }),
+            }],
             ..BookQuery::default()
         },
     );
@@ -778,7 +778,7 @@ fn test_tag_id_filter() {
     let page = query(
         &mut lib,
         BookQuery {
-            tag_id: Some(fantasy.id),
+            tag_ids: vec![fantasy.id],
             ..BookQuery::default()
         },
     );
@@ -789,7 +789,7 @@ fn test_tag_id_filter() {
     let page = query(
         &mut lib,
         BookQuery {
-            tag_id: Some(fantasy.id),
+            tag_ids: vec![fantasy.id],
             text: Some("hobbit".to_string()),
             ..BookQuery::default()
         },
@@ -830,7 +830,7 @@ fn test_list_publishers_and_publisher_id_filter() {
     let page = query(
         &mut lib,
         BookQuery {
-            publisher_id: Some(parnassus.id),
+            publisher_ids: vec![parnassus.id],
             ..BookQuery::default()
         },
     );
@@ -949,7 +949,7 @@ fn test_sort_series_index_handles_fractions_and_stable_ties() {
     let page = query(
         &mut lib,
         BookQuery {
-            series_id: Some(saga),
+            series_ids: vec![saga],
             sort: BookSortOrder::SeriesIndexAsc,
             ..BookQuery::default()
         },
@@ -978,7 +978,7 @@ fn test_tag_filter_composes_with_paging_and_totals() {
     let page = query(
         &mut lib,
         BookQuery {
-            tag_id: Some(selected_tag),
+            tag_ids: vec![selected_tag],
             limit: Some(2),
             offset: 1,
             ..BookQuery::default()
@@ -1018,7 +1018,7 @@ fn test_acquirable_query_composes_filters_and_excludes_fileless_books() {
     let page = lib
         .query_acquirable_books_with(BookQuery {
             text: Some("match".to_string()),
-            tag_id: Some(selected_tag),
+            tag_ids: vec![selected_tag],
             limit: Some(1),
             offset: 1,
             ..BookQuery::default()

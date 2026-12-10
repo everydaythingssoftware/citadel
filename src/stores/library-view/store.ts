@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import type { BookSequence, ReadState } from "@/bindings";
+import { shelfLists } from "@/lib/shelves";
 import type {
 	LibraryBookSortOrderKey,
 	SmartShelf,
@@ -20,18 +21,18 @@ export type { LibraryBookSortOrderKey };
 
 /** Filters set from the find row's chips and the Filter popover. */
 export interface ViewFilters {
-	/** A Calibre language code, e.g. `fra`. */
-	language: string | null;
-	/** A file format, e.g. `EPUB`. */
-	format: string | null;
+	/** Calibre language codes, e.g. `fra`; a book must have each. */
+	languages: string[];
+	/** File formats, e.g. `EPUB`; a book must have each. */
+	formats: string[];
 	sequence: BookSequence | null;
 	/** Read only; Unread is `hideRead`, which shelves and the menu share. */
 	readState: ReadState | null;
 }
 
 export const NO_VIEW_FILTERS: ViewFilters = {
-	language: null,
-	format: null,
+	languages: [],
+	formats: [],
 	sequence: null,
 	readState: null,
 };
@@ -58,8 +59,13 @@ export interface LibraryViewState extends ViewFilters {
 	clearMissingActiveShelf: (existingShelfIds: string[]) => void;
 }
 
-const stringOrNull = (value: unknown): string | null =>
-	typeof value === "string" ? value : null;
+/** A stored list, or one value stored before lists. */
+const stringList = (list: unknown, single: unknown): string[] =>
+	Array.isArray(list)
+		? list.filter((entry): entry is string => typeof entry === "string")
+		: typeof single === "string"
+			? [single]
+			: [];
 
 const SEQUENCES: readonly BookSequence[] = [
 	"FirstInSeries",
@@ -85,11 +91,11 @@ const loadInitial = (): Pick<
 		// Older builds also persisted a `view` ("covers" | "list") key here;
 		// unknown keys are ignored and dropped on the next persist().
 		const parsed = JSON.parse(stored) as Partial<
-			Record<keyof typeof defaults, unknown>
+			Record<keyof typeof defaults | "language" | "format", unknown>
 		>;
 		return {
-			language: stringOrNull(parsed.language),
-			format: stringOrNull(parsed.format),
+			languages: stringList(parsed.languages, parsed.language),
+			formats: stringList(parsed.formats, parsed.format),
 			sequence: SEQUENCES.includes(parsed.sequence as BookSequence)
 				? (parsed.sequence as BookSequence)
 				: null,
@@ -123,8 +129,8 @@ const persist = (state: LibraryViewState) => {
 			sortOrder: state.sortOrder,
 			hideRead: state.hideRead,
 			activeShelfId: state.activeShelfId,
-			language: state.language,
-			format: state.format,
+			languages: state.languages,
+			formats: state.formats,
 			sequence: state.sequence,
 			readState: state.readState,
 		}),
@@ -167,8 +173,8 @@ export const useLibraryView = create<LibraryViewState>((set, get) => ({
 			query: shelf.filter.query,
 			sortOrder: shelf.filter.sortOrder,
 			hideRead: shelf.filter.hideRead,
-			language: shelf.filter.language ?? null,
-			format: shelf.filter.format ?? null,
+			languages: shelfLists(shelf.filter).languages,
+			formats: shelfLists(shelf.filter).formats,
 			sequence: shelf.filter.sequence ?? null,
 			readState: shelf.filter.readState ?? null,
 			activeShelfId: shelf.id,

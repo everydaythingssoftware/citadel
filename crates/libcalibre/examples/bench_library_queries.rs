@@ -407,7 +407,7 @@ fn run() -> Result<(), String> {
         results.push(page_scenario(
             &format!("query_books: author_id filter ({prolific_author})"),
             BookQuery {
-                author_id: Some(AuthorId(prolific_author)),
+                author_ids: vec![AuthorId(prolific_author)],
                 limit: Some(PAGE_SIZE),
                 ..BookQuery::default()
             },
@@ -415,7 +415,7 @@ fn run() -> Result<(), String> {
         results.push(page_scenario(
             &format!("query_books: series_id filter ({busy_series})"),
             BookQuery {
-                series_id: Some(busy_series),
+                series_ids: vec![busy_series],
                 limit: Some(PAGE_SIZE),
                 ..BookQuery::default()
             },
