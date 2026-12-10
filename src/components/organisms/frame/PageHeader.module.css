@@ -302,3 +302,38 @@
 .mac .controls > :global(button[aria-haspopup="menu"][data-open]) {
 	background: oklch(from var(--ctd-ink) l c h / 0.06);
 }
+
+/* Explorer's search box: a 4px rectangle with its magnifier trailing, and a
+   line under it while it has focus (ink, where Windows uses the accent). */
+.windows .find > :global(span) {
+	width: 100%;
+	height: 32px;
+	padding: 0 32px 0 11px;
+	border: 1px solid oklch(from var(--ctd-ink) l c h / 0.07);
+	border-bottom-color: oklch(from var(--ctd-ink) l c h / 0.16);
+	border-radius: 4px;
+	background: oklch(from var(--ctd-content-bg) calc(l + 0.03) c h);
+	box-shadow: none;
+}
+
+.windows .find > :global(span:hover) {
+	background: oklch(from var(--ctd-content-bg) calc(l + 0.015) c h);
+}
+
+.windows .find > :global(span:focus-within) {
+	border-color: oklch(from var(--ctd-ink) l c h / 0.07);
+	background: var(--ctd-content-bg);
+	box-shadow: inset 0 -2px 0 var(--ctd-ink);
+}
+
+.windows .find > :global(span) > :global(svg:first-child) {
+	left: auto;
+	right: 11px;
+}
+
+/* The Mac's find field: as wide in every state, so the chips hold still. */
+.mac .find > :global(span),
+.find :global(input) {
+	width: 100%;
+	min-width: 60px;
+}
