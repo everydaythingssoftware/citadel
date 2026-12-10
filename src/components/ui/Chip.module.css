@@ -1,0 +1,77 @@
+/* A filter chip: a capsule on the Mac, as Photos and Music draw their
+   filter pills; Windows rounds it to the control corner below. */
+.chip {
+	appearance: none;
+	flex: none;
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	height: 28px;
+	margin: 0;
+	padding: 0 11px;
+	border: 0;
+	border-radius: 999px;
+	background: var(--ctd-control-bg);
+	box-shadow: inset 0 0 0 0.5px oklch(from var(--ctd-ink) l c h / 0.16);
+	font: inherit;
+	font-size: var(--ctd-text-body);
+	line-height: var(--ctd-leading-body);
+	font-weight: 500;
+	color: var(--ctd-ink);
+	white-space: nowrap;
+	cursor: default;
+	transition: background-color 120ms ease-out;
+}
+
+.chip:hover {
+	background: color-mix(in oklch, var(--ctd-control-bg), var(--ctd-ink) 5%);
+}
+
+.chip:active {
+	background: color-mix(in oklch, var(--ctd-control-bg), var(--ctd-ink) 10%);
+}
+
+.chip:focus-visible {
+	outline: 2px solid var(--ctd-focus-ring);
+	outline-offset: 1px;
+}
+
+.chip[data-pressed] {
+	padding-right: 9px;
+	background: var(--ctd-accent);
+	box-shadow: none;
+	color: var(--ctd-accent-text);
+}
+
+.chip[data-pressed]:hover {
+	background: var(--ctd-accent-strong);
+}
+
+.label {
+	max-width: 24ch;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.count {
+	font-weight: 400;
+	font-variant-numeric: tabular-nums;
+	color: var(--ctd-ink-soft);
+}
+
+.remove {
+	flex: none;
+	opacity: 0.75;
+}
+
+:global([data-frame="windows"]) .chip {
+	height: 32px;
+	padding: 0 12px;
+	border-radius: 16px;
+	font-weight: 400;
+	box-shadow: inset 0 0 0 1px oklch(from var(--ctd-ink) l c h / 0.1);
+}
+
+:global([data-frame="windows"]) .chip[data-pressed] {
+	box-shadow: none;
+}

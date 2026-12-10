@@ -5,39 +5,34 @@ import styles from "./LibrarySearch.module.css";
 
 interface LibrarySearchProps {
 	search: LibrarySearchModel;
+	/** Names what it finds in, e.g. "Find in Earthsea". */
+	placeholder: string;
 	className?: string;
 }
 
 /**
- * The window's search field and what it suggests: places to go to, then
- * filters to add. A chosen place or filter becomes a token in the field.
+ * The page's find field and what it suggests: places to go to, then
+ * filters to add. A chosen filter becomes a chip beside the field.
  */
-export const LibrarySearch = ({ search, className }: LibrarySearchProps) => {
+export const LibrarySearch = ({
+	search,
+	placeholder,
+	className,
+}: LibrarySearchProps) => {
 	const expanded = search.groups.length > 0;
 	return (
-		// Focus events bubble from the input and the tokens' buttons: the
-		// field counts as focused while either holds it.
-		// biome-ignore lint/a11y/noStaticElementInteractions: listens only, no action
-		<div
-			className={clsx(styles.root, className)}
-			onFocus={() => search.onFocusWithin(true)}
-			onBlur={(event) => {
-				if (!event.currentTarget.contains(event.relatedTarget))
-					search.onFocusWithin(false);
-			}}
-		>
+		<div className={clsx(styles.root, className)}>
 			<SearchField
 				ref={search.inputRef}
 				className={styles.field}
 				value={search.value}
-				placeholder={search.tokens.length > 0 ? undefined : search.placeholder}
-				aria-label="Search the library"
+				placeholder={placeholder}
+				aria-label={placeholder}
 				role="combobox"
 				aria-expanded={expanded}
 				aria-controls={search.listId}
 				aria-autocomplete="list"
 				aria-activedescendant={search.activeId}
-				tokens={search.tokens}
 				onChange={search.onChange}
 				onFocus={search.onFocus}
 				onBlur={search.onBlur}

@@ -30,6 +30,7 @@ import {
 import { useDebouncedValue } from "@/lib/hooks/use-debounced-value";
 import { useDeleteBooksDialog } from "@/lib/hooks/use-delete-books-dialog";
 import { useEntryScroll } from "@/lib/hooks/use-entry-scroll";
+import { HEADER_SCROLLER } from "@/lib/hooks/use-header-collapse";
 import { useLibraryKeymap } from "@/lib/hooks/use-library-keymap";
 import { useLibrarySelection } from "@/lib/hooks/use-library-selection";
 import { useOnLibraryFlip } from "@/lib/hooks/use-on-library-flip";
@@ -300,6 +301,7 @@ export const Books = ({
 	const regionProps = {
 		ref: gridContainerRef,
 		...scrollRegionAttributes(SCROLL_REGION.libraryGrid),
+		...HEADER_SCROLLER,
 		style: { outline: "none" },
 		className: clsx(
 			styles.gridArea,
@@ -370,27 +372,25 @@ export const Books = ({
 	return (
 		<div className={styles.page} data-owns-scroll>
 			<PageHeader
+				filter={
+					<PullDownButton
+						label="Filter"
+						icon={<FluentFilter />}
+						menuLabel="Filter"
+						active={hideRead}
+						onOpen={() => {
+							if (tags === null) void actions.loadTags();
+						}}
+						items={() => filterMenu()}
+					/>
+				}
 				controls={
-					<>
-						<PullDownButton
-							label="Sort"
-							icon={<FluentArrowSort />}
-							menuLabel="Sort by"
-							items={() => sortMenu}
-						/>
-						<PullDownButton
-							label="Filter"
-							icon={<FluentFilter />}
-							menuLabel="Filter"
-							active={
-								hideRead || tag_id !== undefined || publisher_id !== undefined
-							}
-							onOpen={() => {
-								if (tags === null) void actions.loadTags();
-							}}
-							items={() => filterMenu()}
-						/>
-					</>
+					<PullDownButton
+						label="Sort"
+						icon={<FluentArrowSort />}
+						menuLabel="Sort by"
+						items={() => sortMenu}
+					/>
 				}
 			/>
 			<SaveAsShelfSheet

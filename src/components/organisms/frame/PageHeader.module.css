@@ -1,32 +1,59 @@
-/* ---- Mac: a large title, its parent above it as a link (as Music links an
-   album to its artist), and the controls in the toolbar. ---- */
+/* ---- Mac: where the page sits, then its name large in the serif, as Books
+   and Music title a page; the find row under it. The name folds into the
+   toolbar once the page scrolls. ---- */
 
 .mac {
 	display: flex;
 	flex-direction: column;
-	justify-content: flex-end;
-	gap: 1px;
 	flex: none;
-	/* Room for the parent link whether or not there is one, so the title
-	   and the content under it hold still between pages. */
-	min-height: calc(
-		18px +
-		var(--ctd-text-body) *
-		var(--ctd-leading-body) +
-		1px +
-		var(--ctd-text-large-title) *
-		var(--ctd-leading-large-title) +
-		6px
-	);
-	box-sizing: border-box;
-	padding: 18px var(--ctd-content-inset, 24px) 6px;
+	padding: 6px var(--ctd-content-inset, 24px) 10px;
+}
+
+/* Folds to nothing by its grid row, so the find row rises smoothly. */
+.titleFold {
+	display: grid;
+	grid-template-rows: 1fr;
+	transition:
+		grid-template-rows 220ms cubic-bezier(0.2, 0.8, 0.2, 1),
+		opacity 160ms ease-out;
+}
+
+.mac[data-collapsed] .titleFold {
+	grid-template-rows: 0fr;
+	opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.titleFold {
+		transition: none;
+	}
+}
+
+.titleBlock {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	justify-content: flex-end;
+	min-height: 0;
+	overflow: hidden;
+	padding-top: 8px;
+}
+
+/* Room for where the page sits whether or not there is one, so the title
+   holds still between pages. */
+.titleFold:not(:has(.parent)) .titleBlock {
+	padding-top: calc(8px + var(--ctd-text-body) * var(--ctd-leading-body));
 }
 
 .parent {
-	align-self: flex-start;
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
 	font-size: var(--ctd-text-body);
 	line-height: var(--ctd-leading-body);
-	font-weight: 600;
+	font-weight: 500;
+	text-decoration: none;
+	cursor: default;
 	/* Outranks the plain link rule (a:any-link) in styles.css. */
 	&:any-link {
 		color: var(--ctd-ink-soft);
@@ -34,8 +61,10 @@
 	&:any-link:hover {
 		color: var(--ctd-ink);
 	}
-	text-decoration: none;
-	cursor: default;
+}
+
+.parentChevron {
+	opacity: 0.7;
 }
 
 .parent:focus-visible {
@@ -45,11 +74,13 @@
 }
 
 .macTitle {
+	max-width: 100%;
 	margin: 0;
-	font-size: var(--ctd-text-large-title);
-	line-height: var(--ctd-leading-large-title);
-	font-weight: 700;
-	letter-spacing: -0.01em;
+	font-family: var(--ctd-font-serif);
+	font-size: var(--ctd-text-display);
+	line-height: var(--ctd-leading-display);
+	font-weight: 500;
+	letter-spacing: -0.005em;
 	color: var(--ctd-ink);
 	overflow: hidden;
 	text-overflow: ellipsis;
@@ -58,32 +89,14 @@
 
 .subtitle {
 	margin: 2px 0 0;
-	font-size: var(--ctd-text-callout);
-	line-height: var(--ctd-leading-callout);
+	font-size: var(--ctd-text-body);
+	line-height: var(--ctd-leading-body);
 	color: var(--ctd-ink-soft);
 }
 
-.narrowControls {
-	display: none;
-}
-
-/* Wide windows title the page in the toolbar; the large title is for
-   narrow ones, where the toolbar has no room. */
-@media (min-width: 48em) {
-	.mac {
-		display: none;
-	}
-}
-
-.toolbarHeading {
-	display: flex;
-	flex-direction: column;
-	justify-content: center;
-	min-width: 0;
-}
-
+/* The compact name beside Back, once the large one has scrolled away. */
 .toolbarTitle {
-	margin: 0;
+	min-width: 0;
 	font-size: var(--ctd-text-title-3);
 	line-height: var(--ctd-leading-title-3);
 	font-weight: 700;
@@ -91,55 +104,101 @@
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
+	animation: toolbar-title-in 180ms ease-out;
 }
 
-/* Where the page sits, under its title, as a window subtitle is drawn. */
-.toolbarParent {
-	align-self: flex-start;
-	font-size: var(--ctd-text-subheadline);
-	line-height: var(--ctd-leading-subheadline);
-	text-decoration: none;
-	white-space: nowrap;
-	cursor: default;
-	&:any-link {
-		color: var(--ctd-ink-soft);
-	}
-	&:any-link:hover {
-		color: var(--ctd-ink);
+@keyframes toolbar-title-in {
+	from {
+		opacity: 0;
+		transform: translateY(4px);
 	}
 }
 
-.toolbarParent:focus-visible {
-	outline: 2px solid var(--ctd-focus-ring);
-	outline-offset: 2px;
-	border-radius: 3px;
-}
-
-@media (max-width: 47.99em) {
-	.narrowControls {
-		display: flex;
-		gap: 4px;
-		margin: 6px 0 0 -8px;
+@media (prefers-reduced-motion: reduce) {
+	.toolbarTitle {
+		animation: none;
 	}
 }
 
-/* The page's group of toolbar items: one capsule, as macOS groups them. */
-.toolbarGroup {
+/* ---- The find row: the find field, Filter and the chips, then Sort. ---- */
+
+.findRow {
 	display: flex;
 	align-items: center;
-	gap: 2px;
+	gap: 8px;
+	min-width: 0;
+	padding-top: 14px;
 }
 
-/* ---- Windows: the page header is the path, as in Settings, with the
-   command bar at the end of its row, as in Photos. ---- */
+.mac[data-collapsed] .findRow {
+	padding-top: 4px;
+}
+
+.find {
+	flex: 0 1 240px;
+	min-width: 140px;
+}
+
+.chips {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	flex: 1 1 auto;
+	min-width: 0;
+	/* Chips that do not fit scroll sideways, as a filter bar's do. */
+	overflow-x: auto;
+	scrollbar-width: none;
+	/* Room for focus rings inside the scroller. */
+	padding: 3px;
+	margin: -3px;
+}
+
+.controls {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	flex: none;
+	margin-left: auto;
+}
+
+/* Phones: the field takes the row; the chips get a row of their own. */
+@media (max-width: 36em) {
+	.findRow {
+		flex-wrap: wrap;
+	}
+
+	.find {
+		flex: 1 1 100%;
+		order: -2;
+	}
+
+	.controls {
+		order: -1;
+		display: none;
+	}
+
+	.chips {
+		flex-basis: 100%;
+		margin-inline: calc(-1 * var(--ctd-content-inset, 16px));
+		padding-inline: var(--ctd-content-inset, 16px);
+	}
+}
+
+/* ---- Windows: the page header is the path, as in Settings, with Add Book
+   at its row's end and the find row under it. ---- */
 
 .windows {
 	display: flex;
-	align-items: center;
-	flex-wrap: wrap;
-	gap: 8px 16px;
+	flex-direction: column;
 	flex: none;
-	padding: 24px var(--ctd-content-inset, 32px) 14px;
+	padding: 20px var(--ctd-content-inset, 32px) 12px;
+}
+
+.windowsTop {
+	display: flex;
+	align-items: center;
+	gap: 16px;
+	min-width: 0;
 }
 
 .crumbs {
@@ -186,24 +245,32 @@
 	white-space: nowrap;
 }
 
-.commandRow {
-	display: flex;
-	align-items: center;
-	gap: 12px;
-	flex: none;
-	margin-left: auto;
+.windowsSubtitle {
+	margin: 2px 0 0;
+	font-size: var(--ctd-text-body);
+	line-height: var(--ctd-leading-body);
+	color: var(--ctd-ink-soft);
+}
+
+.windows .findRow {
+	padding-top: 16px;
+}
+
+.windows .find {
+	flex-basis: 280px;
 }
 
 .commandBar {
 	display: flex;
 	align-items: center;
 	gap: 2px;
-	flex-wrap: wrap;
+	flex: none;
 }
 
 /* Command bar buttons: flat until hovered, a glyph then the label. */
 .command,
-.commandBar > :global(button[aria-haspopup="menu"]) {
+.windows .controls > :global(button[aria-haspopup="menu"]),
+.windows .chips > :global(button[aria-haspopup]) {
 	height: 32px;
 	padding: 0 10px;
 	gap: 8px;
@@ -211,15 +278,27 @@
 }
 
 .command:hover,
-.commandBar > :global(button[aria-haspopup="menu"]:hover),
-.commandBar > :global(button[aria-haspopup="menu"][data-open]) {
+.windows .controls > :global(button[aria-haspopup="menu"]:hover),
+.windows .controls > :global(button[aria-haspopup="menu"][data-open]) {
 	background: oklch(from var(--ctd-ink) l c h / 0.05);
 }
 
-.windowsSubtitle {
-	margin-left: auto;
-	font-size: var(--ctd-text-callout);
-	line-height: var(--ctd-leading-callout);
-	color: var(--ctd-ink-soft);
-	white-space: nowrap;
+/* Mac: Filter and Sort in the find row are bordered like the chips. */
+.mac .chips > :global(button[aria-haspopup]),
+.mac .controls > :global(button[aria-haspopup="menu"]) {
+	height: 28px;
+	padding: 0 10px;
+	border-radius: 999px;
+}
+
+.mac .chips > :global(button[aria-haspopup]) {
+	background: var(--ctd-control-bg);
+	box-shadow: inset 0 0 0 0.5px oklch(from var(--ctd-ink) l c h / 0.16);
+	font-weight: 500;
+}
+
+.mac .chips > :global(button[aria-haspopup]:hover),
+.mac .controls > :global(button[aria-haspopup="menu"]:hover),
+.mac .controls > :global(button[aria-haspopup="menu"][data-open]) {
+	background: oklch(from var(--ctd-ink) l c h / 0.06);
 }

@@ -385,6 +385,7 @@
  * 16px browser default, so each step is its size at that default over 14.
  *
  *                macOS  iOS
+ *   display        34    34   a page's own title, in the serif
  *   large-title    26    34   a book title, a display line or number
  *   title-1        22    28   a book title where room is short
  *   title-2        17    22   a page or sheet heading
@@ -422,6 +423,7 @@
 	--ctd-type-ios-caption-1: calc(12rem / 14);
 	--ctd-type-ios-caption-2: calc(11rem / 14);
 
+	--ctd-text-display: calc(34rem / 14);
 	--ctd-text-large-title: var(--ctd-type-mac-large-title);
 	--ctd-text-title-1: var(--ctd-type-mac-title-1);
 	--ctd-text-title-2: var(--ctd-type-mac-title-2);
@@ -434,6 +436,7 @@
 	--ctd-text-caption-1: var(--ctd-type-mac-caption-1);
 	--ctd-text-caption-2: var(--ctd-type-mac-caption-2);
 
+	--ctd-leading-display: calc(40 / 34);
 	--ctd-leading-large-title: calc(32 / 26);
 	--ctd-leading-title-1: calc(26 / 22);
 	--ctd-leading-title-2: calc(22 / 17);

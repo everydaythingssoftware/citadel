@@ -9,10 +9,11 @@ import {
 } from "react";
 
 import type { AuthorUpdate, LibraryAuthor } from "@/bindings";
-import { FluentArrowSort, FluentFilter } from "@/components/icons/FluentGlyphs";
+import { FluentArrowSort } from "@/components/icons/FluentGlyphs";
 import { PageHeader } from "@/components/organisms/frame/PageHeader";
 import {
 	AlertDialog,
+	Chip,
 	Button,
 	ContextMenu,
 	FormField,
@@ -189,38 +190,31 @@ export const Authors = () => {
 				</div>
 			)}
 			<PageHeader
+				chips={
+					<Chip
+						label="Without books"
+						pressed={filters.showOnlyAuthorsWithoutBooks}
+						onToggle={() =>
+							setShowOnlyAuthorsWithoutBooks(
+								!filters.showOnlyAuthorsWithoutBooks,
+							)
+						}
+					/>
+				}
 				controls={
-					<>
-						<PullDownButton
-							label="Sort"
-							icon={<FluentArrowSort />}
-							menuLabel="Sort by"
-							items={() =>
-								sortOrderOptions.map((option) => ({
-									id: option.value,
-									label: option.label,
-									checked: option.value === filters.sortOrder,
-									onSelect: () => setSortOrder(option.value),
-								}))
-							}
-						/>
-						<PullDownButton
-							label="Filter"
-							icon={<FluentFilter />}
-							menuLabel="Filter"
-							items={() => [
-								{
-									id: "without-books",
-									label: "Authors Without Books",
-									checked: filters.showOnlyAuthorsWithoutBooks,
-									onSelect: () =>
-										setShowOnlyAuthorsWithoutBooks(
-											!filters.showOnlyAuthorsWithoutBooks,
-										),
-								},
-							]}
-						/>
-					</>
+					<PullDownButton
+						label="Sort"
+						icon={<FluentArrowSort />}
+						menuLabel="Sort by"
+						items={() =>
+							sortOrderOptions.map((option) => ({
+								id: option.value,
+								label: option.label,
+								checked: option.value === filters.sortOrder,
+								onSelect: () => setSortOrder(option.value),
+							}))
+						}
+					/>
 				}
 			/>
 			{noMatches ? (

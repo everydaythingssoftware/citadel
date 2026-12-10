@@ -37,6 +37,7 @@ import {
 import { useBookEditor } from "@/stores/book-editor/store";
 import { updateBookSelection } from "@/stores/book-selection/store";
 import { useLibraryView } from "@/stores/library-view/store";
+import { librarySearchInput } from "@/stores/library-view/search";
 import { requestFind, setShelfSheetOpen } from "@/stores/menu-requests/store";
 import { toggleSidebar } from "@/stores/sidebar/store";
 import { redoLast, undoLast, useUndoStore } from "@/stores/undo/store";
@@ -133,10 +134,19 @@ export const useMenuCommands = (): { addLibrary: AddLibraryFlow } => {
 			return;
 		}
 		switch (command) {
-			case "find":
-				toBooks();
-				requestFind();
+			case "find": {
+				// Every library page has a find row: Find goes to this page's.
+				// Pages without one (Settings on the web) send it to the library.
+				const field = librarySearchInput.current;
+				if (pathname === SIDEBAR_ROUTES.allBooks.path || field === null) {
+					toBooks();
+					requestFind();
+				} else {
+					field.focus();
+					field.select();
+				}
 				return;
+			}
 			case "new-shelf":
 				toBooks();
 				setShelfSheetOpen(true);

@@ -3,13 +3,11 @@ import { UploadToolbarStatus } from "@/components/organisms/BookUploads";
 import { AddBookButton } from "@/components/organisms/AddBook";
 import { Tooltip } from "@/components/ui";
 import type { HistoryButtons } from "@/lib/hooks/use-history-buttons";
-import type { LibrarySearchModel } from "@/lib/hooks/use-library-search";
 import type { Option } from "@/lib/option";
 import type { CaptionButtons } from "@/lib/platform/types";
 import { FluentArrowLeft } from "@/components/icons/FluentGlyphs";
 import appIcon from "@/assets/app-icon-32.png";
 import styles from "./Frame.module.css";
-import { LibrarySearch } from "./LibrarySearch";
 
 const BackGlyph = () => (
 	<svg
@@ -50,22 +48,18 @@ const ForwardGlyph = () => (
 interface MacToolbarProps {
 	sidebarToggles: ReactNode;
 	history: HistoryButtons;
-	search: LibrarySearchModel;
-	/** Receives the element pages put their view controls into. */
-	toolbarItemsRef: (element: HTMLElement | null) => void;
-	/** Receives the element pages put their title into. */
+	/** Receives the element pages put their compact title into. */
 	toolbarTitleRef: (element: HTMLElement | null) => void;
 }
 
 /**
- * The Mac's unified toolbar: Back and Forward as one control, Add Book, the
- * page's labelled view controls, then the search field at the trailing end.
+ * The Mac's unified toolbar: Back and Forward as one control, the page's
+ * title once its own has scrolled away, then Add Book at the trailing end.
+ * Finding and viewing belong to the page, in its find row.
  */
 export const MacToolbar = ({
 	sidebarToggles,
 	history,
-	search,
-	toolbarItemsRef,
 	toolbarTitleRef,
 }: MacToolbarProps) => (
 	<>
@@ -104,8 +98,6 @@ export const MacToolbar = ({
 		</div>
 		<div className={styles.toolbarTrailing} data-tauri-drag-region>
 			<AddBookButton className={styles.macItem} />
-			<div ref={toolbarItemsRef} className={styles.toolbarItems} />
-			<LibrarySearch search={search} className={styles.macSearch} />
 		</div>
 	</>
 );
@@ -113,18 +105,17 @@ export const MacToolbar = ({
 interface WindowsTitleBarProps {
 	sidebarToggle: ReactNode;
 	history: HistoryButtons;
-	search: LibrarySearchModel;
 	captionButtons: Option<CaptionButtons>;
 }
 
 /**
- * Windows' title bar, drawn by the app as File Explorer draws its own: Back,
- * the app's name, the search box in the middle, then the caption buttons.
+ * Windows' title bar, drawn by the app as Settings draws its own: Back, the
+ * pane's toggle and the app's name, then the caption buttons. Finding
+ * belongs to the page, in its find row.
  */
 export const WindowsTitleBar = ({
 	sidebarToggle,
 	history,
-	search,
 	captionButtons,
 }: WindowsTitleBarProps) => (
 	<>
@@ -146,9 +137,7 @@ export const WindowsTitleBar = ({
 				Citadel
 			</span>
 		</div>
-		<div className={styles.titleCentre} data-tauri-drag-region>
-			<LibrarySearch search={search} className={styles.windowsSearch} />
-		</div>
+		<div className={styles.titleCentre} data-tauri-drag-region />
 		<div className={styles.titleTrailing} data-tauri-drag-region>
 			<UploadToolbarStatus />
 			{captionButtons.isSome && (

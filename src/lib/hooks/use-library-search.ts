@@ -6,7 +6,6 @@ import {
 	useMemo,
 	useState,
 } from "react";
-import type { SearchFieldToken } from "@/components/ui/SearchField";
 import {
 	goTo,
 	type LocationNames,
@@ -31,13 +30,6 @@ import {
 	useListSearch,
 } from "@/stores/library-view/search";
 
-const LIST_PLACEHOLDERS = {
-	authors: "Search Authors",
-	series: "Search Series",
-	tags: "Search Tags",
-	publishers: "Search Publishers",
-} as const;
-
 export interface LibrarySearchRow {
 	id: string;
 	suggestion: Suggestion;
@@ -50,11 +42,23 @@ export interface LibrarySearchGroup {
 	rows: LibrarySearchRow[];
 }
 
+/** A filter on the page, shown as a chip after the find field. */
+export interface LibraryFilterChip {
+	key: string;
+	/** What it filters by, e.g. "Tag". */
+	scope: string;
+	/** Its value, e.g. "Fantasy". */
+	text: string;
+	/** Read aloud, e.g. "Tag is Fantasy". */
+	label: string;
+	onRemove: () => void;
+}
+
 export interface LibrarySearchModel {
 	inputRef: typeof librarySearchInput;
 	value: string;
-	placeholder: string;
-	tokens: SearchFieldToken[];
+	/** Filters the page shows; the place itself is the page's title. */
+	filters: LibraryFilterChip[];
 	groups: LibrarySearchGroup[];
 	/** The highlighted suggestion's DOM id, for aria-activedescendant. */
 	activeId: string | undefined;
@@ -62,8 +66,6 @@ export interface LibrarySearchModel {
 	onChange: (event: ChangeEvent<HTMLInputElement>) => void;
 	onFocus: () => void;
 	onBlur: () => void;
-	/** Focus entered or left the field as a whole (input and tokens). */
-	onFocusWithin: (inside: boolean) => void;
 	onKeyDown: (event: KeyboardEvent<HTMLInputElement>) => void;
 }
 
@@ -71,9 +73,10 @@ const LIST_ID = "library-search-suggestions";
 const rowId = (index: number) => `${LIST_ID}-${index}`;
 
 /**
- * The window's one search field. On the library it searches titles and
- * authors and holds the place and filters as tokens; on a list page it
- * narrows that list. Typing also offers places to go to and filters to add.
+ * The window's one find field, which each page shows in its find row. On
+ * the library it searches titles and authors within the page's place and
+ * filters; on a list page it narrows that list. Typing also offers places
+ * to go to and filters to add: "fant" offers the tag Fantasy.
  */
 export const useLibrarySearch = (): LibrarySearchModel => {
 	const navigate = useNavigate();
@@ -103,7 +106,6 @@ export const useLibrarySearch = (): LibrarySearchModel => {
 	);
 
 	const [open, setOpen] = useState(false);
-	const [focused, setFocused] = useState(false);
 	const [highlight, setHighlight] = useState<number | null>(null);
 
 	const suggestionGroups = useMemo<SuggestionGroup[]>(
@@ -137,19 +139,14 @@ export const useLibrarySearch = (): LibrarySearchModel => {
 		}),
 	}));
 
-	const tokens: SearchFieldToken[] = onLibrary
+	const filters: LibraryFilterChip[] = onLibrary
 		? locationTokens(route, names)
-				// The title and Back already name the place: it joins the field
-				// as the search's scope only while searching, as Finder's does.
-				.filter((token) => token.kind !== "place" || focused || value !== "")
+				.filter((token) => token.kind === "filter")
 				.map((token) => ({
-					label: token.label,
-					scope: token.scope,
+					key: token.label,
+					scope: token.scope ?? "",
 					text: token.text,
-					title:
-						token.kind === "place"
-							? "Remove to search the whole library, keeping the filters"
-							: undefined,
+					label: token.label,
 					onRemove: () => void navigate({ to: "/", search: token.without }),
 				}))
 		: [];
@@ -210,8 +207,7 @@ export const useLibrarySearch = (): LibrarySearchModel => {
 	return {
 		inputRef: librarySearchInput,
 		value,
-		placeholder: section ? LIST_PLACEHOLDERS[section] : "Search",
-		tokens,
+		filters,
 		groups,
 		activeId: highlight === null ? undefined : rowId(highlight),
 		listId: LIST_ID,
@@ -222,6 +218,5 @@ export const useLibrarySearch = (): LibrarySearchModel => {
 			setHighlight(null);
 		},
 		onKeyDown,
-		onFocusWithin: setFocused,
 	};
 };

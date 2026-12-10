@@ -1,6 +1,7 @@
 export { AlertDialog, type AlertDialogProps } from "./AlertDialog";
 export { Button, type ButtonProps } from "./Button";
 export { Checkbox, type CheckboxProps } from "./Checkbox";
+export { Chip, type ChipProps } from "./Chip";
 export {
 	ContextMenu,
 	type ContextMenuEntry,

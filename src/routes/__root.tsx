@@ -27,6 +27,7 @@ import { Sidebar } from "@/components/organisms/Sidebar";
 import { IconButton, Tooltip } from "@/components/ui";
 import { useAppKeymap } from "@/lib/hooks/use-app-keymap";
 import { useFrame } from "@/lib/hooks/use-frame";
+import { HEADER_SCROLLER } from "@/lib/hooks/use-header-collapse";
 import { useHistoryButtons } from "@/lib/hooks/use-history-buttons";
 import { useLibrarySearch } from "@/lib/hooks/use-library-search";
 import { SHELL_SIDEBAR_ATTRIBUTE } from "@/lib/hooks/use-book-grid-layout";
@@ -111,11 +112,10 @@ const Root = () => {
 	}, [frame]);
 	const history = useHistoryButtons();
 	const search = useLibrarySearch();
-	const [toolbarItems, setToolbarItems] = useState<HTMLElement | null>(null);
 	const [toolbarTitle, setToolbarTitle] = useState<HTMLElement | null>(null);
 	const frameSlots = useMemo(
-		() => ({ frame, toolbarItems, toolbarTitle }),
-		[frame, toolbarItems, toolbarTitle],
+		() => ({ frame, toolbarTitle, search }),
+		[frame, toolbarTitle, search],
 	);
 
 	// The desktop settings window loads /settings in its own webview; it
@@ -151,7 +151,6 @@ const Root = () => {
 								/>
 							}
 							history={history}
-							search={search}
 							captionButtons={platform.window.captionButtons}
 						/>
 					) : (
@@ -173,8 +172,6 @@ const Root = () => {
 								</>
 							}
 							history={history}
-							search={search}
-							toolbarItemsRef={setToolbarItems}
 							toolbarTitleRef={setToolbarTitle}
 						/>
 					)}
@@ -205,7 +202,10 @@ const Root = () => {
 
 					<main className={classes.main}>
 						<NavigationProgress visible={navigationPending} />
-						<div className={clsx(classes.content, "ctd-scroller")}>
+						<div
+							className={clsx(classes.content, "ctd-scroller")}
+							{...HEADER_SCROLLER}
+						>
 							<Outlet />
 						</div>
 					</main>
