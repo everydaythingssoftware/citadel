@@ -74,7 +74,6 @@ import { MetadataSearchModal } from "../molecules/MetadataSearchModal";
 import { RichTextEditor } from "../molecules/RichTextEditor";
 import styles from "./EditBook.module.css";
 import { useFrameSlots } from "@/components/organisms/frame/FrameContext";
-import { FRAME } from "@/lib/platform/frame";
 import { createPortal } from "react-dom";
 
 /**
@@ -896,7 +895,7 @@ const EditBookForm = ({
 	const titleRef = useRef<HTMLHeadingElement>(null);
 	// The header names the book only once its Title field has scrolled away;
 	// above that, the field and the cover already say it.
-	const { frame, toolbarTitle, toolbarActions } = useFrameSlots();
+	const { toolbarTitle, toolbarActions } = useFrameSlots();
 	const formId = useId();
 	const titleScrolledAway = useScrolledUnder(
 		"edit-book-title",
@@ -952,11 +951,10 @@ const EditBookForm = ({
 			</Button>
 		</>
 	);
-	// On the Mac the toolbar carries the page's commands and, once the Title
-	// field has scrolled away, its name, as a document window's does; the
-	// toolbar's own Back returns from it.
-	const actionsInToolbar =
-		frame === FRAME.mac && toolbarActions !== null && toolbarTitle !== null;
+	// The window's toolbar (the Mac's) or title bar (Windows') carries the
+	// page's commands and, once the Title field has scrolled away, its name,
+	// as a document window's does; its own Back returns from it.
+	const actionsInToolbar = toolbarActions !== null && toolbarTitle !== null;
 	const pinnedRef = useRef<HTMLDivElement>(null);
 	const [compactTitle, setCompactTitle] = useState<HTMLElement | null>(null);
 	useScrollProgress(

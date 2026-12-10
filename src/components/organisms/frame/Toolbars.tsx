@@ -111,17 +111,24 @@ interface WindowsTitleBarProps {
 	sidebarToggle: ReactNode;
 	history: HistoryButtons;
 	captionButtons: Option<CaptionButtons>;
+	/** Receives the element pages put their compact title into. */
+	toolbarTitleRef: (element: HTMLElement | null) => void;
+	/** Receives the element pages put their own commands into. */
+	toolbarActionsRef: (element: HTMLElement | null) => void;
 }
 
 /**
  * Windows' title bar, drawn by the app as Settings draws its own: Back, the
- * pane's toggle and the app's name, then the caption buttons. Finding
- * belongs to the page, in its find row.
+ * pane's toggle and the app's name, with the page's name after it once its
+ * own has scrolled away; then the page's commands and the caption buttons.
+ * Finding belongs to the page, in its find row.
  */
 export const WindowsTitleBar = ({
 	sidebarToggle,
 	history,
 	captionButtons,
+	toolbarTitleRef,
+	toolbarActionsRef,
 }: WindowsTitleBarProps) => (
 	<>
 		<div className={styles.titleLeading} data-tauri-drag-region>
@@ -141,9 +148,15 @@ export const WindowsTitleBar = ({
 			<span className={styles.appName} data-tauri-drag-region>
 				Citadel
 			</span>
+			<div
+				ref={toolbarTitleRef}
+				className={styles.toolbarTitle}
+				data-tauri-drag-region
+			/>
 		</div>
 		<div className={styles.titleCentre} data-tauri-drag-region />
 		<div className={styles.titleTrailing} data-tauri-drag-region>
+			<div ref={toolbarActionsRef} className={styles.toolbarActions} />
 			<UploadToolbarStatus />
 			{captionButtons.isSome && (
 				<CaptionButtonRow buttons={captionButtons.value} />

@@ -155,6 +155,8 @@ const Root = () => {
 							}
 							history={history}
 							captionButtons={platform.window.captionButtons}
+							toolbarTitleRef={setToolbarTitle}
+							toolbarActionsRef={setToolbarActions}
 						/>
 					) : (
 						<MacToolbar
