@@ -7,7 +7,13 @@
  * data-in/data-out so it can be unit-tested without Tauri.
  */
 
-import type { BookSortOrder, LibraryBook, LibraryBookQuery } from "@/bindings";
+import type {
+	BookSequence,
+	BookSortOrder,
+	LibraryBook,
+	LibraryBookQuery,
+	ReadState,
+} from "@/bindings";
 import type { LibraryBookSortOrderKey } from "@/lib/platform/settings/types";
 
 /**
@@ -26,6 +32,12 @@ export interface BookGridFilter {
 	tagId: number | null;
 	publisherId: number | null;
 	hideRead: boolean;
+	/** A Calibre language code, e.g. `fra`. */
+	language?: string | null;
+	/** A file format, e.g. `EPUB`. */
+	format?: string | null;
+	sequence?: BookSequence | null;
+	readState?: ReadState | null;
 	sortOrder: LibraryBookSortOrderKey;
 }
 
@@ -36,6 +48,10 @@ export const ALL_BOOKS_FILTER: BookGridFilter = {
 	tagId: null,
 	publisherId: null,
 	hideRead: false,
+	language: null,
+	format: null,
+	sequence: null,
+	readState: null,
 	sortOrder: "authorAz",
 };
 
@@ -66,6 +82,10 @@ export const serializeBookFilter = (filter: BookGridFilter): string =>
 		filter.publisherId,
 		filter.hideRead,
 		filter.sortOrder,
+		filter.language ?? null,
+		filter.format ?? null,
+		filter.sequence ?? null,
+		filter.readState ?? null,
 	]);
 
 /**
@@ -87,6 +107,10 @@ export const toBookQuery = (
 	series_id: filter.seriesId,
 	tag_id: filter.tagId,
 	publisher_id: filter.publisherId,
+	language: filter.language ?? null,
+	format: filter.format ?? null,
+	sequence: filter.sequence ?? null,
+	read_state: filter.readState ?? null,
 	hide_read: filter.hideRead,
 	sort: SORT_ORDER_TO_BACKEND[filter.sortOrder],
 	limit: filter.seriesId !== null ? null : pageSize,
