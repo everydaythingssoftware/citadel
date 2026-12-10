@@ -138,8 +138,9 @@
 
 /* ---- The find row: the find field, Filter and the chips, then Sort. ---- */
 
-/* What does not fit wraps onto a second row, chips and all: nothing
-   scrolls sideways or fades away. */
+/* One row while it fits. Crowded, the chips take a row of their own
+   below, and the field, Filter, the count, Sort and View keep the first:
+   nothing scrolls sideways or fades away. */
 .findRow {
 	display: flex;
 	flex-wrap: wrap;
@@ -172,12 +173,22 @@
 	min-width: 140px;
 }
 
+.filter {
+	display: flex;
+	flex: none;
+}
+
 .chips {
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
 	gap: 6px;
 	min-width: 0;
+}
+
+.findRow[data-crowded] > .chips {
+	order: 1;
+	flex-basis: 100%;
 }
 
 .controls {
@@ -189,7 +200,7 @@
 }
 
 /* Phones: the field, Sort and View share the first row; Filter and the
-   chips wrap on rows of their own. */
+   chips the second. */
 @media (max-width: 36em) {
 	.findRow {
 		flex-wrap: wrap;
@@ -205,15 +216,29 @@
 		display: none;
 	}
 
-	.chips {
+	/* Breaks the row after Sort and View. */
+	.findRow::after {
+		content: "";
 		order: 1;
 		flex-basis: 100%;
+		margin-bottom: -10px;
+	}
+
+	.filter {
+		order: 2;
+		align-self: flex-start;
+	}
+
+	.findRow > .chips,
+	.findRow[data-crowded] > .chips {
+		order: 2;
+		flex: 1 1 0;
 	}
 }
 
 /* Mac: Filter is a chip with a glyph; Sort is plain text, "Sort" in soft
    ink then the key, as a pull-down label reads in Finder. */
-.mac .chips > :global(button[aria-haspopup]) {
+.mac .filter > :global(button[aria-haspopup]) {
 	height: 30px;
 	padding: 0 12px 0 10px;
 	border-radius: 999px;
@@ -229,7 +254,7 @@
 	font-weight: 500;
 }
 
-.mac .chips > :global(button[aria-haspopup]:hover),
+.mac .filter > :global(button[aria-haspopup]:hover),
 .mac .controls > :global(button[aria-haspopup="menu"]:hover),
 .mac .controls > :global(button[aria-haspopup="menu"][data-open]) {
 	background: oklch(from var(--ctd-ink) l c h / 0.06);

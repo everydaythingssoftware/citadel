@@ -26,8 +26,8 @@ impl From<BookSortOrder> for libcalibre::BookSortOrder {
     }
 }
 
-/// Where a book stands in a series. `FirstInSeries` is a series index of 1
-/// or lower, so series numbered from 0 count.
+/// Where a book stands in a series. `FirstInSeries` is book one: a series
+/// index of 1, so a prequel numbered 0 or 0.5 is not the start.
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[derive(Serialize, Deserialize, specta::Type, Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BookSequence {

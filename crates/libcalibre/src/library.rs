@@ -326,8 +326,8 @@ pub struct BookQuery {
 /// Where a book stands in a series, for [`BookQuery::sequence`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BookSequence {
-    /// Linked to a series at index 1 or lower, so series numbered from 0 or
-    /// from 1 both count.
+    /// Book one of a series: series index 1. Prequels numbered below it
+    /// are not the start.
     FirstInSeries,
     /// Linked to any series.
     InSeries,

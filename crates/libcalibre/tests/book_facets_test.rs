@@ -150,10 +150,7 @@ fn test_sequence_filter() {
             },
         )
     };
-    assert_eq!(
-        sequence(&mut lib, BookSequence::FirstInSeries),
-        ["Opener", "Prequel"]
-    );
+    assert_eq!(sequence(&mut lib, BookSequence::FirstInSeries), ["Opener"]);
     assert_eq!(
         sequence(&mut lib, BookSequence::InSeries),
         ["Opener", "Prequel", "Sequel"]
@@ -487,4 +484,33 @@ fn test_facets_list_top_eight_tags_and_authors() {
             "Author 7"
         ]
     );
+}
+
+#[test]
+fn test_start_of_a_series_is_book_one_not_a_prequel() {
+    let (_temp, mut lib) = setup_with_library();
+    for (title, index) in [
+        ("Prequel", 0.5),
+        ("Origins", 0.1),
+        ("Leviathan", 1.0),
+        ("Gate", 2.0),
+    ] {
+        lib.add_book(BookAdd {
+            series: Some("Expanse".to_string()),
+            series_index: Some(index),
+            ..book(title, &["Corey"])
+        })
+        .unwrap();
+    }
+
+    let f = facets(&mut lib, BookQuery::default());
+    assert_eq!((f.first_in_series, f.in_series), (1, 4));
+    let f = facets(
+        &mut lib,
+        BookQuery {
+            sequence: Some(BookSequence::FirstInSeries),
+            ..BookQuery::default()
+        },
+    );
+    assert_eq!(f.total, 1);
 }

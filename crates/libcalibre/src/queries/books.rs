@@ -294,7 +294,7 @@ impl FilterSql {
         if let Some(sequence) = filters.sequence {
             clauses.push(match sequence {
                 BookSequence::FirstInSeries => {
-                    format!("({IN_SERIES_SQL} AND books.series_index <= 1)")
+                    format!("({IN_SERIES_SQL} AND {FIRST_IN_SERIES_SQL})")
                 }
                 BookSequence::InSeries => IN_SERIES_SQL.to_string(),
                 BookSequence::Standalone => format!("NOT {IN_SERIES_SQL}"),
@@ -334,6 +334,9 @@ impl FilterSql {
 
 const IN_SERIES_SQL: &str =
     "EXISTS (SELECT 1 FROM books_series_link bsl3 WHERE bsl3.book = books.id)";
+
+/// Book one of its series. A prequel numbered 0 or 0.5 is not the start.
+const FIRST_IN_SERIES_SQL: &str = "books.series_index = 1";
 
 fn is_read_sql(read_column: i32) -> String {
     format!(
@@ -440,7 +443,7 @@ pub(crate) fn query_facets(
             ..*filters
         },
         IN_SERIES_SQL,
-        "books.series_index <= 1",
+        FIRST_IN_SERIES_SQL,
     )?;
 
     let languages = value_counts(

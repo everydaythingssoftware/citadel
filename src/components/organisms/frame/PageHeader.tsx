@@ -26,6 +26,7 @@ import {
 	settledScroll,
 	unitClamp,
 } from "@/lib/scroll-progress";
+import { useFindRowCrowded } from "@/lib/hooks/use-find-row-crowded";
 import { useFrameSlots } from "./FrameContext";
 import { LibrarySearch } from "./LibrarySearch";
 import styles from "./PageHeader.module.css";
@@ -327,6 +328,13 @@ const useTitleSettle = (
 	}, [headerRef, block, visit]);
 };
 
+/** The find row's parts, as `useFindRowCrowded` finds them. */
+const CROWD_PARTS = {
+	filter: styles.filter ?? "",
+	chips: styles.chips ?? "",
+	controls: styles.controls ?? "",
+};
+
 interface FindRowProps
 	extends Omit<PageHeaderProps, "subtitle" | "quiet" | "trail"> {
 	placeholder: string;
@@ -347,8 +355,14 @@ const FindRow = ({
 			on.scope !== shownAsChip.scope ||
 			on.text !== shownAsChip.text,
 	);
+	const [row, setRow] = useState<HTMLDivElement | null>(null);
+	const crowded = useFindRowCrowded(row, CROWD_PARTS);
 	return (
-		<div className={styles.findRow}>
+		<div
+			ref={setRow}
+			className={styles.findRow}
+			data-crowded={crowded || undefined}
+		>
 			{search !== null && (
 				<LibrarySearch
 					search={search}
@@ -356,11 +370,9 @@ const FindRow = ({
 					className={styles.find}
 				/>
 			)}
-			{(filter !== undefined ||
-				chips !== undefined ||
-				routeFilters.length > 0) && (
+			{filter !== undefined && <div className={styles.filter}>{filter}</div>}
+			{(chips !== undefined || routeFilters.length > 0) && (
 				<div className={styles.chips}>
-					{filter}
 					{routeFilters.map((on) => (
 						<Chip
 							key={on.key}
