@@ -13,6 +13,14 @@ import {
 	TextInput,
 } from "@/components/ui";
 import { tidyEntries } from "@/lib/context-menu";
+import { FRAME } from "@/lib/platform/frame";
+import {
+	macSortMenu,
+	sortButtonValue,
+	sortDescription,
+	windowsSortMenu,
+} from "@/lib/sort-menu";
+import { useFrameSlots } from "@/components/organisms/frame/FrameContext";
 import { goTo, withoutFilter } from "@/lib/navigation/location";
 import { bookCountStatus } from "@/lib/book-count";
 import {
@@ -54,7 +62,6 @@ import {
 	useTags,
 } from "@/stores/library/store";
 import {
-	LibraryBookSortOrder,
 	type LibraryBookSortOrderKey,
 	useLibraryView,
 } from "@/stores/library-view/store";
@@ -79,15 +86,6 @@ interface BookSearchOptions {
 	/** Deep-link: only books from this publisher (LibraryPublisher id). */
 	publisher_id?: number;
 }
-
-const SORT_LABELS: Record<LibraryBookSortOrderKey, string> = {
-	nameAz: "Name (A–Z)",
-	nameZa: "Name (Z–A)",
-	authorAz: "Author (A–Z)",
-	authorZa: "Author (Z–A)",
-	addedNewest: "Recently added",
-	addedOldest: "Oldest added",
-};
 
 /**
  * How long the search text must sit still before it becomes a new paged
@@ -312,24 +310,14 @@ export const Books = ({
 	const trimmedQuery = query.trim();
 
 	const routeFilters = { author_id, series_id, tag_id, publisher_id };
-	const sortMenu: ContextMenuEntry[] =
-		series_id !== undefined
-			? [
-					{
-						id: "series-order",
-						label: "Series Order",
-						checked: true,
-						onSelect: () => {},
-					},
-				]
-			: (Object.keys(LibraryBookSortOrder) as LibraryBookSortOrderKey[]).map(
-					(key) => ({
-						id: key,
-						label: SORT_LABELS[key],
-						checked: key === sortOrder,
-						onSelect: () => setSortOrder(key),
-					}),
-				);
+	const { frame } = useFrameSlots();
+	const seriesOrder = series_id !== undefined;
+	const sortMenu = () =>
+		(frame === FRAME.windows ? windowsSortMenu : macSortMenu)(
+			sortOrder,
+			seriesOrder,
+			setSortOrder,
+		);
 
 	const filterMenu = (): ContextMenuEntry[] =>
 		tidyEntries([
@@ -386,10 +374,19 @@ export const Books = ({
 				}
 				controls={
 					<PullDownButton
-						label="Sort"
+						label={
+							frame === FRAME.windows ? (
+								"Sort"
+							) : (
+								<>
+									<span className={styles.sortLead}>Sort</span>{" "}
+									{sortButtonValue(sortOrder, seriesOrder)}
+								</>
+							)
+						}
 						icon={<FluentArrowSort />}
 						menuLabel="Sort by"
-						items={() => sortMenu}
+						items={sortMenu}
 					/>
 				}
 			/>
@@ -549,7 +546,7 @@ const SaveAsShelfSheet = ({
 	const summary = [
 		...(hasRouteFilters(routeFilters) ? ["this view's filter"] : []),
 		query.trim().length > 0 ? `search "${query.trim()}"` : "no search",
-		`sorted by ${SORT_LABELS[sortOrder]}`,
+		`sorted by ${sortDescription(sortOrder)}`,
 		hideRead ? "hiding read books" : "showing read books",
 	].join(", ");
 

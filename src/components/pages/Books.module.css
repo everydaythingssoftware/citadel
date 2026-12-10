@@ -107,3 +107,9 @@
 		border-top-color: transparent;
 	}
 }
+
+/* "Sort" before the order it names, quieter, as Finder's view options read. */
+.sortLead {
+	color: var(--ctd-ink-soft);
+	font-weight: 400;
+}
