@@ -338,15 +338,9 @@ mod tests {
         let page = state
             .with_library_service(|service| {
                 service.query_books(LibraryBookQuery {
-                    text: None,
-                    author_id: None,
-                    series_id: None,
-                    tag_id: None,
-                    publisher_id: None,
-                    hide_read: false,
                     sort: BookSortOrder::TitleAsc,
                     limit: Some(0),
-                    offset: 0,
+                    ..LibraryBookQuery::default()
                 })
             })
             .unwrap();

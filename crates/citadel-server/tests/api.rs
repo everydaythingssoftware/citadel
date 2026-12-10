@@ -298,6 +298,38 @@ async fn http_reads_match_shared_operations_without_changing_database() {
     .await;
     assert_eq!(status, StatusCode::OK, "{actual}");
     assert_eq!(actual, serde_json::to_value(expected).unwrap());
+    let mut facet_query = query(Value::Null);
+    facet_query["language"] = json!("fra");
+    let expected = core
+        .query_book_facets(serde_json::from_value::<LibraryBookQuery>(facet_query.clone()).unwrap())
+        .unwrap();
+    let (status, _, actual) = request(
+        &router,
+        "POST",
+        "/api/books/facets",
+        facet_query.to_string(),
+        Some(&cookie),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{actual}");
+    assert_eq!(actual, serde_json::to_value(expected).unwrap());
+    assert_eq!(actual["total"], 0);
+    assert_eq!(actual["formats"], json!([]));
+    assert_eq!(actual["tags"], json!([]));
+    let (status, _, actual) = request(
+        &router,
+        "POST",
+        "/api/books/facets",
+        query(Value::Null).to_string(),
+        Some(&cookie),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{actual}");
+    assert_eq!(actual["total"], 1);
+    assert_eq!(actual["formats"], json!([{"value": "TXT", "count": 1}]));
+    assert_eq!(actual["in_series"], 1);
+    assert_eq!(actual["tags"][0]["name"], "Reference");
+    assert_eq!(actual["authors"][0]["name"], "Test Author");
     let (status, _, actual) = request(
         &router,
         "GET",
@@ -383,6 +415,13 @@ async fn api_auth_errors_bounds_and_schema_are_consistent() {
             "POST",
             "/api/books/query",
             query(json!(201)).to_string(),
+            400,
+            "invalidArgument",
+        ),
+        (
+            "POST",
+            "/api/books/facets",
+            "{".into(),
             400,
             "invalidArgument",
         ),
@@ -868,6 +907,18 @@ async fn view_only_grants_read_a_writable_library_but_change_nothing() {
     )
     .await;
     assert_eq!((status, page["total"].clone()), (StatusCode::OK, json!(1)));
+    let (status, _, facets) = request(
+        &router,
+        "POST",
+        "/api/books/facets",
+        query(Value::Null).to_string(),
+        Some(&viewer),
+    )
+    .await;
+    assert_eq!(
+        (status, facets["total"].clone()),
+        (StatusCode::OK, json!(1))
+    );
 
     let database_path = directory.path().join("metadata.db");
     let before = std::fs::read(&database_path).unwrap();

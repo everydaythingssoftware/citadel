@@ -2,8 +2,9 @@ use crate::LibraryBook;
 use serde::{Deserialize, Serialize};
 
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
-#[derive(Serialize, Deserialize, specta::Type, Clone, Copy, Debug)]
+#[derive(Serialize, Deserialize, specta::Type, Clone, Copy, Debug, Default)]
 pub enum BookSortOrder {
+    #[default]
     TitleAsc,
     TitleDesc,
     AuthorAsc,
@@ -25,8 +26,44 @@ impl From<BookSortOrder> for libcalibre::BookSortOrder {
     }
 }
 
+/// Where a book stands in a series. `FirstInSeries` is a series index of 1
+/// or lower, so series numbered from 0 count.
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
-#[derive(Serialize, Deserialize, specta::Type, Clone, Debug)]
+#[derive(Serialize, Deserialize, specta::Type, Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BookSequence {
+    FirstInSeries,
+    InSeries,
+    Standalone,
+}
+
+impl From<BookSequence> for libcalibre::BookSequence {
+    fn from(sequence: BookSequence) -> Self {
+        match sequence {
+            BookSequence::FirstInSeries => libcalibre::BookSequence::FirstInSeries,
+            BookSequence::InSeries => libcalibre::BookSequence::InSeries,
+            BookSequence::Standalone => libcalibre::BookSequence::Standalone,
+        }
+    }
+}
+
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[derive(Serialize, Deserialize, specta::Type, Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ReadState {
+    Read,
+    Unread,
+}
+
+impl From<ReadState> for libcalibre::ReadState {
+    fn from(state: ReadState) -> Self {
+        match state {
+            ReadState::Read => libcalibre::ReadState::Read,
+            ReadState::Unread => libcalibre::ReadState::Unread,
+        }
+    }
+}
+
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[derive(Serialize, Deserialize, specta::Type, Clone, Debug, Default)]
 pub struct LibraryBookQuery {
     /// Substring match across title, author names, and series names.
     /// `None` or empty text matches all books.
@@ -35,6 +72,18 @@ pub struct LibraryBookQuery {
     pub series_id: Option<i32>,
     pub tag_id: Option<i32>,
     pub publisher_id: Option<i32>,
+    /// A Calibre language code, e.g. `fra`.
+    #[serde(default)]
+    pub language: Option<String>,
+    /// A file format, e.g. `EPUB`, compared case-insensitively.
+    #[serde(default)]
+    pub format: Option<String>,
+    #[serde(default)]
+    pub sequence: Option<BookSequence>,
+    /// Without a read column, `Unread` matches every book and `Read` none.
+    #[serde(default)]
+    pub read_state: Option<ReadState>,
+    /// The same as `read_state: Unread`.
     pub hide_read: bool,
     pub sort: BookSortOrder,
     /// Page size. `None` returns all matches.
@@ -72,4 +121,51 @@ pub struct LibraryPublisher {
     pub id: i32,
     pub name: String,
     pub book_count: u32,
+}
+
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[derive(Serialize, Deserialize, specta::Type, Clone, Debug, PartialEq, Eq)]
+pub struct FacetValue {
+    pub value: String,
+    pub count: u32,
+}
+
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[derive(Serialize, Deserialize, specta::Type, Clone, Debug, PartialEq, Eq)]
+pub struct FacetEntity {
+    pub id: i32,
+    pub name: String,
+    pub count: u32,
+}
+
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[derive(Serialize, Deserialize, specta::Type, Clone, Debug, PartialEq, Eq)]
+pub struct FacetAuthor {
+    /// The same form as `LibraryBookQuery.author_id`.
+    pub id: String,
+    pub name: String,
+    pub count: u32,
+}
+
+/// Book counts for a `LibraryBookQuery`, by dimension. Each dimension leaves
+/// out the query's own filter on it and applies every other filter.
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[derive(Serialize, Deserialize, specta::Type, Clone, Debug, PartialEq, Eq)]
+pub struct LibraryBookFacets {
+    /// Books matching the whole query, ignoring limit, offset and sort.
+    pub total: u32,
+    pub has_read_column: bool,
+    pub read: u32,
+    pub unread: u32,
+    pub first_in_series: u32,
+    pub in_series: u32,
+    pub standalone: u32,
+    /// Every language code, most books first, then by code.
+    pub languages: Vec<FacetValue>,
+    /// Every format, upper-case, most books first, then by format.
+    pub formats: Vec<FacetValue>,
+    /// The top eight tags, most books first, then by name.
+    pub tags: Vec<FacetEntity>,
+    /// The top eight authors, most books first, then by name.
+    pub authors: Vec<FacetAuthor>,
 }

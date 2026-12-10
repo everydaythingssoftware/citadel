@@ -299,9 +299,21 @@ pub struct BookQuery {
     /// Only books linked to one value of a text, series or enumeration
     /// custom column. A column that doesn't exist matches no books.
     pub custom_value: Option<CustomValueFilter>,
+    /// Only books linked to this language, by its code as stored in the
+    /// `languages` table (e.g. `fra`).
+    pub language: Option<String>,
+    /// Only books with a file in this format (e.g. `EPUB`), compared
+    /// case-insensitively.
+    pub format: Option<String>,
+    /// Only books in, or not in, a series.
+    pub sequence: Option<BookSequence>,
+    /// Only read or only unread books, by the library's read column. Without
+    /// a read column no book is read: `Unread` matches every book and `Read`
+    /// matches none.
+    pub read_state: Option<ReadState>,
     /// Exclude books marked read in the library's read column (filtered in
     /// SQL, so paging and totals stay correct). Ignored when there is no read
-    /// column.
+    /// column. The same as `read_state: Some(ReadState::Unread)`.
     pub hide_read: bool,
     /// The order of the results.
     pub sort: BookSortOrder,
@@ -309,6 +321,97 @@ pub struct BookQuery {
     pub limit: Option<i64>,
     /// Number of matching books to skip before the page starts.
     pub offset: i64,
+}
+
+/// Where a book stands in a series, for [`BookQuery::sequence`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BookSequence {
+    /// Linked to a series at index 1 or lower, so series numbered from 0 or
+    /// from 1 both count.
+    FirstInSeries,
+    /// Linked to any series.
+    InSeries,
+    /// Linked to no series.
+    Standalone,
+}
+
+/// Read or unread, by the library's read column, for
+/// [`BookQuery::read_state`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ReadState {
+    /// Marked read.
+    Read,
+    /// Not marked read.
+    Unread,
+}
+
+/// How many books a [`BookQuery`] matches, broken down by language, format,
+/// series, read state, tag and author. Returned by
+/// [`Library::query_book_facets`].
+///
+/// Each breakdown leaves out the query's own filter on that dimension, so a
+/// query for French books still counts the English ones, and applies every
+/// other filter.
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct BookFacets {
+    /// Books matching the whole query, ignoring limit and offset.
+    pub total: u64,
+    /// Whether the library's read column exists. Without one, every book
+    /// counts as unread.
+    pub has_read_column: bool,
+    /// Books marked read.
+    pub read: u64,
+    /// Books not marked read.
+    pub unread: u64,
+    /// Books in a series at index 1 or lower.
+    pub first_in_series: u64,
+    /// Books in any series.
+    pub in_series: u64,
+    /// Books in no series.
+    pub standalone: u64,
+    /// Every language code, most books first, then by code.
+    pub languages: Vec<ValueFacet>,
+    /// Every file format, upper-cased, most books first, then by format.
+    pub formats: Vec<ValueFacet>,
+    /// The eight tags with the most books, then by name.
+    pub tags: Vec<TagFacet>,
+    /// The eight authors with the most books, then by name.
+    pub authors: Vec<AuthorFacet>,
+}
+
+/// A language code or file format and how many books have it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct ValueFacet {
+    /// The language code or format.
+    pub value: String,
+    /// Number of matching books.
+    pub book_count: u64,
+}
+
+/// A tag and how many books are linked to it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct TagFacet {
+    /// The tag's id, as taken by [`BookQuery::tag_id`].
+    pub id: i32,
+    /// The tag's name.
+    pub name: String,
+    /// Number of matching books.
+    pub book_count: u64,
+}
+
+/// An author and how many books are linked to them.
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct AuthorFacet {
+    /// The author's id, as taken by [`BookQuery::author_id`].
+    pub id: AuthorId,
+    /// The author's name.
+    pub name: String,
+    /// Number of matching books.
+    pub book_count: u64,
 }
 
 /// One page of results from [`Library::query_books`].
@@ -1331,6 +1434,28 @@ impl Library {
         Ok(BookPage { items, total })
     }
 
+    /// Count the books `query` matches by language, format, series, read
+    /// state, tag and author; see [`BookFacets`]. Ignores the query's sort,
+    /// limit and offset.
+    pub fn query_book_facets(&mut self, query: BookQuery) -> Result<BookFacets, CalibreError> {
+        let Some(filters) = self.page_filters(&query)? else {
+            return Ok(BookFacets {
+                total: 0,
+                has_read_column: self.find_read_column()?.is_some(),
+                read: 0,
+                unread: 0,
+                first_in_series: 0,
+                in_series: 0,
+                standalone: 0,
+                languages: Vec::new(),
+                formats: Vec::new(),
+                tags: Vec::new(),
+                authors: Vec::new(),
+            });
+        };
+        book_queries::query_facets(&mut self.conn, &filters)
+    }
+
     /// Query books that have at least one safely resolvable acquisition file.
     /// Candidate rows are scanned before paging so missing or escaping backing
     /// files cannot create dead-only entries or pagination holes.
@@ -1471,13 +1596,7 @@ impl Library {
         &mut self,
         query: &'q BookQuery,
     ) -> Result<Option<book_queries::BookPageFilters<'q>>, CalibreError> {
-        // Without a read column, no book has been marked read, so there is
-        // nothing to hide.
-        let hide_read_column = if query.hide_read {
-            self.find_read_column()?.map(|column| column.id)
-        } else {
-            None
-        };
+        let read_column = self.find_read_column()?.map(|column| column.id);
         let custom_value = match &query.custom_value {
             Some(filter) => match self.value_column(&filter.column_label)? {
                 Some(column) => Some((column.id, filter.value_id)),
@@ -1486,17 +1605,18 @@ impl Library {
             None => None,
         };
         Ok(Some(book_queries::BookPageFilters {
-            text: query
-                .text
-                .as_deref()
-                .map(str::trim)
-                .filter(|text| !text.is_empty()),
+            text: non_blank(query.text.as_deref()),
             author_id: query.author_id,
             series_id: query.series_id,
             tag_id: query.tag_id,
             publisher_id: query.publisher_id,
             custom_value,
-            hide_read_column,
+            language: non_blank(query.language.as_deref()),
+            format: non_blank(query.format.as_deref()),
+            sequence: query.sequence,
+            read_column,
+            only_read: query.read_state == Some(ReadState::Read),
+            only_unread: query.hide_read || query.read_state == Some(ReadState::Unread),
         }))
     }
 
@@ -1559,6 +1679,10 @@ fn set_custom_value_and_touch(
         book_queries::touch(conn, book_id)?;
     }
     Ok(())
+}
+
+fn non_blank(value: Option<&str>) -> Option<&str> {
+    value.map(str::trim).filter(|value| !value.is_empty())
 }
 
 fn unique_tag_names(tag_names: &[String]) -> Vec<&str> {
@@ -1652,15 +1776,7 @@ impl Library {
             "name"
         };
         let rows: Vec<Link> = sql_query(format!("SELECT f.id AS id, f.{name} AS name, l.book AS book FROM {table} f JOIN {links} l ON l.{value} = f.id ORDER BY collation_key(f.{name}), f.{name}, f.id")).load(&mut self.conn)?;
-        let filters = book_queries::BookPageFilters {
-            text: None,
-            author_id: None,
-            series_id: None,
-            tag_id: None,
-            publisher_id: None,
-            custom_value: None,
-            hide_read_column: None,
-        };
+        let filters = book_queries::BookPageFilters::all();
         let mut eligible = std::collections::HashSet::new();
         for candidate in
             book_queries::acquisition_candidates(&mut self.conn, &filters, BookSortOrder::TitleAsc)?

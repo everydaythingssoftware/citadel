@@ -86,6 +86,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/books/facets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Count the books a query matches by read state, series, language, format, tag and author. Each count leaves out the query's own filter on that dimension. Sort, limit and offset are ignored. */
+        post: operations["queryBookFacets"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/books/matches": {
         parameters: {
             query?: never;
@@ -857,6 +874,12 @@ export interface components {
             subtitle: string | null;
             title: string;
         };
+        /**
+         * @description Where a book stands in a series. `FirstInSeries` is a series index of 1
+         *     or lower, so series numbered from 0 count.
+         * @enum {string}
+         */
+        BookSequence: "FirstInSeries" | "InSeries" | "Standalone";
         /** @enum {string} */
         BookSortOrder: "TitleAsc" | "TitleDesc" | "AuthorAsc" | "AuthorDesc" | "AddedDesc" | "AddedAsc";
         BookUpdate: {
@@ -1025,6 +1048,25 @@ export interface components {
             parent: string | null;
             path: string;
         };
+        FacetAuthor: {
+            /** Format: int32 */
+            count: number;
+            /** @description The same form as `LibraryBookQuery.author_id`. */
+            id: string;
+            name: string;
+        };
+        FacetEntity: {
+            /** Format: int32 */
+            count: number;
+            /** Format: int32 */
+            id: number;
+            name: string;
+        };
+        FacetValue: {
+            /** Format: int32 */
+            count: number;
+            value: string;
+        };
         /**
          * @description Libraries already in the folders mounted for them, and empty mounted
          *     folders a new library could start in.
@@ -1141,6 +1183,36 @@ export interface components {
             title: string;
             uuid: string | null;
         };
+        /**
+         * @description Book counts for a `LibraryBookQuery`, by dimension. Each dimension leaves
+         *     out the query's own filter on it and applies every other filter.
+         */
+        LibraryBookFacets: {
+            /** @description The top eight authors, most books first, then by name. */
+            authors: components["schemas"]["FacetAuthor"][];
+            /** Format: int32 */
+            first_in_series: number;
+            /** @description Every format, upper-case, most books first, then by format. */
+            formats: components["schemas"]["FacetValue"][];
+            has_read_column: boolean;
+            /** Format: int32 */
+            in_series: number;
+            /** @description Every language code, most books first, then by code. */
+            languages: components["schemas"]["FacetValue"][];
+            /** Format: int32 */
+            read: number;
+            /** Format: int32 */
+            standalone: number;
+            /** @description The top eight tags, most books first, then by name. */
+            tags: components["schemas"]["FacetEntity"][];
+            /**
+             * Format: int32
+             * @description Books matching the whole query, ignoring limit, offset and sort.
+             */
+            total: number;
+            /** Format: int32 */
+            unread: number;
+        };
         LibraryBookPage: {
             items: components["schemas"]["LibraryBook"][];
             /**
@@ -1151,7 +1223,12 @@ export interface components {
         };
         LibraryBookQuery: {
             author_id?: string | null;
+            /** @description A file format, e.g. `EPUB`, compared case-insensitively. */
+            format?: string | null;
+            /** @description The same as `read_state: Unread`. */
             hide_read: boolean;
+            /** @description A Calibre language code, e.g. `fra`. */
+            language?: string | null;
             /**
              * Format: int32
              * @description Page size. `None` returns all matches.
@@ -1161,6 +1238,8 @@ export interface components {
             offset: number;
             /** Format: int32 */
             publisher_id?: number | null;
+            read_state?: components["schemas"]["ReadState"] | null;
+            sequence?: components["schemas"]["BookSequence"] | null;
             /** Format: int32 */
             series_id?: number | null;
             sort: components["schemas"]["BookSortOrder"];
@@ -1307,6 +1386,8 @@ export interface components {
             message: string;
             provider: components["schemas"]["MetadataProvider"];
         };
+        /** @enum {string} */
+        ReadState: "Read" | "Unread";
         /** @description A published Citadel release. */
         Release: {
             /** Format: date-time */
@@ -1942,6 +2023,77 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryError"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryError"];
+                };
+            };
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryError"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryError"];
+                };
+            };
+        };
+    };
+    queryBookFacets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LibraryBookQuery"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryBookFacets"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryError"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryError"];
+                };
+            };
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };
