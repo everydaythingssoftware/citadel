@@ -239,6 +239,26 @@ export const applyBookPage = (
  * list and the total it reported. Used for stale-while-revalidate rendering
  * so the grid never blanks between keystrokes.
  */
+/**
+ * Whether two serialized filters show the same place: the same author or
+ * series, shelved the same way. Only then may one's books stand in for the
+ * other's while they load; another place's books would land in the wrong
+ * layout and jump.
+ */
+export const samePlace = (keyA: string, keyB: string): boolean => {
+	const place = (key: string): string => {
+		try {
+			const parts: unknown = JSON.parse(key);
+			return Array.isArray(parts)
+				? JSON.stringify([parts[1], parts[2], parts[11]])
+				: key;
+		} catch {
+			return key;
+		}
+	};
+	return place(keyA) === place(keyB);
+};
+
 export interface BookSnapshot {
 	/** Serialized filter key the snapshot belongs to. */
 	key: string;

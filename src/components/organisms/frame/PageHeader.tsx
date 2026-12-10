@@ -19,7 +19,16 @@ import { LibrarySearch } from "./LibrarySearch";
 import styles from "./PageHeader.module.css";
 import { usePageHeading } from "./usePageHeading";
 
+/** A step in the trail above the page's name, e.g. Authors, then an author. */
+export interface Crumb {
+	label: string;
+	to: string;
+	search?: Record<string, string | number>;
+}
+
 export interface PageHeaderProps {
+	/** Where the page sits, in place of its section: Authors › Cixin Liu. */
+	trail?: Crumb[];
 	/** A line under the name, such as who wrote a series. */
 	subtitle?: ReactNode;
 	/** Filter, after the find field. */
@@ -36,6 +45,8 @@ export interface PageHeaderProps {
 const TITLE_FOLD = "--ctd-title-fold";
 /** The title's full height, which the fold takes from the header. */
 const TITLE_HEIGHT = "--ctd-title-height";
+/** The room the title keeps as it folds; "none" until it starts to. */
+const TITLE_ROOM = "--ctd-title-room";
 
 /** The page's own scrolling region below the header, if it has one. */
 const ownRegion = (header: HTMLElement): HTMLElement | null =>
@@ -111,6 +122,7 @@ const ParentChevron = () => (
 );
 
 const SharedPageHeader = ({
+	trail,
 	subtitle,
 	filter,
 	chips,
@@ -118,9 +130,14 @@ const SharedPageHeader = ({
 	quiet = false,
 }: PageHeaderProps) => {
 	const { title, parent } = usePageHeading();
+	const crumbs: Crumb[] =
+		trail ??
+		(parent.isSome
+			? [{ label: parent.value.label, to: parent.value.path }]
+			: []);
 	const { frame, toolbarTitle } = useFrameSlots();
 	const headerRef = useRef<HTMLElement>(null);
-	const blockRef = useRef<HTMLDivElement>(null);
+	const [block, setBlock] = useState<HTMLDivElement | null>(null);
 	const [page, setPage] = useState<HTMLElement | null>(null);
 	const setHeader = useCallback((element: HTMLElement | null) => {
 		headerRef.current = element;
@@ -131,16 +148,26 @@ const SharedPageHeader = ({
 	const folded = headerState === HEADER_STATE.folded;
 	// The page reads the fold too: its region gives back the room the title
 	// gives up, so the books move with the scroll and no faster.
-	useScrollStyle(page, () => {
-		const { progress, height } = titleFold(headerRef.current, blockRef.current);
-		return {
-			[TITLE_FOLD]: progress.toFixed(3),
-			[TITLE_HEIGHT]: `${height}px`,
-		};
-	});
+	// Measured again as the title block changes size (a trail or byline
+	// arriving), so the fold never clips it.
+	useScrollStyle(
+		page,
+		() => {
+			const { progress, height } = titleFold(headerRef.current, block);
+			return {
+				[TITLE_FOLD]: progress.toFixed(3),
+				[TITLE_HEIGHT]: `${height}px`,
+				// Unfolded, nothing clips the title, whatever it last measured.
+				[TITLE_ROOM]:
+					progress === 0 ? "none" : `${(height * (1 - progress)).toFixed(1)}px`,
+			};
+		},
+		undefined,
+		block,
+	);
 	const [compactTitle, setCompactTitle] = useState<HTMLElement | null>(null);
 	useScrollProgress(compactTitle, () =>
-		toolbarTitleProgress(headerRef.current, blockRef.current, toolbarTitle),
+		toolbarTitleProgress(headerRef.current, block, toolbarTitle),
 	);
 	return (
 		<header
@@ -164,12 +191,21 @@ const SharedPageHeader = ({
 					toolbarTitle,
 				)}
 			<div className={styles.titleFold} inert={folded}>
-				<div ref={blockRef} className={styles.titleBlock}>
-					{parent.isSome && (
-						<Link to={parent.value.path} className={styles.parent}>
-							{parent.value.label}
-							<ParentChevron />
-						</Link>
+				<div ref={setBlock} className={styles.titleBlock}>
+					{crumbs.length > 0 && (
+						<nav aria-label="Where this is" className={styles.trail}>
+							{crumbs.map((crumb) => (
+								<Link
+									key={crumb.label}
+									to={crumb.to}
+									search={crumb.search}
+									className={styles.parent}
+								>
+									{crumb.label}
+									<ParentChevron />
+								</Link>
+							))}
+						</nav>
 					)}
 					<h1 className={styles.macTitle}>{title}</h1>
 					{subtitle !== undefined && (

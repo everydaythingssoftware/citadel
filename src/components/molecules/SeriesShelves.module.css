@@ -93,3 +93,13 @@
 	-webkit-line-clamp: 2;
 	overflow: hidden;
 }
+
+.nameLink {
+	color: inherit;
+	text-decoration: none;
+}
+
+.nameLink:hover {
+	text-decoration: underline;
+	text-underline-offset: 3px;
+}

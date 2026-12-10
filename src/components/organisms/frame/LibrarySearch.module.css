@@ -47,7 +47,8 @@
 	font-size: var(--ctd-text-subheadline);
 	line-height: var(--ctd-leading-subheadline);
 	font-weight: 600;
-	color: var(--ctd-ink-soft);
+	/* Stronger than the soft ink: over the menu's blur it must still read. */
+	color: oklch(from var(--ctd-ink) l c h / 0.72);
 }
 
 .row {
@@ -76,6 +77,6 @@
 
 .detail {
 	flex: none;
-	opacity: 0.65;
+	opacity: 0.75;
 	font-variant-numeric: tabular-nums;
 }

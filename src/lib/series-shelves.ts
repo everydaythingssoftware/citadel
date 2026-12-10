@@ -1,4 +1,4 @@
-import type { LibraryAuthor, LibraryBook } from "@/bindings";
+import type { LibraryBook } from "@/bindings";
 
 export interface SeriesShelf {
 	key: string;
@@ -48,17 +48,4 @@ export const seriesShelves = (books: LibraryBook[]): SeriesShelf[] => {
 		shelves.push({ key: "standalone", series: null, books: sorted });
 	}
 	return shelves;
-};
-
-/** Who wrote a series: each author of its books once, most books first. */
-export const seriesAuthors = (books: LibraryBook[]): LibraryAuthor[] => {
-	const counted = new Map<string, { author: LibraryAuthor; books: number }>();
-	for (const book of books)
-		for (const author of book.author_list) {
-			const entry = counted.get(author.id);
-			counted.set(author.id, { author, books: (entry?.books ?? 0) + 1 });
-		}
-	return [...counted.values()]
-		.sort((a, b) => b.books - a.books)
-		.map((entry) => entry.author);
 };

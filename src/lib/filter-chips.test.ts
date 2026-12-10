@@ -72,6 +72,22 @@ describe("find row chips", () => {
 		);
 	});
 
+	it("offers no language chip for a stray book or two", () => {
+		const few = {
+			...facets,
+			total: 300,
+			languages: [
+				{ value: "eng", count: 290 },
+				{ value: "spa", count: 1 },
+			],
+		};
+		expect(read(findRowChips(few, nothing))).toEqual(["Unread 80"]);
+		expect(read(findRowChips(few, { ...nothing, language: "spa" }))).toEqual([
+			"Spanish ✓",
+			"Unread 80",
+		]);
+	});
+
 	it("offers no language chip for a library in one language", () => {
 		expect(
 			read(

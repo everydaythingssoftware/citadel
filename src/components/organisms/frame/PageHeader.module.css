@@ -31,7 +31,7 @@
 	flex-direction: column;
 	justify-content: flex-end;
 	overflow: hidden;
-	max-height: calc(var(--ctd-title-height, 100vh) * (1 - var(--fold)));
+	max-height: var(--ctd-title-room, none);
 	opacity: calc(1 - var(--fold) * 1.4);
 }
 
@@ -50,11 +50,18 @@
 	padding-top: calc(4px + var(--ctd-text-body) * var(--ctd-leading-body) + 2px);
 }
 
+.trail {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 2px 8px;
+	margin-bottom: 2px;
+}
+
 .parent {
 	display: inline-flex;
 	align-items: center;
 	gap: 4px;
-	margin-bottom: 2px;
 	font-size: var(--ctd-text-body);
 	line-height: var(--ctd-leading-body);
 	font-weight: 400;

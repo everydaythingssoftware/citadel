@@ -11,12 +11,13 @@ export type ScrollStyle = Record<string, string>;
  * resize, once a frame, so styles follow the scroll position directly: a
  * motion that tracks the scroll stops and reverses with it. It writes
  * styles rather than state, so scrolling renders nothing. Measures again
- * when `key` changes.
+ * when `key` changes, and when `watch` changes size.
  */
 export const useScrollStyle = (
 	element: HTMLElement | null,
 	measure: () => ScrollStyle,
 	key?: unknown,
+	watch?: HTMLElement | null,
 ) => {
 	const measureRef = useRef(measure);
 	measureRef.current = measure;
@@ -38,12 +39,18 @@ export const useScrollStyle = (
 			passive: true,
 		});
 		window.addEventListener("resize", schedule);
+		const resizes =
+			watch && typeof ResizeObserver !== "undefined"
+				? new ResizeObserver(schedule)
+				: null;
+		if (watch) resizes?.observe(watch);
 		return () => {
+			resizes?.disconnect();
 			cancelAnimationFrame(frame);
 			document.removeEventListener("scroll", schedule, { capture: true });
 			window.removeEventListener("resize", schedule);
 		};
-	}, [element, key]);
+	}, [element, key, watch]);
 };
 
 /** `useScrollStyle` writing one progress, 0 to 1, as `--ctd-scroll-progress`. */

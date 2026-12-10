@@ -143,17 +143,31 @@ export const filterSections = (
 	);
 };
 
+/** A language earns a quick chip with this many books, and this share. */
+const CHIP_MIN_BOOKS = 5;
+const CHIP_MIN_SHARE = 0.05;
+
+const worthAChip = (count: number, total: number): boolean =>
+	count >= CHIP_MIN_BOOKS && count >= total * CHIP_MIN_SHARE;
+
 /**
  * The chips beside the find field: every filter that is on, then the quick
  * ones, Unread and the library's second language (its first is most books,
- * so filtering by it leaves nearly everything). Tags show as the route's
- * chips, so they are left out here.
+ * so filtering by it leaves nearly everything) when enough books are in it
+ * to be a real part of the library, not a stray book or two. Tags show as
+ * the route's chips, so they are left out here.
  */
 export const findRowChips = (
 	facets: LibraryBookFacets | null,
 	active: ActiveFilters,
 ): FilterOption[] => {
-	const secondLanguage = facets?.languages[1];
+	const second = facets?.languages[1];
+	const secondLanguage =
+		second !== undefined &&
+		facets !== null &&
+		worthAChip(second.count, facets.total)
+			? second
+			: undefined;
 	const quick: FilterOption[] = [
 		unread(facets, active),
 		...(secondLanguage === undefined

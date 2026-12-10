@@ -137,4 +137,16 @@ describe("searchSuggestions", () => {
 		).toEqual(["Fiction"]);
 		expect(searchSuggestions("", {}, names)).toEqual([]);
 	});
+
+	it("offers only the place's own tags within an author or series", () => {
+		const viewTags = [{ id: 5, name: "Fantasy - Epic", count: 2 }];
+		expect(
+			searchSuggestions("fant", { author_id: "a2" }, names, viewTags),
+		).toMatchObject([
+			{ heading: "Tags", items: [{ label: "Fantasy - Epic", detail: "2" }] },
+		]);
+		expect(
+			searchSuggestions("goll", { series_id: 7 }, names, viewTags),
+		).toEqual([]);
+	});
 });

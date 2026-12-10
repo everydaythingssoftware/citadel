@@ -1,5 +1,5 @@
 import { Link, useNavigate } from "@tanstack/react-router";
-import type { LibraryBook } from "@/bindings";
+import type { FacetAuthor } from "@/bindings";
 import clsx from "clsx";
 import {
 	type RefObject,
@@ -24,8 +24,10 @@ import {
 } from "@/components/ui";
 import { findRowCount } from "@/lib/book-count";
 import {
+	ALL_BOOKS_FILTER,
 	BOOK_PAGE_SIZE,
 	type BookGridFilter,
+	samePlace,
 	serializeBookFilter,
 	shownBookItems,
 } from "@/lib/book-page-cache";
@@ -57,11 +59,7 @@ import { SCROLL_REGION, scrollRegionAttributes } from "@/lib/navigation";
 import { goTo, withoutFilter } from "@/lib/navigation/location";
 import { none, type Option, some } from "@/lib/option";
 import { FRAME } from "@/lib/platform/frame";
-import {
-	type SeriesShelf,
-	seriesAuthors,
-	seriesShelves,
-} from "@/lib/series-shelves";
+import { type SeriesShelf, seriesShelves } from "@/lib/series-shelves";
 import {
 	type BookRouteFilters,
 	deepLinkClearsQuery,
@@ -194,7 +192,7 @@ export const Books = ({
 	const actions = useLibraryActions();
 	const libraryReady = useLibraryReady();
 	const cache = useBookCache();
-	const staleSnapshot = useStaleBookSnapshot();
+	const lastSnapshot = useStaleBookSnapshot();
 	const libraryTotal = useLibraryTotal();
 	const tags = useTags();
 	const publishers = usePublishers();
@@ -230,6 +228,13 @@ export const Books = ({
 			sortOrder,
 		],
 	);
+	// Books from before stand in while new ones load, but only another view
+	// of the same place: another place's would land in the wrong layout.
+	const staleSnapshot =
+		lastSnapshot !== null &&
+		samePlace(lastSnapshot.key, serializeBookFilter(filter))
+			? lastSnapshot
+			: null;
 
 	useEffect(() => {
 		if (!libraryReady) return;
@@ -441,6 +446,17 @@ export const Books = ({
 		);
 
 	const facets = useBookFacets(filter);
+	// A series' authors, whatever the filters leave: for its trail and byline.
+	const seriesOnly = useMemo<BookGridFilter | null>(
+		() =>
+			series_id === undefined
+				? null
+				: { ...ALL_BOOKS_FILTER, seriesId: series_id },
+		[series_id],
+	);
+	const seriesAuthorFacets = useBookFacets(seriesOnly)?.authors ?? [];
+	const soleAuthor =
+		seriesAuthorFacets.length === 1 ? seriesAuthorFacets[0] : undefined;
 	const setViewTags = useViewTags((s) => s.setTags);
 	useEffect(() => {
 		setViewTags(facets?.tags ?? []);
@@ -522,10 +538,22 @@ export const Books = ({
 		<div className={styles.page} data-owns-scroll>
 			<PageHeader
 				quiet={author_id !== undefined}
+				trail={
+					soleAuthor === undefined
+						? undefined
+						: [
+								{ label: "Authors", to: "/authors" },
+								{
+									label: soleAuthor.name,
+									to: "/",
+									search: { author_id: soleAuthor.id },
+								},
+							]
+				}
 				subtitle={
-					series_id === undefined ? undefined : (
-						<SeriesByline books={books.filter((book) => book !== undefined)} />
-					)
+					seriesAuthorFacets.length > 1 ? (
+						<SeriesByline authors={seriesAuthorFacets} />
+					) : undefined
 				}
 				filter={
 					<FilterPopover
@@ -745,23 +773,21 @@ const ContentEdge = ({
 };
 
 /** "by Ursula K. Le Guin" under a series' name, each author a link. */
-const SeriesByline = ({ books }: { books: LibraryBook[] }) => {
-	const authors = seriesAuthors(books).slice(0, 2);
-	if (authors.length === 0) return null;
-	return (
-		<span className={styles.byline}>
-			by{" "}
-			{authors.map((author, index) => (
-				<span key={author.id}>
-					{index > 0 && " and "}
-					<Link to="/" search={{ author_id: author.id }}>
-						{author.name}
-					</Link>
-				</span>
-			))}
-		</span>
-	);
-};
+/** Who wrote a series with more than one author: "by A and B". */
+const SeriesByline = ({ authors }: { authors: FacetAuthor[] }) => (
+	<span className={styles.byline}>
+		by{" "}
+		{authors.slice(0, 2).map((author, index) => (
+			<span key={author.id}>
+				{index > 0 && " and "}
+				<Link to="/" search={{ author_id: author.id }}>
+					{author.name}
+				</Link>
+			</span>
+		))}
+		{authors.length > 2 && " and others"}
+	</span>
+);
 
 const DeleteBooksDialogs = () => {
 	const dialog = useDeleteBooksDialog();

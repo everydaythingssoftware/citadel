@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { LibraryBook } from "@/bindings";
-import { seriesAuthors, seriesNumber, seriesShelves } from "./series-shelves";
+import { seriesNumber, seriesShelves } from "./series-shelves";
 
 const book = (
 	title: string,
@@ -56,21 +56,5 @@ describe("series shelves", () => {
 			["Hainish", ["Rocannon"]],
 			[null, ["A standalone", "Z standalone"]],
 		]);
-	});
-});
-
-describe("series authors", () => {
-	const by = (title: string, ...names: string[]): LibraryBook =>
-		({
-			...book(title, "S", 1),
-			author_list: names.map((name) => ({ id: name, name })),
-		}) as unknown as LibraryBook;
-
-	it("names each author once, the one with most books first", () => {
-		expect(
-			seriesAuthors([by("A", "Le Guin"), by("B", "Vess", "Le Guin")]).map(
-				(author) => author.name,
-			),
-		).toEqual(["Le Guin", "Vess"]);
 	});
 });

@@ -12,6 +12,7 @@ import {
 	invalidateBookCache,
 	pagesCoveringRange,
 	pagesToFetch,
+	samePlace,
 	serializeBookFilter,
 	sparseBookItems,
 	toBookQuery,
@@ -443,5 +444,28 @@ describe("compareBySeriesIndex", () => {
 			"a",
 			"z",
 		]);
+	});
+});
+
+describe("samePlace", () => {
+	const key = (overrides: Partial<BookGridFilter>) =>
+		serializeBookFilter({ ...ALL_BOOKS_FILTER, ...overrides });
+
+	it("matches filters and searches within one place", () => {
+		expect(
+			samePlace(
+				key({ authorId: "a1", bySeries: true }),
+				key({ authorId: "a1", bySeries: true, hideRead: true, text: "x" }),
+			),
+		).toBe(true);
+		expect(samePlace(key({}), key({ language: "fra" }))).toBe(true);
+	});
+
+	it("tells places apart", () => {
+		expect(
+			samePlace(key({ authorId: "a1", bySeries: true }), key({ seriesId: 3 })),
+		).toBe(false);
+		expect(samePlace(key({ seriesId: 3 }), key({ seriesId: 4 }))).toBe(false);
+		expect(samePlace(key({}), key({ authorId: "a1" }))).toBe(false);
 	});
 });

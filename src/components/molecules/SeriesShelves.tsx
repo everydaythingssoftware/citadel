@@ -87,7 +87,19 @@ export const SeriesShelves = ({
 						{headings && (
 							<div className={styles.heading}>
 								<h2 className={styles.name}>
-									{shelf.series ?? "Not in a series"}
+									{seriesId === undefined ? (
+										(shelf.series ?? "Not in a series")
+									) : (
+										// See all is the keyboard's way in; the name is the pointer's.
+										<Link
+											to="/"
+											search={{ series_id: seriesId }}
+											tabIndex={-1}
+											className={styles.nameLink}
+										>
+											{shelf.series}
+										</Link>
+									)}
 									<span className={styles.count}>{shelf.books.length}</span>
 								</h2>
 								{seriesId !== undefined && (
