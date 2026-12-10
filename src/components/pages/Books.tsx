@@ -51,6 +51,7 @@ import { none, type Option, some } from "@/lib/option";
 import { FRAME } from "@/lib/platform/frame";
 import {
 	type SeriesShelf,
+	plainSlots,
 	seriesShelves,
 	slotsWithGaps,
 } from "@/lib/series-shelves";
@@ -267,9 +268,19 @@ export const Books = ({
 	// An author by series, or a series: shelves in series order, with gaps.
 	// Both are fetched whole, so every book is here to place.
 	const seriesList = useSeriesList();
+	// A missing number is only missing when nothing is filtered out.
+	const unfiltered =
+		debouncedQuery.trim() === "" &&
+		!hideRead &&
+		readState === null &&
+		sequence === null &&
+		language === null &&
+		format === null &&
+		tag_id === undefined &&
+		publisher_id === undefined;
 	const shelves = useMemo(() => {
 		const loaded = shownBooks.filter((book) => book !== undefined);
-		if (bySeries) return some(seriesShelves(loaded));
+		if (bySeries) return some(seriesShelves(loaded, unfiltered));
 		if (series_id === undefined) return none<SeriesShelf[]>();
 		const name =
 			seriesList?.find((entry) => entry.id === series_id)?.name ?? "";
@@ -278,10 +289,10 @@ export const Books = ({
 				key: `series:${series_id}`,
 				series: name,
 				books: loaded,
-				slots: slotsWithGaps(loaded),
+				slots: unfiltered ? slotsWithGaps(loaded) : plainSlots(loaded),
 			},
 		]);
-	}, [shownBooks, bySeries, series_id, seriesList]);
+	}, [shownBooks, bySeries, series_id, seriesList, unfiltered]);
 	// Selection and the keyboard count books in the order they show.
 	const books = useMemo(
 		() =>

@@ -55,11 +55,23 @@ export const slotsWithGaps = (sorted: LibraryBook[]): SeriesSlot[] => {
 	return slots;
 };
 
+/** A series' books in order, without gaps: while filters hide some. */
+export const plainSlots = (sorted: LibraryBook[]): SeriesSlot[] =>
+	sorted.map((book) => ({
+		kind: "book",
+		book,
+		number: seriesNumber(book.series_index),
+	}));
+
 /**
  * An author's books as shelves, one per series in name order, then the
- * books in no series by title.
+ * books in no series by title. Gaps only mean something when nothing is
+ * filtered out: pass false while filters are on.
  */
-export const seriesShelves = (books: LibraryBook[]): SeriesShelf[] => {
+export const seriesShelves = (
+	books: LibraryBook[],
+	gaps = true,
+): SeriesShelf[] => {
 	const bySeries = new Map<string, LibraryBook[]>();
 	const standalone: LibraryBook[] = [];
 	for (const book of books) {
@@ -75,7 +87,7 @@ export const seriesShelves = (books: LibraryBook[]): SeriesShelf[] => {
 				key: `series:${series}`,
 				series,
 				books: sorted,
-				slots: slotsWithGaps(sorted),
+				slots: gaps ? slotsWithGaps(sorted) : plainSlots(sorted),
 			};
 		});
 	if (standalone.length > 0) {

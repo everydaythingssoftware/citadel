@@ -148,9 +148,11 @@
 	/* Chips that do not fit scroll sideways, as a filter bar's do. */
 	overflow-x: auto;
 	scrollbar-width: none;
-	/* Room for focus rings inside the scroller. */
-	padding: 3px;
-	margin: -3px;
+	/* Room for focus rings inside the scroller; the end fades, so a chip
+	   cut off reads as more to scroll to. */
+	padding: 3px 20px 3px 3px;
+	margin: -3px 0 -3px -3px;
+	mask-image: linear-gradient(to right, black calc(100% - 24px), transparent);
 }
 
 .controls {

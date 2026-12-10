@@ -81,3 +81,10 @@ describe("series shelves", () => {
 		]);
 	});
 });
+
+describe("series shelves while filtered", () => {
+	it("shows no gaps, since filtered-out books only look missing", () => {
+		const [shelf] = seriesShelves([book("C", "S", 3)], false);
+		expect(shelf?.slots.map((slot) => slot.kind)).toEqual(["book"]);
+	});
+});
