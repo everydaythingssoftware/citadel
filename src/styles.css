@@ -872,12 +872,9 @@ textarea {
 	--ctd-win-mica: #f3f3f3;
 	--ctd-win-layer: #f9f9f9;
 	--ctd-win-layer-border: #e5e5e5;
-	/* Windows 11's default accent: selection marks are in colour there. */
-	--ctd-win-accent-pill: #005fb8;
 }
 
 :root[data-theme="dark"] {
-	--ctd-win-accent-pill: #60cdff;
 	--ctd-win-mica: #202020;
 	--ctd-win-layer: #272727;
 	--ctd-win-layer-border: #1d1d1d;

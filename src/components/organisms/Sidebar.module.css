@@ -204,18 +204,6 @@
 	font-weight: 400;
 }
 
-:global([data-frame="windows"]) .navLink[data-active]::before {
-	content: "";
-	position: absolute;
-	left: 0;
-	top: 50%;
-	width: 3px;
-	height: 16px;
-	margin-top: -8px;
-	border-radius: 2px;
-	background: var(--ctd-win-accent-pill);
-}
-
 :global([data-frame="windows"]) .sectionLabel {
 	padding: 8px 12px 4px;
 }
