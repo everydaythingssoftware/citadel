@@ -115,6 +115,9 @@
 	opacity: var(--p);
 	transform: translateY(calc((1 - var(--p)) * 10px));
 	pointer-events: none;
+	transition:
+		opacity 160ms ease-out,
+		transform 160ms ease-out;
 }
 
 @media (prefers-reduced-motion: reduce) {

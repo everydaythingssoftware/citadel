@@ -25,7 +25,9 @@ export const settledScroll = (
 	scrollTop: number,
 	foldLength: number,
 ): number | undefined => {
-	if (foldLength <= 0 || scrollTop <= 0 || scrollTop >= foldLength)
+	// Within a pixel of either end is at rest: a zoomed or elastic scroll
+	// can stop a fraction short of the end it was sent to.
+	if (foldLength <= 0 || scrollTop <= 1 || scrollTop >= foldLength - 1)
 		return undefined;
 	return scrollTop < foldLength / 2 ? 0 : foldLength;
 };

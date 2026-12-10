@@ -15,6 +15,7 @@ import { type SeriesShelf, seriesNumber } from "@/lib/series-shelves";
 import { useCoverThumbsMap } from "@/stores/library/store";
 import { BookCover } from "../atoms/BookCover";
 import type { BookGridHandle } from "./BookGrid";
+import { useBookDisplay } from "@/stores/library-view/book-display";
 import styles from "./SeriesShelves.module.css";
 
 interface SeriesShelvesProps {
@@ -40,6 +41,7 @@ export const SeriesShelves = ({
 	isSelected,
 	handleRef,
 }: SeriesShelvesProps) => {
+	const showCaptions = useBookDisplay((state) => state.showCaptions);
 	const interactionProps = useBookInteractions(bookActions);
 	const wrapperRef = useRef<HTMLDivElement>(null);
 	const layout = useBookGridLayout({ wrapperRef });
@@ -151,12 +153,23 @@ export const SeriesShelves = ({
 											{...interactionProps(book, position)}
 											selected={selected}
 										/>
-										<div className={styles.caption} aria-hidden="true">
-											{number !== null && (
-												<span className={styles.number}>{number}</span>
-											)}
-											<span className={styles.title}>{book.title}</span>
-										</div>
+										{/* Its number in the series always shows: it is what
+										    the shelf is about. The title follows the view
+										    option, as under every other cover. */}
+										{(showCaptions || number !== null) && (
+											<div
+												className={styles.caption}
+												data-numbers-only={!showCaptions || undefined}
+												aria-hidden="true"
+											>
+												{number !== null && (
+													<span className={styles.number}>{number}</span>
+												)}
+												{showCaptions && (
+													<span className={styles.title}>{book.title}</span>
+												)}
+											</div>
+										)}
 									</div>
 								);
 							})}

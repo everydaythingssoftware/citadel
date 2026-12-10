@@ -48,6 +48,11 @@ describe("settledScroll", () => {
 		expect(settledScroll(70, 80)).toBe(80);
 	});
 
+	it("treats a fraction short of either end as at rest", () => {
+		expect(settledScroll(0.5, 80)).toBeUndefined();
+		expect(settledScroll(79.4, 80)).toBeUndefined();
+	});
+
 	it("does nothing without a title to fold", () => {
 		expect(settledScroll(10, 0)).toBeUndefined();
 	});

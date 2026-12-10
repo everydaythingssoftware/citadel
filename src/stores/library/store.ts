@@ -442,11 +442,11 @@ export const useLibraryStore = create<LibraryStoreState>((set, get) => {
 			try {
 				const page = await library.queryBooks(toBookQuery(filter, pageIndex));
 				if (!canCommitActive(generation)) return;
-				// A series reads in series order; the backend only sorts by
-				// title/author, so the (single, unbounded) series page is
-				// sorted by series_index here.
+				// A series reads in series order unless sorted otherwise; the
+				// backend only sorts by title/author, so the (single,
+				// unbounded) series page is sorted by series_index here.
 				const items =
-					filter.seriesId !== null
+					filter.seriesId !== null && filter.bySeries !== false
 						? [...page.items].sort(compareBySeriesIndex)
 						: page.items;
 				set((state) => {

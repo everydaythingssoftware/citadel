@@ -152,9 +152,15 @@ export const Books = ({
 	const setFilters = useLibraryView((s) => s.setFilters);
 	const authorSeriesOrder = useLibraryView((s) => s.authorSeriesOrder);
 	const setAuthorSeriesOrder = useLibraryView((s) => s.setAuthorSeriesOrder);
-	// An author's page shelves their books by series, unless sorted otherwise.
+	const seriesPageOrder = useLibraryView((s) => s.seriesPageOrder);
+	const setSeriesPageOrder = useLibraryView((s) => s.setSeriesPageOrder);
+	// An author's page shelves their books by series, and a series reads in
+	// series order, unless sorted otherwise.
 	const bySeries =
-		author_id !== undefined && series_id === undefined && authorSeriesOrder;
+		series_id !== undefined
+			? seriesPageOrder
+			: author_id !== undefined && authorSeriesOrder;
+	const authorShelves = bySeries && series_id === undefined;
 
 	// An author, series, tag or publisher link promises "those books in one
 	// click", so a text query from before the click must not keep filtering
@@ -289,8 +295,8 @@ export const Books = ({
 	const authors = useAuthors();
 	const shelves = useMemo(() => {
 		const loaded = shownBooks.filter((book) => book !== undefined);
-		if (bySeries) return some(seriesShelves(loaded));
-		if (series_id === undefined) return none<SeriesShelf[]>();
+		if (authorShelves) return some(seriesShelves(loaded));
+		if (series_id === undefined || !bySeries) return none<SeriesShelf[]>();
 		const name =
 			seriesList?.find((entry) => entry.id === series_id)?.name ?? "";
 		return some([
@@ -300,7 +306,7 @@ export const Books = ({
 				books: loaded,
 			},
 		]);
-	}, [shownBooks, bySeries, series_id, seriesList]);
+	}, [shownBooks, authorShelves, bySeries, series_id, seriesList]);
 	// Selection and the keyboard count books in the order they show.
 	const books = useMemo(
 		() =>
@@ -422,19 +428,19 @@ export const Books = ({
 	const routeFilters = { author_id, series_id, tag_id, publisher_id };
 	const openShelf = useOpenShelf();
 	const seriesOrder: SeriesOrder =
-		series_id !== undefined
-			? SERIES_ORDER.only
-			: author_id !== undefined
-				? authorSeriesOrder
-					? SERIES_ORDER.on
-					: SERIES_ORDER.off
-				: SERIES_ORDER.none;
+		series_id !== undefined || author_id !== undefined
+			? bySeries
+				? SERIES_ORDER.on
+				: SERIES_ORDER.off
+			: SERIES_ORDER.none;
+	const setPlaceSeriesOrder =
+		series_id !== undefined ? setSeriesPageOrder : setAuthorSeriesOrder;
 	const onSort = (selection: SortSelection) => {
 		if (selection === "series") {
-			if (seriesOrder !== SERIES_ORDER.only) setAuthorSeriesOrder(true);
+			setPlaceSeriesOrder(true);
 			return;
 		}
-		if (author_id !== undefined) setAuthorSeriesOrder(false);
+		if (seriesOrder !== SERIES_ORDER.none) setPlaceSeriesOrder(false);
 		setSortOrder(selection);
 	};
 	const display = useBookDisplay();
@@ -671,7 +677,7 @@ export const Books = ({
 					{shelves.isSome ? (
 						<SeriesShelves
 							shelves={shelves.value}
-							headings={bySeries}
+							headings={authorShelves}
 							seriesIdOf={(name) =>
 								seriesList?.find((entry) => entry.name === name)?.id
 							}

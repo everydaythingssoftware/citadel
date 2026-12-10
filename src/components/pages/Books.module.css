@@ -17,9 +17,11 @@
 /* The details drawer is a layer of the content panel: from under the page
    header, so the find row, its count and Sort stay in reach, to the bottom,
    over the grid's right side, which stays live. */
+/* The full height of the page's panel, over its title and find row: a
+   book's details get the room they need. */
 .page > .drawer {
 	position: absolute;
-	top: var(--ctd-page-header-height, 0px);
+	top: 0;
 	right: 0;
 	bottom: 0;
 	z-index: 2;

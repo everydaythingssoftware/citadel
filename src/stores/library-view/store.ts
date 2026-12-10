@@ -43,8 +43,11 @@ export interface LibraryViewState extends ViewFilters {
 	activeShelfId: string | null;
 	/** An author's page shelves their books by series (Sort > Series Order). */
 	authorSeriesOrder: boolean;
+	/** A series' page reads in series order (Sort > Series Order). */
+	seriesPageOrder: boolean;
 
 	setAuthorSeriesOrder: (on: boolean) => void;
+	setSeriesPageOrder: (on: boolean) => void;
 	setQuery: (query: string) => void;
 	setSortOrder: (sortOrder: LibraryBookSortOrderKey) => void;
 	setHideRead: (hideRead: boolean) => void;
@@ -131,8 +134,10 @@ const persist = (state: LibraryViewState) => {
 export const useLibraryView = create<LibraryViewState>((set, get) => ({
 	...loadInitial(),
 	authorSeriesOrder: true,
+	seriesPageOrder: true,
 
 	setAuthorSeriesOrder: (authorSeriesOrder) => set({ authorSeriesOrder }),
+	setSeriesPageOrder: (seriesPageOrder) => set({ seriesPageOrder }),
 	// On a shelf, a change edits what the page shows; the shelf stays open,
 	// offering Update shelf and Revert, until the window leaves its place.
 	setQuery: (query) => {

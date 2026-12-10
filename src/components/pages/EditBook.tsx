@@ -962,13 +962,17 @@ const EditBookForm = ({
 		() => {
 			const field = document.getElementById("edit-book-title");
 			if (!field || !toolbarTitle) return 0;
+			// Shown or hidden, never part-way: a form often rests with a field
+			// half under the toolbar, and the name must not hang there faded.
 			return crossedProgress(
 				Math.max(
 					toolbarEdge(toolbarTitle),
 					pinnedRef.current?.getBoundingClientRect().bottom ?? 0,
 				),
 				field.getBoundingClientRect(),
-			);
+			) >= 0.5
+				? 1
+				: 0;
 		},
 		book.id,
 	);
