@@ -11,7 +11,7 @@ import {
 	useBookInteractions,
 } from "@/lib/hooks/use-book-interactions";
 import { useContentInset } from "@/lib/hooks/use-content-inset";
-import type { SeriesShelf } from "@/lib/series-shelves";
+import { type SeriesShelf, seriesNumber } from "@/lib/series-shelves";
 import { useCoverThumbsMap } from "@/stores/library/store";
 import { BookCover } from "../atoms/BookCover";
 import type { BookGridHandle } from "./BookGrid";
@@ -30,8 +30,7 @@ interface SeriesShelvesProps {
 
 /**
  * Books on shelves by series, each in series order with its number under
- * it, and a slot for each number the library lacks. Shelves are short, so
- * they are drawn whole rather than windowed.
+ * it. Shelves are short, so they are drawn whole rather than windowed.
  */
 export const SeriesShelves = ({
 	shelves,
@@ -111,24 +110,8 @@ export const SeriesShelves = ({
 								rowGap: BOOK_GRID.rowGap,
 							}}
 						>
-							{shelf.slots.map((slot) => {
-								if (slot.kind === "gap")
-									return (
-										<div
-											key={`gap-${slot.number}`}
-											className={styles.cell}
-											role="presentation"
-										>
-											<div className={styles.gap}>
-												<span className={styles.gapNumber}>{slot.number}</span>
-												<span>Not in your library</span>
-											</div>
-											<div className={styles.caption} aria-hidden="true">
-												<span className={styles.number}>No. {slot.number}</span>
-											</div>
-										</div>
-									);
-								const { book } = slot;
+							{shelf.books.map((book) => {
+								const number = seriesNumber(book.series_index);
 								const position = index++;
 								const selected = isSelected(book.id, position);
 								const authors = formatAuthorList(book.author_list);
@@ -144,7 +127,7 @@ export const SeriesShelves = ({
 										aria-posinset={position + 1}
 										aria-setsize={total}
 										aria-label={[
-											slot.number === null ? null : `${slot.number}.`,
+											number === null ? null : `${number}.`,
 											book.title,
 											authors ? `, ${authors}` : null,
 										]
@@ -157,8 +140,8 @@ export const SeriesShelves = ({
 											selected={selected}
 										/>
 										<div className={styles.caption} aria-hidden="true">
-											{slot.number !== null && (
-												<span className={styles.number}>{slot.number}</span>
+											{number !== null && (
+												<span className={styles.number}>{number}</span>
 											)}
 											<span className={styles.title}>{book.title}</span>
 										</div>

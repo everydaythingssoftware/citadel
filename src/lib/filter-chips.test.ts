@@ -91,22 +91,17 @@ describe("filter sections", () => {
 			"Read",
 			"Series",
 			"Language",
-			"Format",
-			"Tags",
-		]);
-		const tags = sections.find((section) => section.heading === "Tags");
-		expect(tags?.options.map((option) => [option.label, option.on])).toEqual([
-			["Fantasy", false],
-			["Poetry", true],
 		]);
 	});
 
 	it("drops a section with only one choice and nothing on", () => {
 		const sections = filterSections(
-			{ ...facets, formats: [{ value: "EPUB", count: 120 }] },
+			{ ...facets, languages: [{ value: "eng", count: 120 }] },
 			nothing,
 		);
-		expect(sections.map((section) => section.heading)).not.toContain("Format");
+		expect(sections.map((section) => section.heading)).not.toContain(
+			"Language",
+		);
 	});
 
 	it("counts the filters that are on", () => {

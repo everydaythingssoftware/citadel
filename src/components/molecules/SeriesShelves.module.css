@@ -93,27 +93,3 @@
 	-webkit-line-clamp: 2;
 	overflow: hidden;
 }
-
-/* A number the library lacks: an outline where the book would stand. */
-.gap {
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	justify-content: center;
-	gap: 4px;
-	aspect-ratio: 2 / 3;
-	padding: 8px;
-	border: 1px dashed oklch(from var(--ctd-ink) l c h / 0.25);
-	border-radius: var(--ctd-cover-radius, 3px);
-	font-size: var(--ctd-text-callout);
-	line-height: var(--ctd-leading-callout);
-	text-align: center;
-	color: var(--ctd-ink-soft);
-}
-
-.gapNumber {
-	font-family: var(--ctd-font-serif);
-	font-size: var(--ctd-text-title-1);
-	line-height: var(--ctd-leading-title-1);
-	color: oklch(from var(--ctd-ink) l c h / 0.4);
-}

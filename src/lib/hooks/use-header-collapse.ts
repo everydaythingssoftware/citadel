@@ -67,3 +67,17 @@ export const useHeaderCollapse = (
 	}, [headerRef]);
 	return state;
 };
+
+/**
+ * While a page has scrolled whole past its title, its content runs under
+ * the toolbar, which a shadow then lifts off it (marked on the root, where
+ * the window's styles read it).
+ */
+export const useToolbarLift = (state: HeaderState) => {
+	const lifted = state === HEADER_STATE.scrolledAway;
+	useEffect(() => {
+		const root = document.documentElement;
+		root.toggleAttribute("data-toolbar-lifted", lifted);
+		return () => root.removeAttribute("data-toolbar-lifted");
+	}, [lifted]);
+};

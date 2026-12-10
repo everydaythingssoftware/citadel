@@ -1,4 +1,5 @@
-import { useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
+import type { LibraryBook } from "@/bindings";
 import clsx from "clsx";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FluentArrowSort } from "@/components/icons/FluentGlyphs";
@@ -51,9 +52,8 @@ import { none, type Option, some } from "@/lib/option";
 import { FRAME } from "@/lib/platform/frame";
 import {
 	type SeriesShelf,
-	plainSlots,
+	seriesAuthors,
 	seriesShelves,
-	slotsWithGaps,
 } from "@/lib/series-shelves";
 import {
 	type BookRouteFilters,
@@ -268,19 +268,9 @@ export const Books = ({
 	// An author by series, or a series: shelves in series order, with gaps.
 	// Both are fetched whole, so every book is here to place.
 	const seriesList = useSeriesList();
-	// A missing number is only missing when nothing is filtered out.
-	const unfiltered =
-		debouncedQuery.trim() === "" &&
-		!hideRead &&
-		readState === null &&
-		sequence === null &&
-		language === null &&
-		format === null &&
-		tag_id === undefined &&
-		publisher_id === undefined;
 	const shelves = useMemo(() => {
 		const loaded = shownBooks.filter((book) => book !== undefined);
-		if (bySeries) return some(seriesShelves(loaded, unfiltered));
+		if (bySeries) return some(seriesShelves(loaded));
 		if (series_id === undefined) return none<SeriesShelf[]>();
 		const name =
 			seriesList?.find((entry) => entry.id === series_id)?.name ?? "";
@@ -289,10 +279,9 @@ export const Books = ({
 				key: `series:${series_id}`,
 				series: name,
 				books: loaded,
-				slots: unfiltered ? slotsWithGaps(loaded) : plainSlots(loaded),
 			},
 		]);
-	}, [shownBooks, bySeries, series_id, seriesList, unfiltered]);
+	}, [shownBooks, bySeries, series_id, seriesList]);
 	// Selection and the keyboard count books in the order they show.
 	const books = useMemo(
 		() =>
@@ -498,6 +487,12 @@ export const Books = ({
 	return (
 		<div className={styles.page} data-owns-scroll>
 			<PageHeader
+				quiet={author_id !== undefined}
+				subtitle={
+					series_id === undefined ? undefined : (
+						<SeriesByline books={books.filter((book) => book !== undefined)} />
+					)
+				}
 				filter={
 					<FilterPopover
 						sections={filterSections(facets, active)}
@@ -508,24 +503,22 @@ export const Books = ({
 						phone={phone}
 					/>
 				}
-				chips={findRowChips(facets, active).map((option) => (
-					<Chip
-						key={option.key}
-						label={option.label}
-						pressed={option.on}
-						count={option.count ?? undefined}
-						onToggle={() => onToggleFilter(option.toggle)}
-					/>
-				))}
+				chips={findRowChips(facets, active)
+					// An author page keeps its find row quiet: filters show once on.
+					.filter((option) => author_id === undefined || option.on)
+					.map((option) => (
+						<Chip
+							key={option.key}
+							label={option.label}
+							pressed={option.on}
+							count={option.count ?? undefined}
+							onToggle={() => onToggleFilter(option.toggle)}
+						/>
+					))}
 				controls={
 					<>
 						<ShelfActions
 							openShelf={openShelf}
-							canSave={
-								query.trim().length > 0 ||
-								filtersOn(active) > 0 ||
-								publisher_id !== undefined
-							}
 							shown={{
 								query,
 								sortOrder,
@@ -661,16 +654,14 @@ export const Books = ({
 
 interface ShelfActionsProps {
 	openShelf: Option<OpenShelf>;
-	/** Something is filtered, so there is a view worth saving. */
-	canSave: boolean;
 	shown: ShownView;
 }
 
 /**
- * On a changed shelf, Revert and Update shelf; elsewhere, with filters on,
- * Save as shelf…. Nothing is saved until one is chosen.
+ * On a changed shelf, Revert and Update shelf; nothing is saved until one
+ * is chosen. A new shelf is saved from the sidebar's plus.
  */
-const ShelfActions = ({ openShelf, canSave, shown }: ShelfActionsProps) => {
+const ShelfActions = ({ openShelf, shown }: ShelfActionsProps) => {
 	const navigate = useNavigate();
 	const applyShelf = useLibraryView((s) => s.applyShelf);
 	const libraryId = useLibrarySelection().activeLibrary?.id;
@@ -710,19 +701,29 @@ const ShelfActions = ({ openShelf, canSave, shown }: ShelfActionsProps) => {
 			</>
 		);
 	}
-	if (!canSave) return null;
-	return (
-		<Button
-			variant="subtle"
-			className={styles.shelfAction}
-			onClick={() => setShelfSheetOpen(true)}
-		>
-			Save as shelf…
-		</Button>
-	);
+	return null;
 };
 
 /** "Delete 2 books?" and, when files stayed behind, what to do about them. */
+/** "by Ursula K. Le Guin" under a series' name, each author a link. */
+const SeriesByline = ({ books }: { books: LibraryBook[] }) => {
+	const authors = seriesAuthors(books).slice(0, 2);
+	if (authors.length === 0) return null;
+	return (
+		<span className={styles.byline}>
+			by{" "}
+			{authors.map((author, index) => (
+				<span key={author.id}>
+					{index > 0 && " and "}
+					<Link to="/" search={{ author_id: author.id }}>
+						{author.name}
+					</Link>
+				</span>
+			))}
+		</span>
+	);
+};
+
 const DeleteBooksDialogs = () => {
 	const dialog = useDeleteBooksDialog();
 	return (

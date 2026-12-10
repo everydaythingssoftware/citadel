@@ -3,10 +3,21 @@
    toolbar once the page scrolls. ---- */
 
 .mac {
+	position: relative;
+	z-index: 1;
 	display: flex;
 	flex-direction: column;
 	flex: none;
-	padding: 6px var(--ctd-content-inset, 24px) 10px;
+	padding: 10px var(--ctd-content-inset, 24px) 14px;
+	transition: box-shadow 160ms ease-out;
+}
+
+/* Books scroll under the folded header: a shadow lifts it off them. */
+.mac[data-collapsed] {
+	background: var(--ctd-content-bg);
+	box-shadow:
+		0 0.5px 0 oklch(from var(--ctd-ink) l c h / 0.1),
+		0 6px 14px -8px oklch(0% 0 0 / 0.18);
 }
 
 /* Folds to nothing by its grid row, so the find row rises smoothly. */
@@ -36,23 +47,26 @@
 	justify-content: flex-end;
 	min-height: 0;
 	overflow: hidden;
-	padding-top: 8px;
+	padding-top: 4px;
 }
 
 /* Room for where the page sits whether or not there is one, so the title
    holds still between pages. */
 .titleFold:not(:has(.parent)) .titleBlock {
-	padding-top: calc(8px + var(--ctd-text-body) * var(--ctd-leading-body));
+	padding-top: calc(4px + var(--ctd-text-body) * var(--ctd-leading-body) + 2px);
 }
 
 .parent {
 	display: inline-flex;
 	align-items: center;
 	gap: 4px;
+	margin-bottom: 2px;
 	font-size: var(--ctd-text-body);
 	line-height: var(--ctd-leading-body);
-	font-weight: 500;
-	text-decoration: none;
+	font-weight: 400;
+	text-decoration: underline;
+	text-decoration-color: oklch(from var(--ctd-ink) l c h / 0.14);
+	text-underline-offset: 3px;
 	cursor: default;
 	/* Outranks the plain link rule (a:any-link) in styles.css. */
 	&:any-link {
@@ -79,8 +93,8 @@
 	font-family: var(--ctd-font-serif);
 	font-size: var(--ctd-text-display);
 	line-height: var(--ctd-leading-display);
-	font-weight: 500;
-	letter-spacing: -0.005em;
+	font-weight: 400;
+	letter-spacing: -0.01em;
 	color: var(--ctd-ink);
 	overflow: hidden;
 	text-overflow: ellipsis;
@@ -88,7 +102,7 @@
 }
 
 .subtitle {
-	margin: 2px 0 0;
+	margin: 6px 0 0;
 	font-size: var(--ctd-text-body);
 	line-height: var(--ctd-leading-body);
 	color: var(--ctd-ink-soft);
@@ -127,7 +141,7 @@
 	align-items: center;
 	gap: 8px;
 	min-width: 0;
-	padding-top: 14px;
+	padding-top: 18px;
 }
 
 .mac[data-collapsed] .findRow {
@@ -135,7 +149,7 @@
 }
 
 .find {
-	flex: 0 1 240px;
+	flex: 0 1 230px;
 	min-width: 140px;
 }
 
@@ -188,8 +202,8 @@
 	}
 }
 
-/* ---- Windows: the page header is the path, as in Settings, with Add Book
-   at its row's end and the find row under it. ---- */
+/* ---- Windows: the page header is the path, as in Settings, with the
+   find row under it. ---- */
 
 .windows {
 	display: flex;
@@ -264,15 +278,7 @@
 	flex-basis: 280px;
 }
 
-.commandBar {
-	display: flex;
-	align-items: center;
-	gap: 2px;
-	flex: none;
-}
-
 /* Command bar buttons: flat until hovered, a glyph then the label. */
-.command,
 .windows .controls > :global(button[aria-haspopup="menu"]),
 .windows .chips > :global(button[aria-haspopup]) {
 	height: 32px;
@@ -281,23 +287,26 @@
 	border-radius: 4px;
 }
 
-.command:hover,
 .windows .controls > :global(button[aria-haspopup="menu"]:hover),
 .windows .controls > :global(button[aria-haspopup="menu"][data-open]) {
 	background: oklch(from var(--ctd-ink) l c h / 0.05);
 }
 
-/* Mac: Filter and Sort in the find row are bordered like the chips. */
-.mac .chips > :global(button[aria-haspopup]),
-.mac .controls > :global(button[aria-haspopup="menu"]) {
-	height: 28px;
-	padding: 0 10px;
+/* Mac: Filter is a chip with a glyph; Sort is plain text, "Sort" in soft
+   ink then the key, as a pull-down label reads in Finder. */
+.mac .chips > :global(button[aria-haspopup]) {
+	height: 30px;
+	padding: 0 12px 0 10px;
 	border-radius: 999px;
+	background: var(--ctd-control-bg);
+	box-shadow: inset 0 0 0 1px oklch(from var(--ctd-ink) l c h / 0.12);
+	font-weight: 500;
 }
 
-.mac .chips > :global(button[aria-haspopup]) {
-	background: var(--ctd-control-bg);
-	box-shadow: inset 0 0 0 0.5px oklch(from var(--ctd-ink) l c h / 0.16);
+.mac .controls > :global(button[aria-haspopup="menu"]) {
+	height: 30px;
+	padding: 0 6px 0 10px;
+	border-radius: 8px;
 	font-weight: 500;
 }
 
@@ -335,9 +344,31 @@
 	right: 11px;
 }
 
-/* The Mac's find field: as wide in every state, so the chips hold still. */
+/* The Mac's find field: a filled well as Finder's search is, as wide in
+   every state, so the chips hold still. */
 .mac .find > :global(span),
 .find :global(input) {
 	width: 100%;
 	min-width: 60px;
+}
+
+.mac .find > :global(span) {
+	height: 32px;
+	border-color: transparent;
+	border-radius: 9px;
+	background: oklch(from var(--ctd-ink) l c h / 0.07);
+	box-shadow: none;
+}
+
+.mac .find > :global(span:focus-within) {
+	border-color: transparent;
+	background: var(--ctd-content-bg);
+	box-shadow:
+		inset 0 0 0 0.5px oklch(from var(--ctd-ink) l c h / 0.2),
+		0 0 0 3px oklch(from var(--ctd-focus-ring) l c h / 0.5);
+}
+
+/* An author page is about the author: the find row steps back. */
+.mac[data-quiet] .find {
+	flex-basis: 200px;
 }

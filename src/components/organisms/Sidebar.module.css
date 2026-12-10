@@ -234,13 +234,47 @@
 	line-height: var(--ctd-leading-headline);
 }
 
-/* Glyphs lead NavigationView's rows; the Mac sidebar has none. */
-.navGlyph {
-	display: none;
+/* Add Book leads the sidebar: adding is the app's most common act, so it
+   belongs to every page, as Compose does in Mail. */
+.addBook {
+	min-height: 28px;
+	padding: 0 8px;
+	border-radius: var(--ctd-radius-control);
+	font-weight: 500;
 }
 
-:global([data-frame="windows"]) .navGlyph {
+.addBook:hover {
+	background-color: var(--ctd-nav-hover-bg);
+}
+
+.sectionHeader {
 	display: flex;
-	flex: none;
-	margin: 0 12px 0 -2px;
+	align-items: center;
+	justify-content: space-between;
+	min-width: 0;
+}
+
+/* A small plus in the gutter across from the section's name. */
+.sectionAction {
+	display: grid;
+	place-items: center;
+	width: 22px;
+	height: 22px;
+	margin-right: 4px;
+	padding: 0;
+	border: none;
+	border-radius: var(--ctd-radius-control);
+	background: transparent;
+	color: var(--ctd-ink-soft);
+	cursor: default;
+}
+
+.sectionAction:hover {
+	background-color: var(--ctd-nav-hover-bg);
+	color: var(--ctd-ink);
+}
+
+.sectionAction:focus-visible {
+	outline: none;
+	box-shadow: 0 0 0 2px var(--ctd-focus-ring);
 }

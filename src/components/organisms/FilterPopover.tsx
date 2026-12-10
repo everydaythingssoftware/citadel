@@ -48,7 +48,9 @@ export const FilterPopover = ({
 	phone,
 }: FilterPopoverProps) => {
 	const [open, setOpen] = useState(false);
-	const body = <FilterSections sections={sections} onToggle={onToggle} />;
+	const body = (
+		<FilterSections sections={sections} onToggle={onToggle} rows={phone} />
+	);
 	if (phone)
 		return (
 			<Dialog.Root open={open} onOpenChange={setOpen}>
@@ -113,12 +115,36 @@ export const FilterPopover = ({
 	);
 };
 
+const Check = () => (
+	<svg
+		width="14"
+		height="14"
+		viewBox="0 0 14 14"
+		fill="none"
+		aria-hidden="true"
+	>
+		<path
+			d="m3 7.5 2.5 2.5L11 4.5"
+			stroke="currentColor"
+			strokeWidth="1.6"
+			strokeLinecap="round"
+			strokeLinejoin="round"
+		/>
+	</svg>
+);
+
+/**
+ * Each section's filters: chips on the desktop; on the phone, rows of a
+ * plain list, checked when on, as a phone's own settings lists are.
+ */
 const FilterSections = ({
 	sections,
 	onToggle,
+	rows,
 }: {
 	sections: FilterSection[];
 	onToggle: (toggle: FilterToggle) => void;
+	rows: boolean;
 }): ReactNode => (
 	<div className={styles.sections}>
 		{sections.map((section) => (
@@ -132,21 +158,33 @@ const FilterSections = ({
 				<div className={styles.heading} aria-hidden="true">
 					{section.heading}
 				</div>
-				<div className={styles.chips}>
-					{section.options.map((option) => (
-						<Chip
-							key={option.key}
-							label={option.label}
-							pressed={option.on}
-							count={option.count ?? undefined}
-							onToggle={() => onToggle(option.toggle)}
-						/>
-					))}
-				</div>
-				{section.heading === "Tags" && (
-					<p className={styles.hint}>
-						For any other tag or author, type in the find field.
-					</p>
+				{rows ? (
+					<div className={styles.rows}>
+						{section.options.map((option) => (
+							<button
+								key={option.key}
+								type="button"
+								className={styles.row}
+								aria-pressed={option.on}
+								onClick={() => onToggle(option.toggle)}
+							>
+								<span className={styles.rowLabel}>{option.label}</span>
+								{option.on && <Check />}
+							</button>
+						))}
+					</div>
+				) : (
+					<div className={styles.chips}>
+						{section.options.map((option) => (
+							<Chip
+								key={option.key}
+								label={option.label}
+								pressed={option.on}
+								count={option.count ?? undefined}
+								onToggle={() => onToggle(option.toggle)}
+							/>
+						))}
+					</div>
 				)}
 			</div>
 		))}

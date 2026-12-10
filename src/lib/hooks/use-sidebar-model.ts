@@ -27,6 +27,7 @@ import { useUpdateNotice } from "@/lib/hooks/use-update-notice";
 import { usesCommandKey } from "@/lib/keymap";
 import { none, type Option, some } from "@/lib/option";
 import { usePlatform } from "@/lib/platform/context";
+import { setShelfSheetOpen } from "@/stores/menu-requests/store";
 import type { OperatingSystem } from "@/lib/platform/os";
 import type { SmartShelf } from "@/lib/platform/settings/types";
 import {
@@ -73,6 +74,8 @@ export interface SidebarViewModel {
 	routes: SidebarRouteRow[];
 	shelves: SidebarShelf[];
 	onOpenShelf: (shelf: SmartShelf) => void;
+	/** Saves the books page's current view as a new shelf. */
+	onNewShelf: () => void;
 	rename: ShelfRenameActions;
 	updateNotice: Option<SidebarUpdateNotice>;
 	showSettingsButton: boolean;
@@ -254,6 +257,12 @@ export const useSidebarModel = (): Option<SidebarModel> => {
 			onOpenShelf: (shelf) => {
 				applyShelf(shelf);
 				void navigate({ to: "/", search: shelfRouteFilters(shelf.filter) });
+			},
+			onNewShelf: () => {
+				if (currentPathname !== SIDEBAR_ROUTES.allBooks.path) {
+					void navigate({ to: SIDEBAR_ROUTES.allBooks.path });
+				}
+				setShelfSheetOpen(true);
 			},
 			rename,
 			shortcutHints,

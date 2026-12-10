@@ -52,6 +52,7 @@ const BASE: SidebarViewProps = {
 	routes: routeRows("/authors"),
 	shelves: [],
 	onOpenShelf: noop,
+	onNewShelf: noop,
 	rename: {
 		editing: none(),
 		startRename: noop,

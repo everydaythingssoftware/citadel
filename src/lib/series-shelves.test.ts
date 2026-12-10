@@ -1,10 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { LibraryBook } from "@/bindings";
-import {
-	type SeriesSlot,
-	seriesShelves,
-	slotsWithGaps,
-} from "./series-shelves";
+import { seriesAuthors, seriesNumber, seriesShelves } from "./series-shelves";
 
 const book = (
 	title: string,
@@ -29,39 +25,20 @@ const book = (
 		added_at: null,
 	}) as unknown as LibraryBook;
 
-const read = (slots: SeriesSlot[]) =>
-	slots.map((slot) =>
-		slot.kind === "gap"
-			? `gap ${slot.number}`
-			: `${slot.number} ${slot.book.title}`,
-	);
-
 describe("series shelves", () => {
-	it("fills each missing whole number up to the highest", () => {
-		const slots = slotsWithGaps([
-			book("A", "S", 1),
+	it("orders a series by number, a novella between its neighbours", () => {
+		const [shelf] = seriesShelves([
 			book("B", "S", 2),
-			book("D", "S", 4),
-			book("F", "S", 6),
-		]);
-		expect(read(slots)).toEqual(["1 A", "2 B", "gap 3", "4 D", "gap 5", "6 F"]);
-	});
-
-	it("adds no gap for a novella numbered between books", () => {
-		const slots = slotsWithGaps([
-			book("A", "S", 1),
 			book("A½", "S", 1.5),
-			book("B", "S", 2),
+			book("A", "S", 1),
 		]);
-		expect(read(slots)).toEqual(["1 A", "1.5 A½", "2 B"]);
+		expect(shelf?.books.map((b) => b.title)).toEqual(["A", "A½", "B"]);
 	});
 
-	it("starts gaps at 1", () => {
-		expect(read(slotsWithGaps([book("C", "S", 3)]))).toEqual([
-			"gap 1",
-			"gap 2",
-			"3 C",
-		]);
+	it("reads a book's number as written", () => {
+		expect(seriesNumber(3)).toBe("3");
+		expect(seriesNumber(2.5)).toBe("2.5");
+		expect(seriesNumber(null)).toBeNull();
 	});
 
 	it("groups an author's books by series, then the rest by title", () => {
@@ -82,9 +59,18 @@ describe("series shelves", () => {
 	});
 });
 
-describe("series shelves while filtered", () => {
-	it("shows no gaps, since filtered-out books only look missing", () => {
-		const [shelf] = seriesShelves([book("C", "S", 3)], false);
-		expect(shelf?.slots.map((slot) => slot.kind)).toEqual(["book"]);
+describe("series authors", () => {
+	const by = (title: string, ...names: string[]): LibraryBook =>
+		({
+			...book(title, "S", 1),
+			author_list: names.map((name) => ({ id: name, name })),
+		}) as unknown as LibraryBook;
+
+	it("names each author once, the one with most books first", () => {
+		expect(
+			seriesAuthors([by("A", "Le Guin"), by("B", "Vess", "Le Guin")]).map(
+				(author) => author.name,
+			),
+		).toEqual(["Le Guin", "Vess"]);
 	});
 });

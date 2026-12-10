@@ -53,9 +53,9 @@ interface MacToolbarProps {
 }
 
 /**
- * The Mac's unified toolbar: Back and Forward as one control, the page's
- * title once its own has scrolled away, then Add Book at the trailing end.
- * Finding and viewing belong to the page, in its find row.
+ * The Mac's toolbar: the sidebar toggle and Back and Forward on glass
+ * buttons, and the page's title once its own has scrolled away. Adding
+ * books belongs to the sidebar; finding and viewing to the page.
  */
 export const MacToolbar = ({
 	sidebarToggles,
@@ -97,7 +97,8 @@ export const MacToolbar = ({
 			<UploadToolbarStatus />
 		</div>
 		<div className={styles.toolbarTrailing} data-tauri-drag-region>
-			<AddBookButton className={styles.macItem} />
+			{/* A phone has no sidebar on screen, so Add Book stays here. */}
+			<AddBookButton className={`${styles.macItem} ${styles.phoneOnly}`} />
 		</div>
 	</>
 );

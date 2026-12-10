@@ -112,8 +112,8 @@ const formatOption = (
 
 /**
  * Every filter the Filter popover offers, with how many books each would
- * leave. Tags are the most used ones; any other comes from the find field.
- * Authors are places, reached the same way, so they are not filters here.
+ * leave. Tags and authors come from the find field's suggestions, so they
+ * are not here.
  */
 export const filterSections = (
 	facets: LibraryBookFacets | null,
@@ -135,22 +135,6 @@ export const filterSections = (
 			options: (facets?.languages ?? []).map(({ value, count }) =>
 				languageOption(active, value, count),
 			),
-		},
-		{
-			heading: "Format",
-			options: (facets?.formats ?? []).map(({ value, count }) =>
-				formatOption(active, value, count),
-			),
-		},
-		{
-			heading: "Tags",
-			options: (facets?.tags ?? []).map(({ id, name, count }) => ({
-				key: `tag:${id}`,
-				label: name,
-				count,
-				on: active.tagId === id,
-				toggle: { kind: "tag", id },
-			})),
 		},
 	];
 	return sections.filter(

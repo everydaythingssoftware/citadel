@@ -1,9 +1,4 @@
-import type { LibraryBook } from "@/bindings";
-
-/** A place on a series shelf: a book, or a number the library lacks. */
-export type SeriesSlot =
-	| { kind: "book"; book: LibraryBook; number: string | null }
-	| { kind: "gap"; number: number };
+import type { LibraryAuthor, LibraryBook } from "@/bindings";
 
 export interface SeriesShelf {
 	key: string;
@@ -11,8 +6,6 @@ export interface SeriesShelf {
 	series: string | null;
 	/** The books, in series order. */
 	books: LibraryBook[];
-	/** The books with the numbers they skip, in series order. */
-	slots: SeriesSlot[];
 }
 
 const compareInSeries = (a: LibraryBook, b: LibraryBook): number => {
@@ -30,48 +23,10 @@ export const seriesNumber = (index: number | null): string | null =>
 	index === null ? null : String(index);
 
 /**
- * A series' books in order, with a gap for each whole number from 1 to its
- * highest that the library lacks. Only numbered gaps: a 2.5 adds none, and
- * a series without numbers has none.
- */
-export const slotsWithGaps = (sorted: LibraryBook[]): SeriesSlot[] => {
-	const have = new Set(
-		sorted
-			.map((book) => book.series_index)
-			.filter((index): index is number => index !== null),
-	);
-	const highest = Math.max(0, ...have);
-	const slots: SeriesSlot[] = [];
-	let next = 1;
-	for (const book of sorted) {
-		const index = book.series_index;
-		if (index !== null) {
-			for (; next < index && next <= highest; next++)
-				if (!have.has(next)) slots.push({ kind: "gap", number: next });
-			if (Number.isInteger(index)) next = Math.max(next, index + 1);
-		}
-		slots.push({ kind: "book", book, number: seriesNumber(index) });
-	}
-	return slots;
-};
-
-/** A series' books in order, without gaps: while filters hide some. */
-export const plainSlots = (sorted: LibraryBook[]): SeriesSlot[] =>
-	sorted.map((book) => ({
-		kind: "book",
-		book,
-		number: seriesNumber(book.series_index),
-	}));
-
-/**
  * An author's books as shelves, one per series in name order, then the
- * books in no series by title. Gaps only mean something when nothing is
- * filtered out: pass false while filters are on.
+ * books in no series by title.
  */
-export const seriesShelves = (
-	books: LibraryBook[],
-	gaps = true,
-): SeriesShelf[] => {
+export const seriesShelves = (books: LibraryBook[]): SeriesShelf[] => {
 	const bySeries = new Map<string, LibraryBook[]>();
 	const standalone: LibraryBook[] = [];
 	for (const book of books) {
@@ -81,25 +36,29 @@ export const seriesShelves = (
 	}
 	const shelves: SeriesShelf[] = [...bySeries.entries()]
 		.sort(([a], [b]) => a.localeCompare(b))
-		.map(([series, members]) => {
-			const sorted = [...members].sort(compareInSeries);
-			return {
-				key: `series:${series}`,
-				series,
-				books: sorted,
-				slots: gaps ? slotsWithGaps(sorted) : plainSlots(sorted),
-			};
-		});
+		.map(([series, members]) => ({
+			key: `series:${series}`,
+			series,
+			books: [...members].sort(compareInSeries),
+		}));
 	if (standalone.length > 0) {
 		const sorted = [...standalone].sort((a, b) =>
 			titleKey(a).localeCompare(titleKey(b)),
 		);
-		shelves.push({
-			key: "standalone",
-			series: null,
-			books: sorted,
-			slots: sorted.map((book) => ({ kind: "book", book, number: null })),
-		});
+		shelves.push({ key: "standalone", series: null, books: sorted });
 	}
 	return shelves;
+};
+
+/** Who wrote a series: each author of its books once, most books first. */
+export const seriesAuthors = (books: LibraryBook[]): LibraryAuthor[] => {
+	const counted = new Map<string, { author: LibraryAuthor; books: number }>();
+	for (const book of books)
+		for (const author of book.author_list) {
+			const entry = counted.get(author.id);
+			counted.set(author.id, { author, books: (entry?.books ?? 0) + 1 });
+		}
+	return [...counted.values()]
+		.sort((a, b) => b.books - a.books)
+		.map((entry) => entry.author);
 };

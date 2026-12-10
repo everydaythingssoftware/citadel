@@ -6,10 +6,10 @@ import {
 	KeyboardShortcut,
 } from "@/components/atoms/KeyboardShortcut";
 import { RowAccessory, RowLabel } from "@/components/atoms/RowAccessory";
-import { FLUENT_NAV, FLUENT_SHELF } from "@/components/icons/FluentGlyphs";
 import { TablerLogout } from "@/components/icons/TablerLogout";
 import { SettingsButton } from "@/components/molecules/SettingsButton";
 import { UpdateNoticeRow } from "@/components/molecules/UpdateNoticeRow";
+import { AddBookButton } from "@/components/organisms/AddBook";
 import { RemoveLibraryDialog } from "@/components/organisms/RemoveLibraryDialog";
 import {
 	AlertDialog,
@@ -119,6 +119,7 @@ export const SidebarView = ({
 	routes,
 	shelves,
 	onOpenShelf,
+	onNewShelf,
 	rename,
 	updateNotice,
 	showSettingsButton,
@@ -132,6 +133,7 @@ export const SidebarView = ({
 	return (
 		<div className={styles.root}>
 			<div className={clsx(styles.sections, "ctd-scroller")}>
+				<AddBookButton className={styles.addBook} />
 				<div className={styles.section}>
 					{libraryHeader}
 					{routes.map(({ id, path, label, active, onSelect }, position) => (
@@ -142,9 +144,6 @@ export const SidebarView = ({
 							data-active={active || undefined}
 							onClick={onSelect}
 						>
-							<span className={styles.navGlyph}>
-								{active ? FLUENT_NAV[id].filled : FLUENT_NAV[id].regular}
-							</span>
 							<RowLabel>{label}</RowLabel>
 							{shortcutHints && (
 								<ShortcutDigit position={position} os={shortcutOs} />
@@ -152,21 +151,44 @@ export const SidebarView = ({
 						</Link>
 					))}
 				</div>
-				{shelves.length > 0 && (
-					<div className={styles.section}>
+				<div className={styles.section}>
+					<div className={styles.sectionHeader}>
 						<h2 className={styles.sectionLabel}>Shelves</h2>
-						{shelves.map((row, index) => (
-							<ShelfRow
-								key={row.shelf.id}
-								row={row}
-								onOpen={() => onOpenShelf(row.shelf)}
-								rename={rename}
-								shortcutOs={shortcutOs}
-								shortcutPosition={shortcutHints ? shelfPosition(index) : null}
-							/>
-						))}
+						<Tooltip label="Save as shelf…">
+							<button
+								type="button"
+								className={styles.sectionAction}
+								aria-label="Save as shelf…"
+								onClick={onNewShelf}
+							>
+								<svg
+									width="12"
+									height="12"
+									viewBox="0 0 12 12"
+									fill="none"
+									aria-hidden="true"
+								>
+									<path
+										d="M6 1.5v9M1.5 6h9"
+										stroke="currentColor"
+										strokeWidth="1.4"
+										strokeLinecap="round"
+									/>
+								</svg>
+							</button>
+						</Tooltip>
 					</div>
-				)}
+					{shelves.map((row, index) => (
+						<ShelfRow
+							key={row.shelf.id}
+							row={row}
+							onOpen={() => onOpenShelf(row.shelf)}
+							rename={rename}
+							shortcutOs={shortcutOs}
+							shortcutPosition={shortcutHints ? shelfPosition(index) : null}
+						/>
+					))}
+				</div>
 			</div>
 			{(updateNotice.isSome || footerBar) && (
 				<div className={styles.footer}>
@@ -253,9 +275,6 @@ const ShelfRow = ({
 			onClick={onOpen}
 			{...keys}
 		>
-			<span className={styles.navGlyph}>
-				{active ? FLUENT_SHELF.filled : FLUENT_SHELF.regular}
-			</span>
 			<RowLabel>{shelf.name}</RowLabel>
 			{shortcutPosition !== null && (
 				<ShortcutDigit position={shortcutPosition} os={shortcutOs} />

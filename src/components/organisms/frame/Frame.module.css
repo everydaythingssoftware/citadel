@@ -200,3 +200,9 @@
 		display: none;
 	}
 }
+
+@media (min-width: 48em) {
+	.phoneOnly {
+		display: none;
+	}
+}

@@ -1,12 +1,11 @@
 import { Link } from "@tanstack/react-router";
 import { type ReactNode, useRef } from "react";
 import { createPortal } from "react-dom";
-import { FluentAdd } from "@/components/icons/FluentGlyphs";
-import { AddBookButton } from "@/components/organisms/AddBook";
 import { Chip } from "@/components/ui";
 import {
 	HEADER_STATE,
 	useHeaderCollapse,
+	useToolbarLift,
 } from "@/lib/hooks/use-header-collapse";
 import { FRAME } from "@/lib/platform/frame";
 import { useFrameSlots } from "./FrameContext";
@@ -23,6 +22,8 @@ export interface PageHeaderProps {
 	chips?: ReactNode;
 	/** At the end of the find row: Sort, Update shelf and the like. */
 	controls?: ReactNode;
+	/** The page is about its subject (an author): the find row steps back. */
+	quiet?: boolean;
 }
 
 /**
@@ -64,17 +65,20 @@ const MacPageHeader = ({
 	filter,
 	chips,
 	controls,
+	quiet = false,
 }: PageHeaderProps) => {
 	const { title, parent } = usePageHeading();
 	const { toolbarTitle } = useFrameSlots();
 	const headerRef = useRef<HTMLElement>(null);
 	const headerState = useHeaderCollapse(headerRef);
+	useToolbarLift(headerState);
 	const folded = headerState === HEADER_STATE.folded;
 	return (
 		<header
 			ref={headerRef}
 			className={styles.mac}
 			data-collapsed={folded || undefined}
+			data-quiet={quiet || undefined}
 		>
 			{/* Once the large title scrolls away, the toolbar names the page
 			    beside Back, as a large navigation title folds on Apple's
@@ -97,7 +101,7 @@ const MacPageHeader = ({
 					)}
 					<h1 className={styles.macTitle}>{title}</h1>
 					{subtitle !== undefined && (
-						<p className={styles.subtitle}>{subtitle}</p>
+						<div className={styles.subtitle}>{subtitle}</div>
 					)}
 				</div>
 			</div>
@@ -136,12 +140,9 @@ const WindowsPageHeader = ({
 						{title}
 					</h1>
 				</nav>
-				<div className={styles.commandBar}>
-					<AddBookButton className={styles.command} glyph={<FluentAdd />} />
-				</div>
 			</div>
 			{subtitle !== undefined && (
-				<p className={styles.windowsSubtitle}>{subtitle}</p>
+				<div className={styles.windowsSubtitle}>{subtitle}</div>
 			)}
 			<FindRow
 				placeholder={`Search ${title}`}
@@ -153,7 +154,7 @@ const WindowsPageHeader = ({
 	);
 };
 
-interface FindRowProps extends Omit<PageHeaderProps, "subtitle"> {
+interface FindRowProps extends Omit<PageHeaderProps, "subtitle" | "quiet"> {
 	placeholder: string;
 }
 
