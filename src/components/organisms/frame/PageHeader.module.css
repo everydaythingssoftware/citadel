@@ -111,8 +111,11 @@
 	color: var(--ctd-ink-soft);
 }
 
-/* The compact name beside Back, once the large one has scrolled away. */
+/* The compact name beside Back. It slides up into place as the large one
+   scrolls away, following the scroll (useScrollProgress), so it stops and
+   turns back with it. */
 .toolbarTitle {
+	--p: var(--ctd-scroll-progress, 0);
 	min-width: 0;
 	font-size: var(--ctd-text-title-3);
 	line-height: var(--ctd-leading-title-3);
@@ -121,19 +124,14 @@
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
-	animation: toolbar-title-in 180ms ease-out;
-}
-
-@keyframes toolbar-title-in {
-	from {
-		opacity: 0;
-		transform: translateY(4px);
-	}
+	opacity: var(--p);
+	transform: translateY(calc((1 - var(--p)) * 10px));
+	pointer-events: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
 	.toolbarTitle {
-		animation: none;
+		transform: none;
 	}
 }
 

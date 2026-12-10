@@ -45,7 +45,12 @@ import type {
 	PreloadedCustomFields,
 } from "@/lib/hooks/use-edit-book-data";
 import { useMetadataBookActions } from "@/lib/hooks/use-metadata-book-actions";
+import {
+	toolbarEdge,
+	useScrollProgress,
+} from "@/lib/hooks/use-scroll-progress";
 import { useScrolledUnder } from "@/lib/hooks/use-scrolled-under";
+import { crossedProgress } from "@/lib/scroll-progress";
 import {
 	codeForLanguageName,
 	KNOWN_LANGUAGE_NAMES,
@@ -952,6 +957,23 @@ const EditBookForm = ({
 	// toolbar's own Back returns from it.
 	const actionsInToolbar =
 		frame === FRAME.mac && toolbarActions !== null && toolbarTitle !== null;
+	const pinnedRef = useRef<HTMLDivElement>(null);
+	const [compactTitle, setCompactTitle] = useState<HTMLElement | null>(null);
+	useScrollProgress(
+		compactTitle,
+		() => {
+			const field = document.getElementById("edit-book-title");
+			if (!field || !toolbarTitle) return 0;
+			return crossedProgress(
+				Math.max(
+					toolbarEdge(toolbarTitle),
+					pinnedRef.current?.getBoundingClientRect().bottom ?? 0,
+				),
+				field.getBoundingClientRect(),
+			);
+		},
+		book.id,
+	);
 
 	return (
 		<form
@@ -971,12 +993,15 @@ const EditBookForm = ({
 		>
 			{/* The header and its notice stay pinned together, so a save's outcome
 			    shows wherever the form is scrolled to. */}
-			<div className={styles.pinnedTop}>
+			<div ref={pinnedRef} className={styles.pinnedTop}>
 				{actionsInToolbar && createPortal(pageCommands, toolbarActions)}
 				{actionsInToolbar &&
-					titleScrolledAway &&
 					createPortal(
-						<span className={styles.toolbarTitle} aria-hidden="true">
+						<span
+							ref={setCompactTitle}
+							className={styles.toolbarTitle}
+							aria-hidden="true"
+						>
 							{book.title}
 						</span>,
 						toolbarTitle,

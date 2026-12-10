@@ -99,7 +99,10 @@
 	border: 0;
 }
 
+/* Slides up into place as the Title field scrolls under the toolbar,
+   following the scroll (useScrollProgress). */
 .toolbarTitle {
+	--p: var(--ctd-scroll-progress, 0);
 	min-width: 0;
 	margin-left: 6px;
 	font-size: var(--ctd-text-title-3);
@@ -109,6 +112,15 @@
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
+	opacity: var(--p);
+	transform: translateY(calc((1 - var(--p)) * 10px));
+	pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.toolbarTitle {
+		transform: none;
+	}
 }
 
 .pageTitle[data-shown] {

@@ -15,7 +15,7 @@ export const HEADER_STATE = {
 export type HeaderState = (typeof HEADER_STATE)[keyof typeof HEADER_STATE];
 
 /** Scrolled past this, the title folds into the toolbar. */
-const FOLD_AT = 24;
+export const FOLD_AT = 24;
 /** Back up to this, it opens again: the gap keeps it from flickering. */
 const OPEN_AT = 2;
 

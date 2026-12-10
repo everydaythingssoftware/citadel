@@ -1,12 +1,18 @@
 import { Link } from "@tanstack/react-router";
-import { type ReactNode, useRef } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Chip } from "@/components/ui";
 import {
+	FOLD_AT,
 	HEADER_STATE,
 	useHeaderCollapse,
 	useToolbarLift,
 } from "@/lib/hooks/use-header-collapse";
+import {
+	toolbarEdge,
+	useScrollProgress,
+} from "@/lib/hooks/use-scroll-progress";
+import { crossedProgress, unitClamp } from "@/lib/scroll-progress";
 import { FRAME } from "@/lib/platform/frame";
 import { useFrameSlots } from "./FrameContext";
 import { LibrarySearch } from "./LibrarySearch";
@@ -32,6 +38,30 @@ export interface PageHeaderProps {
  * above it, on both platforms; on the Mac it folds into the toolbar on
  * scroll. Only the controls take each platform's shape.
  */
+/**
+ * How far the toolbar's compact title has slid in, following the scroll: as
+ * the large title passes under the toolbar on a page that scrolls whole, or
+ * over the first stretch of a page whose own region scrolls below it.
+ */
+const toolbarTitleProgress = (
+	header: HTMLElement | null,
+	slot: HTMLElement | null,
+): number => {
+	const title = header?.querySelector("h1");
+	if (!header || !title || !slot) return 0;
+	const region = header.parentElement?.querySelector<HTMLElement>(
+		"[data-collapses-header]",
+	);
+	if (region) return unitClamp(region.scrollTop / FOLD_AT);
+	const scroller = header.closest<HTMLElement>("[data-collapses-header]");
+	return scroller === null
+		? 0
+		: crossedProgress(
+				Math.max(toolbarEdge(slot), scroller.getBoundingClientRect().top),
+				title.getBoundingClientRect(),
+			);
+};
+
 export const PageHeader = (props: PageHeaderProps) => (
 	<SharedPageHeader {...props} />
 );
@@ -68,6 +98,10 @@ const SharedPageHeader = ({
 	const headerState = useHeaderCollapse(headerRef);
 	useToolbarLift(headerState);
 	const folded = headerState === HEADER_STATE.folded;
+	const [compactTitle, setCompactTitle] = useState<HTMLElement | null>(null);
+	useScrollProgress(compactTitle, () =>
+		toolbarTitleProgress(headerRef.current, toolbarTitle),
+	);
 	return (
 		<header
 			ref={headerRef}
@@ -78,10 +112,13 @@ const SharedPageHeader = ({
 			{/* Once the large title scrolls away, the toolbar names the page
 			    beside Back, as a large navigation title folds on Apple's
 			    platforms. The page's own h1 stays the heading. */}
-			{headerState !== HEADER_STATE.open &&
-				toolbarTitle !== null &&
+			{toolbarTitle !== null &&
 				createPortal(
-					<span className={styles.toolbarTitle} aria-hidden="true">
+					<span
+						ref={setCompactTitle}
+						className={styles.toolbarTitle}
+						aria-hidden="true"
+					>
 						{title}
 					</span>,
 					toolbarTitle,
