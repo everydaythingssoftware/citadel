@@ -43,6 +43,13 @@
 	flex: 1;
 	min-height: 0;
 	overflow-y: auto;
+	/* As the header's title folds away with the scroll, the region rises
+	   into its room; this gives the room back on top, so the books move
+	   with the scroll rather than twice as fast. */
+	padding-top: calc(
+		var(--ctd-title-fold, 0) *
+		(var(--ctd-title-height, 0px) + 14px)
+	);
 }
 
 /*

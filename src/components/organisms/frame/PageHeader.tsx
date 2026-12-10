@@ -1,9 +1,8 @@
 import { Link } from "@tanstack/react-router";
-import { type ReactNode, useRef, useState } from "react";
+import { type ReactNode, useCallback, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Chip } from "@/components/ui";
 import {
-	FOLD_AT,
 	HEADER_STATE,
 	useHeaderCollapse,
 	useToolbarLift,
@@ -11,6 +10,7 @@ import {
 import {
 	toolbarEdge,
 	useScrollProgress,
+	useScrollStyle,
 } from "@/lib/hooks/use-scroll-progress";
 import { crossedProgress, unitClamp } from "@/lib/scroll-progress";
 import { FRAME } from "@/lib/platform/frame";
@@ -32,27 +32,46 @@ export interface PageHeaderProps {
 	quiet?: boolean;
 }
 
+/** How far the title has folded, 0 to 1, read by the header and its page. */
+const TITLE_FOLD = "--ctd-title-fold";
+/** The title's full height, which the fold takes from the header. */
+const TITLE_HEIGHT = "--ctd-title-height";
+
+/** The page's own scrolling region below the header, if it has one. */
+const ownRegion = (header: HTMLElement): HTMLElement | null =>
+	header.parentElement?.querySelector<HTMLElement>("[data-collapses-header]") ??
+	null;
+
 /**
- * The page's name, where it sits, and its find row: the find field, the
- * filters, and Sort. The name is set large in the serif with where it sits
- * above it, on both platforms; on the Mac it folds into the toolbar on
- * scroll. Only the controls take each platform's shape.
+ * How far the large title has folded, 0 to 1, on a page whose own region
+ * scrolls below the header: it folds over the region's first stretch of
+ * scroll, as tall as the title, so it moves with the scroll.
  */
+const titleFold = (
+	header: HTMLElement | null,
+	block: HTMLElement | null,
+): { progress: number; height: number } => {
+	const region = header ? ownRegion(header) : null;
+	const height = block?.offsetHeight ?? 0;
+	return region === null || height === 0
+		? { progress: 0, height }
+		: { progress: unitClamp(region.scrollTop / height), height };
+};
+
 /**
- * How far the toolbar's compact title has slid in, following the scroll: as
- * the large title passes under the toolbar on a page that scrolls whole, or
- * over the first stretch of a page whose own region scrolls below it.
+ * How far the toolbar's compact title has slid in, following the scroll:
+ * over the second half of the large title's fold, or as it passes under
+ * the toolbar on a page that scrolls whole.
  */
 const toolbarTitleProgress = (
 	header: HTMLElement | null,
+	block: HTMLElement | null,
 	slot: HTMLElement | null,
 ): number => {
 	const title = header?.querySelector("h1");
 	if (!header || !title || !slot) return 0;
-	const region = header.parentElement?.querySelector<HTMLElement>(
-		"[data-collapses-header]",
-	);
-	if (region) return unitClamp(region.scrollTop / FOLD_AT);
+	if (ownRegion(header) !== null)
+		return unitClamp(titleFold(header, block).progress * 2 - 1);
 	const scroller = header.closest<HTMLElement>("[data-collapses-header]");
 	return scroller === null
 		? 0
@@ -62,6 +81,12 @@ const toolbarTitleProgress = (
 			);
 };
 
+/**
+ * The page's name, where it sits, and its find row: the find field, the
+ * filters, and Sort. The name is set large in the serif with where it sits
+ * above it, on both platforms; on the Mac it folds into the toolbar on
+ * scroll. Only the controls take each platform's shape.
+ */
 export const PageHeader = (props: PageHeaderProps) => (
 	<SharedPageHeader {...props} />
 );
@@ -95,16 +120,31 @@ const SharedPageHeader = ({
 	const { title, parent } = usePageHeading();
 	const { frame, toolbarTitle } = useFrameSlots();
 	const headerRef = useRef<HTMLElement>(null);
+	const blockRef = useRef<HTMLDivElement>(null);
+	const [page, setPage] = useState<HTMLElement | null>(null);
+	const setHeader = useCallback((element: HTMLElement | null) => {
+		headerRef.current = element;
+		setPage(element?.parentElement ?? null);
+	}, []);
 	const headerState = useHeaderCollapse(headerRef);
 	useToolbarLift(headerState);
 	const folded = headerState === HEADER_STATE.folded;
+	// The page reads the fold too: its region gives back the room the title
+	// gives up, so the books move with the scroll and no faster.
+	useScrollStyle(page, () => {
+		const { progress, height } = titleFold(headerRef.current, blockRef.current);
+		return {
+			[TITLE_FOLD]: progress.toFixed(3),
+			[TITLE_HEIGHT]: `${height}px`,
+		};
+	});
 	const [compactTitle, setCompactTitle] = useState<HTMLElement | null>(null);
 	useScrollProgress(compactTitle, () =>
-		toolbarTitleProgress(headerRef.current, toolbarTitle),
+		toolbarTitleProgress(headerRef.current, blockRef.current, toolbarTitle),
 	);
 	return (
 		<header
-			ref={headerRef}
+			ref={setHeader}
 			className={frame === FRAME.windows ? styles.windows : styles.mac}
 			data-collapsed={folded || undefined}
 			data-quiet={quiet || undefined}
@@ -124,7 +164,7 @@ const SharedPageHeader = ({
 					toolbarTitle,
 				)}
 			<div className={styles.titleFold} inert={folded}>
-				<div className={styles.titleBlock}>
+				<div ref={blockRef} className={styles.titleBlock}>
 					{parent.isSome && (
 						<Link to={parent.value.path} className={styles.parent}>
 							{parent.value.label}

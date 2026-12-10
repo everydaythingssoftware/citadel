@@ -1,18 +1,21 @@
 import { useEffect, useRef } from "react";
 
-/** The custom property the progress is written to, from 0 to 1. */
+/** The custom property a scroll-linked element reads, from 0 to 1. */
 export const SCROLL_PROGRESS = "--ctd-scroll-progress";
 
+/** Custom properties to write, by name. */
+export type ScrollStyle = Record<string, string>;
+
 /**
- * Writes `measure()` to `element`'s `--ctd-scroll-progress` on every scroll
- * and resize, once a frame, so styles can follow the scroll position
- * directly: a motion that tracks the scroll stops and reverses with it.
- * It writes the style rather than state, so scrolling renders nothing.
- * Measures again when `key` changes.
+ * Writes `measure()`'s custom properties to `element` on every scroll and
+ * resize, once a frame, so styles follow the scroll position directly: a
+ * motion that tracks the scroll stops and reverses with it. It writes
+ * styles rather than state, so scrolling renders nothing. Measures again
+ * when `key` changes.
  */
-export const useScrollProgress = (
+export const useScrollStyle = (
 	element: HTMLElement | null,
-	measure: () => number,
+	measure: () => ScrollStyle,
 	key?: unknown,
 ) => {
 	const measureRef = useRef(measure);
@@ -23,10 +26,8 @@ export const useScrollProgress = (
 		let frame = 0;
 		const update = () => {
 			frame = 0;
-			element.style.setProperty(
-				SCROLL_PROGRESS,
-				measureRef.current().toFixed(3),
-			);
+			for (const [name, value] of Object.entries(measureRef.current()))
+				element.style.setProperty(name, value);
 		};
 		const schedule = () => {
 			if (frame === 0) frame = requestAnimationFrame(update);
@@ -44,6 +45,18 @@ export const useScrollProgress = (
 		};
 	}, [element, key]);
 };
+
+/** `useScrollStyle` writing one progress, 0 to 1, as `--ctd-scroll-progress`. */
+export const useScrollProgress = (
+	element: HTMLElement | null,
+	measure: () => number,
+	key?: unknown,
+) =>
+	useScrollStyle(
+		element,
+		() => ({ [SCROLL_PROGRESS]: measure().toFixed(3) }),
+		key,
+	);
 
 /** The bottom edge of the toolbar a slot sits in. */
 export const toolbarEdge = (slot: HTMLElement): number =>

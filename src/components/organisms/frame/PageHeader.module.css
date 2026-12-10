@@ -22,34 +22,25 @@
 		0 6px 14px -8px oklch(0% 0 0 / 0.18);
 }
 
-/* Folds to nothing by its grid row, so the find row rises smoothly. */
+/* Folds as the page's region scrolls (--ctd-title-fold, from the header's
+   scroll style): clipped from the top, so the title rises under the
+   toolbar and the find row rises with it, following the scroll. */
 .titleFold {
-	display: grid;
-	grid-template-rows: 1fr;
-	transition:
-		grid-template-rows 220ms cubic-bezier(0.2, 0.8, 0.2, 1),
-		opacity 160ms ease-out;
-}
-
-.mac[data-collapsed] .titleFold,
-.windows[data-collapsed] .titleFold {
-	grid-template-rows: 0fr;
-	opacity: 0;
-}
-
-@media (prefers-reduced-motion: reduce) {
-	.titleFold {
-		transition: none;
-	}
+	--fold: var(--ctd-title-fold, 0);
+	display: flex;
+	flex-direction: column;
+	justify-content: flex-end;
+	overflow: hidden;
+	max-height: calc(var(--ctd-title-height, 100vh) * (1 - var(--fold)));
+	opacity: calc(1 - var(--fold) * 1.4);
 }
 
 .titleBlock {
 	display: flex;
+	flex: none;
 	flex-direction: column;
 	align-items: flex-start;
 	justify-content: flex-end;
-	min-height: 0;
-	overflow: hidden;
 	padding-top: 4px;
 }
 
@@ -142,12 +133,9 @@
 	align-items: center;
 	gap: 8px;
 	min-width: 0;
-	padding-top: 18px;
-}
-
-.mac[data-collapsed] .findRow,
-.windows[data-collapsed] .findRow {
-	padding-top: 4px;
+	/* Closes up to 4px as the title folds; the page's region gives the
+	   14px back with the title's height. */
+	padding-top: calc(18px - 14px * var(--ctd-title-fold, 0));
 }
 
 .find {
