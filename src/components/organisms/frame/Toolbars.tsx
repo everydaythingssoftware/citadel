@@ -97,9 +97,11 @@ export const MacToolbar = ({
 				className={styles.toolbarTitle}
 				data-tauri-drag-region
 			/>
-			<UploadToolbarStatus />
 		</div>
 		<div className={styles.toolbarTrailing} data-tauri-drag-region>
+			{/* At the trailing end, where it stays put: after the title, it
+			    moved with each page's name. */}
+			<UploadToolbarStatus />
 			<div ref={toolbarActionsRef} className={styles.toolbarActions} />
 			{/* A phone has no sidebar on screen, so Add Book stays here. */}
 			<AddBookButton className={`${styles.macItem} ${styles.phoneOnly}`} />
