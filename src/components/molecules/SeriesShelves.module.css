@@ -1,0 +1,119 @@
+.shelves {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 36px;
+}
+
+.shelf {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	max-width: 100%;
+}
+
+.heading {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 12px;
+}
+
+.name {
+	display: flex;
+	align-items: baseline;
+	gap: 8px;
+	margin: 0;
+	font-size: var(--ctd-text-title-2);
+	line-height: var(--ctd-leading-title-2);
+	font-weight: 700;
+	color: var(--ctd-ink);
+}
+
+.count {
+	font-size: var(--ctd-text-body);
+	line-height: var(--ctd-leading-body);
+	font-weight: 400;
+	font-variant-numeric: tabular-nums;
+	color: var(--ctd-ink-soft);
+}
+
+.seeAll {
+	font-size: var(--ctd-text-body);
+	line-height: var(--ctd-leading-body);
+	text-decoration: none;
+	cursor: default;
+	&:any-link {
+		color: var(--ctd-ink-soft);
+	}
+	&:any-link:hover {
+		color: var(--ctd-ink);
+	}
+}
+
+.seeAll:focus-visible {
+	outline: 2px solid var(--ctd-focus-ring);
+	outline-offset: 2px;
+	border-radius: 3px;
+}
+
+.row {
+	display: grid;
+	align-items: end;
+}
+
+.cell {
+	display: flex;
+	flex-direction: column;
+	justify-content: flex-end;
+	align-items: stretch;
+	min-width: 0;
+}
+
+/* Its number and title, under the cover, as Books lists a series. */
+.caption {
+	display: flex;
+	gap: 6px;
+	min-height: calc(2 * var(--ctd-text-callout) * var(--ctd-leading-callout));
+	margin-top: 8px;
+	font-size: var(--ctd-text-callout);
+	line-height: var(--ctd-leading-callout);
+	color: var(--ctd-ink);
+}
+
+.number {
+	flex: none;
+	font-variant-numeric: tabular-nums;
+	color: var(--ctd-ink-soft);
+}
+
+.title {
+	display: -webkit-box;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+	overflow: hidden;
+}
+
+/* A number the library lacks: an outline where the book would stand. */
+.gap {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 4px;
+	aspect-ratio: 2 / 3;
+	padding: 8px;
+	border: 1px dashed oklch(from var(--ctd-ink) l c h / 0.25);
+	border-radius: var(--ctd-cover-radius, 3px);
+	font-size: var(--ctd-text-callout);
+	line-height: var(--ctd-leading-callout);
+	text-align: center;
+	color: var(--ctd-ink-soft);
+}
+
+.gapNumber {
+	font-family: var(--ctd-font-serif);
+	font-size: var(--ctd-text-title-1);
+	line-height: var(--ctd-leading-title-1);
+	color: oklch(from var(--ctd-ink) l c h / 0.4);
+}

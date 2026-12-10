@@ -16,6 +16,9 @@ import { tidyEntries } from "@/lib/context-menu";
 import { FRAME } from "@/lib/platform/frame";
 import {
 	macSortMenu,
+	SERIES_ORDER,
+	type SeriesOrder,
+	type SortSelection,
 	sortButtonValue,
 	sortDescription,
 	windowsSortMenu,
@@ -55,7 +58,12 @@ import {
 	shelfRouteFilters,
 } from "@/lib/shelves";
 import { type OpenShelf, useOpenShelf } from "@/lib/hooks/use-open-shelf";
-import type { Option } from "@/lib/option";
+import { none, type Option, some } from "@/lib/option";
+import {
+	type SeriesShelf,
+	seriesShelves,
+	slotsWithGaps,
+} from "@/lib/series-shelves";
 import { closeBookDetails } from "@/stores/book-selection/store";
 import { librarySearchInput } from "@/stores/library-view/search";
 import {
@@ -64,6 +72,7 @@ import {
 	useLibraryReady,
 	useLibraryTotal,
 	usePublishers,
+	useSeriesList,
 	useStaleBookSnapshot,
 	useTags,
 } from "@/stores/library/store";
@@ -78,6 +87,7 @@ import {
 import { createSmartShelf, updateSmartShelf } from "@/stores/settings/actions";
 import { useSettings } from "@/stores/settings/store";
 import { BookGrid, type BookGridHandle } from "../molecules/BookGrid";
+import { SeriesShelves } from "../molecules/SeriesShelves";
 import { EmptyLibrary, EmptyState } from "../molecules/EmptyState";
 import { BookDetailsDrawer } from "../organisms/BookDrawer";
 import styles from "./Books.module.css";
@@ -113,6 +123,11 @@ export const Books = ({
 	const setSortOrder = useLibraryView((s) => s.setSortOrder);
 	const setHideRead = useLibraryView((s) => s.setHideRead);
 	const resetToAllBooks = useLibraryView((s) => s.resetToAllBooks);
+	const authorSeriesOrder = useLibraryView((s) => s.authorSeriesOrder);
+	const setAuthorSeriesOrder = useLibraryView((s) => s.setAuthorSeriesOrder);
+	// An author's page shelves their books by series, unless sorted otherwise.
+	const bySeries =
+		author_id !== undefined && series_id === undefined && authorSeriesOrder;
 
 	// An author, series, tag or publisher link promises "those books in one
 	// click", so a text query from before the click must not keep filtering
@@ -168,8 +183,10 @@ export const Books = ({
 			publisherId: publisher_id ?? null,
 			hideRead,
 			sortOrder,
+			bySeries,
 		}),
 		[
+			bySeries,
 			debouncedQuery,
 			author_id,
 			series_id,
@@ -220,9 +237,35 @@ export const Books = ({
 	// (cache.total === null), show the previous snapshot so the grid never
 	// blanks. Once the new query resolves, live cache takes over.
 	const queryResolved = cache.total !== null;
-	const books = useMemo(
+	const shownBooks = useMemo(
 		() => shownBookItems(cache, staleSnapshot),
 		[cache, staleSnapshot],
+	);
+	// An author by series, or a series: shelves in series order, with gaps.
+	// Both are fetched whole, so every book is here to place.
+	const seriesList = useSeriesList();
+	const shelves = useMemo(() => {
+		const loaded = shownBooks.filter((book) => book !== undefined);
+		if (bySeries) return some(seriesShelves(loaded));
+		if (series_id === undefined) return none<SeriesShelf[]>();
+		const name =
+			seriesList?.find((entry) => entry.id === series_id)?.name ?? "";
+		return some([
+			{
+				key: `series:${series_id}`,
+				series: name,
+				books: loaded,
+				slots: slotsWithGaps(loaded),
+			},
+		]);
+	}, [shownBooks, bySeries, series_id, seriesList]);
+	// Selection and the keyboard count books in the order they show.
+	const books = useMemo(
+		() =>
+			shelves.isSome
+				? shelves.value.flatMap((shelf) => shelf.books)
+				: shownBooks,
+		[shelves, shownBooks],
 	);
 	const total = queryResolved ? cache.total : (staleSnapshot?.total ?? 0);
 
@@ -340,12 +383,27 @@ export const Books = ({
 	const routeFilters = { author_id, series_id, tag_id, publisher_id };
 	const { frame } = useFrameSlots();
 	const openShelf = useOpenShelf();
-	const seriesOrder = series_id !== undefined;
+	const seriesOrder: SeriesOrder =
+		series_id !== undefined
+			? SERIES_ORDER.only
+			: author_id !== undefined
+				? authorSeriesOrder
+					? SERIES_ORDER.on
+					: SERIES_ORDER.off
+				: SERIES_ORDER.none;
+	const onSort = (selection: SortSelection) => {
+		if (selection === "series") {
+			if (seriesOrder !== SERIES_ORDER.only) setAuthorSeriesOrder(true);
+			return;
+		}
+		if (author_id !== undefined) setAuthorSeriesOrder(false);
+		setSortOrder(selection);
+	};
 	const sortMenu = () =>
 		(frame === FRAME.windows ? windowsSortMenu : macSortMenu)(
 			sortOrder,
 			seriesOrder,
-			setSortOrder,
+			onSort,
 		);
 
 	const filterMenu = (): ContextMenuEntry[] =>
@@ -450,17 +508,30 @@ export const Books = ({
 					onClick={grid.onBackgroundClick}
 					onKeyDown={grid.onGridKeyDown}
 				>
-					<BookGrid
-						bookList={books}
-						loading={loading}
-						bookActions={grid.bookActions}
-						isSelected={isSelected}
-						scrollElementRef={gridContainerRef}
-						initialScrollOffset={gridStartOffset}
-						resultKey={`${cache.key}:${queryResolved}`}
-						handleRef={gridHandleRef}
-						onVisibleRangeChange={onVisibleRangeChange}
-					/>
+					{shelves.isSome ? (
+						<SeriesShelves
+							shelves={shelves.value}
+							headings={bySeries}
+							seriesIdOf={(name) =>
+								seriesList?.find((entry) => entry.name === name)?.id
+							}
+							bookActions={grid.bookActions}
+							isSelected={isSelected}
+							handleRef={gridHandleRef}
+						/>
+					) : (
+						<BookGrid
+							bookList={books}
+							loading={loading}
+							bookActions={grid.bookActions}
+							isSelected={isSelected}
+							scrollElementRef={gridContainerRef}
+							initialScrollOffset={gridStartOffset}
+							resultKey={`${cache.key}:${queryResolved}`}
+							handleRef={gridHandleRef}
+							onVisibleRangeChange={onVisibleRangeChange}
+						/>
+					)}
 				</div>
 			) : (
 				<div {...regionProps} tabIndex={-1}>

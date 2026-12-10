@@ -27,6 +27,8 @@ export interface BookGridFilter {
 	publisherId: number | null;
 	hideRead: boolean;
 	sortOrder: LibraryBookSortOrderKey;
+	/** An author's books shelved by series: fetched whole, like a series. */
+	bySeries?: boolean;
 }
 
 export const ALL_BOOKS_FILTER: BookGridFilter = {
@@ -66,6 +68,7 @@ export const serializeBookFilter = (filter: BookGridFilter): string =>
 		filter.publisherId,
 		filter.hideRead,
 		filter.sortOrder,
+		filter.bySeries === true,
 	]);
 
 /**
@@ -89,9 +92,13 @@ export const toBookQuery = (
 	publisher_id: filter.publisherId,
 	hide_read: filter.hideRead,
 	sort: SORT_ORDER_TO_BACKEND[filter.sortOrder],
-	limit: filter.seriesId !== null ? null : pageSize,
-	offset: filter.seriesId !== null ? 0 : pageIndex * pageSize,
+	limit: fetchedWhole(filter) ? null : pageSize,
+	offset: fetchedWhole(filter) ? 0 : pageIndex * pageSize,
 });
+
+/** A series, or an author by series, comes back as one page: page 0. */
+export const fetchedWhole = (filter: BookGridFilter): boolean =>
+	filter.seriesId !== null || filter.bySeries === true;
 
 /**
  * Page indices covering the inclusive item-index range [start, end].

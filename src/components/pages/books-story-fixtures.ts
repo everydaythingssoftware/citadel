@@ -85,6 +85,11 @@ const DESCRIPTION = Array.from(
 ).join("");
 
 /** Books with covers, local files on the desktop and server files on the web. */
+const seriesPosition = (index: number): number => {
+	const nth = Math.floor(index / (3 * SERIES.length));
+	return nth < 2 ? nth + 1 : nth + 2;
+};
+
 export const makeStoryBooks = (count: number, local: boolean): LibraryBook[] =>
 	Array.from({ length: count }, (_, index) => {
 		const round = Math.floor(index / TITLES.length);
@@ -137,7 +142,8 @@ export const makeStoryBooks = (count: number, local: boolean): LibraryBook[] =>
 			is_read: index % 5 === 3,
 			series:
 				index % 3 === 0 ? (SERIES[(index / 3) % SERIES.length] ?? null) : null,
-			series_index: index % 3 === 0 ? 2 : null,
+			// Each series numbered 1, 2, 4, …: its third book is missing.
+			series_index: index % 3 === 0 ? seriesPosition(index) : null,
 			language_list: ["eng"],
 			added_at: "2026-11-10T10:00:00Z",
 		};
