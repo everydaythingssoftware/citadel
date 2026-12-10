@@ -128,6 +128,8 @@
 	opacity: var(--p);
 	transform: translateY(calc((1 - var(--p)) * 10px));
 	pointer-events: none;
+	/* Its own layer, so WebKit repaints it as it fades under the blur. */
+	will-change: opacity, transform;
 }
 
 @media (prefers-reduced-motion: reduce) {

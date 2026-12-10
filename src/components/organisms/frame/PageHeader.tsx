@@ -16,8 +16,8 @@ import {
 	useToolbarLift,
 } from "@/lib/hooks/use-header-collapse";
 import {
+	SCROLL_PROGRESS,
 	toolbarEdge,
-	useScrollProgress,
 	useScrollStyle,
 } from "@/lib/hooks/use-scroll-progress";
 import {
@@ -212,15 +212,22 @@ const SharedPageHeader = ({
 		block,
 	);
 	const [compactTitle, setCompactTitle] = useState<HTMLElement | null>(null);
-	useScrollProgress(
+	useScrollStyle(
 		compactTitle,
-		() =>
-			toolbarTitleProgress(
+		() => {
+			const progress = toolbarTitleProgress(
 				headerRef.current,
 				block,
 				toolbarTitle,
 				nameInToolbar,
-			),
+			);
+			return {
+				[SCROLL_PROGRESS]: progress.toFixed(3),
+				// WebKit can leave a faded title painted under the toolbar's
+				// blur after its opacity reaches 0; hidden, nothing is painted.
+				visibility: progress === 0 ? "hidden" : "visible",
+			};
+		},
 		`${href}|${nameInToolbar}`,
 	);
 	useTitleSettle(headerRef, block, href);
@@ -373,6 +380,7 @@ const FindRow = ({
 			{filter !== undefined && <div className={styles.filter}>{filter}</div>}
 			{(chips !== undefined || routeFilters.length > 0) && (
 				<div className={styles.chips}>
+					{chips}
 					{routeFilters.map((on) => (
 						<Chip
 							key={on.key}
@@ -382,7 +390,6 @@ const FindRow = ({
 							onToggle={on.onRemove}
 						/>
 					))}
-					{chips}
 				</div>
 			)}
 			{controls !== undefined && (
