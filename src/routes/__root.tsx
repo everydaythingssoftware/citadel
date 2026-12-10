@@ -15,6 +15,7 @@ import {
 	useState,
 } from "react";
 import { FluentNavigation } from "@/components/icons/FluentGlyphs";
+import { ScrollDebug } from "@/components/debug/ScrollDebug";
 import { NavigationProgress } from "@/components/atoms/NavigationProgress";
 import { F7SidebarLeft } from "@/components/icons/F7SidebarLeft";
 import { BookUploads } from "@/components/organisms/BookUploads";
@@ -140,6 +141,7 @@ const Root = () => {
 
 	return (
 		<FrameContext.Provider value={frameSlots}>
+			<ScrollDebug />
 			<div
 				className={classes.shell}
 				data-frame={frame}

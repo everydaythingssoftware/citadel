@@ -54,6 +54,13 @@
 	);
 }
 
+/* A short shelf scrolls far enough to fold its title all the way. */
+.gridArea::after {
+	content: "";
+	display: block;
+	height: var(--ctd-title-slack, 0px);
+}
+
 /*
  * Stale-while-revalidate dimming: the previous results stay visible while a
  * new query is in flight, but a subtle opacity shift signals the transition

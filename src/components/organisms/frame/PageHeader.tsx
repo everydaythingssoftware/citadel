@@ -1,3 +1,4 @@
+import { SETTLE_EVENT } from "@/components/debug/ScrollDebug";
 import { Link, useRouterState } from "@tanstack/react-router";
 import {
 	type ReactNode,
@@ -21,6 +22,7 @@ import {
 } from "@/lib/hooks/use-scroll-progress";
 import {
 	crossedProgress,
+	foldRoom,
 	settledScroll,
 	unitClamp,
 } from "@/lib/scroll-progress";
@@ -57,6 +59,8 @@ export interface PageHeaderProps {
 const TITLE_FOLD = "--ctd-title-fold";
 /** The title's full height, which the fold takes from the header. */
 const TITLE_HEIGHT = "--ctd-title-height";
+/** Room a short region adds at its end, so its title can fold all the way. */
+const TITLE_SLACK = "--ctd-title-slack";
 /** The room the title keeps as it folds; "none" until it starts to. */
 const TITLE_ROOM = "--ctd-title-room";
 
@@ -170,11 +174,32 @@ const SharedPageHeader = ({
 	// gives up, so the books move with the scroll and no faster.
 	// Measured again as the title block changes size (a trail or byline
 	// arriving), so the fold never clips it.
+	// A new visit starts without the last page's added room.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: cleared on each visit
+	useEffect(() => {
+		page?.style.removeProperty(TITLE_SLACK);
+	}, [page, href]);
 	useScrollStyle(
 		page,
 		() => {
 			const { progress, height } = titleFold(headerRef.current, block);
+			const region = headerRef.current ? ownRegion(headerRef.current) : null;
+			const slack =
+				region === null
+					? 0
+					: foldRoom(
+							{
+								scrollHeight: region.scrollHeight,
+								clientHeight: region.clientHeight,
+								added:
+									Number.parseFloat(
+										page?.style.getPropertyValue(TITLE_SLACK) ?? "",
+									) || 0,
+							},
+							height,
+						);
 			return {
+				[TITLE_SLACK]: `${slack}px`,
 				[TITLE_FOLD]: progress.toFixed(3),
 				[TITLE_HEIGHT]: `${height}px`,
 				// Unfolded, nothing clips the title, whatever it last measured.
@@ -279,6 +304,11 @@ const useTitleSettle = (
 		let timer = 0;
 		const settle = () => {
 			const top = settledScroll(region.scrollTop, block.offsetHeight);
+			window.dispatchEvent(
+				new CustomEvent(SETTLE_EVENT, {
+					detail: { from: region.scrollTop, fold: block.offsetHeight, to: top },
+				}),
+			);
 			if (top === undefined) return;
 			const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
 			region.scrollTo({ top, behavior: still ? "auto" : "smooth" });

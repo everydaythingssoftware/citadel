@@ -81,11 +81,6 @@
 	color: var(--ctd-ink);
 }
 
-/* Numbers alone: one line, not the room a two-line title keeps. */
-.caption[data-numbers-only] {
-	min-height: 0;
-}
-
 .number {
 	flex: none;
 	font-variant-numeric: tabular-nums;

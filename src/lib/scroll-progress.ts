@@ -31,3 +31,27 @@ export const settledScroll = (
 		return undefined;
 	return scrollTop < foldLength / 2 ? 0 : foldLength;
 };
+
+/** A scroll region's measures, for `foldRoom`. */
+export interface RegionMeasure {
+	scrollHeight: number;
+	clientHeight: number;
+	/** The room `foldRoom` last added at the end, part of `scrollHeight`. */
+	added: number;
+}
+
+/**
+ * The room to add at the end of a region so its title can fold all the
+ * way: a region that scrolls at all scrolls at least `foldLength`, or a
+ * short page would rest with the title part-folded. Content that fits
+ * needs no scroll, so gets none. Never less than was added before, so the
+ * room it adds can't take itself away.
+ */
+export const foldRoom = (
+	{ scrollHeight, clientHeight, added }: RegionMeasure,
+	foldLength: number,
+): number => {
+	const scrolls = scrollHeight - added - clientHeight;
+	if (scrolls <= 1 || foldLength <= 0) return 0;
+	return Math.max(added, Math.ceil(foldLength - scrolls));
+};

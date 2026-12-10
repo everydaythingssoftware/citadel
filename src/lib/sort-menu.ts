@@ -165,10 +165,14 @@ export const macSortMenu = (
 export const viewOptionEntries = (
 	display: { showCaptions: boolean; fadeRead: boolean },
 	onToggle: (option: "showCaptions" | "fadeRead") => void,
+	/** Books on series shelves, captioned with their number and title. */
+	seriesShelves = false,
 ): ContextMenuEntry[] => [
 	{
 		id: "show-captions",
-		label: "Show Titles and Authors",
+		label: seriesShelves
+			? "Show Series Numbers and Titles"
+			: "Show Titles and Authors",
 		checked: display.showCaptions,
 		toggle: true,
 		onSelect: () => onToggle("showCaptions"),

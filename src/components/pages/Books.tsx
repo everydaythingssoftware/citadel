@@ -37,7 +37,7 @@ import {
 	filtersOn,
 	filterKey,
 	findRowChips,
-	quickFilter,
+	quickFilters,
 	rankFilters,
 	turnsOn,
 } from "@/lib/filter-chips";
@@ -445,7 +445,8 @@ export const Books = ({
 	};
 	const display = useBookDisplay();
 	const sortMenu = () => [...macSortMenu(sortOrder, seriesOrder, onSort)];
-	const viewMenu = () => viewOptionEntries(display, display.toggle);
+	const viewMenu = () =>
+		viewOptionEntries(display, display.toggle, shelves.isSome);
 
 	const facets = useBookFacets(filter);
 	// The place before any filter or search: its quick language chip, and a
@@ -459,7 +460,7 @@ export const Books = ({
 		[author_id, series_id],
 	);
 	const placeFacets = useBookFacets(placeOnly);
-	// The quick chip after Unread: the filter used most, ranked once per
+	// The quick chips: the filters used most, ranked once per
 	// visit to a place, so it never changes under the pointer; leaving and
 	// coming back, or the next launch, picks it again.
 	const libraryId = useLibrarySelection().activeLibrary?.id;
@@ -469,15 +470,20 @@ export const Books = ({
 		() => rankFilters(filterUseNow(libraryId)),
 		[libraryId, author_id, series_id],
 	);
-	const quick = quickFilter(rankedFilters, placeFacets);
-	const quickTagName =
-		quick?.kind === "tag"
-			? placeFacets?.tags.find((tag) => tag.id === quick.id)?.name
-			: undefined;
+	const quick = quickFilters(
+		rankedFilters,
+		placeFacets,
+		series_id !== undefined,
+	);
+	const quickTagName = quick.some(
+		(toggle) => toggle.kind === "tag" && toggle.id === tag_id,
+	)
+		? placeFacets?.tags.find((tag) => tag.id === tag_id)?.name
+		: undefined;
 	const quickTagChip =
-		quickTagName !== undefined && quick?.kind === "tag" && quick.id === tag_id
-			? { scope: "Tag", text: quickTagName }
-			: undefined;
+		quickTagName === undefined
+			? undefined
+			: { scope: "Tag", text: quickTagName };
 	// A tag reached from the find field or a tag's page counts as a use too.
 	useEffect(() => {
 		if (tag_id !== undefined && libraryId !== undefined)
@@ -597,7 +603,7 @@ export const Books = ({
 				}
 				filter={
 					<FilterPopover
-						sections={filterSections(facets, active)}
+						sections={filterSections(facets, active, series_id !== undefined)}
 						on={filtersOn(active) + (publisher_id === undefined ? 0 : 1)}
 						total={facets?.total ?? null}
 						onToggle={onToggleFilter}

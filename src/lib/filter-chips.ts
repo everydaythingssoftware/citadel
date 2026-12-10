@@ -119,6 +119,8 @@ const formatOption = (
 export const filterSections = (
 	facets: LibraryBookFacets | null,
 	active: ActiveFilters,
+	/** A series' own page: where in a series is no question there. */
+	seriesPage = false,
 ): FilterSection[] => {
 	const sections: FilterSection[] = [
 		{
@@ -148,7 +150,9 @@ export const filterSections = (
 	];
 	return sections.filter(
 		(section) =>
-			section.options.length > 1 || section.options.some((option) => option.on),
+			(section.options.length > 1 &&
+				!(seriesPage && section.heading === "Series")) ||
+			section.options.some((option) => option.on),
 	);
 };
 
@@ -247,11 +251,11 @@ export type FilterUse = Readonly<Record<string, number>>;
 
 /**
  * Filters by how often they have been turned on, most first (ties by name,
- * so the order holds still). Unread has its own chip, so it is left out.
+ * so the order holds still).
  */
 export const rankFilters = (use: FilterUse): string[] =>
 	Object.entries(use)
-		.filter(([key, count]) => key !== "unread" && count > 0)
+		.filter(([, count]) => count > 0)
 		.sort(([a, x], [b, y]) => y - x || a.localeCompare(b))
 		.map(([key]) => key);
 
@@ -276,23 +280,51 @@ const holdsBooks = (
 	}
 };
 
+/** How many quick chips sit beside the find field. */
+export const QUICK_CHIPS = 2;
+
+/** The quick chips before there is history: Unread, then a second language. */
+const defaultQuick = (facets: LibraryBookFacets | null): FilterToggle[] => {
+	const language = quickLanguage(facets);
+	return [
+		{ kind: "unread" },
+		...(language === null
+			? []
+			: [{ kind: "language", value: language } as const]),
+	];
+};
+
 /**
- * The quick chip after Unread: the filter turned on most often that has
- * books in this place, or, with no such history yet, the place's second
- * language. `ranked` is taken once per visit (rankFilters), so the chip
- * never changes while the filters are being clicked.
+ * The quick chips: the filters turned on most often that have books in
+ * this place, Unread among them like any other; until there is that much
+ * history, Unread and the place's second language fill in. `ranked` is
+ * taken once per visit (rankFilters), so the chips never change while the
+ * filters are being clicked.
  */
-export const quickFilter = (
+export const quickFilters = (
 	ranked: readonly string[],
 	placeFacets: LibraryBookFacets | null,
-): FilterToggle | null => {
-	if (placeFacets === null) return null;
-	for (const key of ranked) {
-		const toggle = filterOfKey(key);
-		if (toggle !== null && holdsBooks(toggle, placeFacets)) return toggle;
-	}
-	const language = quickLanguage(placeFacets);
-	return language === null ? null : { kind: "language", value: language };
+	seriesPage = false,
+): FilterToggle[] => {
+	if (placeFacets === null) return [];
+	const fits = (toggle: FilterToggle): boolean =>
+		!(seriesPage && toggle.kind === "sequence") &&
+		holdsBooks(toggle, placeFacets);
+	const candidates: FilterToggle[] = [
+		...ranked
+			.map(filterOfKey)
+			.filter((toggle): toggle is FilterToggle => toggle !== null)
+			.filter(fits),
+		...defaultQuick(placeFacets),
+	];
+	return candidates
+		.filter(
+			(toggle, index) =>
+				candidates.findIndex(
+					(other) => filterKey(other) === filterKey(toggle),
+				) === index,
+		)
+		.slice(0, QUICK_CHIPS);
 };
 
 const tagOption = (
@@ -348,35 +380,26 @@ const optionFor = (
 	}
 };
 
-const languageQuick = (
-	facets: LibraryBookFacets | null,
-): FilterToggle | null => {
-	const language = quickLanguage(facets);
-	return language === null ? null : { kind: "language", value: language };
-};
-
 /**
- * The chips beside the find field: the quick ones first, Unread and the
- * quick filter (quickFilter), each always in its place, on or off; then
- * every other filter that is on. Other tags show as the route's chips, so
- * they are left out.
+ * The chips beside the find field: the quick ones first (quickFilters),
+ * each always in its place, on or off; then every other filter that is on.
+ * Other tags show as the route's chips, so they are left out.
  */
 export const findRowChips = (
 	facets: LibraryBookFacets | null,
 	active: ActiveFilters,
-	quick: FilterToggle | null = languageQuick(facets),
+	quick: readonly FilterToggle[] = defaultQuick(facets),
 ): FilterOption[] => {
-	const quickOption = quick === null ? null : optionFor(quick, facets, active);
-	const quickKey = quickOption?.key ?? null;
+	const quickChips = quick
+		.map((toggle) => optionFor(toggle, facets, active))
+		.filter((option): option is FilterOption => option !== null);
+	const quickKeys = new Set(quickChips.map((option) => option.key));
 	const languageCount = (value: string): number | null =>
 		facets === null
 			? null
 			: (facets.languages.find((entry) => entry.value === value)?.count ?? 0);
-	const quickChips: FilterOption[] = [
-		unread(facets, active),
-		...(quickOption === null ? [] : [quickOption]),
-	];
 	const on: FilterOption[] = [
+		...(active.hideRead ? [unread(facets, active)] : []),
 		...(active.readState === "Read" ? [read(facets, active)] : []),
 		...(active.sequence === null
 			? []
@@ -401,7 +424,7 @@ export const findRowChips = (
 					),
 				]),
 	];
-	return [...quickChips, ...on.filter((option) => option.key !== quickKey)];
+	return [...quickChips, ...on.filter((option) => !quickKeys.has(option.key))];
 };
 
 /** How many filters are on, for the Filter button's badge. */
@@ -417,6 +440,6 @@ export const filtersOn = (active: ActiveFilters): number =>
 
 /** The filters that are on, by name, e.g. "Unread, French". */
 export const activeFilterNames = (active: ActiveFilters): string[] =>
-	findRowChips(null, active, null)
+	findRowChips(null, active, [])
 		.filter((option) => option.on)
 		.map((option) => option.label);

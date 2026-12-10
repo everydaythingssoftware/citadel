@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { crossedProgress, settledScroll, unitClamp } from "./scroll-progress";
+import {
+	crossedProgress,
+	foldRoom,
+	settledScroll,
+	unitClamp,
+} from "./scroll-progress";
 
 describe("unitClamp", () => {
 	it("holds values between 0 and 1", () => {
@@ -55,5 +60,37 @@ describe("settledScroll", () => {
 
 	it("does nothing without a title to fold", () => {
 		expect(settledScroll(10, 0)).toBeUndefined();
+	});
+});
+
+describe("foldRoom", () => {
+	it("adds what a short region lacks to fold the title away", () => {
+		expect(
+			foldRoom({ scrollHeight: 551, clientHeight: 500, added: 0 }, 68),
+		).toBe(17);
+	});
+
+	it("adds nothing where the region already scrolls far enough", () => {
+		expect(
+			foldRoom({ scrollHeight: 900, clientHeight: 500, added: 0 }, 68),
+		).toBe(0);
+	});
+
+	it("adds nothing where everything fits", () => {
+		expect(
+			foldRoom({ scrollHeight: 500, clientHeight: 500, added: 0 }, 68),
+		).toBe(0);
+		expect(
+			foldRoom({ scrollHeight: 520, clientHeight: 500, added: 20 }, 68),
+		).toBe(0);
+	});
+
+	it("keeps the room it added while the region grows into it", () => {
+		expect(
+			foldRoom({ scrollHeight: 568, clientHeight: 500, added: 17 }, 68),
+		).toBe(17);
+		expect(
+			foldRoom({ scrollHeight: 582, clientHeight: 514, added: 17 }, 68),
+		).toBe(17);
 	});
 });

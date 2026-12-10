@@ -153,21 +153,14 @@ export const SeriesShelves = ({
 											{...interactionProps(book, position)}
 											selected={selected}
 										/>
-										{/* Its number in the series always shows: it is what
-										    the shelf is about. The title follows the view
-										    option, as under every other cover. */}
-										{(showCaptions || number !== null) && (
-											<div
-												className={styles.caption}
-												data-numbers-only={!showCaptions || undefined}
-												aria-hidden="true"
-											>
+										{/* The view option names what shows here: the
+										    number in the series and the title. */}
+										{showCaptions && (
+											<div className={styles.caption} aria-hidden="true">
 												{number !== null && (
 													<span className={styles.number}>{number}</span>
 												)}
-												{showCaptions && (
-													<span className={styles.title}>{book.title}</span>
-												)}
+												<span className={styles.title}>{book.title}</span>
 											</div>
 										)}
 									</div>
