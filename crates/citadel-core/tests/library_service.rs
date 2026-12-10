@@ -1,5 +1,8 @@
 use citadel_core::{
-    contracts::{BookCandidate, BookSortOrder, BookUpdate, LibraryBookQuery, MatchReason},
+    contracts::{
+        BookCandidate, BookSequence, BookSortOrder, BookUpdate, FacetValue, LibraryBookQuery,
+        MatchReason, ReadState,
+    },
     error::LibraryErrorCode,
     library::LibraryService,
     staging::{AddTo, CommitUpload},
@@ -42,16 +45,81 @@ fn fixture() -> (tempfile::TempDir, Library, String) {
 }
 fn query(limit: Option<u32>) -> LibraryBookQuery {
     LibraryBookQuery {
-        text: None,
-        author_id: None,
-        series_id: None,
-        tag_id: None,
-        publisher_id: None,
-        hide_read: false,
         sort: BookSortOrder::TitleAsc,
         limit,
-        offset: 0,
+        ..LibraryBookQuery::default()
     }
+}
+
+#[test]
+fn book_queries_without_the_newer_filters_still_parse() {
+    let query: LibraryBookQuery = serde_json::from_value(serde_json::json!({
+        "text": null, "author_id": null, "series_id": null, "tag_id": null,
+        "publisher_id": null, "hide_read": true, "sort": "TitleAsc",
+        "limit": 10, "offset": 0
+    }))
+    .unwrap();
+    assert!(query.language.is_none());
+    assert!(query.format.is_none());
+    assert!(query.sequence.is_none());
+    assert!(query.read_state.is_none());
+}
+
+#[test]
+fn facets_count_books_by_dimension_and_ignore_their_own_filter() {
+    let (_directory, mut library, _id) = fixture();
+    let mut service = LibraryService::new(&mut library, &AssetUrlBuilder);
+    let english = service
+        .query_books(LibraryBookQuery {
+            language: Some("eng".into()),
+            format: Some("txt".into()),
+            sequence: Some(BookSequence::InSeries),
+            read_state: Some(ReadState::Unread),
+            ..query(None)
+        })
+        .unwrap();
+    assert_eq!(english.total, 1);
+
+    let facets = service
+        .query_book_facets(LibraryBookQuery {
+            language: Some("fra".into()),
+            ..query(Some(0))
+        })
+        .unwrap();
+    assert_eq!(facets.total, 0);
+    assert_eq!(
+        facets.languages,
+        [FacetValue {
+            value: "eng".into(),
+            count: 1
+        }]
+    );
+    assert!(facets.formats.is_empty());
+    assert_eq!((facets.in_series, facets.first_in_series), (0, 0));
+
+    let facets = service.query_book_facets(query(None)).unwrap();
+    assert_eq!(facets.total, 1);
+    assert_eq!(
+        facets.formats,
+        [FacetValue {
+            value: "TXT".into(),
+            count: 1
+        }]
+    );
+    assert_eq!(
+        (facets.first_in_series, facets.in_series, facets.standalone),
+        (0, 1, 0)
+    );
+    assert_eq!(facets.tags[0].name, "contract");
+    let author = &facets.authors[0];
+    assert_eq!((author.name.as_str(), author.count), ("Contract Author", 1));
+    let by_author = service
+        .query_books(LibraryBookQuery {
+            author_id: Some(author.id.clone()),
+            ..query(None)
+        })
+        .unwrap();
+    assert_eq!(by_author.total, 1);
 }
 
 #[test]

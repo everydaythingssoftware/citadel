@@ -576,6 +576,92 @@
         ]
       }
     },
+    "/api/books/facets": {
+      "post": {
+        "description": "Count the books a query matches by read state, series, language, format, tag and author. Each count leaves out the query's own filter on that dimension. Sort, limit and offset are ignored.",
+        "operationId": "queryBookFacets",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LibraryBookQuery"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryBookFacets"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/books/matches": {
       "post": {
         "description": "Books the library may already hold for a book about to be added, strongest match first (at most five): the same ISBN, the same title with an author in common, or the same title where one has no author. Matches only inform; adding is never refused.",
@@ -4253,6 +4339,15 @@
           }
         }
       },
+      "BookSequence": {
+        "type": "string",
+        "description": "Where a book stands in a series. `FirstInSeries` is a series index of 1\nor lower, so series numbered from 0 count.",
+        "enum": [
+          "FirstInSeries",
+          "InSeries",
+          "Standalone"
+        ]
+      },
       "BookSortOrder": {
         "type": "string",
         "enum": [
@@ -4794,6 +4889,67 @@
           }
         }
       },
+      "FacetAuthor": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "count"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "id": {
+            "type": "string",
+            "description": "The same form as `LibraryBookQuery.author_id`."
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "FacetEntity": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "count"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "id": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "FacetValue": {
+        "type": "object",
+        "required": [
+          "value",
+          "count"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "value": {
+            "type": "string"
+          }
+        }
+      },
       "FoundLibraries": {
         "type": "object",
         "description": "Libraries already in the folders mounted for them, and empty mounted\nfolders a new library could start in.",
@@ -5156,6 +5312,87 @@
           }
         }
       },
+      "LibraryBookFacets": {
+        "type": "object",
+        "description": "Book counts for a `LibraryBookQuery`, by dimension. Each dimension leaves\nout the query's own filter on it and applies every other filter.",
+        "required": [
+          "total",
+          "has_read_column",
+          "read",
+          "unread",
+          "first_in_series",
+          "in_series",
+          "standalone",
+          "languages",
+          "formats",
+          "tags",
+          "authors"
+        ],
+        "properties": {
+          "authors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FacetAuthor"
+            },
+            "description": "The top eight authors, most books first, then by name."
+          },
+          "first_in_series": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "formats": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FacetValue"
+            },
+            "description": "Every format, upper-case, most books first, then by format."
+          },
+          "has_read_column": {
+            "type": "boolean"
+          },
+          "in_series": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "languages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FacetValue"
+            },
+            "description": "Every language code, most books first, then by code."
+          },
+          "read": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "standalone": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FacetEntity"
+            },
+            "description": "The top eight tags, most books first, then by name."
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Books matching the whole query, ignoring limit, offset and sort.",
+            "minimum": 0
+          },
+          "unread": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
       "LibraryBookPage": {
         "type": "object",
         "required": [
@@ -5191,8 +5428,23 @@
               "null"
             ]
           },
+          "format": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A file format, e.g. `EPUB`, compared case-insensitively."
+          },
           "hide_read": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "The same as `read_state: Unread`."
+          },
+          "language": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A Calibre language code, e.g. `fra`."
           },
           "limit": {
             "type": [
@@ -5214,6 +5466,27 @@
               "null"
             ],
             "format": "int32"
+          },
+          "read_state": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ReadState",
+                "description": "Without a read column, `Unread` matches every book and `Read` none."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sequence": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/BookSequence"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "series_id": {
             "type": [
@@ -5618,6 +5891,13 @@
             "$ref": "#/components/schemas/MetadataProvider"
           }
         }
+      },
+      "ReadState": {
+        "type": "string",
+        "enum": [
+          "Read",
+          "Unread"
+        ]
       },
       "Release": {
         "type": "object",

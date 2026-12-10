@@ -5,8 +5,9 @@ use std::collections::{hash_map::Entry, HashMap};
 use crate::{
     contracts::{
         custom_columns::{BookCustomValue, CustomColumnDef, CustomValueDto},
-        AuthorUpdate, BookCandidate, BookMatch, BookUpdate, LibraryBookPage, LibraryBookQuery,
-        LibraryPublisher, LibrarySeries, LibraryTag, MatchReason, NewAuthor,
+        AuthorUpdate, BookCandidate, BookMatch, BookUpdate, FacetAuthor, FacetEntity, FacetValue,
+        LibraryBookFacets, LibraryBookPage, LibraryBookQuery, LibraryPublisher, LibrarySeries,
+        LibraryTag, MatchReason, NewAuthor,
     },
     error::{LibraryError, LibraryErrorCode},
     staging::{AddTo, CommitUpload},
@@ -30,30 +31,52 @@ impl<'a> LibraryService<'a> {
     }
 
     pub fn query_books(&mut self, query: LibraryBookQuery) -> Result<LibraryBookPage> {
-        let author_id = query
-            .author_id
-            .as_deref()
-            .map(|raw| {
-                raw.parse::<libcalibre::AuthorId>().map_err(|error| {
-                    LibraryError::invalid(format!("Invalid author id '{raw}': {error}"))
-                })
-            })
-            .transpose()?;
-        let page = self.library.query_books(libcalibre::BookQuery {
-            text: query.text,
-            author_id,
-            series_id: query.series_id,
-            tag_id: query.tag_id,
-            publisher_id: query.publisher_id,
-            custom_value: None,
-            hide_read: query.hide_read,
-            sort: query.sort.into(),
-            limit: query.limit.map(i64::from),
-            offset: i64::from(query.offset),
-        })?;
+        let page = self.library.query_books(calibre_query(query)?)?;
         Ok(LibraryBookPage {
             items: self.books(&page.items, false)?,
             total: count(page.total),
+        })
+    }
+
+    pub fn query_book_facets(&mut self, query: LibraryBookQuery) -> Result<LibraryBookFacets> {
+        let facets = self.library.query_book_facets(calibre_query(query)?)?;
+        let values = |values: Vec<libcalibre::ValueFacet>| {
+            values
+                .into_iter()
+                .map(|facet| FacetValue {
+                    value: facet.value,
+                    count: count(facet.book_count),
+                })
+                .collect()
+        };
+        Ok(LibraryBookFacets {
+            total: count(facets.total),
+            has_read_column: facets.has_read_column,
+            read: count(facets.read),
+            unread: count(facets.unread),
+            first_in_series: count(facets.first_in_series),
+            in_series: count(facets.in_series),
+            standalone: count(facets.standalone),
+            languages: values(facets.languages),
+            formats: values(facets.formats),
+            tags: facets
+                .tags
+                .into_iter()
+                .map(|tag| FacetEntity {
+                    id: tag.id,
+                    name: tag.name,
+                    count: count(tag.book_count),
+                })
+                .collect(),
+            authors: facets
+                .authors
+                .into_iter()
+                .map(|author| FacetAuthor {
+                    id: author.id.as_i32().to_string(),
+                    name: author.name,
+                    count: count(author.book_count),
+                })
+                .collect(),
         })
     }
 
@@ -514,6 +537,34 @@ fn book_id(raw: &str) -> Result<BookId> {
         .map(BookId::from)
         .map_err(|error| LibraryError::invalid(format!("Invalid book id '{raw}': {error}")))
 }
+fn calibre_query(query: LibraryBookQuery) -> Result<libcalibre::BookQuery> {
+    let author_id = query
+        .author_id
+        .as_deref()
+        .map(|raw| {
+            raw.parse::<libcalibre::AuthorId>().map_err(|error| {
+                LibraryError::invalid(format!("Invalid author id '{raw}': {error}"))
+            })
+        })
+        .transpose()?;
+    Ok(libcalibre::BookQuery {
+        text: query.text,
+        author_id,
+        series_id: query.series_id,
+        tag_id: query.tag_id,
+        publisher_id: query.publisher_id,
+        custom_value: None,
+        language: query.language,
+        format: query.format,
+        sequence: query.sequence.map(Into::into),
+        read_state: query.read_state.map(Into::into),
+        hide_read: query.hide_read,
+        sort: query.sort.into(),
+        limit: query.limit.map(i64::from),
+        offset: i64::from(query.offset),
+    })
+}
+
 fn count(value: impl TryInto<u32>) -> u32 {
     value.try_into().unwrap_or(u32::MAX)
 }

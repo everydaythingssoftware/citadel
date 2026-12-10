@@ -5,9 +5,10 @@
 
 use diesel::prelude::*;
 use diesel::sql_types::{BigInt, Integer, Text};
+use diesel::sqlite::Sqlite;
 use diesel::{sql_query, QueryDsl, QueryableByName, RunQueryDsl, SqliteConnection};
 
-use crate::library::BookSortOrder;
+use crate::library::{AuthorFacet, BookFacets, BookSequence, BookSortOrder, TagFacet, ValueFacet};
 use crate::types::AuthorId;
 use crate::{types::BookId, CalibreError};
 use crate::{BookRow, NewBook, UpdateBookData};
@@ -95,8 +96,10 @@ pub(crate) fn cover_sources_for(
 // Paged, sorted, filtered queries
 // =============================================================================
 
-/// Filters shared by the paged id query and its COUNT twin. Both build their
-/// WHERE clause from [`filter_where_sql`] so the page and total cannot drift.
+/// Filters shared by the paged id query, its COUNT twin and the facet counts.
+/// All of them build their WHERE clause from [`FilterSql`] so the page, the
+/// total and the facets cannot drift.
+#[derive(Clone, Copy)]
 pub(crate) struct BookPageFilters<'a> {
     /// Case-insensitive substring match (LIKE wildcards escaped) across the
     /// book title, linked author names, and linked series names. The case
@@ -109,9 +112,38 @@ pub(crate) struct BookPageFilters<'a> {
     pub publisher_id: Option<i32>,
     /// `(custom column id, value id)`: only books linked to that value.
     pub custom_value: Option<(i32, i32)>,
-    /// Id of the read-state bool custom column. When set, books marked read are
-    /// excluded.
-    pub hide_read_column: Option<i32>,
+    /// A `languages.lang_code`: only books linked to that language.
+    pub language: Option<&'a str>,
+    /// A `data.format`, compared case-insensitively: only books with a file
+    /// in that format.
+    pub format: Option<&'a str>,
+    pub sequence: Option<BookSequence>,
+    /// Id of the read-state bool custom column, if it exists.
+    pub read_column: Option<i32>,
+    /// Only books marked read. Matches nothing without a read column.
+    pub only_read: bool,
+    /// Only books not marked read. Matches everything without a read column.
+    pub only_unread: bool,
+}
+
+impl BookPageFilters<'_> {
+    /// No filters: every book.
+    pub(crate) fn all() -> Self {
+        Self {
+            text: None,
+            author_id: None,
+            series_id: None,
+            tag_id: None,
+            publisher_id: None,
+            custom_value: None,
+            language: None,
+            format: None,
+            sequence: None,
+            read_column: None,
+            only_read: false,
+            only_unread: false,
+        }
+    }
 }
 
 #[derive(QueryableByName)]
@@ -124,6 +156,34 @@ struct IdRow {
 struct CountRow {
     #[diesel(sql_type = BigInt)]
     total: i64,
+}
+
+#[derive(QueryableByName)]
+struct SplitCountRow {
+    #[diesel(sql_type = BigInt)]
+    total: i64,
+    #[diesel(sql_type = BigInt)]
+    matched: i64,
+    #[diesel(sql_type = BigInt)]
+    first: i64,
+}
+
+#[derive(QueryableByName)]
+struct ValueCountRow {
+    #[diesel(sql_type = Text)]
+    value: String,
+    #[diesel(sql_type = BigInt)]
+    count: i64,
+}
+
+#[derive(QueryableByName)]
+struct EntityCountRow {
+    #[diesel(sql_type = Integer)]
+    id: i32,
+    #[diesel(sql_type = Text)]
+    name: String,
+    #[diesel(sql_type = BigInt)]
+    count: i64,
 }
 
 #[derive(QueryableByName)]
@@ -149,69 +209,137 @@ fn like_pattern(text: &str) -> String {
     format!("%{escaped}%")
 }
 
-/// WHERE clause shared by [`query_page`] and [`query_count`]. The text filter
-/// uses three `?` placeholders (title, author name, series name); all other
-/// filters interpolate plain integers.
-fn filter_where_sql(filters: &BookPageFilters) -> String {
-    let mut clauses: Vec<String> = vec!["1=1".to_string()];
+/// A WHERE clause over `books` plus the text values its `?` placeholders
+/// take, in order. Integer filters are interpolated; text is always bound.
+struct FilterSql {
+    sql: String,
+    binds: Vec<String>,
+}
 
-    if filters.text.is_some() {
-        clauses.push(
-            "(casefold(books.title) LIKE ? ESCAPE '\\' \
-              OR EXISTS (SELECT 1 FROM books_authors_link bal \
-                         JOIN authors a ON a.id = bal.author \
-                         WHERE bal.book = books.id AND casefold(a.name) LIKE ? ESCAPE '\\') \
-              OR EXISTS (SELECT 1 FROM books_series_link bsl \
-                         JOIN series s ON s.id = bsl.series \
-                         WHERE bsl.book = books.id AND casefold(s.name) LIKE ? ESCAPE '\\'))"
-                .to_string(),
-        );
+impl FilterSql {
+    fn new(filters: &BookPageFilters) -> Self {
+        let mut clauses: Vec<String> = vec!["1=1".to_string()];
+        let mut binds: Vec<String> = Vec::new();
+
+        if let Some(text) = filters.text {
+            clauses.push(
+                "(casefold(books.title) LIKE ? ESCAPE '\\' \
+                  OR EXISTS (SELECT 1 FROM books_authors_link bal \
+                             JOIN authors a ON a.id = bal.author \
+                             WHERE bal.book = books.id AND casefold(a.name) LIKE ? ESCAPE '\\') \
+                  OR EXISTS (SELECT 1 FROM books_series_link bsl \
+                             JOIN series s ON s.id = bsl.series \
+                             WHERE bsl.book = books.id AND casefold(s.name) LIKE ? ESCAPE '\\'))"
+                    .to_string(),
+            );
+            let pattern = like_pattern(text);
+            binds.extend([pattern.clone(), pattern.clone(), pattern]);
+        }
+
+        if let Some(author_id) = filters.author_id {
+            clauses.push(format!(
+                "EXISTS (SELECT 1 FROM books_authors_link bal2 \
+                 WHERE bal2.book = books.id AND bal2.author = {})",
+                author_id.as_i32()
+            ));
+        }
+
+        if let Some(series_id) = filters.series_id {
+            clauses.push(format!(
+                "EXISTS (SELECT 1 FROM books_series_link bsl2 \
+                 WHERE bsl2.book = books.id AND bsl2.series = {series_id})"
+            ));
+        }
+
+        if let Some(tag_id) = filters.tag_id {
+            clauses.push(format!(
+                "EXISTS (SELECT 1 FROM books_tags_link btl2 \
+                 WHERE btl2.book = books.id AND btl2.tag = {tag_id})"
+            ));
+        }
+
+        if let Some(publisher_id) = filters.publisher_id {
+            clauses.push(format!(
+                "EXISTS (SELECT 1 FROM books_publishers_link bpl2 \
+                 WHERE bpl2.book = books.id AND bpl2.publisher = {publisher_id})"
+            ));
+        }
+
+        if let Some((column_id, value_id)) = filters.custom_value {
+            clauses.push(format!(
+                "EXISTS (SELECT 1 FROM books_custom_column_{column_id}_link cvl \
+                 WHERE cvl.book = books.id AND cvl.value = {value_id})"
+            ));
+        }
+
+        if let Some(language) = filters.language {
+            clauses.push(
+                "EXISTS (SELECT 1 FROM books_languages_link bll2 \
+                 JOIN languages l2 ON l2.id = bll2.lang_code \
+                 WHERE bll2.book = books.id AND l2.lang_code = ?)"
+                    .to_string(),
+            );
+            binds.push(language.to_string());
+        }
+
+        if let Some(format) = filters.format {
+            clauses.push(
+                "EXISTS (SELECT 1 FROM data d2 \
+                 WHERE d2.book = books.id AND upper(d2.format) = ?)"
+                    .to_string(),
+            );
+            binds.push(format.to_ascii_uppercase());
+        }
+
+        if let Some(sequence) = filters.sequence {
+            clauses.push(match sequence {
+                BookSequence::FirstInSeries => {
+                    format!("({IN_SERIES_SQL} AND books.series_index <= 1)")
+                }
+                BookSequence::InSeries => IN_SERIES_SQL.to_string(),
+                BookSequence::Standalone => format!("NOT {IN_SERIES_SQL}"),
+            });
+        }
+
+        if filters.only_read {
+            clauses.push(match filters.read_column {
+                Some(n) => is_read_sql(n),
+                None => "0=1".to_string(),
+            });
+        }
+
+        if filters.only_unread {
+            if let Some(n) = filters.read_column {
+                clauses.push(format!("NOT {}", is_read_sql(n)));
+            }
+        }
+
+        Self {
+            sql: clauses.join(" AND "),
+            binds,
+        }
     }
 
-    if let Some(author_id) = filters.author_id {
-        clauses.push(format!(
-            "EXISTS (SELECT 1 FROM books_authors_link bal2 \
-             WHERE bal2.book = books.id AND bal2.author = {})",
-            author_id.as_i32()
-        ));
+    fn load<T>(&self, conn: &mut SqliteConnection, sql: String) -> Result<Vec<T>, CalibreError>
+    where
+        T: QueryableByName<Sqlite> + 'static,
+    {
+        let mut query = sql_query(sql).into_boxed::<Sqlite>();
+        for value in &self.binds {
+            query = query.bind::<Text, _>(value.clone());
+        }
+        query.load(conn).map_err(CalibreError::from)
     }
+}
 
-    if let Some(series_id) = filters.series_id {
-        clauses.push(format!(
-            "EXISTS (SELECT 1 FROM books_series_link bsl2 \
-             WHERE bsl2.book = books.id AND bsl2.series = {series_id})"
-        ));
-    }
+const IN_SERIES_SQL: &str =
+    "EXISTS (SELECT 1 FROM books_series_link bsl3 WHERE bsl3.book = books.id)";
 
-    if let Some(tag_id) = filters.tag_id {
-        clauses.push(format!(
-            "EXISTS (SELECT 1 FROM books_tags_link btl2 \
-             WHERE btl2.book = books.id AND btl2.tag = {tag_id})"
-        ));
-    }
-
-    if let Some(publisher_id) = filters.publisher_id {
-        clauses.push(format!(
-            "EXISTS (SELECT 1 FROM books_publishers_link bpl2 \
-             WHERE bpl2.book = books.id AND bpl2.publisher = {publisher_id})"
-        ));
-    }
-
-    if let Some((column_id, value_id)) = filters.custom_value {
-        clauses.push(format!(
-            "EXISTS (SELECT 1 FROM books_custom_column_{column_id}_link cvl \
-             WHERE cvl.book = books.id AND cvl.value = {value_id})"
-        ));
-    }
-
-    if let Some(n) = filters.hide_read_column {
-        clauses.push(format!(
-            "NOT EXISTS (SELECT 1 FROM custom_column_{n} cc \
-             WHERE cc.book = books.id AND cc.value != 0)"
-        ));
-    }
-
-    clauses.join(" AND ")
+fn is_read_sql(read_column: i32) -> String {
+    format!(
+        "EXISTS (SELECT 1 FROM custom_column_{read_column} rc \
+         WHERE rc.book = books.id AND rc.value != 0)"
+    )
 }
 
 /// ORDER BY clause for [`query_page`]. Uses Calibre's precomputed sort
@@ -247,60 +375,206 @@ pub(crate) fn query_page(
     limit: Option<i64>,
     offset: i64,
 ) -> Result<Vec<BookId>, CalibreError> {
-    let where_sql = filter_where_sql(filters);
+    let filter = FilterSql::new(filters);
     let order_sql = order_by_sql(sort);
     // SQLite treats a negative LIMIT as "no limit"; OFFSET still applies.
     let limit = limit.map(|l| l.max(0)).unwrap_or(-1);
     let offset = offset.max(0);
 
     let sql = format!(
-        "SELECT books.id FROM books WHERE {where_sql} \
-         ORDER BY {order_sql} LIMIT {limit} OFFSET {offset}"
+        "SELECT books.id FROM books WHERE {} \
+         ORDER BY {order_sql} LIMIT {limit} OFFSET {offset}",
+        filter.sql
     );
 
-    let rows: Vec<IdRow> = match filters.text {
-        Some(text) => {
-            let pattern = like_pattern(text);
-            sql_query(sql)
-                .bind::<Text, _>(&pattern)
-                .bind::<Text, _>(&pattern)
-                .bind::<Text, _>(&pattern)
-                .load(conn)
-                .map_err(CalibreError::from)?
-        }
-        None => sql_query(sql).load(conn).map_err(CalibreError::from)?,
-    };
-
+    let rows: Vec<IdRow> = filter.load(conn, sql)?;
     Ok(rows.into_iter().map(|row| BookId(row.id)).collect())
 }
 
 /// COUNT over the same WHERE as [`query_page`], ignoring limit/offset.
-/// SQLite COUNT is non-negative, so the boundary conversion to u64 is total
-/// in practice; a nonsensical negative maps to 0.
 pub(crate) fn query_count(
     conn: &mut SqliteConnection,
     filters: &BookPageFilters,
 ) -> Result<u64, CalibreError> {
-    let where_sql = filter_where_sql(filters);
-    let sql = format!("SELECT COUNT(*) AS total FROM books WHERE {where_sql}");
+    let filter = FilterSql::new(filters);
+    let sql = format!("SELECT COUNT(*) AS total FROM books WHERE {}", filter.sql);
+    let rows: Vec<CountRow> = filter.load(conn, sql)?;
+    Ok(rows.first().map(|row| count(row.total)).unwrap_or(0))
+}
 
-    let rows: Vec<CountRow> = match filters.text {
-        Some(text) => {
-            let pattern = like_pattern(text);
-            sql_query(sql)
-                .bind::<Text, _>(&pattern)
-                .bind::<Text, _>(&pattern)
-                .bind::<Text, _>(&pattern)
-                .load(conn)
-                .map_err(CalibreError::from)?
+/// SQLite COUNT is non-negative, so the conversion is total in practice; a
+/// nonsensical negative maps to 0.
+fn count(value: i64) -> u64 {
+    u64::try_from(value).unwrap_or(0)
+}
+
+/// How many tags and authors [`query_facets`] lists.
+const TOP_FACETS: i64 = 8;
+
+/// Facet counts over the books `filters` match. Each dimension is counted
+/// with its own filter left out, so choosing one value doesn't hide the
+/// others.
+pub(crate) fn query_facets(
+    conn: &mut SqliteConnection,
+    filters: &BookPageFilters,
+) -> Result<BookFacets, CalibreError> {
+    let total = query_count(conn, filters)?;
+
+    let unread_filters = BookPageFilters {
+        only_read: false,
+        only_unread: false,
+        ..*filters
+    };
+    let (unfiltered, read) = match filters.read_column {
+        Some(n) => {
+            let (all, read, _) = split_count(conn, &unread_filters, &is_read_sql(n), "1")?;
+            (all, read)
         }
-        None => sql_query(sql).load(conn).map_err(CalibreError::from)?,
+        None => (query_count(conn, &unread_filters)?, 0),
     };
 
+    let (in_series_total, in_series, first_in_series) = split_count(
+        conn,
+        &BookPageFilters {
+            sequence: None,
+            ..*filters
+        },
+        IN_SERIES_SQL,
+        "books.series_index <= 1",
+    )?;
+
+    let languages = value_counts(
+        conn,
+        &BookPageFilters {
+            language: None,
+            ..*filters
+        },
+        "fl.lang_code",
+        "JOIN books_languages_link fll ON fll.book = books.id \
+         JOIN languages fl ON fl.id = fll.lang_code",
+    )?;
+
+    let formats = value_counts(
+        conn,
+        &BookPageFilters {
+            format: None,
+            ..*filters
+        },
+        "upper(fd.format)",
+        "JOIN data fd ON fd.book = books.id",
+    )?;
+
+    let tags = entity_counts(
+        conn,
+        &BookPageFilters {
+            tag_id: None,
+            ..*filters
+        },
+        "JOIN books_tags_link ftl ON ftl.book = books.id JOIN tags fe ON fe.id = ftl.tag",
+    )?
+    .into_iter()
+    .map(|row| TagFacet {
+        id: row.id,
+        name: row.name,
+        book_count: count(row.count),
+    })
+    .collect();
+
+    let authors = entity_counts(
+        conn,
+        &BookPageFilters {
+            author_id: None,
+            ..*filters
+        },
+        "JOIN books_authors_link fal ON fal.book = books.id \
+         JOIN authors fe ON fe.id = fal.author",
+    )?
+    .into_iter()
+    .map(|row| AuthorFacet {
+        id: AuthorId(row.id),
+        name: row.name,
+        book_count: count(row.count),
+    })
+    .collect();
+
+    Ok(BookFacets {
+        total,
+        has_read_column: filters.read_column.is_some(),
+        read,
+        unread: unfiltered.saturating_sub(read),
+        first_in_series,
+        in_series,
+        standalone: in_series_total.saturating_sub(in_series),
+        languages,
+        formats,
+        tags,
+        authors,
+    })
+}
+
+/// `(matching books, how many of them match predicate, how many of those
+/// also match and_also)`.
+fn split_count(
+    conn: &mut SqliteConnection,
+    filters: &BookPageFilters,
+    predicate: &str,
+    and_also: &str,
+) -> Result<(u64, u64, u64), CalibreError> {
+    let filter = FilterSql::new(filters);
+    let sql = format!(
+        "SELECT COUNT(*) AS total, \
+         COALESCE(SUM(matched), 0) AS matched, \
+         COALESCE(SUM(matched AND first), 0) AS first \
+         FROM (SELECT {predicate} AS matched, ({and_also}) AS first \
+               FROM books WHERE {})",
+        filter.sql
+    );
+    let rows: Vec<SplitCountRow> = filter.load(conn, sql)?;
     Ok(rows
         .first()
-        .map(|row| u64::try_from(row.total).unwrap_or(0))
-        .unwrap_or(0))
+        .map(|row| (count(row.total), count(row.matched), count(row.first)))
+        .unwrap_or((0, 0, 0)))
+}
+
+fn value_counts(
+    conn: &mut SqliteConnection,
+    filters: &BookPageFilters,
+    value_sql: &str,
+    joins: &str,
+) -> Result<Vec<ValueFacet>, CalibreError> {
+    let filter = FilterSql::new(filters);
+    let sql = format!(
+        "SELECT {value_sql} AS value, COUNT(DISTINCT books.id) AS count \
+         FROM books {joins} WHERE {} \
+         GROUP BY {value_sql} ORDER BY count DESC, value ASC",
+        filter.sql
+    );
+    let rows: Vec<ValueCountRow> = filter.load(conn, sql)?;
+    Ok(rows
+        .into_iter()
+        .map(|row| ValueFacet {
+            value: row.value,
+            book_count: count(row.count),
+        })
+        .collect())
+}
+
+/// The [`TOP_FACETS`] entities (aliased `fe`, with `id` and `name`) linked to
+/// the most matching books, ties broken by name in the Unicode order.
+fn entity_counts(
+    conn: &mut SqliteConnection,
+    filters: &BookPageFilters,
+    joins: &str,
+) -> Result<Vec<EntityCountRow>, CalibreError> {
+    let filter = FilterSql::new(filters);
+    let sql = format!(
+        "SELECT fe.id AS id, fe.name AS name, COUNT(DISTINCT books.id) AS count \
+         FROM books {joins} WHERE {} \
+         GROUP BY fe.id ORDER BY count DESC, collation_key(fe.name), fe.name, fe.id \
+         LIMIT {TOP_FACETS}",
+        filter.sql
+    );
+    filter.load(conn, sql)
 }
 
 pub(crate) fn create(conn: &mut SqliteConnection, book: NewBook) -> Result<BookRow, CalibreError> {
@@ -440,25 +714,14 @@ pub(crate) fn acquisition_candidates(
     filters: &BookPageFilters,
     sort: BookSortOrder,
 ) -> Result<Vec<AcquisitionCandidate>, CalibreError> {
-    let where_sql = filter_where_sql(filters);
+    let filter = FilterSql::new(filters);
     let order_sql = order_by_sql(sort);
     let sql = format!(
         "SELECT books.id AS book_id, books.path AS book_path, \
          data.format AS format, data.name AS name \
          FROM books JOIN data ON data.book = books.id \
-         WHERE {where_sql} ORDER BY {order_sql}, data.id ASC"
+         WHERE {} ORDER BY {order_sql}, data.id ASC",
+        filter.sql
     );
-
-    match filters.text {
-        Some(text) => {
-            let pattern = like_pattern(text);
-            sql_query(sql)
-                .bind::<Text, _>(&pattern)
-                .bind::<Text, _>(&pattern)
-                .bind::<Text, _>(&pattern)
-                .load(conn)
-                .map_err(CalibreError::from)
-        }
-        None => sql_query(sql).load(conn).map_err(CalibreError::from),
-    }
+    filter.load(conn, sql)
 }

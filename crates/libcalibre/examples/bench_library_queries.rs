@@ -466,6 +466,26 @@ fn run() -> Result<(), String> {
             format!("{} rows", books.len())
         },
     ));
+    results.push(bench("query_book_facets: all books", runs, warmup, || {
+        let facets = library
+            .query_book_facets(BookQuery::default())
+            .expect("query_book_facets");
+        format!("total={}", facets.total)
+    }));
+    results.push(bench(
+        &format!("query_book_facets: text ('{common_token}')"),
+        runs,
+        warmup,
+        || {
+            let facets = library
+                .query_book_facets(BookQuery {
+                    text: Some(common_token.clone()),
+                    ..BookQuery::default()
+                })
+                .expect("query_book_facets");
+            format!("total={}", facets.total)
+        },
+    ));
     results.push(bench("list_series()", runs, warmup, || {
         let series = library.list_series().expect("list_series");
         format!("{} rows", series.len())

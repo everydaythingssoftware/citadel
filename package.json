@@ -1,6 +1,6 @@
 {
   "name": "citadel",
-  "version": "0.8.2",
+  "version": "0.8.3",
   "type": "module",
   "scripts": {
     "build": "bun run build:app",

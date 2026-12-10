@@ -11,7 +11,10 @@ use axum::{
     Json, Router,
 };
 use citadel_core::{
-    contracts::{BookCandidate, BookMatch, DeleteBooksOutcome, LibraryBookPage, LibraryBookQuery},
+    contracts::{
+        BookCandidate, BookMatch, DeleteBooksOutcome, LibraryBookFacets, LibraryBookPage,
+        LibraryBookQuery,
+    },
     error::{LibraryError, LibraryErrorCode},
     library::{remove_permanently, LibraryService},
     HttpUrlBuilder, LibraryBook,
@@ -213,6 +216,23 @@ async fn query_books(
     }
     Ok(Json(
         run(state, move |service| service.query_books(query)).await?,
+    ))
+}
+
+#[utoipa::path(post, path = "/api/books/facets", operation_id = "queryBookFacets",
+    request_body = LibraryBookQuery,
+    description = "Count the books a query matches by read state, series, language, format, tag and author. Each count leaves out the query's own filter on that dimension. Sort, limit and offset are ignored.",
+    responses((status = 200, body = LibraryBookFacets), (status = 400, body = LibraryError),
+        (status = 401, body = LibraryError), (status = 429, body = LibraryError), (status = 413, body = LibraryError),
+        (status = 503, body = LibraryError), (status = 500, body = LibraryError)),
+    security(("session" = [])))]
+async fn query_book_facets(
+    State(state): State<ApiState>,
+    query: Result<Json<LibraryBookQuery>, JsonRejection>,
+) -> Result<Json<LibraryBookFacets>, ApiFailure> {
+    let Json(query) = query.map_err(|_| LibraryError::invalid("Invalid book query JSON"))?;
+    Ok(Json(
+        run(state, move |service| service.query_book_facets(query)).await?,
     ))
 }
 
@@ -480,6 +500,7 @@ async fn set_cover_from_file(
 fn routes() -> OpenApiRouter<ApiState> {
     OpenApiRouter::new()
         .routes(routes!(query_books))
+        .routes(routes!(query_book_facets))
         .routes(routes!(book_matches))
         .routes(routes!(get_book, edits::update_book))
         .routes(routes!(delete_books))

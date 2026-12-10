@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { LibraryBook } from "@/bindings";
 import {
+	ALL_BOOKS_FILTER,
 	advanceSnapshot,
 	applyBookPage,
 	BOOK_PAGE_SIZE,
@@ -68,6 +69,22 @@ describe("serializeBookFilter", () => {
 		expect(serializeBookFilter(filter({ publisherId: 5 }))).not.toBe(base);
 		expect(serializeBookFilter(filter({ hideRead: true }))).not.toBe(base);
 		expect(serializeBookFilter(filter({ sortOrder: "nameZa" }))).not.toBe(base);
+		expect(serializeBookFilter(filter({ language: "fra" }))).not.toBe(base);
+		expect(serializeBookFilter(filter({ format: "EPUB" }))).not.toBe(base);
+		expect(serializeBookFilter(filter({ sequence: "Standalone" }))).not.toBe(
+			base,
+		);
+		expect(serializeBookFilter(filter({ readState: "Read" }))).not.toBe(base);
+	});
+
+	it("treats a missing new filter like a null one", () => {
+		const explicit = filter({
+			language: null,
+			format: null,
+			sequence: null,
+			readState: null,
+		});
+		expect(serializeBookFilter(filter())).toBe(serializeBookFilter(explicit));
 	});
 });
 
@@ -114,6 +131,33 @@ describe("toBookQuery", () => {
 		expect(query.publisher_id).toBe(5);
 		expect(query.limit).toBe(50);
 		expect(query.offset).toBe(100);
+	});
+
+	it("passes language, format, sequence and read state through", () => {
+		const query = toBookQuery(
+			filter({
+				language: "fra",
+				format: "EPUB",
+				sequence: "FirstInSeries",
+				readState: "Unread",
+			}),
+			1,
+			50,
+		);
+		expect(query).toMatchObject({
+			language: "fra",
+			format: "EPUB",
+			sequence: "FirstInSeries",
+			read_state: "Unread",
+			limit: 50,
+			offset: 50,
+		});
+		expect(toBookQuery(ALL_BOOKS_FILTER, 0)).toMatchObject({
+			language: null,
+			format: null,
+			sequence: null,
+			read_state: null,
+		});
 	});
 
 	it("fetches a whole series as one unbounded page", () => {

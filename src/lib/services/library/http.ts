@@ -69,6 +69,8 @@ export const createHttpLibrary = (
 		uploads: writable
 			? createHttpUploads(client, options.baseUrl, rememberBook)
 			: undefined,
+		queryBookFacets: (query) =>
+			unwrap(client.POST("/api/books/facets", { body: query })),
 		queryBooks: async (query) => {
 			if (query.limit !== null && query.limit <= 200) {
 				const page = await unwrap(

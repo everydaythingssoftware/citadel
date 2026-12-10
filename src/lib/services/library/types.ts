@@ -8,6 +8,7 @@ import type {
 	DeleteBooksOutcome,
 	LibraryAuthor,
 	LibraryBook,
+	LibraryBookFacets,
 	LibraryBookPage,
 	LibraryBookQuery,
 	LibraryPublisher,
@@ -168,6 +169,13 @@ export interface Library {
 	 * filtered set ignoring paging.
 	 */
 	queryBooks(query: LibraryBookQuery): Promise<LibraryBookPage>;
+	/**
+	 * Book counts for a query by read state, series, language, format, tag
+	 * and author. Each dimension leaves out the query's own filter on it, so
+	 * a chosen language still shows the others' counts. Paging and sort are
+	 * ignored.
+	 */
+	queryBookFacets(query: LibraryBookQuery): Promise<LibraryBookFacets>;
 	/**
 	 * One book, hydrated exactly like a `queryBooks` page item. Rejects when
 	 * no book has the given id.

@@ -159,6 +159,14 @@ async clbQueryBooks(query: LibraryBookQuery) : Promise<Result<LibraryBookPage, L
     else return { status: "error", error: e  as any };
 }
 },
+async clbQueryBookFacets(query: LibraryBookQuery) : Promise<Result<LibraryBookFacets, LibraryError>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("clb_query_book_facets", { query }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 async clbQueryGetBook(bookId: string) : Promise<Result<LibraryBook, LibraryError>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("clb_query_get_book", { bookId }) };
@@ -713,6 +721,11 @@ language_code: string | null;
  * Hardcover deep-link slug; `None` for other providers.
  */
 slug: string | null }
+/**
+ * Where a book stands in a series. `FirstInSeries` is a series index of 1
+ * or lower, so series numbered from 0 count.
+ */
+export type BookSequence = "FirstInSeries" | "InSeries" | "Standalone"
 export type BookSortOrder = "TitleAsc" | "TitleDesc" | "AuthorAsc" | "AuthorDesc" | "AddedDesc" | "AddedAsc"
 export type BookUpdate = { author_id_list: string[] | null; tag_list: string[] | null; title: string | null; timestamp: string | null; publication_date: string | null; is_read: boolean | null; description: string | null; 
 /**
@@ -845,6 +858,13 @@ export type DetectionSource =
  * What a user sees of a key after creating it: never the secret.
  */
 export type DeviceKey = { id: string; name: string; createdAt: number; lastUsedAt: number | null }
+export type FacetAuthor = { 
+/**
+ * The same form as `LibraryBookQuery.author_id`.
+ */
+id: string; name: string; count: number }
+export type FacetEntity = { id: number; name: string; count: number }
+export type FacetValue = { value: string; count: number }
 export type GenreCandidate = { name: string; 
 /**
  * Stable provider field identity, such as `hardcover:genre` or
@@ -891,6 +911,31 @@ language_list: string[];
  * RFC 3339 UTC date-time.
  */
 added_at: string }
+/**
+ * Book counts for a `LibraryBookQuery`, by dimension. Each dimension leaves
+ * out the query's own filter on it and applies every other filter.
+ */
+export type LibraryBookFacets = { 
+/**
+ * Books matching the whole query, ignoring limit, offset and sort.
+ */
+total: number; has_read_column: boolean; read: number; unread: number; first_in_series: number; in_series: number; standalone: number; 
+/**
+ * Every language code, most books first, then by code.
+ */
+languages: FacetValue[]; 
+/**
+ * Every format, upper-case, most books first, then by format.
+ */
+formats: FacetValue[]; 
+/**
+ * The top eight tags, most books first, then by name.
+ */
+tags: FacetEntity[]; 
+/**
+ * The top eight authors, most books first, then by name.
+ */
+authors: FacetAuthor[] }
 export type LibraryBookPage = { items: LibraryBook[]; 
 /**
  * Total number of books matching the filters, ignoring limit/offset.
@@ -901,7 +946,23 @@ export type LibraryBookQuery = {
  * Substring match across title, author names, and series names.
  * `None` or empty text matches all books.
  */
-text: string | null; author_id: string | null; series_id: number | null; tag_id: number | null; publisher_id: number | null; hide_read: boolean; sort: BookSortOrder; 
+text: string | null; author_id: string | null; series_id: number | null; tag_id: number | null; publisher_id: number | null; 
+/**
+ * A Calibre language code, e.g. `fra`.
+ */
+language?: string | null; 
+/**
+ * A file format, e.g. `EPUB`, compared case-insensitively.
+ */
+format?: string | null; sequence?: BookSequence | null; 
+/**
+ * Without a read column, `Unread` matches every book and `Read` none.
+ */
+read_state?: ReadState | null; 
+/**
+ * The same as `read_state: Unread`.
+ */
+hide_read: boolean; sort: BookSortOrder; 
 /**
  * Page size. `None` returns all matches.
  */
@@ -1072,6 +1133,7 @@ export type PaletteColor = { l: number; a: number; b: number;
  */
 share: number }
 export type ProviderStatus = { provider: MetadataProvider; is_valid: boolean; message: string }
+export type ReadState = "Read" | "Unread"
 export type RecoveryStep = 
 /**
  * Installs a newer Citadel; the frontend runs it through the updater.

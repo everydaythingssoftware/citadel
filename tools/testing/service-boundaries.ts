@@ -3,6 +3,7 @@ import ts from "typescript";
 export const commandsByAdapter: Record<string, readonly string[]> = {
 	"src/lib/services/library/tauri.ts": [
 		"clbCmdCreateAuthors",
+		"clbQueryBookFacets",
 		"clbQueryBooks",
 		"clbQuerySearchBooks",
 		"clbCmdEnsureCoverThumbnails",

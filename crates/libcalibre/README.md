@@ -158,6 +158,27 @@ fn main() -> Result<(), CalibreError> {
 }
 ```
 
+`language` takes a language code as Calibre stores it (`fra`), `format` a file format in any case (`epub`), `sequence` whether a book opens a series (index 1 or lower), is in one, or stands alone, and `read_state` read or unread.
+
+`query_book_facets` counts the books a query matches by read state, series, language, format, tag and author, in a handful of SQL queries. Each breakdown leaves out the query's own filter on that dimension, so a query for French books still counts the English ones. Tags and authors list the eight with the most books.
+
+```rust,no_run
+use libcalibre::{BookQuery, CalibreError, Library};
+
+fn main() -> Result<(), CalibreError> {
+    let mut library = Library::open_read_only("/Users/me/Calibre Library")?;
+    let facets = library.query_book_facets(BookQuery {
+        language: Some("fra".into()),
+        ..BookQuery::default()
+    })?;
+    println!("{} French books", facets.total);
+    for language in &facets.languages {
+        println!("{}: {}", language.value, language.book_count);
+    }
+    Ok(())
+}
+```
+
 ## Custom columns
 
 Each custom column has a label (`#label` in Calibre), a display name and a datatype. `get_custom_values_for_book` returns one book's values keyed by column id.

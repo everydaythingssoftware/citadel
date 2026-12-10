@@ -140,6 +140,13 @@ export const createTauriLibrary = (): Library => {
 			}
 			return results.data;
 		},
+		queryBookFacets: async (query: LibraryBookQuery) => {
+			const results = await commands.clbQueryBookFacets(query);
+			if (results.status === "error") {
+				throw new Error(results.error.message);
+			}
+			return results.data;
+		},
 		queryBooks: async (query: LibraryBookQuery) => {
 			const results = await commands.clbQueryBooks(query);
 			if (results.status === "error") {

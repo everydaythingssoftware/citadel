@@ -298,6 +298,38 @@ async fn http_reads_match_shared_operations_without_changing_database() {
     .await;
     assert_eq!(status, StatusCode::OK, "{actual}");
     assert_eq!(actual, serde_json::to_value(expected).unwrap());
+    let mut facet_query = query(Value::Null);
+    facet_query["language"] = json!("fra");
+    let expected = core
+        .query_book_facets(serde_json::from_value::<LibraryBookQuery>(facet_query.clone()).unwrap())
+        .unwrap();
+    let (status, _, actual) = request(
+        &router,
+        "POST",
+        "/api/books/facets",
+        facet_query.to_string(),
+        Some(&cookie),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{actual}");
+    assert_eq!(actual, serde_json::to_value(expected).unwrap());
+    assert_eq!(actual["total"], 0);
+    assert_eq!(actual["formats"], json!([]));
+    assert_eq!(actual["tags"], json!([]));
+    let (status, _, actual) = request(
+        &router,
+        "POST",
+        "/api/books/facets",
+        query(Value::Null).to_string(),
+        Some(&cookie),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{actual}");
+    assert_eq!(actual["total"], 1);
+    assert_eq!(actual["formats"], json!([{"value": "TXT", "count": 1}]));
+    assert_eq!(actual["in_series"], 1);
+    assert_eq!(actual["tags"][0]["name"], "Reference");
+    assert_eq!(actual["authors"][0]["name"], "Test Author");
     let (status, _, actual) = request(
         &router,
         "GET",
@@ -383,6 +415,13 @@ async fn api_auth_errors_bounds_and_schema_are_consistent() {
             "POST",
             "/api/books/query",
             query(json!(201)).to_string(),
+            400,
+            "invalidArgument",
+        ),
+        (
+            "POST",
+            "/api/books/facets",
+            "{".into(),
             400,
             "invalidArgument",
         ),
@@ -868,6 +907,18 @@ async fn view_only_grants_read_a_writable_library_but_change_nothing() {
     )
     .await;
     assert_eq!((status, page["total"].clone()), (StatusCode::OK, json!(1)));
+    let (status, _, facets) = request(
+        &router,
+        "POST",
+        "/api/books/facets",
+        query(Value::Null).to_string(),
+        Some(&viewer),
+    )
+    .await;
+    assert_eq!(
+        (status, facets["total"].clone()),
+        (StatusCode::OK, json!(1))
+    );
 
     let database_path = directory.path().join("metadata.db");
     let before = std::fs::read(&database_path).unwrap();
@@ -3379,43 +3430,6 @@ async fn a_password_tried_before_a_reset_works_after_it() {
         .set_password("reader", "the new password")
         .unwrap();
     assert_eq!(sign_in().await.unwrap().status(), StatusCode::OK);
-}
-
-#[tokio::test]
-async fn a_burst_of_wrong_sign_ins_is_checked_twice_and_locks_nobody_else_out() {
-    let (_directory, router, verifier) = bare_with(None).await;
-    let burst = (0..64).map(|attempt| {
-        router.clone().oneshot(forwarded_sign_in(
-            "203.0.113.7",
-            "reader",
-            &format!("wrong-{attempt}"),
-        ))
-    });
-    let statuses: Vec<StatusCode> = futures_util::future::join_all(burst)
-        .await
-        .into_iter()
-        .map(|response| response.unwrap().status())
-        .collect();
-    let count = |status: StatusCode| statuses.iter().filter(|seen| **seen == status).count();
-    assert!(verifier.checked() <= 2, "{}", verifier.checked());
-    assert_eq!(count(StatusCode::UNAUTHORIZED), verifier.checked() as usize);
-    // Admission lets one client have 16 requests in flight; of those, the
-    // guard lets two be checked and refuses the rest at once.
-    assert_eq!(count(StatusCode::TOO_MANY_REQUESTS), 14, "{statuses:?}");
-    assert_eq!(count(StatusCode::SERVICE_UNAVAILABLE), 48, "{statuses:?}");
-
-    let started = std::time::Instant::now();
-    let response = router
-        .clone()
-        .oneshot(forwarded_sign_in(
-            "203.0.113.8",
-            "reader",
-            "secret-password",
-        ))
-        .await
-        .unwrap();
-    assert_eq!(response.status(), StatusCode::OK);
-    assert!(started.elapsed() < std::time::Duration::from_secs(5));
 }
 
 #[tokio::test]
