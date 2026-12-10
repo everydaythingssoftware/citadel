@@ -2,7 +2,8 @@
    and Music title a page; the find row under it. The name folds into the
    toolbar once the page scrolls. ---- */
 
-.mac {
+.mac,
+.windows {
 	position: relative;
 	z-index: 1;
 	display: flex;
@@ -13,7 +14,8 @@
 }
 
 /* Books scroll under the folded header: a shadow lifts it off them. */
-.mac[data-collapsed] {
+.mac[data-collapsed],
+.windows[data-collapsed] {
 	background: var(--ctd-content-bg);
 	box-shadow:
 		0 0.5px 0 oklch(from var(--ctd-ink) l c h / 0.1),
@@ -29,7 +31,8 @@
 		opacity 160ms ease-out;
 }
 
-.mac[data-collapsed] .titleFold {
+.mac[data-collapsed] .titleFold,
+.windows[data-collapsed] .titleFold {
 	grid-template-rows: 0fr;
 	opacity: 0;
 }
@@ -144,7 +147,8 @@
 	padding-top: 18px;
 }
 
-.mac[data-collapsed] .findRow {
+.mac[data-collapsed] .findRow,
+.windows[data-collapsed] .findRow {
 	padding-top: 4px;
 }
 
@@ -202,80 +206,11 @@
 	}
 }
 
-/* ---- Windows: the page header is the path, as in Settings, with the
-   find row under it. ---- */
-
-.windows {
-	display: flex;
-	flex-direction: column;
-	flex: none;
-	padding: 20px var(--ctd-content-inset, 32px) 12px;
-}
-
-.windowsTop {
-	display: flex;
-	align-items: center;
-	gap: 16px;
-	min-width: 0;
-}
-
-.crumbs {
-	display: flex;
-	align-items: baseline;
-	gap: 10px;
-	flex: 1 1 auto;
-	min-width: 0;
-	font-family: var(--ctd-font-display, var(--ctd-font-ui));
-	font-size: var(--ctd-text-large-title);
-	line-height: var(--ctd-leading-large-title);
-	font-weight: 600;
-}
-
-.crumb {
-	color: oklch(from var(--ctd-ink) l c h / 0.6);
-	text-decoration: none;
-	white-space: nowrap;
-	cursor: default;
-}
-
-.crumb:hover {
-	color: var(--ctd-ink);
-}
-
-.crumb:focus-visible {
-	outline: 2px solid var(--ctd-focus-ring);
-	outline-offset: 2px;
-	border-radius: 4px;
-}
-
-.crumbSeparator {
-	color: oklch(from var(--ctd-ink) l c h / 0.6);
-	font-weight: 400;
-}
-
-.windowsTitle {
-	margin: 0;
-	font: inherit;
-	color: var(--ctd-ink);
-	min-width: 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
-
-.windowsSubtitle {
-	margin: 2px 0 0;
-	font-size: var(--ctd-text-body);
-	line-height: var(--ctd-leading-body);
-	color: var(--ctd-ink-soft);
-}
-
-.windows .findRow {
-	padding-top: 16px;
-}
+/* ---- Windows: the same header; only its controls take Windows' shape
+   (Explorer's search box, command-bar buttons). ---- */
 
 .windows .find {
-	flex-basis: 280px;
+	flex-basis: 260px;
 }
 
 /* Command bar buttons: flat until hovered, a glyph then the label. */

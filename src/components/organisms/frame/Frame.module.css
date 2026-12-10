@@ -206,3 +206,10 @@
 		display: none;
 	}
 }
+
+/* A page's own commands (Edit Book's Undo and Save). */
+.toolbarActions {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}

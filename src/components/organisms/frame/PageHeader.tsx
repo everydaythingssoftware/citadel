@@ -28,18 +28,13 @@ export interface PageHeaderProps {
 
 /**
  * The page's name, where it sits, and its find row: the find field, the
- * filters, and Sort. The Mac sets the name large in the serif with where it
- * sits above it, and folds it into the toolbar on scroll; Windows names the
- * page by its path, as Settings does.
+ * filters, and Sort. The name is set large in the serif with where it sits
+ * above it, on both platforms; on the Mac it folds into the toolbar on
+ * scroll. Only the controls take each platform's shape.
  */
-export const PageHeader = (props: PageHeaderProps) => {
-	const { frame } = useFrameSlots();
-	return frame === FRAME.windows ? (
-		<WindowsPageHeader {...props} />
-	) : (
-		<MacPageHeader {...props} />
-	);
-};
+export const PageHeader = (props: PageHeaderProps) => (
+	<SharedPageHeader {...props} />
+);
 
 const ParentChevron = () => (
 	<svg
@@ -60,7 +55,7 @@ const ParentChevron = () => (
 	</svg>
 );
 
-const MacPageHeader = ({
+const SharedPageHeader = ({
 	subtitle,
 	filter,
 	chips,
@@ -68,7 +63,7 @@ const MacPageHeader = ({
 	quiet = false,
 }: PageHeaderProps) => {
 	const { title, parent } = usePageHeading();
-	const { toolbarTitle } = useFrameSlots();
+	const { frame, toolbarTitle } = useFrameSlots();
 	const headerRef = useRef<HTMLElement>(null);
 	const headerState = useHeaderCollapse(headerRef);
 	useToolbarLift(headerState);
@@ -76,7 +71,7 @@ const MacPageHeader = ({
 	return (
 		<header
 			ref={headerRef}
-			className={styles.mac}
+			className={frame === FRAME.windows ? styles.windows : styles.mac}
 			data-collapsed={folded || undefined}
 			data-quiet={quiet || undefined}
 		>
@@ -106,46 +101,9 @@ const MacPageHeader = ({
 				</div>
 			</div>
 			<FindRow
-				placeholder={`Find in ${title}`}
-				filter={filter}
-				chips={chips}
-				controls={controls}
-			/>
-		</header>
-	);
-};
-
-const WindowsPageHeader = ({
-	subtitle,
-	filter,
-	chips,
-	controls,
-}: PageHeaderProps) => {
-	const { title, parent } = usePageHeading();
-	return (
-		<header className={styles.windows}>
-			<div className={styles.windowsTop}>
-				<nav aria-label="Breadcrumb" className={styles.crumbs}>
-					{parent.isSome && (
-						<>
-							<Link to={parent.value.path} className={styles.crumb}>
-								{parent.value.label}
-							</Link>
-							<span className={styles.crumbSeparator} aria-hidden="true">
-								›
-							</span>
-						</>
-					)}
-					<h1 className={styles.windowsTitle} aria-current="page">
-						{title}
-					</h1>
-				</nav>
-			</div>
-			{subtitle !== undefined && (
-				<div className={styles.windowsSubtitle}>{subtitle}</div>
-			)}
-			<FindRow
-				placeholder={`Search ${title}`}
+				placeholder={
+					frame === FRAME.windows ? `Search ${title}` : `Find in ${title}`
+				}
 				filter={filter}
 				chips={chips}
 				controls={controls}

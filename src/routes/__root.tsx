@@ -113,9 +113,12 @@ const Root = () => {
 	const history = useHistoryButtons();
 	const search = useLibrarySearch();
 	const [toolbarTitle, setToolbarTitle] = useState<HTMLElement | null>(null);
+	const [toolbarActions, setToolbarActions] = useState<HTMLElement | null>(
+		null,
+	);
 	const frameSlots = useMemo(
-		() => ({ frame, toolbarTitle, search }),
-		[frame, toolbarTitle, search],
+		() => ({ frame, toolbarTitle, toolbarActions, search }),
+		[frame, toolbarTitle, toolbarActions, search],
 	);
 
 	// The desktop settings window loads /settings in its own webview; it
@@ -173,6 +176,7 @@ const Root = () => {
 							}
 							history={history}
 							toolbarTitleRef={setToolbarTitle}
+							toolbarActionsRef={setToolbarActions}
 						/>
 					)}
 				</header>

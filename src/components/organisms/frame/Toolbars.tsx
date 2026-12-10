@@ -50,6 +50,8 @@ interface MacToolbarProps {
 	history: HistoryButtons;
 	/** Receives the element pages put their compact title into. */
 	toolbarTitleRef: (element: HTMLElement | null) => void;
+	/** Receives the element pages put their own commands into. */
+	toolbarActionsRef: (element: HTMLElement | null) => void;
 }
 
 /**
@@ -61,6 +63,7 @@ export const MacToolbar = ({
 	sidebarToggles,
 	history,
 	toolbarTitleRef,
+	toolbarActionsRef,
 }: MacToolbarProps) => (
 	<>
 		<div className={styles.toolbarLeading} data-tauri-drag-region>
@@ -97,6 +100,7 @@ export const MacToolbar = ({
 			<UploadToolbarStatus />
 		</div>
 		<div className={styles.toolbarTrailing} data-tauri-drag-region>
+			<div ref={toolbarActionsRef} className={styles.toolbarActions} />
 			{/* A phone has no sidebar on screen, so Add Book stays here. */}
 			<AddBookButton className={`${styles.macItem} ${styles.phoneOnly}`} />
 		</div>

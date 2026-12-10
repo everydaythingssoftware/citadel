@@ -1,7 +1,14 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import type { LibraryBook } from "@/bindings";
 import clsx from "clsx";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+	type RefObject,
+	useCallback,
+	useEffect,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 import { FluentArrowSort } from "@/components/icons/FluentGlyphs";
 import { FilterPopover } from "@/components/organisms/FilterPopover";
 import { useFrameSlots } from "@/components/organisms/frame/FrameContext";
@@ -98,6 +105,7 @@ import {
 import { createSmartShelf, updateSmartShelf } from "@/stores/settings/actions";
 import { useSettings } from "@/stores/settings/store";
 import { BookGrid, type BookGridHandle } from "../molecules/BookGrid";
+import { useLibraryContentEdge } from "@/lib/hooks/use-content-inset";
 import { EmptyLibrary, EmptyState } from "../molecules/EmptyState";
 import { SeriesShelves } from "../molecules/SeriesShelves";
 import { BookDetailsDrawer } from "../organisms/BookDrawer";
@@ -625,6 +633,9 @@ export const Books = ({
 					)}
 				</div>
 			)}
+			{/* With no grid to set it, the page keeps the grid's content edge,
+			    so the header doesn't jump when nothing matches. */}
+			{!showGrid && <ContentEdge regionRef={gridContainerRef} />}
 			<div className={styles.footer}>
 				<span className={styles.footerText} aria-live="polite">
 					{bookCountStatus({
@@ -705,6 +716,15 @@ const ShelfActions = ({ openShelf, shown }: ShelfActionsProps) => {
 };
 
 /** "Delete 2 books?" and, when files stayed behind, what to do about them. */
+const ContentEdge = ({
+	regionRef,
+}: {
+	regionRef: RefObject<HTMLElement | null>;
+}) => {
+	useLibraryContentEdge(regionRef);
+	return null;
+};
+
 /** "by Ursula K. Le Guin" under a series' name, each author a link. */
 const SeriesByline = ({ books }: { books: LibraryBook[] }) => {
 	const authors = seriesAuthors(books).slice(0, 2);
