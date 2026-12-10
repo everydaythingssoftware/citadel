@@ -144,7 +144,9 @@ export const makeStoryBooks = (count: number, local: boolean): LibraryBook[] =>
 				index % 3 === 0 ? (SERIES[(index / 3) % SERIES.length] ?? null) : null,
 			// Each series numbered 1, 2, 4, …: its third book is missing.
 			series_index: index % 3 === 0 ? seriesPosition(index) : null,
-			language_list: ["eng"],
+			language_list: [
+				index % 7 === 2 ? "fra" : index % 11 === 5 ? "deu" : "eng",
+			],
 			added_at: "2026-11-10T10:00:00Z",
 		};
 	});
@@ -189,11 +191,67 @@ export const storyLists = (
 };
 
 /** An in-memory library: pages, search, finished flags and deletes all work. */
+type StoryDimension = "read" | "sequence" | "language" | "format" | "tag";
+
+const storyFormats = (book: LibraryBook): string[] =>
+	book.file_list.map((file) => {
+		const path = "Local" in file ? file.Local.path : file.Remote.url;
+		return path.slice(path.lastIndexOf(".") + 1).toUpperCase();
+	});
+
+/** The story library's filter, as libcalibre's; `skip` leaves one off. */
+const storyMatches = (
+	book: LibraryBook,
+	query: LibraryBookQuery,
+	skip?: StoryDimension,
+): boolean => {
+	const allLists = storyListsCache;
+	const seriesName = allLists?.series.find(
+		(series) => series.id === query.series_id,
+	)?.name;
+	const tagName = allLists?.tags.find((tag) => tag.id === query.tag_id)?.name;
+	const text = query.text?.toLowerCase() ?? "";
+	const inSeries = book.series !== null;
+	return (
+		(skip === "read" ||
+			((!query.hide_read || !book.is_read) &&
+				(query.read_state !== "Read" || book.is_read) &&
+				(query.read_state !== "Unread" || !book.is_read))) &&
+		(query.author_id === null ||
+			book.author_list.some((author) => author.id === query.author_id)) &&
+		(query.series_id === null || book.series === seriesName) &&
+		(skip === "tag" ||
+			query.tag_id === null ||
+			(tagName !== undefined && book.tag_list.includes(tagName))) &&
+		(skip === "language" ||
+			!query.language ||
+			book.language_list.includes(query.language)) &&
+		(skip === "format" ||
+			!query.format ||
+			storyFormats(book).includes(query.format.toUpperCase())) &&
+		(skip === "sequence" ||
+			!query.sequence ||
+			(query.sequence === "Standalone"
+				? !inSeries
+				: query.sequence === "InSeries"
+					? inSeries
+					: inSeries && (book.series_index ?? 0) <= 1)) &&
+		(text === "" ||
+			book.title.toLowerCase().includes(text) ||
+			book.author_list.some((author) =>
+				author.name.toLowerCase().includes(text),
+			))
+	);
+};
+
+let storyListsCache: ReturnType<typeof storyLists> | null = null;
+
 export const fakeStoryLibrary = (
 	books: LibraryBook[],
 	{ readOnly = false }: { readOnly?: boolean } = {},
 ): Library => {
 	let shelf = [...books];
+	storyListsCache = storyLists(books);
 	const library: Partial<Library> = {
 		readOnly,
 		bookDeletion: readOnly ? BookDeletion.permanent : BookDeletion.trash,
@@ -202,26 +260,7 @@ export const fakeStoryLibrary = (
 			list: async () => ({ uploads: [] }),
 		} as Partial<LocalBookImports> as LocalBookImports,
 		queryBooks: async (query: LibraryBookQuery) => {
-			const lists = storyLists(books);
-			const seriesName = lists.series.find(
-				(series) => series.id === query.series_id,
-			)?.name;
-			const tagName = lists.tags.find((tag) => tag.id === query.tag_id)?.name;
-			const text = query.text?.toLowerCase() ?? "";
-			const matching = shelf.filter(
-				(book) =>
-					(!query.hide_read || !book.is_read) &&
-					(query.author_id === null ||
-						book.author_list.some((author) => author.id === query.author_id)) &&
-					(query.series_id === null || book.series === seriesName) &&
-					(query.tag_id === null ||
-						(tagName !== undefined && book.tag_list.includes(tagName))) &&
-					(text === "" ||
-						book.title.toLowerCase().includes(text) ||
-						book.author_list.some((author) =>
-							author.name.toLowerCase().includes(text),
-						)),
-			);
+			const matching = shelf.filter((book) => storyMatches(book, query));
 			const offset = query.offset ?? 0;
 			const items =
 				query.limit === null
@@ -229,6 +268,41 @@ export const fakeStoryLibrary = (
 					: matching.slice(offset, offset + query.limit);
 			await new Promise((resolve) => setTimeout(resolve, 30));
 			return { items, total: matching.length };
+		},
+		queryBookFacets: async (query: LibraryBookQuery) => {
+			const without = (dimension: StoryDimension) =>
+				shelf.filter((book) => storyMatches(book, query, dimension));
+			const count = (values: string[]) =>
+				[...countBy(values)]
+					.map(([value, n]) => ({ value, count: n }))
+					.sort((x, y) => y.count - x.count);
+			const readSet = without("read");
+			const sequenceSet = without("sequence");
+			const tagSet = without("tag");
+			const lists = storyLists(books);
+			return {
+				total: shelf.filter((book) => storyMatches(book, query)).length,
+				has_read_column: true,
+				read: readSet.filter((book) => book.is_read).length,
+				unread: readSet.filter((book) => !book.is_read).length,
+				first_in_series: sequenceSet.filter(
+					(book) => book.series !== null && (book.series_index ?? 0) <= 1,
+				).length,
+				in_series: sequenceSet.filter((book) => book.series !== null).length,
+				standalone: sequenceSet.filter((book) => book.series === null).length,
+				languages: count(
+					without("language").flatMap((book) => book.language_list),
+				),
+				formats: count(without("format").flatMap(storyFormats)),
+				tags: count(tagSet.flatMap((book) => book.tag_list))
+					.slice(0, 8)
+					.map(({ value, count: n }) => ({
+						id: lists.tags.find((tag) => tag.name === value)?.id ?? 0,
+						name: value,
+						count: n,
+					})),
+				authors: [],
+			};
 		},
 		ensureCoverThumbnails: async () => [],
 		listCoverThumbnails: async () => [],

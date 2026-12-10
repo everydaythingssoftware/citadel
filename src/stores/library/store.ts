@@ -10,6 +10,7 @@ import type {
 	DeleteBooksOutcome,
 	LibraryAuthor,
 	LibraryBook,
+	LibraryBookFacets,
 	LibraryPublisher,
 	LibrarySeries,
 	LibraryTag,
@@ -67,6 +68,11 @@ interface LibraryActions {
 	loadTags: () => Promise<void>;
 	/** Loads publishers with book counts. Lazy: only the Publishers page needs them. */
 	loadPublishers: () => Promise<void>;
+	/**
+	 * How many books each filter would leave, for a filter combination:
+	 * each dimension counted as if its own filter were off.
+	 */
+	queryBookFacets: (filter: BookGridFilter) => Promise<LibraryBookFacets>;
 	initialize: (connection: string | Options) => Promise<void>;
 	reset: () => void;
 
@@ -557,6 +563,11 @@ export const useLibraryStore = create<LibraryStoreState>((set, get) => {
 					set({ tags: [], tagsLoading: false });
 				}
 			},
+
+			queryBookFacets: (filter) =>
+				withActiveLibrary((library) =>
+					library.queryBookFacets(toBookQuery(filter, 0)),
+				),
 
 			loadPublishers: async () => {
 				const { library } = get();

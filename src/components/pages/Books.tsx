@@ -1,30 +1,19 @@
 import { useNavigate } from "@tanstack/react-router";
 import clsx from "clsx";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { FluentArrowSort, FluentFilter } from "@/components/icons/FluentGlyphs";
+import { FluentArrowSort } from "@/components/icons/FluentGlyphs";
+import { FilterPopover } from "@/components/organisms/FilterPopover";
+import { useFrameSlots } from "@/components/organisms/frame/FrameContext";
 import { PageHeader } from "@/components/organisms/frame/PageHeader";
 import {
 	AlertDialog,
 	Button,
+	Chip,
 	ContextMenu,
-	type ContextMenuEntry,
 	PullDownButton,
 	Sheet,
 	TextInput,
 } from "@/components/ui";
-import { tidyEntries } from "@/lib/context-menu";
-import { FRAME } from "@/lib/platform/frame";
-import {
-	macSortMenu,
-	SERIES_ORDER,
-	type SeriesOrder,
-	type SortSelection,
-	sortButtonValue,
-	sortDescription,
-	windowsSortMenu,
-} from "@/lib/sort-menu";
-import { useFrameSlots } from "@/components/organisms/frame/FrameContext";
-import { goTo, withoutFilter } from "@/lib/navigation/location";
 import { bookCountStatus } from "@/lib/book-count";
 import {
 	BOOK_PAGE_SIZE,
@@ -32,12 +21,21 @@ import {
 	serializeBookFilter,
 	shownBookItems,
 } from "@/lib/book-page-cache";
+import {
+	type ActiveFilters,
+	type FilterToggle,
+	filterSections,
+	filtersOn,
+	findRowChips,
+} from "@/lib/filter-chips";
+import { useBookFacets } from "@/lib/hooks/use-book-facets";
 import { useBookGridInteraction } from "@/lib/hooks/use-book-grid-interaction";
 import {
 	useBookDetails,
 	useBookSelection,
 	useBookSelectionSync,
 } from "@/lib/hooks/use-book-selection";
+import { PHONE_QUERY, useMediaQuery } from "@/lib/hooks/use-breakpoint";
 import { useDebouncedValue } from "@/lib/hooks/use-debounced-value";
 import { useDeleteBooksDialog } from "@/lib/hooks/use-delete-books-dialog";
 import { useEntryScroll } from "@/lib/hooks/use-entry-scroll";
@@ -45,8 +43,17 @@ import { HEADER_SCROLLER } from "@/lib/hooks/use-header-collapse";
 import { useLibraryKeymap } from "@/lib/hooks/use-library-keymap";
 import { useLibrarySelection } from "@/lib/hooks/use-library-selection";
 import { useOnLibraryFlip } from "@/lib/hooks/use-on-library-flip";
+import { type OpenShelf, useOpenShelf } from "@/lib/hooks/use-open-shelf";
 import { useShownEntryKey } from "@/lib/hooks/use-shown-entry-key";
 import { SCROLL_REGION, scrollRegionAttributes } from "@/lib/navigation";
+import { goTo, withoutFilter } from "@/lib/navigation/location";
+import { none, type Option, some } from "@/lib/option";
+import { FRAME } from "@/lib/platform/frame";
+import {
+	type SeriesShelf,
+	seriesShelves,
+	slotsWithGaps,
+} from "@/lib/series-shelves";
 import {
 	type BookRouteFilters,
 	deepLinkClearsQuery,
@@ -57,15 +64,16 @@ import {
 	shelfMatchesRoute,
 	shelfRouteFilters,
 } from "@/lib/shelves";
-import { type OpenShelf, useOpenShelf } from "@/lib/hooks/use-open-shelf";
-import { none, type Option, some } from "@/lib/option";
 import {
-	type SeriesShelf,
-	seriesShelves,
-	slotsWithGaps,
-} from "@/lib/series-shelves";
+	macSortMenu,
+	SERIES_ORDER,
+	type SeriesOrder,
+	type SortSelection,
+	sortButtonValue,
+	sortDescription,
+	windowsSortMenu,
+} from "@/lib/sort-menu";
 import { closeBookDetails } from "@/stores/book-selection/store";
-import { librarySearchInput } from "@/stores/library-view/search";
 import {
 	useBookCache,
 	useLibraryActions,
@@ -76,8 +84,10 @@ import {
 	useStaleBookSnapshot,
 	useTags,
 } from "@/stores/library/store";
+import { librarySearchInput } from "@/stores/library-view/search";
 import {
 	type LibraryBookSortOrderKey,
+	NO_VIEW_FILTERS,
 	useLibraryView,
 } from "@/stores/library-view/store";
 import {
@@ -87,8 +97,8 @@ import {
 import { createSmartShelf, updateSmartShelf } from "@/stores/settings/actions";
 import { useSettings } from "@/stores/settings/store";
 import { BookGrid, type BookGridHandle } from "../molecules/BookGrid";
-import { SeriesShelves } from "../molecules/SeriesShelves";
 import { EmptyLibrary, EmptyState } from "../molecules/EmptyState";
+import { SeriesShelves } from "../molecules/SeriesShelves";
 import { BookDetailsDrawer } from "../organisms/BookDrawer";
 import styles from "./Books.module.css";
 
@@ -122,6 +132,11 @@ export const Books = ({
 	const setQuery = useLibraryView((s) => s.setQuery);
 	const setSortOrder = useLibraryView((s) => s.setSortOrder);
 	const setHideRead = useLibraryView((s) => s.setHideRead);
+	const language = useLibraryView((s) => s.language);
+	const format = useLibraryView((s) => s.format);
+	const sequence = useLibraryView((s) => s.sequence);
+	const readState = useLibraryView((s) => s.readState);
+	const setFilters = useLibraryView((s) => s.setFilters);
 	const resetToAllBooks = useLibraryView((s) => s.resetToAllBooks);
 	const authorSeriesOrder = useLibraryView((s) => s.authorSeriesOrder);
 	const setAuthorSeriesOrder = useLibraryView((s) => s.setAuthorSeriesOrder);
@@ -182,10 +197,18 @@ export const Books = ({
 			tagId: tag_id ?? null,
 			publisherId: publisher_id ?? null,
 			hideRead,
+			language,
+			format,
+			sequence,
+			readState,
 			sortOrder,
 			bySeries,
 		}),
 		[
+			language,
+			format,
+			sequence,
+			readState,
 			bySeries,
 			debouncedQuery,
 			author_id,
@@ -406,67 +429,100 @@ export const Books = ({
 			onSort,
 		);
 
-	const filterMenu = (): ContextMenuEntry[] =>
-		tidyEntries([
-			{
-				id: "unread",
-				label: "Unread Only",
-				checked: hideRead,
-				onSelect: () => setHideRead(!hideRead),
-			},
-			{ type: "separator", id: "tags-start" },
-			{ type: "header", id: "tags-header", label: "Tags" },
-			...[...(tags ?? [])]
-				.sort((a, b) => b.book_count - a.book_count)
-				.slice(0, 8)
-				.map((tag) => ({
-					id: `tag-${tag.id}`,
-					label: tag.name,
-					checked: tag.id === tag_id,
-					onSelect: () =>
-						void navigate({
-							to: "/",
-							search:
-								tag.id === tag_id
-									? withoutFilter(routeFilters, "tag")
-									: goTo(routeFilters, {
-											kind: "filter",
-											filter: "tag",
-											id: tag.id,
-										}),
-						}),
-				})),
-		]);
+	const facets = useBookFacets(filter);
+	const phone = useMediaQuery(PHONE_QUERY);
+	const active: ActiveFilters = {
+		hideRead,
+		readState,
+		sequence,
+		language,
+		format,
+		tagId: tag_id ?? null,
+	};
+	const onToggleFilter = (toggle: FilterToggle) => {
+		switch (toggle.kind) {
+			case "unread":
+				setHideRead(!hideRead);
+				return;
+			case "read":
+				setFilters({ readState: readState === "Read" ? null : "Read" });
+				return;
+			case "sequence":
+				setFilters({
+					sequence: sequence === toggle.value ? null : toggle.value,
+				});
+				return;
+			case "language":
+				setFilters({
+					language: language === toggle.value ? null : toggle.value,
+				});
+				return;
+			case "format":
+				setFilters({ format: format === toggle.value ? null : toggle.value });
+				return;
+			case "tag":
+				void navigate({
+					to: "/",
+					search:
+						toggle.id === tag_id
+							? withoutFilter(routeFilters, "tag")
+							: goTo(routeFilters, {
+									kind: "filter",
+									filter: "tag",
+									id: toggle.id,
+								}),
+				});
+		}
+	};
+	const onClearFilters = () => {
+		setHideRead(false);
+		setFilters(NO_VIEW_FILTERS);
+		if (tag_id !== undefined || publisher_id !== undefined)
+			void navigate({
+				to: "/",
+				search: withoutFilter(withoutFilter(routeFilters, "tag"), "publisher"),
+			});
+	};
 
 	return (
 		<div className={styles.page} data-owns-scroll>
 			<PageHeader
 				filter={
-					<PullDownButton
-						label="Filter"
-						icon={<FluentFilter />}
-						menuLabel="Filter"
-						active={hideRead}
-						onOpen={() => {
-							if (tags === null) void actions.loadTags();
-						}}
-						items={() => filterMenu()}
+					<FilterPopover
+						sections={filterSections(facets, active)}
+						on={filtersOn(active) + (publisher_id === undefined ? 0 : 1)}
+						total={facets?.total ?? null}
+						onToggle={onToggleFilter}
+						onClear={onClearFilters}
+						phone={phone}
 					/>
 				}
+				chips={findRowChips(facets, active).map((option) => (
+					<Chip
+						key={option.key}
+						label={option.label}
+						pressed={option.on}
+						count={option.count ?? undefined}
+						onToggle={() => onToggleFilter(option.toggle)}
+					/>
+				))}
 				controls={
 					<>
 						<ShelfActions
 							openShelf={openShelf}
 							canSave={
 								query.trim().length > 0 ||
-								hideRead ||
-								tag_id !== undefined ||
+								filtersOn(active) > 0 ||
 								publisher_id !== undefined
 							}
 							shown={{
 								query,
 								sortOrder,
 								hideRead,
+								language,
+								format,
+								sequence,
+								readState,
 								route: routeFilters,
 							}}
 						/>
@@ -630,6 +686,10 @@ const ShelfActions = ({ openShelf, canSave, shown }: ShelfActionsProps) => {
 							query: shown.query,
 							sortOrder: shown.sortOrder,
 							hideRead: shown.hideRead,
+							language: shown.language ?? null,
+							format: shown.format ?? null,
+							sequence: shown.sequence ?? null,
+							readState: shown.readState ?? null,
 							...routeFiltersToShelf(shown.route, libraryId),
 						})
 					}
@@ -727,10 +787,16 @@ const SaveAsShelfSheet = ({
 		}
 
 		try {
+			const { language, format, sequence, readState } =
+				useLibraryView.getState();
 			const shelf = await createSmartShelf(trimmed, {
 				query,
 				sortOrder,
 				hideRead,
+				language,
+				format,
+				sequence,
+				readState,
 				...routeFiltersToShelf(routeFilters, libraryId),
 			});
 			applyShelf(shelf);

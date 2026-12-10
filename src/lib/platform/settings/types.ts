@@ -1,4 +1,4 @@
-import type { MetadataProvider } from "@/bindings";
+import type { BookSequence, MetadataProvider, ReadState } from "@/bindings";
 
 // Owned here (not in the library-view store) so the platform settings layer
 // never depends on the stores layer; the store re-exports it.
@@ -20,6 +20,11 @@ export interface SmartShelfFilter {
 	query: string;
 	sortOrder: LibraryBookSortOrderKey;
 	hideRead: boolean;
+	/** Optional so shelves saved before these filters existed stay valid. */
+	language?: string | null;
+	format?: string | null;
+	sequence?: BookSequence | null;
+	readState?: ReadState | null;
 	/**
 	 * Author, series, tag or publisher the shelf was saved from (library ids).
 	 * Optional so shelves saved before these existed stay valid and unfiltered.

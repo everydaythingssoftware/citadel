@@ -161,23 +161,25 @@
 	margin-left: auto;
 }
 
-/* Phones: the field takes the row; the chips get a row of their own. */
+/* Phones: the field and Sort share the first row; Filter and the chips
+   scroll sideways on a row of their own, edge to edge. */
 @media (max-width: 36em) {
 	.findRow {
 		flex-wrap: wrap;
+		row-gap: 10px;
 	}
 
 	.find {
-		flex: 1 1 100%;
-		order: -2;
+		flex: 1 1 0;
+		min-width: 0;
 	}
 
-	.controls {
-		order: -1;
+	.controls > :not(:last-child) {
 		display: none;
 	}
 
 	.chips {
+		order: 1;
 		flex-basis: 100%;
 		margin-inline: calc(-1 * var(--ctd-content-inset, 16px));
 		padding-inline: var(--ctd-content-inset, 16px);

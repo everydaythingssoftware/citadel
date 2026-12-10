@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import type { BookSequence, ReadState } from "@/bindings";
 import type {
 	LibraryBookSortOrderKey,
 	SmartShelf,
@@ -17,7 +18,25 @@ export const LibraryBookSortOrder = {
 
 export type { LibraryBookSortOrderKey };
 
-export interface LibraryViewState {
+/** Filters set from the find row's chips and the Filter popover. */
+export interface ViewFilters {
+	/** A Calibre language code, e.g. `fra`. */
+	language: string | null;
+	/** A file format, e.g. `EPUB`. */
+	format: string | null;
+	sequence: BookSequence | null;
+	/** Read only; Unread is `hideRead`, which shelves and the menu share. */
+	readState: ReadState | null;
+}
+
+export const NO_VIEW_FILTERS: ViewFilters = {
+	language: null,
+	format: null,
+	sequence: null,
+	readState: null,
+};
+
+export interface LibraryViewState extends ViewFilters {
 	query: string;
 	sortOrder: LibraryBookSortOrderKey;
 	hideRead: boolean;
@@ -29,21 +48,32 @@ export interface LibraryViewState {
 	setQuery: (query: string) => void;
 	setSortOrder: (sortOrder: LibraryBookSortOrderKey) => void;
 	setHideRead: (hideRead: boolean) => void;
+	setFilters: (filters: Partial<ViewFilters>) => void;
 	applyShelf: (shelf: SmartShelf) => void;
 	detachShelf: () => void;
 	resetToAllBooks: () => void;
 	clearMissingActiveShelf: (existingShelfIds: string[]) => void;
 }
 
+const stringOrNull = (value: unknown): string | null =>
+	typeof value === "string" ? value : null;
+
+const SEQUENCES: readonly BookSequence[] = [
+	"FirstInSeries",
+	"InSeries",
+	"Standalone",
+];
+
 const loadInitial = (): Pick<
 	LibraryViewState,
-	"query" | "sortOrder" | "hideRead" | "activeShelfId"
+	"query" | "sortOrder" | "hideRead" | "activeShelfId" | keyof ViewFilters
 > => {
 	const defaults = {
 		query: "",
 		sortOrder: "authorAz" as LibraryBookSortOrderKey,
 		hideRead: false,
 		activeShelfId: null as string | null,
+		...NO_VIEW_FILTERS,
 	};
 
 	try {
@@ -51,12 +81,21 @@ const loadInitial = (): Pick<
 		if (!stored) return defaults;
 		// Older builds also persisted a `view` ("covers" | "list") key here;
 		// unknown keys are ignored and dropped on the next persist().
-		const parsed = JSON.parse(stored) as Partial<typeof defaults>;
+		const parsed = JSON.parse(stored) as Partial<
+			Record<keyof typeof defaults, unknown>
+		>;
 		return {
+			language: stringOrNull(parsed.language),
+			format: stringOrNull(parsed.format),
+			sequence: SEQUENCES.includes(parsed.sequence as BookSequence)
+				? (parsed.sequence as BookSequence)
+				: null,
+			readState: parsed.readState === "Read" ? "Read" : null,
 			query: typeof parsed.query === "string" ? parsed.query : defaults.query,
 			sortOrder:
-				parsed.sortOrder && parsed.sortOrder in LibraryBookSortOrder
-					? parsed.sortOrder
+				typeof parsed.sortOrder === "string" &&
+				parsed.sortOrder in LibraryBookSortOrder
+					? (parsed.sortOrder as LibraryBookSortOrderKey)
 					: defaults.sortOrder,
 			hideRead:
 				typeof parsed.hideRead === "boolean"
@@ -81,6 +120,10 @@ const persist = (state: LibraryViewState) => {
 			sortOrder: state.sortOrder,
 			hideRead: state.hideRead,
 			activeShelfId: state.activeShelfId,
+			language: state.language,
+			format: state.format,
+			sequence: state.sequence,
+			readState: state.readState,
 		}),
 	);
 };
@@ -101,7 +144,14 @@ export const useLibraryView = create<LibraryViewState>((set, get) => ({
 		persist(get());
 	},
 	setHideRead: (hideRead) => {
-		set({ hideRead });
+		set({ hideRead, ...(hideRead && { readState: null }) });
+		persist(get());
+	},
+	setFilters: (filters) => {
+		set({
+			...filters,
+			...(filters.readState === "Read" && { hideRead: false }),
+		});
 		persist(get());
 	},
 	// Selecting a shelf applies its filter here and navigates to "/". Shelf
@@ -112,6 +162,10 @@ export const useLibraryView = create<LibraryViewState>((set, get) => ({
 			query: shelf.filter.query,
 			sortOrder: shelf.filter.sortOrder,
 			hideRead: shelf.filter.hideRead,
+			language: shelf.filter.language ?? null,
+			format: shelf.filter.format ?? null,
+			sequence: shelf.filter.sequence ?? null,
+			readState: shelf.filter.readState ?? null,
 			activeShelfId: shelf.id,
 		});
 		persist(get());
@@ -124,7 +178,12 @@ export const useLibraryView = create<LibraryViewState>((set, get) => ({
 		persist(get());
 	},
 	resetToAllBooks: () => {
-		set({ query: "", hideRead: false, activeShelfId: null });
+		set({
+			query: "",
+			hideRead: false,
+			activeShelfId: null,
+			...NO_VIEW_FILTERS,
+		});
 		persist(get());
 	},
 	// activeShelfId persists in localStorage while shelves live in settings.json;

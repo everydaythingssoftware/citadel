@@ -110,6 +110,10 @@ export interface ShownView {
 	query: string;
 	sortOrder: SmartShelfFilter["sortOrder"];
 	hideRead: boolean;
+	language?: string | null;
+	format?: string | null;
+	sequence?: SmartShelfFilter["sequence"];
+	readState?: SmartShelfFilter["readState"];
 	route: BookRouteFilters;
 }
 
@@ -121,4 +125,8 @@ export const shelfEdited = (
 	filter.query !== shown.query ||
 	filter.sortOrder !== shown.sortOrder ||
 	filter.hideRead !== shown.hideRead ||
+	(filter.language ?? null) !== (shown.language ?? null) ||
+	(filter.format ?? null) !== (shown.format ?? null) ||
+	(filter.sequence ?? null) !== (shown.sequence ?? null) ||
+	(filter.readState ?? null) !== (shown.readState ?? null) ||
 	!shelfMatchesRoute(filter, shown.route);

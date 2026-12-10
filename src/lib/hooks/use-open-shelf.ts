@@ -25,6 +25,10 @@ export const useOpenShelf = (): Option<OpenShelf> => {
 	const query = useLibraryView((s) => s.query);
 	const sortOrder = useLibraryView((s) => s.sortOrder);
 	const hideRead = useLibraryView((s) => s.hideRead);
+	const language = useLibraryView((s) => s.language);
+	const format = useLibraryView((s) => s.format);
+	const sequence = useLibraryView((s) => s.sequence);
+	const readState = useLibraryView((s) => s.readState);
 	const shelves = useSettings((s) => s.smartShelves);
 	return useMemo(() => {
 		if (activeShelfId === null || pathname !== "/") return none();
@@ -34,7 +38,28 @@ export const useOpenShelf = (): Option<OpenShelf> => {
 			return none();
 		return some({
 			shelf,
-			edited: shelfEdited(shelf.filter, { query, sortOrder, hideRead, route }),
+			edited: shelfEdited(shelf.filter, {
+				query,
+				sortOrder,
+				hideRead,
+				language,
+				format,
+				sequence,
+				readState,
+				route,
+			}),
 		});
-	}, [activeShelfId, pathname, search, shelves, query, sortOrder, hideRead]);
+	}, [
+		activeShelfId,
+		pathname,
+		search,
+		shelves,
+		query,
+		sortOrder,
+		hideRead,
+		language,
+		format,
+		sequence,
+		readState,
+	]);
 };
