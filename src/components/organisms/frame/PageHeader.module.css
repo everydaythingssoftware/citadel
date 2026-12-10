@@ -97,9 +97,14 @@
 	font-weight: 400;
 	letter-spacing: -0.01em;
 	color: var(--ctd-ink);
+	/* A long name wraps, balanced, up to two lines; past that it ends in an
+	   ellipsis. The fold measures the block again as it grows. */
+	text-wrap: balance;
 	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
+	display: -webkit-box;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+	line-clamp: 2;
 }
 
 .subtitle {
@@ -296,9 +301,12 @@
 		0 0 0 3px oklch(from var(--ctd-focus-ring) l c h / 0.5);
 }
 
-/* An author page is about the author: the find row steps back. */
-.mac[data-quiet] .find {
-	flex-basis: 200px;
+/* An author page is about the author: the find row steps back. A phone's
+   field keeps the whole row, as everywhere. */
+@media (width > 36em) {
+	.mac[data-quiet] .find {
+		flex-basis: 200px;
+	}
 }
 
 /* Windows: after the app's name in the title bar, at its size, as a

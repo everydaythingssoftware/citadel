@@ -34,9 +34,11 @@ import {
 import {
 	type ActiveFilters,
 	type FilterToggle,
+	activeFilterNames,
 	filterSections,
 	filtersOn,
 	findRowChips,
+	quickLanguage,
 } from "@/lib/filter-chips";
 import { useBookFacets } from "@/lib/hooks/use-book-facets";
 import { useBookGridInteraction } from "@/lib/hooks/use-book-grid-interaction";
@@ -446,15 +448,20 @@ export const Books = ({
 		);
 
 	const facets = useBookFacets(filter);
-	// A series' authors, whatever the filters leave: for its trail and byline.
-	const seriesOnly = useMemo<BookGridFilter | null>(
-		() =>
-			series_id === undefined
-				? null
-				: { ...ALL_BOOKS_FILTER, seriesId: series_id },
-		[series_id],
+	// The place before any filter or search: its quick language chip, and a
+	// series' authors for its trail and byline, hold still while those change.
+	const placeOnly = useMemo<BookGridFilter>(
+		() => ({
+			...ALL_BOOKS_FILTER,
+			authorId: author_id ?? null,
+			seriesId: series_id ?? null,
+		}),
+		[author_id, series_id],
 	);
-	const seriesAuthorFacets = useBookFacets(seriesOnly)?.authors ?? [];
+	const placeFacets = useBookFacets(placeOnly);
+	const placeLanguage = quickLanguage(placeFacets);
+	const seriesAuthorFacets =
+		series_id === undefined ? [] : (placeFacets?.authors ?? []);
 	const soleAuthor =
 		seriesAuthorFacets.length === 1 ? seriesAuthorFacets[0] : undefined;
 	const setViewTags = useViewTags((s) => s.setTags);
@@ -473,10 +480,13 @@ export const Books = ({
 	};
 	const onToggleFilter = (toggle: FilterToggle) => {
 		switch (toggle.kind) {
+			// Unread and Read exclude each other: both on would show nothing.
 			case "unread":
+				if (!hideRead && readState === "Read") setFilters({ readState: null });
 				setHideRead(!hideRead);
 				return;
 			case "read":
+				if (readState !== "Read" && hideRead) setHideRead(false);
 				setFilters({ readState: readState === "Read" ? null : "Read" });
 				return;
 			case "sequence":
@@ -565,7 +575,7 @@ export const Books = ({
 						phone={phone}
 					/>
 				}
-				chips={findRowChips(facets, active)
+				chips={findRowChips(facets, active, placeLanguage)
 					// An author page keeps its find row quiet: filters show once on.
 					.filter((option) => author_id === undefined || option.on)
 					.map((option) => (
@@ -669,22 +679,22 @@ export const Books = ({
 							description="Search looks at titles and authors. Check the spelling, or try fewer words."
 						>
 							<Button variant="default" onClick={() => setQuery("")}>
-								Clear Search
+								Clear search
 							</Button>
 						</EmptyState>
 					) : (
 						<EmptyState
 							title="No books match these filters"
-							description="Every book here is filtered out. Show all books to see the whole library."
+							description={
+								author_id !== undefined || series_id !== undefined
+									? "Every book here is filtered out. Clear the filters to see them all."
+									: "Every book is filtered out. Clear the filters to see the whole library."
+							}
 						>
-							<Button
-								variant="default"
-								onClick={() => {
-									resetToAllBooks();
-									onClearDeepLinkFilter();
-								}}
-							>
-								Show all books
+							{/* Stays where it is: clearing filters shouldn't leave the
+							    author or series too. */}
+							<Button variant="default" onClick={onClearFilters}>
+								Clear filters
 							</Button>
 						</EmptyState>
 					)}
@@ -850,11 +860,20 @@ const SaveAsShelfSheet = ({
 		setError(null);
 	};
 
+	const view = useLibraryView();
+	const filterNames = activeFilterNames({
+		hideRead,
+		readState: view.readState,
+		sequence: view.sequence,
+		language: view.language,
+		format: view.format,
+		tagId: null,
+	});
 	const summary = [
-		...(hasRouteFilters(routeFilters) ? ["this view's filter"] : []),
+		...(hasRouteFilters(routeFilters) ? ["this view's tag or publisher"] : []),
+		...filterNames,
 		query.trim().length > 0 ? `search "${query.trim()}"` : "no search",
 		`sorted by ${sortDescription(sortOrder)}`,
-		hideRead ? "hiding read books" : "showing read books",
 	].join(", ");
 
 	const save = async () => {
@@ -893,10 +912,15 @@ const SaveAsShelfSheet = ({
 				title="Save as shelf"
 				width={420}
 				onCloseAutoFocus={(event) => {
-					// The sheet has no Dialog.Trigger; return focus to the search
-					// field, which holds what the shelf saves.
+					// The sheet has no Dialog.Trigger; focus goes back to the books,
+					// which the shelf now shows. The find field would open its
+					// suggestions over them.
 					event.preventDefault();
-					librarySearchInput.current?.focus();
+					document
+						.querySelector<HTMLElement>(
+							"[data-owns-scroll] [data-collapses-header]",
+						)
+						?.focus();
 				}}
 			>
 				<div className={styles.shelfForm}>

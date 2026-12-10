@@ -18,6 +18,8 @@ export interface ChipProps {
 /**
  * A filter that turns on and off in one click, as a chip in a filter bar:
  * off, it says how many books it would leave; on, it is filled and shows ×.
+ * One that would leave no books can't be turned on: it would only empty the
+ * page.
  */
 export const Chip = ({
 	label,
@@ -33,6 +35,7 @@ export const Chip = ({
 		aria-pressed={pressed}
 		aria-label={accessibleLabel}
 		data-pressed={pressed || undefined}
+		disabled={!pressed && count === 0}
 		onClick={onToggle}
 	>
 		<span className={styles.label}>{label}</span>

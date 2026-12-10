@@ -46,7 +46,8 @@ const unread = (
 ): FilterOption => ({
 	key: "unread",
 	label: "Unread",
-	count: facets?.unread ?? null,
+	// With Read on, the count would be 0, but choosing Unread swaps them.
+	count: active.readState === "Read" ? null : (facets?.unread ?? null),
 	on: active.hideRead,
 	toggle: { kind: "unread" },
 });
@@ -57,7 +58,7 @@ const read = (
 ): FilterOption => ({
 	key: "read",
 	label: "Read",
-	count: facets?.read ?? null,
+	count: active.hideRead ? null : (facets?.read ?? null),
 	on: active.readState === "Read",
 	toggle: { kind: "read" },
 });
@@ -132,9 +133,17 @@ export const filterSections = (
 		},
 		{
 			heading: "Language",
-			options: (facets?.languages ?? []).map(({ value, count }) =>
-				languageOption(active, value, count),
-			),
+			// The language that is on stays offered, even once it leaves no
+			// books and so drops out of the counts: it must be turned off here.
+			options: [
+				...(facets?.languages ?? []),
+				...(active.language !== null &&
+				!(facets?.languages ?? []).some(
+					(entry) => entry.value === active.language,
+				)
+					? [{ value: active.language, count: 0 }]
+					: []),
+			].map(({ value, count }) => languageOption(active, value, count)),
 		},
 	];
 	return sections.filter(
@@ -151,42 +160,55 @@ const worthAChip = (count: number, total: number): boolean =>
 	count >= CHIP_MIN_BOOKS && count >= total * CHIP_MIN_SHARE;
 
 /**
- * The chips beside the find field: every filter that is on, then the quick
- * ones, Unread and the library's second language (its first is most books,
- * so filtering by it leaves nearly everything) when enough books are in it
- * to be a real part of the library, not a stray book or two. Tags show as
- * the route's chips, so they are left out here.
+ * The language that earns a quick chip: the second most common (the first
+ * is most books, so filtering by it leaves nearly everything), when enough
+ * books are in it to be a real part of the place, not a stray book or two.
+ * Pick it from the place's books before any filter, so it holds still while
+ * filters and searches change.
+ */
+export const quickLanguage = (
+	facets: LibraryBookFacets | null,
+): string | null => {
+	const second = facets?.languages[1];
+	return second !== undefined &&
+		facets !== null &&
+		worthAChip(second.count, facets.total)
+		? second.value
+		: null;
+};
+
+/**
+ * The chips beside the find field: the quick ones first, Unread and the
+ * quick language, each always in its place, on or off; then every other
+ * filter that is on. Tags show as the route's chips, so they are left out.
  */
 export const findRowChips = (
 	facets: LibraryBookFacets | null,
 	active: ActiveFilters,
+	quick: string | null = quickLanguage(facets),
 ): FilterOption[] => {
-	const second = facets?.languages[1];
-	const secondLanguage =
-		second !== undefined &&
-		facets !== null &&
-		worthAChip(second.count, facets.total)
-			? second
-			: undefined;
-	const quick: FilterOption[] = [
+	const languageCount = (value: string): number | null =>
+		facets === null
+			? null
+			: (facets.languages.find((entry) => entry.value === value)?.count ?? 0);
+	const quickChips: FilterOption[] = [
 		unread(facets, active),
-		...(secondLanguage === undefined
+		...(quick === null
 			? []
-			: [languageOption(active, secondLanguage.value, secondLanguage.count)]),
+			: [languageOption(active, quick, languageCount(quick))]),
 	];
 	const on: FilterOption[] = [
 		...(active.readState === "Read" ? [read(facets, active)] : []),
 		...(active.sequence === null
 			? []
 			: [sequenceOption(facets, active, active.sequence)]),
-		...(active.language === null || active.language === secondLanguage?.value
+		...(active.language === null || active.language === quick
 			? []
 			: [
 					languageOption(
 						active,
 						active.language,
-						facets?.languages.find((entry) => entry.value === active.language)
-							?.count ?? null,
+						languageCount(active.language),
 					),
 				]),
 		...(active.format === null
@@ -200,7 +222,7 @@ export const findRowChips = (
 					),
 				]),
 	];
-	return [...on, ...quick];
+	return [...quickChips, ...on];
 };
 
 /** How many filters are on, for the Filter button's badge. */
@@ -213,3 +235,9 @@ export const filtersOn = (active: ActiveFilters): number =>
 		active.format !== null,
 		active.tagId !== null,
 	].filter(Boolean).length;
+
+/** The filters that are on, by name, e.g. "Unread, French". */
+export const activeFilterNames = (active: ActiveFilters): string[] =>
+	findRowChips(null, active, null)
+		.filter((option) => option.on)
+		.map((option) => option.label);

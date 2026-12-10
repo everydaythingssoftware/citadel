@@ -45,6 +45,8 @@ export interface PageHeaderProps {
 const TITLE_FOLD = "--ctd-title-fold";
 /** The title's full height, which the fold takes from the header. */
 const TITLE_HEIGHT = "--ctd-title-height";
+/** The header's height, as it folds. */
+const HEADER_HEIGHT = "--ctd-page-header-height";
 /** The room the title keeps as it folds; "none" until it starts to. */
 const TITLE_ROOM = "--ctd-title-room";
 
@@ -160,6 +162,9 @@ const SharedPageHeader = ({
 				// Unfolded, nothing clips the title, whatever it last measured.
 				[TITLE_ROOM]:
 					progress === 0 ? "none" : `${(height * (1 - progress)).toFixed(1)}px`,
+				// Where the page's own layers (the details drawer) start, below
+				// the header and its find row.
+				[HEADER_HEIGHT]: `${headerRef.current?.offsetHeight ?? 0}px`,
 			};
 		},
 		undefined,

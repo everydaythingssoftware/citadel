@@ -47,13 +47,13 @@ describe("withoutFilter", () => {
 });
 
 describe("goTo", () => {
-	it("replaces the place and keeps the filters", () => {
+	it("replaces the place, filters and all", () => {
 		expect(
 			goTo(
-				{ author_id: "a2", tag_id: 3 },
+				{ author_id: "a2", tag_id: 3, publisher_id: 9 },
 				{ kind: "place", place: { kind: "series", id: 7 } },
 			),
-		).toEqual({ series_id: 7, tag_id: 3 });
+		).toEqual({ series_id: 7 });
 	});
 
 	it("adds a filter to the place", () => {

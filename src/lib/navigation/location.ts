@@ -11,7 +11,8 @@ import { rankSuggestions } from "@/lib/suggestions";
 /**
  * Where the library is open. A place (an author or a series) is what the
  * page is about; filters (a tag, a publisher) narrow whatever is showing.
- * There is one place at a time, and filters survive moving between places.
+ * There is one place at a time. Going to another place starts it clean:
+ * a filter from before could leave it empty, with nothing saying why.
  */
 export type Place =
 	| { kind: "author"; id: string }
@@ -65,15 +66,16 @@ const placeRoute = (place: Place): BookRouteFilters =>
 	place.kind === "author" ? { author_id: place.id } : { series_id: place.id };
 
 /**
- * Going somewhere from here: a place replaces the current one and keeps the
- * filters; a filter is added to (or replaces one of its kind in) the view.
+ * Going somewhere from here: a place replaces the current one, and its
+ * filters with it, so it shows the books its suggestion counted; a filter
+ * is added to (or replaces one of its kind in) the view.
  */
 export const goTo = (
 	route: BookRouteFilters,
 	destination: Destination,
 ): BookRouteFilters => {
 	if (destination.kind === "place") {
-		return { ...placeRoute(destination.place), ...widen(route) };
+		return placeRoute(destination.place);
 	}
 	const key = destination.filter === "tag" ? "tag_id" : "publisher_id";
 	return { ...route, [key]: destination.id };

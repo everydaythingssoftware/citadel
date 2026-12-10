@@ -14,7 +14,7 @@ describe("deleteBookCopy", () => {
 
 	it("says server deletion can't be undone", () => {
 		const copy = deleteBookCopy("permanent");
-		expect(copy.confirmLabel).toBe("Delete Permanently");
+		expect(copy.confirmLabel).toBe("Delete permanently");
 		expect(copy.description).toContain("can't be undone");
 		expect(copy.failureTitle).not.toContain("Trash");
 	});

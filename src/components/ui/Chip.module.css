@@ -75,3 +75,9 @@
 :global([data-frame="windows"]) .chip[data-pressed] {
 	box-shadow: none;
 }
+
+.chip:disabled {
+	opacity: 0.45;
+	cursor: default;
+	pointer-events: none;
+}

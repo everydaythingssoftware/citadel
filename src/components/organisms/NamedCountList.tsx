@@ -141,20 +141,20 @@ const NamedCountRow = ({
 		// styles.css (.ctd-author-row / .ctd-author-row-link).
 		<div className={clsx("ctd-author-row", styles.row, styles.grid)}>
 			{/* Real anchor overlaying the row so middle-click / cmd-click /
-			    keyboard all work. The count link sits above it (position:
-			    relative + zIndex), so it keeps working without stopPropagation. */}
+			    keyboard all work. It is the row's one link: the count is text
+			    under it, read with the name. */}
 			<Link
 				to="/"
 				search={search}
 				className="ctd-author-row-link"
-				aria-label={`Show books in ${item.name}`}
+				aria-label={`Show books in ${item.name}, ${item.book_count}`}
 			/>
 
 			<span className={styles.cellText}>{item.name}</span>
 
-			<Link to="/" search={search} className={styles.countLink}>
+			<span className={styles.countLink} aria-hidden="true">
 				{item.book_count}
-			</Link>
+			</span>
 		</div>
 	);
 };

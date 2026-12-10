@@ -225,7 +225,7 @@ export const Authors = () => {
 						description="Check the spelling, or search by surname."
 					>
 						<Button variant="default" onClick={() => setSearchTerm("")}>
-							Clear Search
+							Clear search
 						</Button>
 					</EmptyState>
 				) : (
@@ -471,14 +471,14 @@ const AuthorRow = ({
 			{...menuTarget}
 		>
 			{/* Real anchor overlaying the row so middle-click / cmd-click /
-			    keyboard all work. The count link and the action icons sit above
-			    it (position: relative + zIndex), so they keep working on their
-			    own without stopPropagation. */}
+			    keyboard all work. It is the row's one link; the count is text
+			    under it. The action icons sit above it (position: relative +
+			    zIndex), so they keep working on their own. */}
 			<Link
 				to="/"
 				search={{ author_id: author.id }}
 				className="ctd-author-row-link"
-				aria-label={`Show books by ${author.name}`}
+				aria-label={`Show books by ${author.name}, ${author.book_count}`}
 			/>
 
 			<span className={styles.cellText}>{author.name}</span>
@@ -496,13 +496,9 @@ const AuthorRow = ({
 				</div>
 			)}
 
-			<Link
-				to="/"
-				search={{ author_id: author.id }}
-				className={styles.countLink}
-			>
+			<span className={styles.countLink} aria-hidden="true">
 				{author.book_count}
-			</Link>
+			</span>
 
 			<div className={styles.actions}>
 				{canEdit && (

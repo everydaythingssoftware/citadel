@@ -73,7 +73,7 @@ const FinishedButton = ({
 				<circle className={styles.markCircle} cx="8" cy="8" r="6.75" />
 				<path className={styles.markCheck} d="M5 8.25 7.1 10.3 11 6" />
 			</svg>
-			{isRead ? "Finished" : "Mark as Finished"}
+			{isRead ? "Finished" : "Mark as finished"}
 		</button>
 	);
 };

@@ -183,6 +183,16 @@
 	outline-offset: -2px;
 }
 
+.rowCount {
+	flex: none;
+	color: var(--ctd-ink-soft);
+	font-variant-numeric: tabular-nums;
+}
+
+.row:disabled {
+	opacity: 0.45;
+}
+
 .rowLabel {
 	min-width: 0;
 	overflow: hidden;

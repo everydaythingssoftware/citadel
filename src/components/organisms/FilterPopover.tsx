@@ -166,10 +166,19 @@ const FilterSections = ({
 								type="button"
 								className={styles.row}
 								aria-pressed={option.on}
+								disabled={!option.on && option.count === 0}
 								onClick={() => onToggle(option.toggle)}
 							>
 								<span className={styles.rowLabel}>{option.label}</span>
-								{option.on && <Check />}
+								{option.on ? (
+									<Check />
+								) : (
+									option.count !== null && (
+										<span className={styles.rowCount}>
+											{option.count.toLocaleString()}
+										</span>
+									)
+								)}
 							</button>
 						))}
 					</div>

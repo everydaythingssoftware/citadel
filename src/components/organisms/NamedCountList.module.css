@@ -89,19 +89,13 @@
 }
 
 /* Sits above the whole-row overlay link so it stays independently clickable. */
+/* The row's book count: text under the row's link, which it opens. */
 .countLink {
 	justify-self: end;
-	position: relative;
-	z-index: 1;
 	font-size: var(--ctd-text-body);
 	line-height: var(--ctd-leading-body);
-	color: var(--ctd-link);
-	text-decoration: none;
-}
-
-.countLink:hover,
-.countLink:focus-visible {
-	text-decoration: underline;
+	color: var(--ctd-ink-soft);
+	font-variant-numeric: tabular-nums;
 }
 
 .footer {

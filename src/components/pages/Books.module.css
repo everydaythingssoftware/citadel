@@ -14,11 +14,12 @@
 	overflow: clip;
 }
 
-/* The details drawer is a layer of the content panel: from the panel's top
-   to the status bar, over the grid's right side, which stays live. */
+/* The details drawer is a layer of the content panel: from under the page
+   header, so the find row, its count and Sort stay in reach, to the bottom,
+   over the grid's right side, which stays live. */
 .page > .drawer {
 	position: absolute;
-	top: 0;
+	top: var(--ctd-page-header-height, 0px);
 	right: 0;
 	bottom: 0;
 	z-index: 2;

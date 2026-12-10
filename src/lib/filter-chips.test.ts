@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { LibraryBookFacets } from "@/bindings";
 import {
+	activeFilterNames,
 	type ActiveFilters,
 	filterSections,
 	filtersOn,
@@ -53,7 +54,7 @@ describe("find row chips", () => {
 		]);
 	});
 
-	it("puts filters that are on ahead of the quick ones", () => {
+	it("keeps the quick chips in place, then the other filters that are on", () => {
 		expect(
 			read(
 				findRowChips(facets, {
@@ -63,13 +64,21 @@ describe("find row chips", () => {
 					language: "deu",
 				}),
 			),
-		).toEqual(["Start of a series ✓", "German ✓", "Unread ✓", "French 18"]);
+		).toEqual(["Unread ✓", "French 18", "Start of a series ✓", "German ✓"]);
 	});
 
 	it("shows a quick chip that is on in its own place", () => {
 		expect(read(findRowChips(facets, { ...nothing, language: "fra" }))).toEqual(
 			["Unread 80", "French ✓"],
 		);
+	});
+
+	it("keeps the place's quick language while a search narrows it away", () => {
+		const searched = { ...facets, languages: [{ value: "eng", count: 3 }] };
+		expect(read(findRowChips(searched, nothing, "fra"))).toEqual([
+			"Unread 80",
+			"French 0",
+		]);
 	});
 
 	it("offers no language chip for a stray book or two", () => {
@@ -83,8 +92,8 @@ describe("find row chips", () => {
 		};
 		expect(read(findRowChips(few, nothing))).toEqual(["Unread 80"]);
 		expect(read(findRowChips(few, { ...nothing, language: "spa" }))).toEqual([
-			"Spanish ✓",
 			"Unread 80",
+			"Spanish ✓",
 		]);
 	});
 
@@ -122,5 +131,14 @@ describe("filter sections", () => {
 
 	it("counts the filters that are on", () => {
 		expect(filtersOn({ ...nothing, hideRead: true, tagId: 3 })).toBe(2);
+	});
+});
+
+describe("activeFilterNames", () => {
+	it("names every filter that is on", () => {
+		expect(
+			activeFilterNames({ ...nothing, hideRead: true, language: "fra" }),
+		).toEqual(["Unread", "French"]);
+		expect(activeFilterNames(nothing)).toEqual([]);
 	});
 });

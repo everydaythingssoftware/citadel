@@ -231,7 +231,7 @@ const DeleteBookSection = ({
 				disabled={confirmation.pending}
 				onClick={() => confirmation.setOpen(true)}
 			>
-				{confirmation.pending ? "Deleting…" : "Delete Book…"}
+				{confirmation.pending ? "Deleting…" : "Delete book…"}
 			</Button>
 			<AlertDialog
 				open={confirmation.open}
@@ -1357,7 +1357,7 @@ const EditBookForm = ({
 									variant="default"
 									onClick={() => meta.openSearch(values.title || "")}
 								>
-									Find Book Details…
+									Find book details…
 								</Button>
 							</FormRow>
 						</section>

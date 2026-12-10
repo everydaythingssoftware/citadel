@@ -69,7 +69,7 @@ export const ContextMenu = ({
 						id={surface.itemDomId(entry)}
 						{...(entry.checked === undefined
 							? { role: "menuitem" }
-							: { role: "menuitemcheckbox", "aria-checked": entry.checked })}
+							: { role: "menuitemradio", "aria-checked": entry.checked })}
 						aria-disabled={entry.disabled || undefined}
 						aria-keyshortcuts={entry.keyShortcuts}
 						className={styles.item}
