@@ -205,7 +205,7 @@ export const headingFor = (
 
 export interface Suggestion {
 	label: string;
-	/** What kind of thing it is and how many books, e.g. "Author · 23". */
+	/** How many books it has, e.g. "23". */
 	detail: string;
 	destination: Destination;
 }
@@ -232,72 +232,99 @@ const ranked = <TEntry extends { name: string }>(
 		});
 };
 
-const books = (count: number) => `${count} ${count === 1 ? "book" : "books"}`;
+const count = (value: number) => new Intl.NumberFormat("en-US").format(value);
+
+/** A tag the books on screen carry, with how many of them do. */
+export interface ViewTag {
+	id: number;
+	name: string;
+	count: number;
+}
+
+const tagSuggestion = (tag: { id: number; name: string }, books: number) => ({
+	label: tag.name,
+	detail: count(books),
+	destination: {
+		kind: "filter" as const,
+		filter: "tag" as const,
+		id: tag.id,
+	},
+});
 
 /**
- * What typing in the search field offers besides searching titles and
- * authors: places to go to, then filters to add. What the view already
- * shows is left out.
+ * What the find field offers besides searching titles and authors. Empty,
+ * it shows the tags the books on screen carry, most books first, to browse
+ * by. Typed into, it offers authors and series to go to, then tags and
+ * publishers to filter by, each under its kind with its book count. What
+ * the view already shows is left out.
  */
 export const searchSuggestions = (
 	query: string,
 	route: BookRouteFilters,
 	names: LocationNames,
+	viewTags: ViewTag[] = [],
 ): SuggestionGroup[] => {
-	const places: Suggestion[] = [
-		...ranked(
-			names.authors.filter((author) => author.id !== route.author_id),
-			query,
-		).map((author) => ({
-			label: author.name,
-			detail: `Author · ${books(author.book_count)}`,
-			destination: {
-				kind: "place" as const,
-				place: { kind: "author" as const, id: author.id },
-			},
-		})),
-		...ranked(
-			names.series.filter((series) => series.id !== route.series_id),
-			query,
-		).map((series) => ({
-			label: series.name,
-			detail: `Series · ${books(series.book_count)}`,
-			destination: {
-				kind: "place" as const,
-				place: { kind: "series" as const, id: series.id },
-			},
-		})),
+	if (query.trim().length === 0) {
+		const tags = viewTags
+			.filter((tag) => tag.id !== route.tag_id)
+			.map((tag) => tagSuggestion(tag, tag.count));
+		return tags.length > 0
+			? [{ heading: "Tags on these books", items: tags }]
+			: [];
+	}
+	const groups: SuggestionGroup[] = [
+		{
+			heading: "Authors",
+			items: ranked(
+				names.authors.filter((author) => author.id !== route.author_id),
+				query,
+			).map((author) => ({
+				label: author.name,
+				detail: count(author.book_count),
+				destination: {
+					kind: "place" as const,
+					place: { kind: "author" as const, id: author.id },
+				},
+			})),
+		},
+		{
+			heading: "Series",
+			items: ranked(
+				names.series.filter((series) => series.id !== route.series_id),
+				query,
+			).map((series) => ({
+				label: series.name,
+				detail: count(series.book_count),
+				destination: {
+					kind: "place" as const,
+					place: { kind: "series" as const, id: series.id },
+				},
+			})),
+		},
+		{
+			heading: "Tags",
+			items: ranked(
+				(names.tags ?? []).filter((tag) => tag.id !== route.tag_id),
+				query,
+			).map((tag) => tagSuggestion(tag, tag.book_count)),
+		},
+		{
+			heading: "Publishers",
+			items: ranked(
+				(names.publishers ?? []).filter(
+					(publisher) => publisher.id !== route.publisher_id,
+				),
+				query,
+			).map((publisher) => ({
+				label: publisher.name,
+				detail: count(publisher.book_count),
+				destination: {
+					kind: "filter" as const,
+					filter: "publisher" as const,
+					id: publisher.id,
+				},
+			})),
+		},
 	];
-	const filters: Suggestion[] = [
-		...ranked(
-			(names.tags ?? []).filter((tag) => tag.id !== route.tag_id),
-			query,
-		).map((tag) => ({
-			label: `Tag is ${tag.name}`,
-			detail: books(tag.book_count),
-			destination: {
-				kind: "filter" as const,
-				filter: "tag" as const,
-				id: tag.id,
-			},
-		})),
-		...ranked(
-			(names.publishers ?? []).filter(
-				(publisher) => publisher.id !== route.publisher_id,
-			),
-			query,
-		).map((publisher) => ({
-			label: `Publisher is ${publisher.name}`,
-			detail: books(publisher.book_count),
-			destination: {
-				kind: "filter" as const,
-				filter: "publisher" as const,
-				id: publisher.id,
-			},
-		})),
-	];
-	return [
-		...(places.length > 0 ? [{ heading: "Go to", items: places }] : []),
-		...(filters.length > 0 ? [{ heading: "Filter", items: filters }] : []),
-	];
+	return groups.filter((group) => group.items.length > 0);
 };

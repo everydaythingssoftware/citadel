@@ -94,6 +94,7 @@ import {
 	useTags,
 } from "@/stores/library/store";
 import { librarySearchInput } from "@/stores/library-view/search";
+import { useViewTags } from "@/stores/library-view/view-tags";
 import {
 	type LibraryBookSortOrderKey,
 	NO_VIEW_FILTERS,
@@ -440,6 +441,11 @@ export const Books = ({
 		);
 
 	const facets = useBookFacets(filter);
+	const setViewTags = useViewTags((s) => s.setTags);
+	useEffect(() => {
+		setViewTags(facets?.tags ?? []);
+	}, [facets, setViewTags]);
+	useEffect(() => () => setViewTags([]), [setViewTags]);
 	const phone = useMediaQuery(PHONE_QUERY);
 	const active: ActiveFilters = {
 		hideRead,

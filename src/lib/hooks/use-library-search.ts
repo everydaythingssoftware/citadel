@@ -24,6 +24,7 @@ import {
 	useTags,
 } from "@/stores/library/store";
 import { useLibraryView } from "@/stores/library-view/store";
+import { useViewTags } from "@/stores/library-view/view-tags";
 import {
 	librarySearchInput,
 	listSectionFor,
@@ -105,12 +106,16 @@ export const useLibrarySearch = (): LibrarySearchModel => {
 		[authors, series, tags, publishers],
 	);
 
+	const viewTags = useViewTags((s) => s.tags);
 	const [open, setOpen] = useState(false);
 	const [highlight, setHighlight] = useState<number | null>(null);
 
 	const suggestionGroups = useMemo<SuggestionGroup[]>(
-		() => (open ? searchSuggestions(value, route, names) : []),
-		[open, value, route, names],
+		() =>
+			open
+				? searchSuggestions(value, route, names, onLibrary ? viewTags : [])
+				: [],
+		[open, value, route, names, onLibrary, viewTags],
 	);
 	const flat = suggestionGroups.flatMap((group) => group.items);
 

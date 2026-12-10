@@ -98,18 +98,43 @@ describe("headingFor", () => {
 });
 
 describe("searchSuggestions", () => {
-	it("offers places, then filters", () => {
+	it("groups what it finds by kind, with book counts", () => {
 		const groups = searchSuggestions("earth", {}, names);
-		expect(groups.map((group) => group.heading)).toEqual(["Go to"]);
-		expect(groups[0]?.items[0]?.label).toBe("Earthsea");
-		expect(searchSuggestions("fant", {}, names)[0]?.items[0]?.label).toBe(
-			"Tag is Fantasy",
-		);
+		expect(groups.map((group) => group.heading)).toEqual(["Series"]);
+		expect(groups[0]?.items[0]).toMatchObject({
+			label: "Earthsea",
+			detail: "6",
+		});
+		expect(searchSuggestions("fant", {}, names)).toMatchObject([
+			{ heading: "Tags", items: [{ label: "Fantasy", detail: "86" }] },
+		]);
 	});
 
 	it("leaves out where the view already is", () => {
 		expect(searchSuggestions("le guin", { author_id: "a1" }, names)).toEqual(
 			[],
 		);
+	});
+
+	it("offers the tags on the books shown when empty", () => {
+		const viewTags = [
+			{ id: 3, name: "Fantasy", count: 12 },
+			{ id: 4, name: "Fiction", count: 9 },
+		];
+		expect(searchSuggestions("", {}, names, viewTags)).toMatchObject([
+			{
+				heading: "Tags on these books",
+				items: [
+					{ label: "Fantasy", detail: "12" },
+					{ label: "Fiction", detail: "9" },
+				],
+			},
+		]);
+		expect(
+			searchSuggestions(" ", { tag_id: 3 }, names, viewTags)[0]?.items.map(
+				(item) => item.label,
+			),
+		).toEqual(["Fiction"]);
+		expect(searchSuggestions("", {}, names)).toEqual([]);
 	});
 });
