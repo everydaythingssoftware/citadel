@@ -40,7 +40,7 @@ export const DeviceKeySheet = ({
 		onOpenChange={(next) => {
 			if (!next) onClose();
 		}}
-		title={view?.step === "showing" ? view.key.key.name : "Add Device"}
+		title={view?.step === "showing" ? view.key.key.name : "Add device"}
 		width={400}
 		dismissible={view?.step !== "showing"}
 		onOpenAutoFocus={(event) => {

@@ -518,7 +518,7 @@ export const reviewRows = (state: QueueState): BookRow[] => {
 	);
 };
 
-/** Ready books Add New Books takes: everything that isn't a possible duplicate. */
+/** Ready books "Add new books" takes: everything that isn't a possible duplicate. */
 export const newReadyRows = (state: QueueState): BookRow[] =>
 	queueSections(state).books.filter(
 		(row) => row.lead.phase === UploadPhase.ready && row.lead.book,

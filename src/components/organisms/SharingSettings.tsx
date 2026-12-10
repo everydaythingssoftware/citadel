@@ -553,7 +553,7 @@ const SharingPane = ({ controller, sharing, setSharing }: SharingPaneProps) => {
 										className={classes.addFirstDevice}
 										onClick={sheet.startAdding}
 									>
-										Add Device…
+										Add device…
 									</Button>
 								</div>
 							)}
@@ -600,7 +600,7 @@ const SharingPane = ({ controller, sharing, setSharing }: SharingPaneProps) => {
 										className={classes.addDevice}
 										onClick={sheet.startAdding}
 									>
-										+ Add Device…
+										+ Add device…
 									</Button>
 								</div>
 							)}

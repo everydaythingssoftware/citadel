@@ -591,7 +591,7 @@ const LibrariesTab = () => {
 						disabled={addLibrary.step.id !== "idle"}
 						onClick={addLibrary.start}
 					>
-						Add Library…
+						Add library…
 					</Button>
 				</div>
 			</div>
@@ -659,7 +659,7 @@ const ProviderRowShell = ({ id, status, children }: ProviderRowShellProps) => {
 					// Switching on a source that has no key would do nothing; the
 					// one useful step is the key, so offer that instead.
 					<Button variant="default" onClick={() => setExpanded(true)}>
-						Add Key…
+						Add key…
 					</Button>
 				) : (
 					<Switch

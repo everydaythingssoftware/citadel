@@ -106,9 +106,9 @@ const Rows = ({
  * The books being added, and their review, as a sheet on wide screens and a
  * full-screen page on phones. A ready book is one target that opens its
  * review; possible duplicates wait in their own section, after the rest, for
- * Review Books, while Add New Books adds the others as their files describe
- * them. Closing leaves the books waiting (uploads carry on); Cancel All, or
- * Discard Books on a phone, throws them away.
+ * Review books, while Add new books adds the others as their files describe
+ * them. Closing leaves the books waiting (uploads carry on); Cancel all, or
+ * Discard books on a phone, throws them away.
  */
 export const UploadSheet = ({
 	local = false,
@@ -320,7 +320,7 @@ export const UploadSheet = ({
 											className={styles.choose}
 											onClick={onChooseFiles}
 										>
-											Choose Books
+											Choose books…
 										</Button>
 									</div>
 								)}
@@ -333,13 +333,13 @@ export const UploadSheet = ({
 							{/* Held, not clicked: it throws away everything uploaded. */}
 							<HoldButton
 								className={styles.cancelAll}
-								label="Cancel All"
+								label="Cancel all"
 								hint={cancelHint}
 								onConfirm={onDiscardAll}
 							/>
 							<span className={styles.spacer} />
 							{canAddNew && (
-								<Button onClick={onAddNewBooks}>Add New Books</Button>
+								<Button onClick={onAddNewBooks}>Add new books</Button>
 							)}
 							<Button
 								ref={reviewBooksRef}
@@ -348,7 +348,7 @@ export const UploadSheet = ({
 								disabled={!ready}
 								onClick={onReviewBooks}
 							>
-								Review Books
+								Review books
 							</Button>
 						</div>
 					)}
@@ -366,14 +366,14 @@ export const UploadSheet = ({
 				onOpenChange={(next) => {
 					setConfirming(next);
 					if (next) return;
-					// Review Later: the books wait, the sheet goes.
+					// Review later: the books wait, the sheet goes.
 					if (!discarding.current) onOpenChange(false);
 					discarding.current = false;
 				}}
 				title="Discard the books you haven't added?"
-				description="Review Later keeps them here until you come back."
-				confirmLabel="Discard Books"
-				cancelLabel="Review Later"
+				description="Review later keeps them here until you come back."
+				confirmLabel="Discard books"
+				cancelLabel="Review later"
 				destructive
 				onConfirm={() => {
 					discarding.current = true;

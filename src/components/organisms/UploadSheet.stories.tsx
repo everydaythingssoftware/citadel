@@ -273,7 +273,7 @@ type Story = StoryObj<typeof UploadSheet>;
 /**
  * Interactive: 17 files upload, read and sort themselves — an EPUB and MOBI
  * of Middlemarch become one book, and four possible duplicates wait at the
- * bottom. Click a book or Review Books; Add New Books adds the rest. Switch
+ * bottom. Click a book or Review books; Add new books adds the rest. Switch
  * the viewport to a phone for the full-screen layout.
  */
 export const AddingBooks: Story = {
