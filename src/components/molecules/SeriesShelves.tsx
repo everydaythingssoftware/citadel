@@ -87,7 +87,7 @@ export const SeriesShelves = ({
 						{headings && (
 							<div className={styles.heading}>
 								<h2 className={styles.name}>
-									{shelf.series ?? "Other books"}
+									{shelf.series ?? "Not in a series"}
 									<span className={styles.count}>{shelf.books.length}</span>
 								</h2>
 								{seriesId !== undefined && (

@@ -1,10 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-	bookCountStatus,
-	booksTitle,
-	formatCount,
-	pluralize,
-} from "./book-count";
+import { booksTitle, findRowCount, formatCount, pluralize } from "./book-count";
 
 describe("pluralize", () => {
 	it("uses the singular for exactly one", () => {
@@ -36,48 +31,44 @@ describe("formatCount", () => {
 	});
 });
 
-describe("bookCountStatus", () => {
-	const base = { loading: false, total: 1, libraryTotal: 1, selectedCount: 0 };
+describe("findRowCount", () => {
+	const base = {
+		loading: false,
+		total: 8,
+		of: 60,
+		narrowed: true,
+		selectedCount: 0,
+	};
 
-	it("says “1 book”, not “1 books”", () => {
-		expect(bookCountStatus(base)).toBe("1 book");
+	it("shows the narrowed share of the place", () => {
+		expect(findRowCount(base)).toBe("8 of 60");
+		expect(findRowCount({ ...base, total: 1, of: 1204 })).toBe("1 of 1,204");
 	});
 
-	it("shows the filtered share of the library", () => {
-		expect(bookCountStatus({ ...base, total: 1, libraryTotal: 1204 })).toBe(
-			"1 of 1,204 books",
-		);
-		expect(bookCountStatus({ ...base, total: 40, libraryTotal: 1204 })).toBe(
-			"40 of 1,204 books",
-		);
+	it("says nothing when nothing narrows the page", () => {
+		expect(findRowCount({ ...base, narrowed: false })).toBeNull();
 	});
 
-	it("falls back to the result size while the library size is unknown", () => {
-		expect(bookCountStatus({ ...base, total: 12, libraryTotal: null })).toBe(
-			"12 books",
-		);
+	it("says nothing while loading", () => {
+		expect(findRowCount({ ...base, loading: true })).toBeNull();
+		expect(findRowCount({ ...base, total: null })).toBeNull();
 	});
 
-	it("shows the selection once more than one book is selected", () => {
+	it("counts books alone when the place's size is unknown", () => {
+		expect(findRowCount({ ...base, of: null })).toBe("8 books");
+		expect(findRowCount({ ...base, total: 1, of: null })).toBe("1 book");
+	});
+
+	it("shows a selection over everything else", () => {
+		expect(findRowCount({ ...base, selectedCount: 3 })).toBe("3 selected");
 		expect(
-			bookCountStatus({
-				...base,
-				total: 1204,
-				libraryTotal: 1204,
-				selectedCount: 3,
-			}),
-		).toBe("3 of 1,204 selected");
-		expect(
-			bookCountStatus({
-				...base,
-				total: 1204,
-				libraryTotal: 1204,
-				selectedCount: 1,
-			}),
-		).toBe("1,204 books");
+			findRowCount({ ...base, narrowed: false, selectedCount: 1204 }),
+		).toBe("1,204 selected");
 	});
 
-	it("says it is loading", () => {
-		expect(bookCountStatus({ ...base, loading: true })).toBe("Loading books…");
+	it("doesn't count one book as a selection", () => {
+		expect(
+			findRowCount({ ...base, narrowed: false, selectedCount: 1 }),
+		).toBeNull();
 	});
 });

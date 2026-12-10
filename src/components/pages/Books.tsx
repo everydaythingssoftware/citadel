@@ -22,7 +22,7 @@ import {
 	Sheet,
 	TextInput,
 } from "@/components/ui";
-import { bookCountStatus } from "@/lib/book-count";
+import { findRowCount } from "@/lib/book-count";
 import {
 	BOOK_PAGE_SIZE,
 	type BookGridFilter,
@@ -83,6 +83,7 @@ import {
 } from "@/lib/sort-menu";
 import { closeBookDetails } from "@/stores/book-selection/store";
 import {
+	useAuthors,
 	useBookCache,
 	useLibraryActions,
 	useLibraryReady,
@@ -276,6 +277,7 @@ export const Books = ({
 	// An author by series, or a series: shelves in series order, with gaps.
 	// Both are fetched whole, so every book is here to place.
 	const seriesList = useSeriesList();
+	const authors = useAuthors();
 	const shelves = useMemo(() => {
 		const loaded = shownBooks.filter((book) => book !== undefined);
 		if (bySeries) return some(seriesShelves(loaded));
@@ -492,6 +494,24 @@ export const Books = ({
 			});
 	};
 
+	const placeTotal =
+		author_id !== undefined
+			? (authors?.find((author) => author.id === author_id)?.book_count ?? null)
+			: series_id !== undefined
+				? (seriesList?.find((entry) => entry.id === series_id)?.book_count ??
+					null)
+				: libraryTotal;
+	const findCount = findRowCount({
+		loading,
+		total,
+		of: placeTotal,
+		narrowed:
+			filtersOn(active) > 0 ||
+			publisher_id !== undefined ||
+			trimmedQuery.length > 0,
+		selectedCount,
+	});
+
 	return (
 		<div className={styles.page} data-owns-scroll>
 			<PageHeader
@@ -525,6 +545,9 @@ export const Books = ({
 					))}
 				controls={
 					<>
+						<span className={styles.findCount} aria-live="polite">
+							{findCount}
+						</span>
 						<ShelfActions
 							openShelf={openShelf}
 							shown={{
@@ -636,16 +659,6 @@ export const Books = ({
 			{/* With no grid to set it, the page keeps the grid's content edge,
 			    so the header doesn't jump when nothing matches. */}
 			{!showGrid && <ContentEdge regionRef={gridContainerRef} />}
-			<div className={styles.footer}>
-				<span className={styles.footerText} aria-live="polite">
-					{bookCountStatus({
-						loading,
-						total,
-						libraryTotal,
-						selectedCount,
-					})}
-				</span>
-			</div>
 			<BookDetailsDrawer
 				book={details.book}
 				open={details.open}

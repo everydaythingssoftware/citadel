@@ -14,26 +14,33 @@ export const pluralize = (
 export const booksTitle = (count: number): string =>
 	count === 1 ? "Book" : `${formatCount(count)} Books`;
 
-export interface BookCountStatus {
+export interface FindRowCount {
 	loading: boolean;
-	/** Books matching the current filter; null until known. */
+	/** Books the page shows; null until known. */
 	total: number | null;
-	/** Books in the whole library; null until known. */
-	libraryTotal: number | null;
+	/** Books in the page's place before filtering: the library, an author,
+	 * a series. Null until known. */
+	of: number | null;
+	/** Whether a filter or a search narrows the page. */
+	narrowed: boolean;
 	selectedCount: number;
 }
 
-/** The status bar under the grid. */
-export const bookCountStatus = ({
+/**
+ * The quiet count at the end of the find row: "3 selected" while choosing
+ * books, "8 of 60" while a filter or search narrows the page, and nothing
+ * otherwise, as the page's title already says what it shows.
+ */
+export const findRowCount = ({
 	loading,
 	total,
-	libraryTotal,
+	of,
+	narrowed,
 	selectedCount,
-}: BookCountStatus): string => {
-	if (loading || total === null) return "Loading books…";
-	if (selectedCount > 1)
-		return `${formatCount(selectedCount)} of ${formatCount(total)} selected`;
-	if (libraryTotal === null || total === libraryTotal)
-		return pluralize(total, "book");
-	return `${formatCount(total)} of ${pluralize(libraryTotal, "book")}`;
+}: FindRowCount): string | null => {
+	if (selectedCount > 1) return `${formatCount(selectedCount)} selected`;
+	if (!narrowed || loading || total === null) return null;
+	return of === null || of < total
+		? pluralize(total, "book")
+		: `${formatCount(total)} of ${formatCount(of)}`;
 };

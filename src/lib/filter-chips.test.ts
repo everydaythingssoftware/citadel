@@ -63,7 +63,7 @@ describe("find row chips", () => {
 					language: "deu",
 				}),
 			),
-		).toEqual(["First in a series ✓", "German ✓", "Unread ✓", "French 18"]);
+		).toEqual(["Start of a series ✓", "German ✓", "Unread ✓", "French 18"]);
 	});
 
 	it("shows a quick chip that is on in its own place", () => {

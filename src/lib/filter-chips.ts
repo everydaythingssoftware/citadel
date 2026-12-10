@@ -35,7 +35,7 @@ export interface FilterSection {
 }
 
 const SEQUENCE_LABELS: Record<BookSequence, string> = {
-	FirstInSeries: "First in a series",
+	FirstInSeries: "Start of a series",
 	InSeries: "In a series",
 	Standalone: "Not in a series",
 };

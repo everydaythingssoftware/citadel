@@ -4,7 +4,6 @@
  * their hairlines the way it did when the whole page scrolled.
  */
 .page {
-	--footer-height: 28px;
 	position: relative;
 	isolation: isolate;
 	display: flex;
@@ -21,7 +20,7 @@
 	position: absolute;
 	top: 0;
 	right: 0;
-	bottom: var(--footer-height);
+	bottom: 0;
 	z-index: 2;
 }
 
@@ -82,37 +81,18 @@
 	gap: 8px;
 }
 
-.footer {
-	position: relative;
-	flex-shrink: 0;
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	box-sizing: border-box;
-	height: var(--footer-height);
-	padding: 0;
-	background-color: var(--ctd-content-bg);
-	border-top: 1px solid var(--ctd-border);
-}
-
-/* Explorer's status bar: the count at the leading edge, on the layer. */
-:global([data-frame="windows"]) .footer {
-	justify-content: flex-start;
-	padding-inline: var(--ctd-content-inset, 16px);
-	background-color: transparent;
-	border-top-color: oklch(from var(--ctd-ink) l c h / 0.06);
-}
-
-.footerText {
+/* How many books the page shows, at the end of the find row, only while a
+   filter or search narrows it or books are selected. */
+.findCount {
 	font-size: var(--ctd-text-callout);
+	line-height: var(--ctd-leading-callout);
 	color: var(--ctd-ink-soft);
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
 }
 
-/* Tahoe's status bar is text on the window, with no rule above it. */
-@media (min-width: 48em) {
-	:global([data-frame="mac"]) .footer {
-		border-top-color: transparent;
-	}
+.findCount:empty {
+	display: none;
 }
 
 /* "Sort" before the order it names, quieter, as Finder's view options read. */
