@@ -4,6 +4,7 @@ import {
 	type ParsedLocation,
 	useRouterState,
 } from "@tanstack/react-router";
+import { useBookDisplay } from "@/stores/library-view/book-display";
 import clsx from "clsx";
 import {
 	type CSSProperties,
@@ -110,6 +111,11 @@ const Root = () => {
 	useLayoutEffect(() => {
 		document.documentElement.dataset.frame = frame;
 	}, [frame]);
+	// Read books fade everywhere a cover shows, while the view option is on.
+	const fadeRead = useBookDisplay((s) => s.fadeRead);
+	useLayoutEffect(() => {
+		document.documentElement.toggleAttribute("data-fade-read", fadeRead);
+	}, [fadeRead]);
 	const history = useHistoryButtons();
 	const search = useLibrarySearch();
 	const [toolbarTitle, setToolbarTitle] = useState<HTMLElement | null>(null);

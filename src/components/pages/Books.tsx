@@ -79,6 +79,7 @@ import {
 	type SortSelection,
 	sortButtonValue,
 	sortDescription,
+	viewOptionEntries,
 	windowsSortMenu,
 } from "@/lib/sort-menu";
 import { closeBookDetails } from "@/stores/book-selection/store";
@@ -94,6 +95,7 @@ import {
 	useTags,
 } from "@/stores/library/store";
 import { librarySearchInput } from "@/stores/library-view/search";
+import { useBookDisplay } from "@/stores/library-view/book-display";
 import { useViewTags } from "@/stores/library-view/view-tags";
 import {
 	type LibraryBookSortOrderKey,
@@ -440,12 +442,15 @@ export const Books = ({
 		if (author_id !== undefined) setAuthorSeriesOrder(false);
 		setSortOrder(selection);
 	};
-	const sortMenu = () =>
-		(frame === FRAME.windows ? windowsSortMenu : macSortMenu)(
+	const display = useBookDisplay();
+	const sortMenu = () => [
+		...(frame === FRAME.windows ? windowsSortMenu : macSortMenu)(
 			sortOrder,
 			seriesOrder,
 			onSort,
-		);
+		),
+		...viewOptionEntries(display, display.toggle),
+	];
 
 	const facets = useBookFacets(filter);
 	// The place before any filter or search: its quick language chip, and a

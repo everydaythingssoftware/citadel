@@ -193,3 +193,28 @@ export const windowsSortMenu = (
 		},
 	];
 };
+
+/**
+ * The view options after the sort: each its own on-off item, as Finder's
+ * View menu shows them.
+ */
+export const viewOptionEntries = (
+	display: { showCaptions: boolean; fadeRead: boolean },
+	onToggle: (option: "showCaptions" | "fadeRead") => void,
+): ContextMenuEntry[] => [
+	{ type: "separator", id: "view-gap" },
+	{
+		id: "show-captions",
+		label: "Show Titles and Authors",
+		checked: display.showCaptions,
+		toggle: true,
+		onSelect: () => onToggle("showCaptions"),
+	},
+	{
+		id: "fade-read",
+		label: "Fade Read Books",
+		checked: display.fadeRead,
+		toggle: true,
+		onSelect: () => onToggle("fadeRead"),
+	},
+];

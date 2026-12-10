@@ -6,3 +6,42 @@
 	width: 100%;
 	min-width: 0;
 }
+
+/* Title and author under each cover (Sort › Show Titles and Authors): one
+   line each, so every caption, and every row, is the same height. */
+.caption {
+	box-sizing: border-box;
+	display: flex;
+	flex-direction: column;
+	width: 100%;
+	min-height: calc(
+		8px +
+		var(--ctd-text-callout) *
+		var(--ctd-leading-callout) +
+		var(--ctd-text-footnote) *
+		var(--ctd-leading-footnote)
+	);
+	padding-top: 8px;
+	min-width: 0;
+}
+
+.captionTitle,
+.captionAuthor {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.captionTitle {
+	font-size: var(--ctd-text-callout);
+	line-height: var(--ctd-leading-callout);
+	font-weight: 500;
+	color: var(--ctd-ink);
+}
+
+.captionAuthor {
+	font-size: var(--ctd-text-footnote);
+	line-height: var(--ctd-leading-footnote);
+	color: var(--ctd-ink-soft);
+}

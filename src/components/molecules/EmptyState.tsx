@@ -116,7 +116,7 @@ export const EmptyLibrary = () => {
 		>
 			{canAddBook && (
 				<Button variant="primary" onClick={startAddBook}>
-					Add Book…
+					Add book…
 				</Button>
 			)}
 			{path !== null && platform.capabilities.canRevealInFileManager && (

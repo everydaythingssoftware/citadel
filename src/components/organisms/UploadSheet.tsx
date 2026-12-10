@@ -215,7 +215,7 @@ export const UploadSheet = ({
 							</Dialog.Close>
 						)}
 						<Dialog.Title className={styles.title}>
-							{reviewing ? "Review Book" : "Add Books"}
+							{reviewing ? "Review book" : "Add books"}
 						</Dialog.Title>
 						{!reviewing && count > 0 && (
 							<Tooltip label="Choose more books…">

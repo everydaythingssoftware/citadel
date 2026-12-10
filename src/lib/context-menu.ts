@@ -16,6 +16,8 @@ export interface ContextMenuItemEntry {
 	keyShortcuts?: string;
 	/** One of a set of choices, as a sort order: the chosen one is checked. */
 	checked?: boolean;
+	/** On its own, on or off (a view option), not one of a set of choices. */
+	toggle?: boolean;
 }
 
 export interface ContextMenuSeparatorEntry {

@@ -6,6 +6,7 @@ import {
 	useLayoutEffect,
 	useReducer,
 	useRef,
+	useState,
 } from "react";
 import type { LibraryBook } from "@/bindings";
 import { LoadingOverlay } from "@/components/ui";
@@ -28,6 +29,7 @@ import {
 	useBookInteractions,
 } from "@/lib/hooks/use-book-interactions";
 import { useCoverThumbsMap } from "@/stores/library/store";
+import { useBookDisplay } from "@/stores/library-view/book-display";
 import { BookCover, COVER_SHELF_HEIGHT } from "../atoms/BookCover";
 import classes from "./BookGrid.module.css";
 
@@ -102,6 +104,14 @@ export const BookGrid = ({
 	onVisibleRangeChange,
 }: BookGridProps) => {
 	const interactionProps = useBookInteractions(bookActions);
+	const showCaptions = useBookDisplay((state) => state.showCaptions);
+	// Every caption is the same height (one line of title, one of author);
+	// measured once from a hidden one, so row estimates stay exact.
+	const [captionHeight, setCaptionHeight] = useState(0);
+	const measureCaption = useCallback((element: HTMLElement | null) => {
+		if (element) setCaptionHeight(element.offsetHeight);
+	}, []);
+	const captionRoom = showCaptions ? captionHeight : 0;
 	const wrapperRef = useRef<HTMLDivElement>(null);
 	// The top row's first book, noted just before the columns change, so the
 	// new layout can put its row back where it was (see the effect below).
@@ -138,17 +148,19 @@ export const BookGrid = ({
 					Math.min(cellWidth * ratio, ESTIMATED_ROW_HEIGHT),
 				);
 			}
-			return tallest > 0 ? Math.round(tallest) : ESTIMATED_ROW_HEIGHT;
+			return (
+				(tallest > 0 ? Math.round(tallest) : ESTIMATED_ROW_HEIGHT) + captionRoom
+			);
 		},
-		[cellWidth, columns, books, coverThumbs],
+		[cellWidth, columns, books, coverThumbs, captionRoom],
 	);
 
 	// Rows are keyed by layout as well as index: a new column count regroups
 	// every row, so sizes measured for the old rows must not carry over, and
 	// the exact estimates take their place without a measure-then-correct.
 	const getRowKey = useCallback(
-		(rowIndex: number) => `${columns}x${cellWidth}:${rowIndex}`,
-		[columns, cellWidth],
+		(rowIndex: number) => `${columns}x${cellWidth}+${captionRoom}:${rowIndex}`,
+		[columns, cellWidth, captionRoom],
 	);
 
 	const virtualizer = useVirtualizer({
@@ -246,6 +258,15 @@ export const BookGrid = ({
 		>
 			<LoadingOverlay visible={loading} />
 			<div
+				ref={measureCaption}
+				className={classes.caption}
+				aria-hidden="true"
+				style={{ position: "absolute", visibility: "hidden" }}
+			>
+				<span className={classes.captionTitle}>&nbsp;</span>
+				<span className={classes.captionAuthor}>&nbsp;</span>
+			</div>
+			<div
 				role="presentation"
 				style={{
 					position: "relative",
@@ -289,6 +310,7 @@ export const BookGrid = ({
 											key={`placeholder-${index}`}
 										>
 											<BookCover loading />
+											{showCaptions && <div className={classes.caption} />}
 										</div>
 									);
 								const selected = isSelected(book.id, index);
@@ -313,6 +335,14 @@ export const BookGrid = ({
 											{...interactionProps(book, index)}
 											selected={selected}
 										/>
+										{showCaptions && (
+											<div className={classes.caption} aria-hidden="true">
+												<span className={classes.captionTitle}>
+													{book.title}
+												</span>
+												<span className={classes.captionAuthor}>{authors}</span>
+											</div>
+										)}
 									</div>
 								);
 							})}

@@ -45,7 +45,7 @@ export const AddBookButton = ({
 			onClick={startAddBook}
 		>
 			{glyph}
-			Add Book…
+			Add book…
 		</button>
 	);
 };

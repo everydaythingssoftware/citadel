@@ -33,7 +33,7 @@ Apple's toolbars are mostly bare symbols.
 This is one of the places Citadel goes further.
 
 - Do: say what a button does in words, with or without an icon beside them.
-  "Add Book…" is a text button in the toolbar.
+  "Add book…" is a text button in the sidebar.
 - Do: leave bare the few icons everyone knows, as Apple does: the sidebar toggle and close buttons.
 - Don't: add an icon to every label.
   Sidebar rows have none.

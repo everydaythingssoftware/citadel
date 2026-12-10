@@ -70,13 +70,15 @@
 	pointer-events: none;
 	background-color: color-mix(
 		in srgb,
-		var(--ctd-cover-overlay) 80%,
+		var(--ctd-cover-overlay) 55%,
 		transparent
 	);
 	opacity: 0;
 	transition: opacity 100ms ease;
 }
-.cover[data-finished] .readOverlay {
+/* Only with the view option on (Sort › Fade Read Books), as Letterboxd
+   fades watched films; light enough that the cover still reads. */
+:global([data-fade-read]) .cover[data-finished] .readOverlay {
 	opacity: 1;
 }
 @media (hover: hover) {
