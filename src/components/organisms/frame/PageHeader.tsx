@@ -1,5 +1,12 @@
 import { Link } from "@tanstack/react-router";
-import { type ReactNode, useCallback, useRef, useState } from "react";
+import {
+	type ReactNode,
+	type RefObject,
+	useCallback,
+	useEffect,
+	useRef,
+	useState,
+} from "react";
 import { createPortal } from "react-dom";
 import { Chip } from "@/components/ui";
 import {
@@ -12,7 +19,11 @@ import {
 	useScrollProgress,
 	useScrollStyle,
 } from "@/lib/hooks/use-scroll-progress";
-import { crossedProgress, unitClamp } from "@/lib/scroll-progress";
+import {
+	crossedProgress,
+	settledScroll,
+	unitClamp,
+} from "@/lib/scroll-progress";
 import { FRAME } from "@/lib/platform/frame";
 import { useFrameSlots } from "./FrameContext";
 import { LibrarySearch } from "./LibrarySearch";
@@ -39,6 +50,11 @@ export interface PageHeaderProps {
 	controls?: ReactNode;
 	/** The page is about its subject (an author): the find row steps back. */
 	quiet?: boolean;
+	/**
+	 * A page the sidebar names (All Books, Authors, a shelf): its name sits
+	 * in the toolbar alone, and the page starts with its find row.
+	 */
+	nameInToolbar?: boolean;
 }
 
 /** How far the title has folded, 0 to 1, read by the header and its page. */
@@ -80,7 +96,9 @@ const toolbarTitleProgress = (
 	header: HTMLElement | null,
 	block: HTMLElement | null,
 	slot: HTMLElement | null,
+	nameInToolbar: boolean,
 ): number => {
+	if (nameInToolbar) return 1;
 	const title = header?.querySelector("h1");
 	if (!header || !title || !slot) return 0;
 	if (ownRegion(header) !== null)
@@ -130,6 +148,7 @@ const SharedPageHeader = ({
 	chips,
 	controls,
 	quiet = false,
+	nameInToolbar = false,
 }: PageHeaderProps) => {
 	const { title, parent } = usePageHeading();
 	const crumbs: Crumb[] =
@@ -172,14 +191,16 @@ const SharedPageHeader = ({
 	);
 	const [compactTitle, setCompactTitle] = useState<HTMLElement | null>(null);
 	useScrollProgress(compactTitle, () =>
-		toolbarTitleProgress(headerRef.current, block, toolbarTitle),
+		toolbarTitleProgress(headerRef.current, block, toolbarTitle, nameInToolbar),
 	);
+	useTitleSettle(headerRef, block);
 	return (
 		<header
 			ref={setHeader}
 			className={frame === FRAME.windows ? styles.windows : styles.mac}
 			data-collapsed={folded || undefined}
 			data-quiet={quiet || undefined}
+			data-name-in-toolbar={nameInToolbar || undefined}
 		>
 			{/* Once the large title scrolls away, the toolbar names the page
 			    beside Back, as a large navigation title folds on Apple's
@@ -195,29 +216,33 @@ const SharedPageHeader = ({
 					</span>,
 					toolbarTitle,
 				)}
-			<div className={styles.titleFold} inert={folded}>
-				<div ref={setBlock} className={styles.titleBlock}>
-					{crumbs.length > 0 && (
-						<nav aria-label="Where this is" className={styles.trail}>
-							{crumbs.map((crumb) => (
-								<Link
-									key={crumb.label}
-									to={crumb.to}
-									search={crumb.search}
-									className={styles.parent}
-								>
-									{crumb.label}
-									<ParentChevron />
-								</Link>
-							))}
-						</nav>
-					)}
-					<h1 className={styles.macTitle}>{title}</h1>
-					{subtitle !== undefined && (
-						<div className={styles.subtitle}>{subtitle}</div>
-					)}
+			{nameInToolbar ? (
+				<h1 className={styles.hiddenTitle}>{title}</h1>
+			) : (
+				<div className={styles.titleFold} inert={folded}>
+					<div ref={setBlock} className={styles.titleBlock}>
+						{crumbs.length > 0 && (
+							<nav aria-label="Where this is" className={styles.trail}>
+								{crumbs.map((crumb) => (
+									<Link
+										key={crumb.label}
+										to={crumb.to}
+										search={crumb.search}
+										className={styles.parent}
+									>
+										{crumb.label}
+										<ParentChevron />
+									</Link>
+								))}
+							</nav>
+						)}
+						<h1 className={styles.macTitle}>{title}</h1>
+						{subtitle !== undefined && (
+							<div className={styles.subtitle}>{subtitle}</div>
+						)}
+					</div>
 				</div>
-			</div>
+			)}
 			<FindRow
 				placeholder={
 					frame === FRAME.windows ? `Search ${title}` : `Find in ${title}`
@@ -230,7 +255,57 @@ const SharedPageHeader = ({
 	);
 };
 
-interface FindRowProps extends Omit<PageHeaderProps, "subtitle" | "quiet"> {
+/** How long the scroll rests before a part-folded title settles. */
+const SETTLE_AFTER_MS = 700;
+
+/**
+ * Once the page's region stops scrolling with its large title part-folded,
+ * the title eases the rest of the way open or folded, whichever is nearer,
+ * so the page never rests with both titles half showing.
+ */
+const useTitleSettle = (
+	headerRef: RefObject<HTMLElement | null>,
+	block: HTMLElement | null,
+) => {
+	useEffect(() => {
+		const header = headerRef.current;
+		const region = header ? ownRegion(header) : null;
+		if (!region || !block) return;
+		let timer = 0;
+		let pressed = false;
+		const settle = () => {
+			if (pressed) return;
+			const top = settledScroll(region.scrollTop, block.offsetHeight);
+			if (top === undefined) return;
+			const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+			region.scrollTo({ top, behavior: still ? "auto" : "smooth" });
+		};
+		const wait = () => {
+			clearTimeout(timer);
+			timer = window.setTimeout(settle, SETTLE_AFTER_MS);
+		};
+		const press = () => {
+			pressed = true;
+			clearTimeout(timer);
+		};
+		const release = () => {
+			pressed = false;
+			wait();
+		};
+		region.addEventListener("scroll", wait, { passive: true });
+		region.addEventListener("pointerdown", press);
+		window.addEventListener("pointerup", release);
+		return () => {
+			clearTimeout(timer);
+			region.removeEventListener("scroll", wait);
+			region.removeEventListener("pointerdown", press);
+			window.removeEventListener("pointerup", release);
+		};
+	}, [headerRef, block]);
+};
+
+interface FindRowProps
+	extends Omit<PageHeaderProps, "subtitle" | "quiet" | "nameInToolbar"> {
 	placeholder: string;
 }
 

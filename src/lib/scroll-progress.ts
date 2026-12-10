@@ -15,3 +15,17 @@ export const crossedProgress = (
 			? 1
 			: 0
 		: unitClamp((edge - box.top) / box.height);
+
+/**
+ * Where a region should come to rest once its scroll has stopped with the
+ * large title part-folded: back to fully open or on to fully folded,
+ * whichever is nearer. Undefined when the title already rests at either end.
+ */
+export const settledScroll = (
+	scrollTop: number,
+	foldLength: number,
+): number | undefined => {
+	if (foldLength <= 0 || scrollTop <= 0 || scrollTop >= foldLength)
+		return undefined;
+	return scrollTop < foldLength / 2 ? 0 : foldLength;
+};

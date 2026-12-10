@@ -190,6 +190,7 @@ export const Authors = () => {
 				</div>
 			)}
 			<PageHeader
+				nameInToolbar
 				chips={
 					<Chip
 						label="Without books"

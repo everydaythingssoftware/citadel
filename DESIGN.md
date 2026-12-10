@@ -75,7 +75,8 @@ On the desktop, never a website in a window.
   The Mac gets the menu bar, and Settings under ⌘, with no gear in the window.
   A browser keeps its own shortcuts, and a book downloads where the desktop app would open it.
 - Do: give each platform its own frame, chosen once at the root (`src/lib/platform/frame.ts`).
-  The Mac (and every browser) gets a unified toolbar: Back and Forward, the page's labelled pull-downs and the search field, with a large title whose parent is a link above it.
+  The Mac (and every browser) gets a full-height sidebar, with the traffic lights and its toggle at its top, and a toolbar over the page: Back and Forward, the page's name, its commands.
+  A page the sidebar names (All Books, Authors, a shelf) is named in the toolbar alone; a place you go into (an author, a series) gets a large title with the trail above it, which folds into the toolbar as the page scrolls and settles open or folded once the scroll stops.
   Windows gets its own title bar (Back, the search box in the middle, the caption buttons), a navigation pane and a breadcrumb header with a command bar.
   Places, filters and history are the same in both (`src/lib/navigation/location.ts`); pages describe their header and controls once (`PageHeader`) and the frame presents them.
   A development build shows the other frame after `localStorage.setItem("citadel.frame", "windows")` and a reload.

@@ -150,6 +150,22 @@
 	padding-top: calc(18px - 14px * var(--ctd-title-fold, 0));
 }
 
+/* A page named in the toolbar alone starts with its find row. */
+[data-name-in-toolbar] > .findRow {
+	padding-top: 2px;
+}
+
+/* Its name is still the page's heading, for those who hear the page. */
+.hiddenTitle {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	margin: -1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+
 .find {
 	flex: 0 1 230px;
 	min-width: 140px;

@@ -196,6 +196,7 @@ const Root = () => {
 						aria-label="Sidebar"
 						{...{ [SHELL_SIDEBAR_ATTRIBUTE]: "" }}
 					>
+						<div className={classes.navDrag} data-tauri-drag-region />
 						<div className={classes.navInner}>
 							<Sidebar />
 						</div>

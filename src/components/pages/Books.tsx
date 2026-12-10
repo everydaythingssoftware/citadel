@@ -553,6 +553,7 @@ export const Books = ({
 		<div className={styles.page} data-owns-scroll>
 			<PageHeader
 				quiet={author_id !== undefined}
+				nameInToolbar={author_id === undefined && series_id === undefined}
 				trail={
 					soleAuthor === undefined
 						? undefined

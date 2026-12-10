@@ -61,7 +61,7 @@ export const NamedCountList = <T extends NamedCount>({
 
 	return (
 		<div ref={pageRef} className={styles.page}>
-			<PageHeader />
+			<PageHeader nameInToolbar />
 
 			<div
 				{...{ [`data-${kind}-header`]: "" }}
