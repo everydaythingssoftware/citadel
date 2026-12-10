@@ -33,7 +33,7 @@ import {
 	routeFiltersFromSearch,
 	shelfInLibrary,
 	shelfLeftRoute,
-	shelfMatchesRoute,
+	shelfHoldsPlace,
 	shelfRouteFilters,
 } from "@/lib/shelves";
 import {
@@ -119,7 +119,8 @@ export const useSidebarNavigation = () => {
 			: shelves.findIndex(
 					(shelf) =>
 						shelf.id === activeShelfId &&
-						shelfMatchesRoute(shelf.filter, routeFilters),
+						pathname === "/" &&
+						shelfHoldsPlace(shelf.filter, routeFilters),
 				);
 	return {
 		pathname,
@@ -182,16 +183,16 @@ export const useSidebarModel = (): Option<SidebarModel> => {
 		}
 	}, [hydrated, smartShelves, clearMissingActiveShelf]);
 
-	// A shelf is only "showing" while the route carries its tag/author/series/
-	// publisher filter. When the route stops matching (the filter token was
-	// removed, or the app relaunched on a bare route), release the shelf
+	// A shelf stays open while the window shows its place; its filters may
+	// change (that edits it). Going to another page or place releases it
 	// rather than label a different view with its name.
 	useEffect(() => {
-		if (!hydrated || currentPathname !== "/") return;
+		if (!hydrated) return;
 		const { activeShelfId: currentId } = useLibraryView.getState();
 		const active = smartShelves.find((shelf) => shelf.id === currentId);
 		if (
 			shelfLeftRoute(
+				currentPathname,
 				{ author_id, series_id, tag_id, publisher_id },
 				active?.filter,
 			)

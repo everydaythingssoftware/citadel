@@ -52,6 +52,14 @@ export const renameSmartShelf = (id: string, name: string): Promise<void> => {
 	return useSettings.getState().renameSmartShelf(id, name);
 };
 
+export const updateSmartShelf = (
+	id: string,
+	filter: SmartShelfFilter,
+): Promise<void> => {
+	clearUndoHistory();
+	return useSettings.getState().updateSmartShelf(id, filter);
+};
+
 export const deleteSmartShelf = (id: string): Promise<void> => {
 	clearUndoHistory();
 	return useSettings.getState().deleteSmartShelf(id);

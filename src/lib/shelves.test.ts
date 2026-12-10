@@ -6,6 +6,7 @@ import {
 	routeFiltersFromSearch,
 	routeFiltersToShelf,
 	shelfInLibrary,
+	shelfEdited,
 	shelfLeftRoute,
 	shelfMatchesRoute,
 	shelfRouteFilters,
@@ -69,15 +70,19 @@ describe("deepLinkClearsQuery", () => {
 
 	it("clears the query on a plain deep link", () => {
 		expect(deepLinkClearsQuery({ tag_id: 7 }, undefined)).toBe(true);
-		expect(deepLinkClearsQuery({ tag_id: 7 }, baseFilter)).toBe(true);
 	});
 
 	it("keeps the shelf's own query when arriving through that shelf", () => {
 		expect(deepLinkClearsQuery({ tag_id: 7 }, tagShelf)).toBe(false);
 	});
 
-	it("clears it when a different link is followed while a shelf is active", () => {
-		expect(deepLinkClearsQuery({ tag_id: 8 }, tagShelf)).toBe(true);
+	it("keeps it when a filter changes within the open shelf's place", () => {
+		expect(deepLinkClearsQuery({ tag_id: 8 }, tagShelf)).toBe(false);
+		expect(deepLinkClearsQuery({ tag_id: 7 }, baseFilter)).toBe(false);
+	});
+
+	it("clears it when a link leads to another place", () => {
+		expect(deepLinkClearsQuery({ author_id: "b" }, tagShelf)).toBe(true);
 	});
 
 	it("never clears on a route without deep-link filters", () => {
@@ -88,19 +93,48 @@ describe("deepLinkClearsQuery", () => {
 
 describe("shelfLeftRoute", () => {
 	const tagShelf = { ...baseFilter, tagId: 7 };
+	const authorShelf = { ...baseFilter, authorId: "a" };
 
-	it("flags a shelf whose filter token was removed or never restored", () => {
-		expect(shelfLeftRoute({}, tagShelf)).toBe(true);
-		expect(shelfLeftRoute({ tag_id: 8 }, tagShelf)).toBe(true);
+	it("leaves a shelf for another page or another place", () => {
+		expect(shelfLeftRoute("/authors", {}, baseFilter)).toBe(true);
+		expect(shelfLeftRoute("/", { author_id: "b" }, authorShelf)).toBe(true);
+		expect(shelfLeftRoute("/", {}, authorShelf)).toBe(true);
+		expect(shelfLeftRoute("/", { series_id: 3 }, tagShelf)).toBe(true);
 	});
 
-	it("keeps a shelf while the route still shows its filter", () => {
-		expect(shelfLeftRoute({ tag_id: 7 }, tagShelf)).toBe(false);
-		expect(shelfLeftRoute({}, baseFilter)).toBe(false);
+	it("keeps a shelf whose filters were changed in its own place", () => {
+		expect(shelfLeftRoute("/", {}, tagShelf)).toBe(false);
+		expect(shelfLeftRoute("/", { tag_id: 8 }, tagShelf)).toBe(false);
+		expect(
+			shelfLeftRoute("/", { author_id: "a", tag_id: 2 }, authorShelf),
+		).toBe(false);
 	});
 
-	it("has nothing to flag without an active shelf", () => {
-		expect(shelfLeftRoute({ tag_id: 7 }, undefined)).toBe(false);
+	it("has nothing to leave without an active shelf", () => {
+		expect(shelfLeftRoute("/authors", {}, undefined)).toBe(false);
+	});
+});
+
+describe("shelfEdited", () => {
+	const tagShelf = { ...baseFilter, tagId: 7 };
+	const asSaved = {
+		query: tagShelf.query,
+		sortOrder: tagShelf.sortOrder,
+		hideRead: tagShelf.hideRead,
+		route: { tag_id: 7 },
+	};
+
+	it("is clean while the page shows the shelf as saved", () => {
+		expect(shelfEdited(tagShelf, asSaved)).toBe(false);
+	});
+
+	it("notices a changed search, sort, read filter or tag", () => {
+		expect(shelfEdited(tagShelf, { ...asSaved, query: "x" })).toBe(true);
+		expect(shelfEdited(tagShelf, { ...asSaved, sortOrder: "nameZa" })).toBe(
+			true,
+		);
+		expect(shelfEdited(tagShelf, { ...asSaved, hideRead: true })).toBe(true);
+		expect(shelfEdited(tagShelf, { ...asSaved, route: {} })).toBe(true);
 	});
 });
 

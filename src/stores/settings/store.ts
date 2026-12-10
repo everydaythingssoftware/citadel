@@ -50,6 +50,7 @@ interface SettingsStore extends SettingsSchema {
 		filter: SmartShelfFilter,
 	) => Promise<SmartShelf>;
 	renameSmartShelf: (id: string, name: string) => Promise<void>;
+	updateSmartShelf: (id: string, filter: SmartShelfFilter) => Promise<void>;
 	deleteSmartShelf: (id: string) => Promise<void>;
 }
 
@@ -292,6 +293,20 @@ export const useSettings = create<SettingsStore>((set, get) => ({
 		return shelf;
 	},
 
+	updateSmartShelf: async (id, filter) => {
+		const { smartShelves } = get();
+		if (!smartShelves.some((shelf) => shelf.id === id)) {
+			throw new Error(`No shelf with id ${id}`);
+		}
+		await persistSetting(
+			set,
+			get,
+			"smartShelves",
+			smartShelves.map((shelf) =>
+				shelf.id === id ? { ...shelf, filter } : shelf,
+			),
+		);
+	},
 	renameSmartShelf: async (id, name) => {
 		const { smartShelves } = get();
 		const target = smartShelves.find((shelf) => shelf.id === id);

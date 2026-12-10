@@ -49,7 +49,13 @@ import {
 	deepLinkClearsQuery,
 	hasRouteFilters,
 	routeFiltersToShelf,
+	type ShownView,
+	shelfHoldsPlace,
+	shelfMatchesRoute,
+	shelfRouteFilters,
 } from "@/lib/shelves";
+import { type OpenShelf, useOpenShelf } from "@/lib/hooks/use-open-shelf";
+import type { Option } from "@/lib/option";
 import { closeBookDetails } from "@/stores/book-selection/store";
 import { librarySearchInput } from "@/stores/library-view/search";
 import {
@@ -69,7 +75,7 @@ import {
 	setShelfSheetOpen,
 	useMenuRequests,
 } from "@/stores/menu-requests/store";
-import { createSmartShelf } from "@/stores/settings/actions";
+import { createSmartShelf, updateSmartShelf } from "@/stores/settings/actions";
 import { useSettings } from "@/stores/settings/store";
 import { BookGrid, type BookGridHandle } from "../molecules/BookGrid";
 import { EmptyLibrary, EmptyState } from "../molecules/EmptyState";
@@ -121,6 +127,28 @@ export const Books = ({
 			.smartShelves.find((candidate) => candidate.id === activeShelfId);
 		if (deepLinkClearsQuery(route, shelf?.filter)) setQuery("");
 	}, [author_id, series_id, tag_id, publisher_id, setQuery]);
+
+	// Opening the page on a shelf whose place it shows, but not its filters
+	// (a relaunch on a bare route), shows the shelf as saved.
+	const navigateOnEntry = useNavigate();
+	// biome-ignore lint/correctness/useExhaustiveDependencies: only on entry; later route changes edit the shelf.
+	useEffect(() => {
+		const { activeShelfId } = useLibraryView.getState();
+		const shelf = useSettings
+			.getState()
+			.smartShelves.find((candidate) => candidate.id === activeShelfId);
+		const route = { author_id, series_id, tag_id, publisher_id };
+		if (
+			shelf !== undefined &&
+			shelfHoldsPlace(shelf.filter, route) &&
+			!shelfMatchesRoute(shelf.filter, route)
+		)
+			void navigateOnEntry({
+				to: "/",
+				search: shelfRouteFilters(shelf.filter),
+				replace: true,
+			});
+	}, []);
 
 	const actions = useLibraryActions();
 	const libraryReady = useLibraryReady();
@@ -311,6 +339,7 @@ export const Books = ({
 
 	const routeFilters = { author_id, series_id, tag_id, publisher_id };
 	const { frame } = useFrameSlots();
+	const openShelf = useOpenShelf();
 	const seriesOrder = series_id !== undefined;
 	const sortMenu = () =>
 		(frame === FRAME.windows ? windowsSortMenu : macSortMenu)(
@@ -349,12 +378,6 @@ export const Books = ({
 										}),
 						}),
 				})),
-			{ type: "separator", id: "shelf-start" },
-			{
-				id: "save-shelf",
-				label: "Save as Shelf…",
-				onSelect: () => setShelfSheetOpen(true),
-			},
 		]);
 
 	return (
@@ -373,21 +396,38 @@ export const Books = ({
 					/>
 				}
 				controls={
-					<PullDownButton
-						label={
-							frame === FRAME.windows ? (
-								"Sort"
-							) : (
-								<>
-									<span className={styles.sortLead}>Sort</span>{" "}
-									{sortButtonValue(sortOrder, seriesOrder)}
-								</>
-							)
-						}
-						icon={<FluentArrowSort />}
-						menuLabel="Sort by"
-						items={sortMenu}
-					/>
+					<>
+						<ShelfActions
+							openShelf={openShelf}
+							canSave={
+								query.trim().length > 0 ||
+								hideRead ||
+								tag_id !== undefined ||
+								publisher_id !== undefined
+							}
+							shown={{
+								query,
+								sortOrder,
+								hideRead,
+								route: routeFilters,
+							}}
+						/>
+						<PullDownButton
+							label={
+								frame === FRAME.windows ? (
+									"Sort"
+								) : (
+									<>
+										<span className={styles.sortLead}>Sort</span>{" "}
+										{sortButtonValue(sortOrder, seriesOrder)}
+									</>
+								)
+							}
+							icon={<FluentArrowSort />}
+							menuLabel="Sort by"
+							items={sortMenu}
+						/>
+					</>
 				}
 			/>
 			<SaveAsShelfSheet
@@ -478,6 +518,65 @@ export const Books = ({
 			/>
 			<DeleteBooksDialogs />
 		</div>
+	);
+};
+
+interface ShelfActionsProps {
+	openShelf: Option<OpenShelf>;
+	/** Something is filtered, so there is a view worth saving. */
+	canSave: boolean;
+	shown: ShownView;
+}
+
+/**
+ * On a changed shelf, Revert and Update shelf; elsewhere, with filters on,
+ * Save as shelf…. Nothing is saved until one is chosen.
+ */
+const ShelfActions = ({ openShelf, canSave, shown }: ShelfActionsProps) => {
+	const navigate = useNavigate();
+	const applyShelf = useLibraryView((s) => s.applyShelf);
+	const libraryId = useLibrarySelection().activeLibrary?.id;
+	if (openShelf.isSome) {
+		const { shelf, edited } = openShelf.value;
+		if (!edited) return null;
+		return (
+			<>
+				<Button
+					variant="subtle"
+					className={styles.shelfAction}
+					onClick={() => {
+						applyShelf(shelf);
+						void navigate({ to: "/", search: shelfRouteFilters(shelf.filter) });
+					}}
+				>
+					Revert
+				</Button>
+				<Button
+					variant="default"
+					className={styles.shelfAction}
+					onClick={() =>
+						void updateSmartShelf(shelf.id, {
+							query: shown.query,
+							sortOrder: shown.sortOrder,
+							hideRead: shown.hideRead,
+							...routeFiltersToShelf(shown.route, libraryId),
+						})
+					}
+				>
+					Update shelf
+				</Button>
+			</>
+		);
+	}
+	if (!canSave) return null;
+	return (
+		<Button
+			variant="subtle"
+			className={styles.shelfAction}
+			onClick={() => setShelfSheetOpen(true)}
+		>
+			Save as shelf…
+		</Button>
 	);
 };
 

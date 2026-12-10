@@ -85,16 +85,18 @@ const persist = (state: LibraryViewState) => {
 export const useLibraryView = create<LibraryViewState>((set, get) => ({
 	...loadInitial(),
 
+	// On a shelf, a change edits what the page shows; the shelf stays open,
+	// offering Update shelf and Revert, until the window leaves its place.
 	setQuery: (query) => {
-		set({ query, activeShelfId: null });
+		set({ query });
 		persist(get());
 	},
 	setSortOrder: (sortOrder) => {
-		set({ sortOrder, activeShelfId: null });
+		set({ sortOrder });
 		persist(get());
 	},
 	setHideRead: (hideRead) => {
-		set({ hideRead, activeShelfId: null });
+		set({ hideRead });
 		persist(get());
 	},
 	// Selecting a shelf applies its filter here and navigates to "/". Shelf
@@ -109,8 +111,8 @@ export const useLibraryView = create<LibraryViewState>((set, get) => ({
 		});
 		persist(get());
 	},
-	// Keeps the filters but stops claiming a shelf: used when the route no
-	// longer shows the shelf's deep-link filters.
+	// Keeps the filters but stops claiming a shelf: used when the window
+	// leaves the shelf's place.
 	detachShelf: () => {
 		if (get().activeShelfId === null) return;
 		set({ activeShelfId: null });

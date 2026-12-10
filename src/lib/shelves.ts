@@ -72,20 +72,53 @@ export const routeFiltersFromSearch = (search: unknown): BookRouteFilters => {
 };
 
 /**
+ * Whether the route shows the shelf's place: the author or series it was
+ * saved in, or neither. Its tag and publisher may differ: those are edits.
+ */
+export const shelfHoldsPlace = (
+	filter: SmartShelfFilter,
+	route: BookRouteFilters,
+): boolean =>
+	filter.authorId === route.author_id && filter.seriesId === route.series_id;
+
+/**
  * Whether landing on a route with deep-link filters should clear the text
- * query ("those books in one click"). Not when arriving through the shelf
- * that was saved from that very view: its query belongs to the shelf.
+ * query ("those books in one click"). Not while a shelf is open in its own
+ * place: a filter added or removed there edits the shelf, query and all.
  */
 export const deepLinkClearsQuery = (
 	route: BookRouteFilters,
 	activeShelf: SmartShelfFilter | undefined,
 ): boolean =>
 	hasRouteFilters(route) &&
-	!(activeShelf !== undefined && shelfMatchesRoute(activeShelf, route));
+	!(activeShelf !== undefined && shelfHoldsPlace(activeShelf, route));
 
-/** Whether the active shelf stopped matching the route it was opened on. */
+/**
+ * Whether the window has left the open shelf: gone to another page, or to
+ * another place. Changing its filters, search or sort only edits it.
+ */
 export const shelfLeftRoute = (
+	pathname: string,
 	route: BookRouteFilters,
 	activeShelf: SmartShelfFilter | undefined,
 ): boolean =>
-	activeShelf !== undefined && !shelfMatchesRoute(activeShelf, route);
+	activeShelf !== undefined &&
+	(pathname !== "/" || !shelfHoldsPlace(activeShelf, route));
+
+/** What the page shows now, as a shelf would save it. */
+export interface ShownView {
+	query: string;
+	sortOrder: SmartShelfFilter["sortOrder"];
+	hideRead: boolean;
+	route: BookRouteFilters;
+}
+
+/** Whether the page shows something other than the shelf as saved. */
+export const shelfEdited = (
+	filter: SmartShelfFilter,
+	shown: ShownView,
+): boolean =>
+	filter.query !== shown.query ||
+	filter.sortOrder !== shown.sortOrder ||
+	filter.hideRead !== shown.hideRead ||
+	!shelfMatchesRoute(filter, shown.route);

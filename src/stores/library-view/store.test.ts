@@ -87,34 +87,34 @@ describe("useLibraryView", () => {
 		});
 	});
 
-	it("setQuery clears the active shelf", async () => {
+	it("setQuery edits the open shelf, keeping it open", async () => {
 		const { useLibraryView } = await importStore(createFakeLocalStorage());
 
 		useLibraryView.getState().applyShelf(shelf);
 		useLibraryView.getState().setQuery("dune");
 
 		expect(useLibraryView.getState().query).toBe("dune");
-		expect(useLibraryView.getState().activeShelfId).toBe(null);
+		expect(useLibraryView.getState().activeShelfId).toBe(shelf.id);
 	});
 
-	it("setSortOrder clears the active shelf", async () => {
+	it("setSortOrder edits the open shelf, keeping it open", async () => {
 		const { useLibraryView } = await importStore(createFakeLocalStorage());
 
 		useLibraryView.getState().applyShelf(shelf);
 		useLibraryView.getState().setSortOrder("authorZa");
 
 		expect(useLibraryView.getState().sortOrder).toBe("authorZa");
-		expect(useLibraryView.getState().activeShelfId).toBe(null);
+		expect(useLibraryView.getState().activeShelfId).toBe(shelf.id);
 	});
 
-	it("setHideRead clears the active shelf", async () => {
+	it("setHideRead edits the open shelf, keeping it open", async () => {
 		const { useLibraryView } = await importStore(createFakeLocalStorage());
 
 		useLibraryView.getState().applyShelf(shelf);
 		useLibraryView.getState().setHideRead(false);
 
 		expect(useLibraryView.getState().hideRead).toBe(false);
-		expect(useLibraryView.getState().activeShelfId).toBe(null);
+		expect(useLibraryView.getState().activeShelfId).toBe(shelf.id);
 	});
 
 	it("resetToAllBooks clears query, hideRead, and activeShelfId but keeps sort", async () => {
