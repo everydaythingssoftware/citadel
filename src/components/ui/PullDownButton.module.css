@@ -35,16 +35,6 @@
 	opacity: 0.7;
 }
 
-/* Mac toolbar items are words alone; Windows' commands lead with a glyph. */
-.icon {
-	display: none;
-	flex: none;
-}
-
-:global([data-frame="windows"]) .icon {
-	display: inline-flex;
-}
-
 /* A filter is on: lit, as Mail's filter button stays while it filters. */
 .button[data-active] {
 	background: oklch(from var(--ctd-ink) l c h / 0.08);

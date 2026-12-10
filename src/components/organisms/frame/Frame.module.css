@@ -1,10 +1,7 @@
 /* ===================== Mac toolbar ===================== */
 
 .toolbarLeading,
-.toolbarTrailing,
-.titleLeading,
-.titleCentre,
-.titleTrailing {
+.toolbarTrailing {
 	display: flex;
 	align-items: center;
 	height: 100%;
@@ -96,69 +93,8 @@
 	outline-offset: -2px;
 }
 
-/* ===================== Windows title bar ===================== */
-
-.titleLeading {
-	flex: 1 1 0;
-	gap: 4px;
-}
-
-.titleCentre {
-	flex: 0 1 460px;
-	justify-content: center;
-}
-
-.titleTrailing {
-	flex: 1 1 0;
-	justify-content: flex-end;
-	gap: 8px;
-	align-self: stretch;
-}
-
-.titleBack {
-	appearance: none;
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	width: 40px;
-	height: 32px;
-	margin: 0;
-	padding: 0;
-	border: 0;
-	border-radius: 4px;
-	background: transparent;
-	color: var(--ctd-ink);
-	cursor: default;
-}
-
-.titleBack:hover:not(:disabled) {
-	background: var(--ctd-nav-hover-bg);
-}
-
-.titleBack:disabled {
-	opacity: 0.4;
-}
-
-.titleBack:focus-visible {
-	outline: 2px solid var(--ctd-focus-ring);
-	outline-offset: -2px;
-}
-
-.appMark {
-	flex: none;
-	width: 16px;
-	height: 16px;
-	margin: 0 8px 0 6px;
-	border-radius: 4px;
-	background: var(--ctd-ink);
-}
-
-.appName {
-	font-size: var(--ctd-text-callout);
-	line-height: var(--ctd-leading-callout);
-	white-space: nowrap;
-}
-
+/* Where the app draws its own window (Windows): the caption buttons close
+   the toolbar, flush with the window's corner. */
 .captionButtons {
 	display: flex;
 	align-self: stretch;

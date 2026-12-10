@@ -507,18 +507,3 @@
 	color: var(--ctd-ink-soft);
 	margin-right: 2px;
 }
-
-/* Windows: after the app's name in the title bar, at its size, as a
-   window's title names the app and then the page. */
-:global([data-frame="windows"]) .toolbarTitle {
-	margin-left: 4px;
-	font-size: var(--ctd-text-callout);
-	line-height: var(--ctd-leading-callout);
-	font-weight: 600;
-}
-
-:global([data-frame="windows"]) .toolbarTitle::before {
-	content: "—\00a0";
-	font-weight: 400;
-	color: var(--ctd-ink-soft);
-}

@@ -27,8 +27,15 @@ const OPEN_AT = 2;
  */
 export const useHeaderCollapse = (
 	headerRef: RefObject<HTMLElement | null>,
+	visit?: unknown,
 ): HeaderState => {
 	const [state, setState] = useState<HeaderState>(HEADER_STATE.open);
+	// Each visit starts open: its region starts at the top, with no scroll
+	// to say so.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: visit resets the state
+	useEffect(() => {
+		setState(HEADER_STATE.open);
+	}, [visit]);
 	useEffect(() => {
 		const header = headerRef.current;
 		const page = header?.parentElement;

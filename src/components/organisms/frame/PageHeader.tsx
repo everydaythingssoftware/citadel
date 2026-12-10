@@ -1,4 +1,4 @@
-import { Link } from "@tanstack/react-router";
+import { Link, useRouterState } from "@tanstack/react-router";
 import {
 	type ReactNode,
 	type RefObject,
@@ -24,7 +24,6 @@ import {
 	settledScroll,
 	unitClamp,
 } from "@/lib/scroll-progress";
-import { FRAME } from "@/lib/platform/frame";
 import { useFrameSlots } from "./FrameContext";
 import { LibrarySearch } from "./LibrarySearch";
 import styles from "./PageHeader.module.css";
@@ -50,11 +49,6 @@ export interface PageHeaderProps {
 	controls?: ReactNode;
 	/** The page is about its subject (an author): the find row steps back. */
 	quiet?: boolean;
-	/**
-	 * A page the sidebar names (All Books, Authors, a shelf): its name sits
-	 * in the toolbar alone, and the page starts with its find row.
-	 */
-	nameInToolbar?: boolean;
 }
 
 /** How far the title has folded, 0 to 1, read by the header and its page. */
@@ -148,15 +142,16 @@ const SharedPageHeader = ({
 	chips,
 	controls,
 	quiet = false,
-	nameInToolbar = false,
 }: PageHeaderProps) => {
-	const { title, parent } = usePageHeading();
+	// All Books is named in the toolbar alone: the library opens on its
+	// covers. Every other page, a shelf included, keeps its large title.
+	const { title, parent, allBooks: nameInToolbar } = usePageHeading();
 	const crumbs: Crumb[] =
 		trail ??
 		(parent.isSome
 			? [{ label: parent.value.label, to: parent.value.path }]
 			: []);
-	const { frame, toolbarTitle } = useFrameSlots();
+	const { toolbarTitle } = useFrameSlots();
 	const headerRef = useRef<HTMLElement>(null);
 	const [block, setBlock] = useState<HTMLDivElement | null>(null);
 	const [page, setPage] = useState<HTMLElement | null>(null);
@@ -164,7 +159,10 @@ const SharedPageHeader = ({
 		headerRef.current = element;
 		setPage(element?.parentElement ?? null);
 	}, []);
-	const headerState = useHeaderCollapse(headerRef);
+	// A new page can arrive with its region at the top and no scroll to say
+	// so: measure again on every visit, or the last page's fold lingers.
+	const href = useRouterState({ select: (state) => state.location.href });
+	const headerState = useHeaderCollapse(headerRef, href);
 	useToolbarLift(headerState);
 	const folded = headerState === HEADER_STATE.folded;
 	// The page reads the fold too: its region gives back the room the title
@@ -186,18 +184,26 @@ const SharedPageHeader = ({
 				[HEADER_HEIGHT]: `${headerRef.current?.offsetHeight ?? 0}px`,
 			};
 		},
-		undefined,
+		href,
 		block,
 	);
 	const [compactTitle, setCompactTitle] = useState<HTMLElement | null>(null);
-	useScrollProgress(compactTitle, () =>
-		toolbarTitleProgress(headerRef.current, block, toolbarTitle, nameInToolbar),
+	useScrollProgress(
+		compactTitle,
+		() =>
+			toolbarTitleProgress(
+				headerRef.current,
+				block,
+				toolbarTitle,
+				nameInToolbar,
+			),
+		`${href}|${nameInToolbar}`,
 	);
-	useTitleSettle(headerRef, block);
+	useTitleSettle(headerRef, block, href);
 	return (
 		<header
 			ref={setHeader}
-			className={frame === FRAME.windows ? styles.windows : styles.mac}
+			className={styles.mac}
 			data-collapsed={folded || undefined}
 			data-quiet={quiet || undefined}
 			data-name-in-toolbar={nameInToolbar || undefined}
@@ -244,9 +250,7 @@ const SharedPageHeader = ({
 				</div>
 			)}
 			<FindRow
-				placeholder={
-					frame === FRAME.windows ? `Search ${title}` : `Find in ${title}`
-				}
+				placeholder={`Find in ${title}`}
 				filter={filter}
 				chips={chips}
 				controls={controls}
@@ -266,7 +270,9 @@ const SETTLE_AFTER_MS = 700;
 const useTitleSettle = (
 	headerRef: RefObject<HTMLElement | null>,
 	block: HTMLElement | null,
+	visit: string,
 ) => {
+	// biome-ignore lint/correctness/useExhaustiveDependencies: a new visit can bring a new region
 	useEffect(() => {
 		const header = headerRef.current;
 		const region = header ? ownRegion(header) : null;
@@ -301,11 +307,10 @@ const useTitleSettle = (
 			region.removeEventListener("pointerdown", press);
 			window.removeEventListener("pointerup", release);
 		};
-	}, [headerRef, block]);
+	}, [headerRef, block, visit]);
 };
 
-interface FindRowProps
-	extends Omit<PageHeaderProps, "subtitle" | "quiet" | "nameInToolbar"> {
+interface FindRowProps extends Omit<PageHeaderProps, "subtitle" | "quiet"> {
 	placeholder: string;
 }
 

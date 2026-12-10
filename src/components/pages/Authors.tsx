@@ -9,7 +9,6 @@ import {
 } from "react";
 
 import type { AuthorUpdate, LibraryAuthor } from "@/bindings";
-import { FluentArrowSort } from "@/components/icons/FluentGlyphs";
 import { PageHeader } from "@/components/organisms/frame/PageHeader";
 import {
 	AlertDialog,
@@ -190,7 +189,6 @@ export const Authors = () => {
 				</div>
 			)}
 			<PageHeader
-				nameInToolbar
 				chips={
 					<Chip
 						label="Without books"
@@ -205,7 +203,6 @@ export const Authors = () => {
 				controls={
 					<PullDownButton
 						label="Sort"
-						icon={<FluentArrowSort />}
 						menuLabel="Sort by"
 						items={() =>
 							sortOrderOptions.map((option) => ({

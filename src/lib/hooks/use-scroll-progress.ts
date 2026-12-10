@@ -34,6 +34,8 @@ export const useScrollStyle = (
 			if (frame === 0) frame = requestAnimationFrame(update);
 		};
 		update();
+		// Once more after the page has laid out what it renders with this.
+		schedule();
 		document.addEventListener("scroll", schedule, {
 			capture: true,
 			passive: true,

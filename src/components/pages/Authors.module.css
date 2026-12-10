@@ -72,16 +72,6 @@
 	background-color: oklch(from var(--ctd-ink) l c h / 0.035);
 }
 
-/* Explorer's details view: taller rows, no stripes, a 4px hover. */
-:global([data-frame="windows"]) .row {
-	min-height: 32px;
-	border-radius: 4px;
-}
-
-:global([data-frame="windows"] [data-stripe]) > .row {
-	background-color: transparent;
-}
-
 .cellText {
 	min-width: 0;
 	overflow: hidden;
@@ -251,15 +241,9 @@
 	}
 }
 
-/* Explorer's status bar: the count at the leading edge. */
-:global([data-frame="windows"]) .footerText {
-	padding-inline: 12px;
-	text-align: left;
-}
-
 /* Tahoe's status bar is text on the window, with no rule above it. */
 @media (min-width: 48em) {
-	:global([data-frame="mac"]) .footer {
+	.footer {
 		border-top-color: transparent;
 	}
 }

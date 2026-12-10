@@ -178,50 +178,6 @@
 	}
 }
 
-/*
- * Windows 11's navigation pane: taller rows, a 4px corner, and a short
- * pill at the leading edge of the selected row, as NavigationView draws it.
- */
-:global([data-frame="windows"]) .root {
-	padding: 4px 6px 10px;
-}
-
-:global([data-frame="windows"]) .navLink {
-	min-height: 36px;
-	padding: 0 12px 0 14px;
-	border-radius: 4px;
-	font-size: var(--ctd-text-headline);
-	transition: none;
-}
-
-:global([data-frame="windows"]) .navLink:hover:not([data-active]) {
-	background-color: var(--ctd-nav-hover-bg);
-}
-
-:global([data-frame="windows"]) .navLink[data-active] {
-	background-color: oklch(from var(--ctd-ink) l c h / 0.06);
-	color: var(--ctd-ink);
-	font-weight: 400;
-}
-
-:global([data-frame="windows"]) .sectionLabel {
-	padding: 8px 12px 4px;
-}
-
-/* NavigationView ends its pane in a Settings row, gear and label. */
-:global([data-frame="windows"]) .settingsButton {
-	flex: 1;
-	justify-content: flex-start;
-	gap: 12px;
-	width: auto;
-	height: 36px;
-	margin-left: 0;
-	padding: 0 12px;
-	border-radius: 4px;
-	font-size: var(--ctd-text-headline);
-	line-height: var(--ctd-leading-headline);
-}
-
 /* Add Book leads the sidebar: adding is the app's most common act, so it
    belongs to every page, as Compose does in Mail. */
 .addBook {

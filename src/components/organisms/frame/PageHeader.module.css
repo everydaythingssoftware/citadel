@@ -2,8 +2,7 @@
    and Music title a page; the find row under it. The name folds into the
    toolbar once the page scrolls. ---- */
 
-.mac,
-.windows {
+.mac {
 	position: relative;
 	z-index: 1;
 	display: flex;
@@ -14,8 +13,7 @@
 }
 
 /* Books scroll under the folded header: a shadow lifts it off them. */
-.mac[data-collapsed],
-.windows[data-collapsed] {
+.mac[data-collapsed] {
 	background: var(--ctd-content-bg);
 	box-shadow:
 		0 0.5px 0 oklch(from var(--ctd-ink) l c h / 0.1),
@@ -220,27 +218,6 @@
 	}
 }
 
-/* ---- Windows: the same header; only its controls take Windows' shape
-   (Explorer's search box, command-bar buttons). ---- */
-
-.windows .find {
-	flex-basis: 260px;
-}
-
-/* Command bar buttons: flat until hovered, a glyph then the label. */
-.windows .controls > :global(button[aria-haspopup="menu"]),
-.windows .chips > :global(button[aria-haspopup]) {
-	height: 32px;
-	padding: 0 10px;
-	gap: 8px;
-	border-radius: 4px;
-}
-
-.windows .controls > :global(button[aria-haspopup="menu"]:hover),
-.windows .controls > :global(button[aria-haspopup="menu"][data-open]) {
-	background: oklch(from var(--ctd-ink) l c h / 0.05);
-}
-
 /* Mac: Filter is a chip with a glyph; Sort is plain text, "Sort" in soft
    ink then the key, as a pull-down label reads in Finder. */
 .mac .chips > :global(button[aria-haspopup]) {
@@ -263,34 +240,6 @@
 .mac .controls > :global(button[aria-haspopup="menu"]:hover),
 .mac .controls > :global(button[aria-haspopup="menu"][data-open]) {
 	background: oklch(from var(--ctd-ink) l c h / 0.06);
-}
-
-/* Explorer's search box: a 4px rectangle with its magnifier trailing, and a
-   line under it while it has focus (ink, where Windows uses the accent). */
-.windows .find > :global(span) {
-	width: 100%;
-	height: 32px;
-	padding: 0 32px 0 11px;
-	border: 1px solid oklch(from var(--ctd-ink) l c h / 0.07);
-	border-bottom-color: oklch(from var(--ctd-ink) l c h / 0.16);
-	border-radius: 4px;
-	background: oklch(from var(--ctd-content-bg) calc(l + 0.03) c h);
-	box-shadow: none;
-}
-
-.windows .find > :global(span:hover) {
-	background: oklch(from var(--ctd-content-bg) calc(l + 0.015) c h);
-}
-
-.windows .find > :global(span:focus-within) {
-	border-color: oklch(from var(--ctd-ink) l c h / 0.07);
-	background: var(--ctd-content-bg);
-	box-shadow: inset 0 -2px 0 var(--ctd-ink);
-}
-
-.windows .find > :global(span) > :global(svg:first-child) {
-	left: auto;
-	right: 11px;
 }
 
 /* The Mac's find field: a filled well as Finder's search is, as wide in
@@ -323,19 +272,4 @@
 	.mac[data-quiet] .find {
 		flex-basis: 200px;
 	}
-}
-
-/* Windows: after the app's name in the title bar, at its size, as a
-   window's title names the app and then the page. */
-:global([data-frame="windows"]) .toolbarTitle {
-	margin-left: 4px;
-	font-size: var(--ctd-text-callout);
-	line-height: var(--ctd-leading-callout);
-	font-weight: 600;
-}
-
-:global([data-frame="windows"]) .toolbarTitle::before {
-	content: "—\00a0";
-	font-weight: 400;
-	color: var(--ctd-ink-soft);
 }

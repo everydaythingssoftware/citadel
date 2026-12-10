@@ -74,12 +74,11 @@ On the desktop, never a website in a window.
   Windows gets Ctrl+Y, the Recycle Bin and File Explorer.
   The Mac gets the menu bar, and Settings under ⌘, with no gear in the window.
   A browser keeps its own shortcuts, and a book downloads where the desktop app would open it.
-- Do: give each platform its own frame, chosen once at the root (`src/lib/platform/frame.ts`).
-  The Mac (and every browser) gets a full-height sidebar, with the traffic lights and its toggle at its top, and a toolbar over the page: Back and Forward, the page's name, its commands.
-  A page the sidebar names (All Books, Authors, a shelf) is named in the toolbar alone; a place you go into (an author, a series) gets a large title with the trail above it, which folds into the toolbar as the page scrolls and settles open or folded once the scroll stops.
-  Windows gets its own title bar (Back, the search box in the middle, the caption buttons), a navigation pane and a breadcrumb header with a command bar.
-  Places, filters and history are the same in both (`src/lib/navigation/location.ts`); pages describe their header and controls once (`PageHeader`) and the frame presents them.
-  A development build shows the other frame after `localStorage.setItem("citadel.frame", "windows")` and a reload.
+- Do: keep one window design everywhere, and let the platform show through its keys, words, type and scroll bars, not a second layout.
+  A frame that gets a platform only part of the way to native costs more than it gives.
+  The toolbar runs across the window, over the sidebar, in the window's vibrancy: Back and Forward, the page's name, its commands; where the app draws its own window (Windows), the caption buttons close it.
+  All Books is named in the toolbar alone, so the library starts at its covers; every other page gets a large title with the trail above it, which folds into the toolbar as the page scrolls and settles open or folded once the scroll stops.
+  Pages describe their header and controls once (`PageHeader`).
 - Do: decide by what the platform can do.
   A feature that may be missing is `Option`-typed (`platform.menu`, `fileOpener.quickLook`).
 - Do: use the platform's standard keyboard shortcuts, and define each one once, in the menu bar's table (`MENU_ACCELERATORS`).

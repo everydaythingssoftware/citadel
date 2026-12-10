@@ -159,50 +159,13 @@ export const macSortMenu = (
 };
 
 /**
- * Windows' sort menu, shaped as File Explorer's: the keys, a separator,
- * then Ascending and Descending, each named in words.
- */
-export const windowsSortMenu = (
-	order: LibraryBookSortOrderKey,
-	series: SeriesOrder,
-	onSelect: (selection: SortSelection) => void,
-): ContextMenuEntry[] => {
-	if (series === SERIES_ORDER.only) return seriesOrderEntries(series, onSelect);
-	const choice = sortChoiceOf(order);
-	const checks = !inSeriesOrder(series);
-	return [
-		...seriesOrderEntries(series, onSelect),
-		...KEYS.map((key) => ({
-			id: key,
-			label: SORT_KEYS[key].label,
-			checked: checks && choice.key === key,
-			onSelect: () => onSelect(sortOrderOf({ ...choice, key })),
-		})),
-		{ type: "separator", id: "direction-gap" },
-		{
-			id: "ascending",
-			label: "Ascending",
-			checked: checks && !choice.descending,
-			onSelect: () => onSelect(sortOrderOf({ ...choice, descending: false })),
-		},
-		{
-			id: "descending",
-			label: "Descending",
-			checked: checks && choice.descending,
-			onSelect: () => onSelect(sortOrderOf({ ...choice, descending: true })),
-		},
-	];
-};
-
-/**
- * The view options after the sort: each its own on-off item, as Finder's
- * View menu shows them.
+ * How the books show, in their own View menu beside Sort: each its own
+ * on-off item, as Finder's View menu shows them.
  */
 export const viewOptionEntries = (
 	display: { showCaptions: boolean; fadeRead: boolean },
 	onToggle: (option: "showCaptions" | "fadeRead") => void,
 ): ContextMenuEntry[] => [
-	{ type: "separator", id: "view-gap" },
 	{
 		id: "show-captions",
 		label: "Show Titles and Authors",

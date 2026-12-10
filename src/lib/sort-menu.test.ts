@@ -1,11 +1,10 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
 	macSortMenu,
 	sortButtonValue,
 	sortChoiceOf,
 	sortDescription,
 	sortOrderOf,
-	windowsSortMenu,
 } from "./sort-menu";
 
 const labels = (entries: ReturnType<typeof macSortMenu>) =>
@@ -44,27 +43,6 @@ describe("sort menu", () => {
 		]);
 	});
 
-	it("draws the Windows menu as Explorer's: keys, then directions", () => {
-		expect(labels(windowsSortMenu("nameZa", "none", () => {}))).toEqual([
-			"Title ✓",
-			"Author",
-			"Date Added",
-			"—",
-			"Ascending",
-			"Descending ✓",
-		]);
-	});
-
-	it("keeps the direction when Windows changes the key", () => {
-		const onSelect = vi.fn();
-		const author = windowsSortMenu("nameZa", "none", onSelect).find(
-			(entry) => entry.type !== "separator" && entry.id === "author",
-		);
-		if (author?.type === undefined || author.type === "item")
-			author?.onSelect();
-		expect(onSelect).toHaveBeenCalledWith("authorZa");
-	});
-
 	it("offers only series order in a series", () => {
 		expect(labels(macSortMenu("nameAz", "only", () => {}))).toEqual([
 			"Series Order ✓",
@@ -81,9 +59,6 @@ describe("sort menu", () => {
 			"A to Z",
 		]);
 		expect(menu.filter((label) => label.endsWith("✓"))).toHaveLength(1);
-		expect(
-			labels(windowsSortMenu("nameAz", "off", () => {})).slice(0, 3),
-		).toEqual(["Series Order", "—", "Title ✓"]);
 	});
 
 	it("names the order in words", () => {

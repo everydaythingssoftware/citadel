@@ -9,9 +9,7 @@ import {
 	useRef,
 	useState,
 } from "react";
-import { FluentArrowSort } from "@/components/icons/FluentGlyphs";
 import { FilterPopover } from "@/components/organisms/FilterPopover";
-import { useFrameSlots } from "@/components/organisms/frame/FrameContext";
 import { PageHeader } from "@/components/organisms/frame/PageHeader";
 import {
 	AlertDialog,
@@ -60,7 +58,6 @@ import { useShownEntryKey } from "@/lib/hooks/use-shown-entry-key";
 import { SCROLL_REGION, scrollRegionAttributes } from "@/lib/navigation";
 import { goTo, withoutFilter } from "@/lib/navigation/location";
 import { none, type Option, some } from "@/lib/option";
-import { FRAME } from "@/lib/platform/frame";
 import { type SeriesShelf, seriesShelves } from "@/lib/series-shelves";
 import {
 	type BookRouteFilters,
@@ -80,7 +77,6 @@ import {
 	sortButtonValue,
 	sortDescription,
 	viewOptionEntries,
-	windowsSortMenu,
 } from "@/lib/sort-menu";
 import { closeBookDetails } from "@/stores/book-selection/store";
 import {
@@ -150,7 +146,6 @@ export const Books = ({
 	const sequence = useLibraryView((s) => s.sequence);
 	const readState = useLibraryView((s) => s.readState);
 	const setFilters = useLibraryView((s) => s.setFilters);
-	const resetToAllBooks = useLibraryView((s) => s.resetToAllBooks);
 	const authorSeriesOrder = useLibraryView((s) => s.authorSeriesOrder);
 	const setAuthorSeriesOrder = useLibraryView((s) => s.setAuthorSeriesOrder);
 	// An author's page shelves their books by series, unless sorted otherwise.
@@ -320,9 +315,6 @@ export const Books = ({
 	const isSearching = libraryReady && !queryResolved && staleSnapshot !== null;
 
 	const navigate = useNavigate();
-	const onClearDeepLinkFilter = useCallback(() => {
-		void navigate({ to: "/", search: {} });
-	}, [navigate]);
 
 	// Tag and publisher lists load lazily; a deep link straight into a
 	// filtered view still needs the name for its token.
@@ -424,7 +416,6 @@ export const Books = ({
 	const trimmedQuery = query.trim();
 
 	const routeFilters = { author_id, series_id, tag_id, publisher_id };
-	const { frame } = useFrameSlots();
 	const openShelf = useOpenShelf();
 	const seriesOrder: SeriesOrder =
 		series_id !== undefined
@@ -443,14 +434,8 @@ export const Books = ({
 		setSortOrder(selection);
 	};
 	const display = useBookDisplay();
-	const sortMenu = () => [
-		...(frame === FRAME.windows ? windowsSortMenu : macSortMenu)(
-			sortOrder,
-			seriesOrder,
-			onSort,
-		),
-		...viewOptionEntries(display, display.toggle),
-	];
+	const sortMenu = () => [...macSortMenu(sortOrder, seriesOrder, onSort)];
+	const viewMenu = () => viewOptionEntries(display, display.toggle);
 
 	const facets = useBookFacets(filter);
 	// The place before any filter or search: its quick language chip, and a
@@ -553,7 +538,6 @@ export const Books = ({
 		<div className={styles.page} data-owns-scroll>
 			<PageHeader
 				quiet={author_id !== undefined}
-				nameInToolbar={author_id === undefined && series_id === undefined}
 				trail={
 					soleAuthor === undefined
 						? undefined
@@ -613,18 +597,18 @@ export const Books = ({
 						/>
 						<PullDownButton
 							label={
-								frame === FRAME.windows ? (
-									"Sort"
-								) : (
-									<>
-										<span className={styles.sortLead}>Sort</span>{" "}
-										{sortButtonValue(sortOrder, seriesOrder)}
-									</>
-								)
+								<>
+									<span className={styles.sortLead}>Sort</span>{" "}
+									{sortButtonValue(sortOrder, seriesOrder)}
+								</>
 							}
-							icon={<FluentArrowSort />}
 							menuLabel="Sort by"
 							items={sortMenu}
+						/>
+						<PullDownButton
+							label="View"
+							menuLabel="View options"
+							items={viewMenu}
 						/>
 					</>
 				}

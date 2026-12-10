@@ -58,27 +58,6 @@
 	text-align: center;
 }
 
-:global([data-frame="windows"]) .button {
-	height: 32px;
-	padding: 0 10px;
-	border-radius: 4px;
-	background: transparent;
-	box-shadow: none;
-	font-weight: 400;
-	gap: 8px;
-}
-
-:global([data-frame="windows"]) .button:hover,
-:global([data-frame="windows"]) .button[data-state="open"],
-:global([data-frame="windows"]) .button[data-active] {
-	background: oklch(from var(--ctd-ink) l c h / 0.05);
-}
-
-:global([data-frame="windows"]) .glyph {
-	width: 16px;
-	height: 16px;
-}
-
 /* ---- The popover: opaque, as a macOS popover over covers is. ---- */
 
 .popover {
@@ -97,10 +76,6 @@
 	z-index: 120;
 	transform-origin: var(--radix-popover-content-transform-origin);
 	animation: filter-pop-in 140ms ease-out;
-}
-
-:global([data-frame="windows"]) .popover {
-	border-radius: 8px;
 }
 
 @keyframes filter-pop-in {

@@ -1,7 +1,7 @@
 import { useRouterState } from "@tanstack/react-router";
 import { useMemo } from "react";
 import { useOpenShelf } from "@/lib/hooks/use-open-shelf";
-import { type Heading, headingFor } from "@/lib/navigation/location";
+import { type Heading, headingFor, SECTION } from "@/lib/navigation/location";
 import { routeFiltersFromSearch } from "@/lib/shelves";
 import {
 	useAuthors,
@@ -14,7 +14,12 @@ import {
  * The page's name and the section it sits in, from where the window is. An
  * open shelf names the page, as a playlist names its own.
  */
-export const usePageHeading = (): Heading => {
+export interface PageHeading extends Heading {
+	/** All Books itself, not a shelf or a place within it. */
+	allBooks: boolean;
+}
+
+export const usePageHeading = (): PageHeading => {
 	const openShelf = useOpenShelf();
 	const { location } = useRouterState();
 	const authors = useAuthors();
@@ -28,7 +33,9 @@ export const usePageHeading = (): Heading => {
 			routeFiltersFromSearch(location.search),
 			{ authors, series, tags, publishers },
 		);
-		return shelfName === null ? heading : { ...heading, title: shelfName };
+		return shelfName === null
+			? { ...heading, allBooks: heading.section === SECTION.allBooks }
+			: { ...heading, title: shelfName, allBooks: false };
 	}, [
 		location.pathname,
 		location.search,
