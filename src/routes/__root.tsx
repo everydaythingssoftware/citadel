@@ -14,15 +14,20 @@ import {
 	useMemo,
 	useState,
 } from "react";
+import { FluentNavigation } from "@/components/icons/FluentGlyphs";
 import { NavigationProgress } from "@/components/atoms/NavigationProgress";
 import { F7SidebarLeft } from "@/components/icons/F7SidebarLeft";
 import { BookUploads } from "@/components/organisms/BookUploads";
 import { FrameContext } from "@/components/organisms/frame/FrameContext";
-import { Toolbar } from "@/components/organisms/frame/Toolbars";
+import {
+	MacToolbar,
+	WindowsTitleBar,
+} from "@/components/organisms/frame/Toolbars";
 import { MenuCommandHost } from "@/components/organisms/MenuCommandHost";
 import { Sidebar } from "@/components/organisms/Sidebar";
 import { IconButton, Tooltip } from "@/components/ui";
 import { useAppKeymap } from "@/lib/hooks/use-app-keymap";
+import { useFrame } from "@/lib/hooks/use-frame";
 import { HEADER_SCROLLER } from "@/lib/hooks/use-header-collapse";
 import { useHistoryButtons } from "@/lib/hooks/use-history-buttons";
 import { useLibrarySearch } from "@/lib/hooks/use-library-search";
@@ -36,6 +41,7 @@ import { useWindowChromeState } from "@/lib/hooks/use-window-chrome-state";
 import { useWindowShortcuts } from "@/lib/hooks/use-window-shortcuts";
 import { useWindowWidth } from "@/lib/hooks/use-window-width";
 import { some } from "@/lib/option";
+import { FRAME } from "@/lib/platform/frame";
 import { usePlatform } from "@/lib/platform/context";
 import { useSidebar, useSidebarWidth } from "@/stores/sidebar/store";
 import classes from "./root.module.css";
@@ -100,6 +106,11 @@ const Root = () => {
 	// Self-disables in the settings window (/settings pathname check inside).
 	useAppKeymap();
 	useWindowShortcuts();
+	const frame = useFrame();
+	// Popovers are portalled out of the shell; they read the frame here.
+	useLayoutEffect(() => {
+		document.documentElement.dataset.frame = frame;
+	}, [frame]);
 	// Read books fade everywhere a cover shows, while the view option is on.
 	const fadeRead = useBookDisplay((s) => s.fadeRead);
 	useLayoutEffect(() => {
@@ -112,8 +123,8 @@ const Root = () => {
 		null,
 	);
 	const frameSlots = useMemo(
-		() => ({ toolbarTitle, toolbarActions, search }),
-		[toolbarTitle, toolbarActions, search],
+		() => ({ frame, toolbarTitle, toolbarActions, search }),
+		[frame, toolbarTitle, toolbarActions, search],
 	);
 
 	// The desktop settings window loads /settings in its own webview; it
@@ -131,34 +142,51 @@ const Root = () => {
 		<FrameContext.Provider value={frameSlots}>
 			<div
 				className={classes.shell}
+				data-frame={frame}
 				data-sidebar-open={desktopOpened || undefined}
 				data-sidebar-resizing={resize.resizing || undefined}
 				data-mobile-sidebar-open={mobileOpened || undefined}
 				style={{ "--sidebar-width": `${resize.width}px` } as CSSProperties}
 			>
 				<header className={classes.header} data-tauri-drag-region>
-					<Toolbar
-						sidebarToggles={
-							<>
-								<SidebarToggle
-									open={mobileOpened}
-									className={classes.mobileOnly}
-									onToggle={() =>
-										setMobileOpenedOn(mobileOpened ? null : location)
-									}
-								/>
+					{frame === FRAME.windows ? (
+						<WindowsTitleBar
+							sidebarToggle={
 								<SidebarToggle
 									open={desktopOpened}
-									className={classes.desktopOnly}
+									className={classes.windowsToggle}
+									glyph={<FluentNavigation />}
 									onToggle={toggleSidebar}
 								/>
-							</>
-						}
-						history={history}
-						captionButtons={platform.window.captionButtons}
-						toolbarTitleRef={setToolbarTitle}
-						toolbarActionsRef={setToolbarActions}
-					/>
+							}
+							history={history}
+							captionButtons={platform.window.captionButtons}
+							toolbarTitleRef={setToolbarTitle}
+							toolbarActionsRef={setToolbarActions}
+						/>
+					) : (
+						<MacToolbar
+							sidebarToggles={
+								<>
+									<SidebarToggle
+										open={mobileOpened}
+										className={classes.mobileOnly}
+										onToggle={() =>
+											setMobileOpenedOn(mobileOpened ? null : location)
+										}
+									/>
+									<SidebarToggle
+										open={desktopOpened}
+										className={classes.desktopOnly}
+										onToggle={toggleSidebar}
+									/>
+								</>
+							}
+							history={history}
+							toolbarTitleRef={setToolbarTitle}
+							toolbarActionsRef={setToolbarActions}
+						/>
+					)}
 				</header>
 
 				<div className={classes.body}>

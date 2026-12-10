@@ -5,7 +5,12 @@ import {
 	type ActiveFilters,
 	filterSections,
 	filtersOn,
+	filterKey,
+	filterOfKey,
 	findRowChips,
+	quickFilter,
+	rankFilters,
+	turnsOn,
 } from "./filter-chips";
 
 const facets: LibraryBookFacets = {
@@ -75,10 +80,9 @@ describe("find row chips", () => {
 
 	it("keeps the place's quick language while a search narrows it away", () => {
 		const searched = { ...facets, languages: [{ value: "eng", count: 3 }] };
-		expect(read(findRowChips(searched, nothing, "fra"))).toEqual([
-			"Unread 80",
-			"French 0",
-		]);
+		expect(
+			read(findRowChips(searched, nothing, { kind: "language", value: "fra" })),
+		).toEqual(["Unread 80", "French 0"]);
 	});
 
 	it("offers no language chip for a stray book or two", () => {
@@ -106,6 +110,73 @@ describe("find row chips", () => {
 				),
 			),
 		).toEqual(["Unread 80"]);
+	});
+});
+
+describe("most used filter", () => {
+	it("names each filter so it can be counted and found again", () => {
+		for (const toggle of [
+			{ kind: "read" },
+			{ kind: "sequence", value: "FirstInSeries" },
+			{ kind: "language", value: "fra" },
+			{ kind: "format", value: "PDF" },
+			{ kind: "tag", id: 12 },
+		] as const)
+			expect(filterOfKey(filterKey(toggle))).toEqual(toggle);
+		expect(filterOfKey("sequence:Sometimes")).toBeNull();
+		expect(filterOfKey("tag:x")).toBeNull();
+		expect(filterOfKey("colour:red")).toBeNull();
+	});
+
+	it("ranks filters by use, most first, leaving out Unread", () => {
+		expect(
+			rankFilters({ unread: 50, "tag:1": 3, "format:PDF": 7, read: 3 }),
+		).toEqual(["format:PDF", "read", "tag:1"]);
+	});
+
+	it("picks the most used filter that has books here", () => {
+		expect(quickFilter(["tag:9", "tag:1", "read"], facets)).toEqual({
+			kind: "tag",
+			id: 1,
+		});
+	});
+
+	it("falls back to the second language without history", () => {
+		expect(quickFilter([], facets)).toEqual({ kind: "language", value: "fra" });
+		expect(quickFilter(["tag:9"], facets)).toEqual({
+			kind: "language",
+			value: "fra",
+		});
+	});
+
+	it("shows a tag chip once, in the quick chip's place", () => {
+		expect(
+			read(
+				findRowChips(facets, { ...nothing, tagId: 1 }, { kind: "tag", id: 1 }),
+			),
+		).toEqual(["Unread 80", "Fantasy ✓"]);
+	});
+
+	it("shows the quick filter once while it is on", () => {
+		expect(
+			read(
+				findRowChips(
+					facets,
+					{ ...nothing, format: "PDF" },
+					{ kind: "format", value: "PDF" },
+				),
+			),
+		).toEqual(["Unread 80", "PDF ✓"]);
+	});
+
+	it("tells turning a filter on from turning it off", () => {
+		expect(turnsOn({ kind: "format", value: "PDF" }, nothing)).toBe(true);
+		expect(
+			turnsOn({ kind: "format", value: "PDF" }, { ...nothing, format: "PDF" }),
+		).toBe(false);
+		expect(turnsOn({ kind: "tag", id: 1 }, { ...nothing, tagId: 1 })).toBe(
+			false,
+		);
 	});
 });
 

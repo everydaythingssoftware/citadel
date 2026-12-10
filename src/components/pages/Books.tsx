@@ -35,8 +35,11 @@ import {
 	activeFilterNames,
 	filterSections,
 	filtersOn,
+	filterKey,
 	findRowChips,
-	quickLanguage,
+	quickFilter,
+	rankFilters,
+	turnsOn,
 } from "@/lib/filter-chips";
 import { useBookFacets } from "@/lib/hooks/use-book-facets";
 import { useBookGridInteraction } from "@/lib/hooks/use-book-grid-interaction";
@@ -92,6 +95,7 @@ import {
 } from "@/stores/library/store";
 import { librarySearchInput } from "@/stores/library-view/search";
 import { useBookDisplay } from "@/stores/library-view/book-display";
+import { filterUseNow, useFilterUse } from "@/stores/library-view/filter-use";
 import { useViewTags } from "@/stores/library-view/view-tags";
 import {
 	type LibraryBookSortOrderKey,
@@ -449,7 +453,30 @@ export const Books = ({
 		[author_id, series_id],
 	);
 	const placeFacets = useBookFacets(placeOnly);
-	const placeLanguage = quickLanguage(placeFacets);
+	// The quick chip after Unread: the filter used most, ranked once per
+	// visit to a place, so it never changes under the pointer; leaving and
+	// coming back, or the next launch, picks it again.
+	const libraryId = useLibrarySelection().activeLibrary?.id;
+	const recordFilterUse = useFilterUse((s) => s.record);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: ranked again only on a new visit
+	const rankedFilters = useMemo(
+		() => rankFilters(filterUseNow(libraryId)),
+		[libraryId, author_id, series_id],
+	);
+	const quick = quickFilter(rankedFilters, placeFacets);
+	const quickTagName =
+		quick?.kind === "tag"
+			? placeFacets?.tags.find((tag) => tag.id === quick.id)?.name
+			: undefined;
+	const quickTagChip =
+		quickTagName !== undefined && quick?.kind === "tag" && quick.id === tag_id
+			? { scope: "Tag", text: quickTagName }
+			: undefined;
+	// A tag reached from the find field or a tag's page counts as a use too.
+	useEffect(() => {
+		if (tag_id !== undefined && libraryId !== undefined)
+			recordFilterUse(libraryId, filterKey({ kind: "tag", id: tag_id }));
+	}, [tag_id, libraryId, recordFilterUse]);
 	const seriesAuthorFacets =
 		series_id === undefined ? [] : (placeFacets?.authors ?? []);
 	const soleAuthor =
@@ -469,6 +496,13 @@ export const Books = ({
 		tagId: tag_id ?? null,
 	};
 	const onToggleFilter = (toggle: FilterToggle) => {
+		// Tags count as they arrive in the route, above.
+		if (
+			toggle.kind !== "tag" &&
+			libraryId !== undefined &&
+			turnsOn(toggle, active)
+		)
+			recordFilterUse(libraryId, filterKey(toggle));
 		switch (toggle.kind) {
 			// Unread and Read exclude each other: both on would show nothing.
 			case "unread":
@@ -565,7 +599,8 @@ export const Books = ({
 						phone={phone}
 					/>
 				}
-				chips={findRowChips(facets, active, placeLanguage)
+				shownAsChip={quickTagChip}
+				chips={findRowChips(facets, active, quick)
 					// An author page keeps its find row quiet: filters show once on.
 					.filter((option) => author_id === undefined || option.on)
 					.map((option) => (

@@ -74,9 +74,11 @@ On the desktop, never a website in a window.
   Windows gets Ctrl+Y, the Recycle Bin and File Explorer.
   The Mac gets the menu bar, and Settings under ⌘, with no gear in the window.
   A browser keeps its own shortcuts, and a book downloads where the desktop app would open it.
-- Do: keep one window design everywhere, and let the platform show through its keys, words, type and scroll bars, not a second layout.
-  A frame that gets a platform only part of the way to native costs more than it gives.
-  The toolbar runs across the window, over the sidebar, in the window's vibrancy: Back and Forward, the page's name, its commands; where the app draws its own window (Windows), the caption buttons close it.
+- Do: give each platform its own window frame, chosen once at the root (`src/lib/platform/frame.ts`), and keep every page's content the same on all of them.
+  The frame is the title bar or toolbar, the sidebar's material and the window's backdrop; the page is everything inside the content panel, from its title and find row down.
+  The Mac (and every browser) gets a toolbar across the window, over the sidebar, in the window's vibrancy: Back and Forward, the page's name, its commands.
+  Windows gets its own title bar (Back, the pane's toggle, the app's name and the page's, the caption buttons) over Mica, with the page on a layer.
+  A development build shows the other frame after `localStorage.setItem("citadel.frame", "windows")` and a reload.
   All Books is named in the toolbar alone, so the library starts at its covers; every other page gets a large title with the trail above it, which folds into the toolbar as the page scrolls and settles open or folded once the scroll stops.
   Pages describe their header and controls once (`PageHeader`).
 - Do: decide by what the platform can do.

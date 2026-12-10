@@ -5,6 +5,8 @@ import { Tooltip } from "@/components/ui";
 import type { HistoryButtons } from "@/lib/hooks/use-history-buttons";
 import type { Option } from "@/lib/option";
 import type { CaptionButtons } from "@/lib/platform/types";
+import { FluentArrowLeft } from "@/components/icons/FluentGlyphs";
+import appIcon from "@/assets/app-icon-32.png";
 import styles from "./Frame.module.css";
 
 const BackGlyph = () => (
@@ -43,11 +45,9 @@ const ForwardGlyph = () => (
 	</svg>
 );
 
-interface ToolbarProps {
+interface MacToolbarProps {
 	sidebarToggles: ReactNode;
 	history: HistoryButtons;
-	/** Where the app draws its own window (Windows): its caption buttons. */
-	captionButtons: Option<CaptionButtons>;
 	/** Receives the element pages put their compact title into. */
 	toolbarTitleRef: (element: HTMLElement | null) => void;
 	/** Receives the element pages put their own commands into. */
@@ -55,19 +55,16 @@ interface ToolbarProps {
 }
 
 /**
- * The window's toolbar, the same on every platform: the sidebar toggle and
- * Back and Forward on glass buttons, and the page's title once its own has
- * scrolled away. Adding books belongs to the sidebar; finding and viewing
- * to the page. Where the app draws its own window, the caption buttons
- * close the row.
+ * The Mac's toolbar: the sidebar toggle and Back and Forward on glass
+ * buttons, and the page's title once its own has scrolled away. Adding
+ * books belongs to the sidebar; finding and viewing to the page.
  */
-export const Toolbar = ({
+export const MacToolbar = ({
 	sidebarToggles,
 	history,
-	captionButtons,
 	toolbarTitleRef,
 	toolbarActionsRef,
-}: ToolbarProps) => (
+}: MacToolbarProps) => (
 	<>
 		<div className={styles.toolbarLeading} data-tauri-drag-region>
 			{sidebarToggles}
@@ -108,6 +105,61 @@ export const Toolbar = ({
 			<div ref={toolbarActionsRef} className={styles.toolbarActions} />
 			{/* A phone has no sidebar on screen, so Add Book stays here. */}
 			<AddBookButton className={`${styles.macItem} ${styles.phoneOnly}`} />
+		</div>
+	</>
+);
+
+interface WindowsTitleBarProps {
+	sidebarToggle: ReactNode;
+	history: HistoryButtons;
+	captionButtons: Option<CaptionButtons>;
+	/** Receives the element pages put their compact title into. */
+	toolbarTitleRef: (element: HTMLElement | null) => void;
+	/** Receives the element pages put their own commands into. */
+	toolbarActionsRef: (element: HTMLElement | null) => void;
+}
+
+/**
+ * Windows' title bar, drawn by the app as Settings draws its own: Back, the
+ * pane's toggle and the app's name, with the page's name after it once its
+ * own has scrolled away; then the page's commands and the caption buttons.
+ * Finding belongs to the page, in its find row.
+ */
+export const WindowsTitleBar = ({
+	sidebarToggle,
+	history,
+	captionButtons,
+	toolbarTitleRef,
+	toolbarActionsRef,
+}: WindowsTitleBarProps) => (
+	<>
+		<div className={styles.titleLeading} data-tauri-drag-region>
+			<Tooltip label="Back (Alt+Left)">
+				<button
+					type="button"
+					className={styles.titleBack}
+					aria-label="Back"
+					disabled={!history.canGoBack}
+					onClick={history.back}
+				>
+					<FluentArrowLeft />
+				</button>
+			</Tooltip>
+			{sidebarToggle}
+			<img className={styles.appMark} src={appIcon} alt="" />
+			<span className={styles.appName} data-tauri-drag-region>
+				Citadel
+			</span>
+			<div
+				ref={toolbarTitleRef}
+				className={styles.toolbarTitle}
+				data-tauri-drag-region
+			/>
+		</div>
+		<div className={styles.titleCentre} data-tauri-drag-region />
+		<div className={styles.titleTrailing} data-tauri-drag-region>
+			<div ref={toolbarActionsRef} className={styles.toolbarActions} />
+			<UploadToolbarStatus />
 			{captionButtons.isSome && (
 				<CaptionButtonRow buttons={captionButtons.value} />
 			)}

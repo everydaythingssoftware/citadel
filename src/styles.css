@@ -824,3 +824,16 @@ textarea {
 	--ctd-chrome-control-bg: oklch(from var(--pal-text) l c h / 0.06);
 	--ctd-chrome-control-border: oklch(from var(--pal-text) l c h / 0.08);
 }
+
+/* Windows 11's Mica and layer fills (light and dark), for the Windows frame. */
+:root {
+	--ctd-win-mica: #f3f3f3;
+	--ctd-win-layer: #f9f9f9;
+	--ctd-win-layer-border: #e5e5e5;
+}
+
+:root[data-theme="dark"] {
+	--ctd-win-mica: #202020;
+	--ctd-win-layer: #272727;
+	--ctd-win-layer-border: #1d1d1d;
+}

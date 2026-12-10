@@ -253,24 +253,69 @@
 }
 
 /*
+ * Windows 11: the window's Mica shows behind the title bar and the
+ * navigation pane; the page sits on a lighter layer with a rounded corner,
+ * as in Settings and File Explorer. The title bar is the app's own.
+ */
+.shell[data-frame="windows"] {
+	--ctd-toolbar-height: 48px;
+	background: var(--ctd-win-mica);
+}
+
+.shell[data-frame="windows"] .header {
+	padding: 0 16px 0 4px;
+	gap: 12px;
+	background: transparent;
+}
+
+.shell[data-frame="windows"] .nav {
+	background: transparent;
+}
+
+.shell[data-frame="windows"] .main {
+	background: transparent;
+}
+
+.shell[data-frame="windows"] .content {
+	/* Sticky headers and footers inside paint with the layer, too. */
+	--ctd-content-bg: var(--ctd-win-layer);
+	background: var(--ctd-win-layer);
+	border-color: var(--ctd-win-layer-border);
+	border-top-left-radius: 8px;
+}
+
+/* The pane's toggle sits beside Back, as NavigationView's does. */
+.header .windowsToggle {
+	width: 40px;
+	height: 32px;
+	border-radius: 4px;
+}
+
+@media (max-width: 47.99em) {
+	.shell[data-frame="windows"] .nav {
+		display: none;
+	}
+}
+
+/*
  * macOS 26: the toolbar runs the width of the window over the sidebar, and
  * the page sits on a panel below it. Toolbar items are glass capsules.
  */
 @media (min-width: 48em) {
-	.shell .header {
+	.shell[data-frame="mac"] .header {
 		transition: box-shadow 160ms ease-out;
 	}
 
 	/* A page scrolled past its title runs under the toolbar: a shadow
 	   lifts the toolbar off it. */
-	:root[data-toolbar-lifted] .shell .header {
+	:root[data-toolbar-lifted] .shell[data-frame="mac"] .header {
 		box-shadow:
 			0 0.5px 0 oklch(from var(--ctd-ink) l c h / 0.1),
 			0 6px 14px -8px oklch(0% 0 0 / 0.18);
 	}
 
 	/* The toggle is a round button of the toolbar's glass. */
-	.shell .header .sidebarToggle {
+	.shell[data-frame="mac"] .header .sidebarToggle {
 		width: 32px;
 		height: 32px;
 		border-radius: 999px;
@@ -282,7 +327,7 @@
 			0 2px 8px oklch(0% 0 0 / 0.05);
 	}
 
-	.shell .header .sidebarToggle > svg {
+	.shell[data-frame="mac"] .header .sidebarToggle > svg {
 		width: 16px;
 		height: 16px;
 	}
