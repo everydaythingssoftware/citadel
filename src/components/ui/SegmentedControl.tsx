@@ -8,6 +8,8 @@ export interface SegmentedControlItem {
 	value: string;
 	label: ReactNode;
 	"aria-label"?: string;
+	/** Shown on hover; for a segment whose label is an icon. */
+	tooltip?: string;
 	disabled?: boolean;
 	/**
 	 * Looks disabled but still takes hover and clicks, so it can say why: this
@@ -73,8 +75,9 @@ export const SegmentedControl = ({
 					{item.label}
 				</ToggleGroup.Item>
 			);
-			return item.lockedReason ? (
-				<Tooltip key={item.value} label={item.lockedReason} openDelay={200}>
+			const tooltip = item.lockedReason ?? item.tooltip;
+			return tooltip ? (
+				<Tooltip key={item.value} label={tooltip} openDelay={200}>
 					{segment}
 				</Tooltip>
 			) : (

@@ -1,0 +1,43 @@
+.panel {
+	position: fixed;
+	right: 12px;
+	bottom: 36px;
+	z-index: 1000;
+	display: grid;
+	gap: 6px;
+	padding: 10px 12px;
+	border: 1px solid var(--ctd-border);
+	border-radius: 10px;
+	background: var(--ctd-surface);
+	box-shadow: 0 6px 24px rgb(0 0 0 / 0.18);
+	color: var(--ctd-ink);
+	font-size: 12px;
+	font-variant-numeric: tabular-nums;
+}
+
+.field {
+	display: grid;
+	grid-template-columns: 56px 160px 40px;
+	align-items: center;
+	gap: 8px;
+}
+
+.footer {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+}
+
+.footer > span {
+	margin-inline-end: auto;
+	color: var(--ctd-ink-soft);
+}
+
+.footer button {
+	padding: 2px 8px;
+	border: 1px solid var(--ctd-border);
+	border-radius: 6px;
+	background: transparent;
+	color: inherit;
+	font: inherit;
+}

@@ -147,11 +147,6 @@
 	outline: none;
 }
 
-.page[data-list-view] > .gridArea:focus-visible {
-	outline: 2px solid var(--ctd-focus-ring);
-	outline-offset: -2px;
-}
-
 /*
  * Stale-while-revalidate dimming: the previous results stay visible while a
  * new query is in flight, but a subtle opacity shift signals the transition
@@ -198,12 +193,4 @@
 .footerText {
 	font-size: var(--ctd-text-callout);
 	color: var(--ctd-ink-soft);
-}
-
-/* The details drawer covers the list's right side; its rows narrow to stay
- * clear of it. Phones show the details as a full-screen sheet instead. */
-@media (width > 36em) {
-	.page[data-list-view] > .gridArea {
-		padding-inline-end: var(--details-inset, 0px);
-	}
 }

@@ -36,20 +36,22 @@ import {
 import { titleWhenTruncated } from "@/lib/truncation";
 import { useCoverThumbsMap } from "@/stores/library/store";
 import type { LibraryBookView } from "@/stores/library-view/store";
+import { listRowHeight, useListDensity } from "@/stores/list-density/store";
 import { BookCover, COVER_SHELF_HEIGHT } from "../atoms/BookCover";
 import classes from "./BookGrid.module.css";
 
 const { columnGap: COLUMN_GAP, rowGap: ROW_GAP, padding: PADDING } = BOOK_GRID;
 /** Shared cover height cap; rows self-measure after mount. */
 const ESTIMATED_ROW_HEIGHT = COVER_SHELF_HEIGHT;
-const LIST_COVER_HEIGHT = 48;
-const LIST_ROW_HEIGHT = 60;
 /**
  * Height/width fallback for covers whose thumbnail (and so real aspect
  * ratio) isn't known yet: classic 2:3 book proportions, matching the
  * unfetched-slot placeholder's `aspect-ratio: 2 / 3`.
  */
 const TYPICAL_COVER_RATIO = 1.5;
+/** A list cover's slot is as wide as a typical cover of its height. */
+const listCoverWidth = (coverHeight: number) =>
+	Math.round(coverHeight / TYPICAL_COVER_RATIO);
 // Rows pre-mounted beyond the viewport on each side. Cells are cheap since
 // covers became 300px thumbnails with reserved boxes, so a deep overscan
 // (~1.5 viewports each way) buys fling-scroll headroom. Deep overscan taxes
@@ -149,9 +151,12 @@ export const BookGrid = ({
 	// above the viewport during upward scrolling, the measure-then-correct
 	// delta shifts the whole shelf for a frame.
 	const coverThumbs = useCoverThumbsMap();
+	const listDensity = useListDensity();
+	const listCoverHeight = listDensity.coverHeight;
+	const listRowPitch = listRowHeight(listDensity);
 	const estimateRowHeight = useCallback(
 		(rowIndex: number) => {
-			if (listView) return LIST_ROW_HEIGHT;
+			if (listView) return listRowPitch;
 			const { start, end } = rowSlice(rowIndex, columns, books.length);
 			let tallest = 0;
 			for (let index = start; index < end; index++) {
@@ -170,15 +175,16 @@ export const BookGrid = ({
 			}
 			return tallest > 0 ? Math.round(tallest) : ESTIMATED_ROW_HEIGHT;
 		},
-		[listView, cellWidth, columns, books, coverThumbs],
+		[listView, listRowPitch, cellWidth, columns, books, coverThumbs],
 	);
 
 	// Rows are keyed by layout as well as index: a new column count regroups
 	// every row, so sizes measured for the old rows must not carry over, and
 	// the exact estimates take their place without a measure-then-correct.
 	const getRowKey = useCallback(
-		(rowIndex: number) => `${columns}x${cellWidth}:${rowIndex}`,
-		[columns, cellWidth],
+		(rowIndex: number) =>
+			`${columns}x${listView ? listRowPitch : cellWidth}:${rowIndex}`,
+		[columns, cellWidth, listView, listRowPitch],
 	);
 
 	const virtualizer = useVirtualizer({
@@ -323,7 +329,7 @@ export const BookGrid = ({
 								key={virtualRow.key}
 								className={classes.listSlot}
 								style={{
-									height: LIST_ROW_HEIGHT,
+									height: listRowPitch,
 									transform: `translateY(${virtualRow.start - PADDING.top}px)`,
 								}}
 								role="presentation"
@@ -331,8 +337,11 @@ export const BookGrid = ({
 								{book === undefined ? (
 									<div className={classes.listRow} aria-hidden="true">
 										<div className={classes.listBook}>
-											<div className={classes.listCover}>
-												<BookCover loading maxHeight={LIST_COVER_HEIGHT} />
+											<div
+												className={classes.listCover}
+												style={{ width: listCoverWidth(listCoverHeight) }}
+											>
+												<BookCover loading maxHeight={listCoverHeight} />
 											</div>
 										</div>
 									</div>
@@ -342,6 +351,7 @@ export const BookGrid = ({
 										index={start}
 										setSize={books.length}
 										showAddedDate={showAddedDate}
+										coverHeight={listCoverHeight}
 										thumb={coverThumbs.get(book.id)}
 										selected={isSelected(book.id, start)}
 										interactions={interactionProps(book, start)}
@@ -417,6 +427,7 @@ interface BookListRowProps {
 	index: number;
 	setSize: number;
 	showAddedDate: boolean;
+	coverHeight: number;
 	thumb: CoverThumbnail | undefined;
 	selected: boolean;
 	interactions: HTMLAttributes<HTMLDivElement>;
@@ -434,6 +445,7 @@ const BookListRow = ({
 	index,
 	setSize,
 	showAddedDate,
+	coverHeight,
 	thumb,
 	selected,
 	interactions,
@@ -455,11 +467,14 @@ const BookListRow = ({
 			aria-label={bookOptionLabel(book)}
 		>
 			<div className={classes.listBook} {...interactions}>
-				<div className={classes.listCover}>
+				<div
+					className={classes.listCover}
+					style={{ width: listCoverWidth(coverHeight) }}
+				>
 					<BookCover
 						{...bookCoverProps(book, thumb)}
 						alt=""
-						maxHeight={LIST_COVER_HEIGHT}
+						maxHeight={coverHeight}
 					/>
 				</div>
 				<div className={classes.listText}>

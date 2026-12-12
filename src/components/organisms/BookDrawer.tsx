@@ -23,6 +23,7 @@ import {
 	identifierUrl,
 	sortIdentifiers,
 } from "@/lib/book-identifiers";
+import { bookSeriesText, formatAddedDate } from "@/lib/book-text";
 import { coverWash } from "@/lib/cover-palette";
 import { bookCoverProps } from "@/lib/covers/book-cover";
 import { useBookDrawerResize } from "@/lib/hooks/use-book-drawer-resize";
@@ -31,7 +32,6 @@ import { useDetailsPanelFocus } from "@/lib/hooks/use-details-panel-focus";
 import { useScrolled } from "@/lib/hooks/use-scrolled";
 import { languageNameForCode } from "@/lib/languages";
 import { usePlatform } from "@/lib/platform/context";
-import { bookSeriesText, formatAddedDate } from "@/lib/book-text";
 import { formatSeriesIndex } from "@/lib/series";
 import {
 	useLibraryActions,
@@ -55,8 +55,6 @@ interface BookDetailsDrawerProps {
 	returnFocusRef: RefObject<HTMLElement | null>;
 	/** Places the drawer in its page. */
 	className?: string;
-	/** Hears the drawer's width, so the page can leave room for it. */
-	onWidthChange?: (width: number) => void;
 }
 
 /**
@@ -69,11 +67,9 @@ export const BookDetailsDrawer = ({
 	onClose,
 	returnFocusRef,
 	className,
-	onWidthChange,
 }: BookDetailsDrawerProps) => {
 	const [content, setContent] = useState<HTMLDivElement | null>(null);
 	const resize = useBookDrawerResize(content);
-	useEffect(() => onWidthChange?.(resize.width), [onWidthChange, resize.width]);
 	const focus = useDetailsPanelFocus(open, content, returnFocusRef);
 	return (
 		<Drawer

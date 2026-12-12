@@ -1,13 +1,8 @@
 import { useNavigate } from "@tanstack/react-router";
 import clsx from "clsx";
-import {
-	type CSSProperties,
-	useCallback,
-	useEffect,
-	useMemo,
-	useRef,
-	useState,
-} from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ListDensityTuner } from "@/components/dev/ListDensityTuner";
+import { GridViewGlyph, ListViewGlyph } from "@/components/icons/ViewGlyphs";
 import {
 	AlertDialog,
 	Button,
@@ -100,8 +95,18 @@ const SORT_LABELS: Record<LibraryBookSortOrderKey, string> = {
 };
 
 const VIEW_OPTIONS = [
-	{ value: "covers", label: "Grid", "aria-label": "Grid view" },
-	{ value: "list", label: "List", "aria-label": "List view" },
+	{
+		value: "covers",
+		label: <GridViewGlyph />,
+		"aria-label": "Grid view",
+		tooltip: "Grid view",
+	},
+	{
+		value: "list",
+		label: <ListViewGlyph />,
+		"aria-label": "List view",
+		tooltip: "List view",
+	},
 ];
 
 /**
@@ -266,10 +271,6 @@ export const Books = ({
 	}, [libraryReady, tag_id, publisher_id, tags, publishers, actions]);
 
 	const details = useBookDetails(books);
-	// The details drawer slides over the list, as it does over the covers;
-	// the list leaves room so each row's title and actions stay in view.
-	const [detailsWidth, setDetailsWidth] = useState(0);
-	const detailsInset = listView && details.open ? detailsWidth : 0;
 
 	// Coming Back to this entry finds the selection and details as left.
 	const entryKey = useShownEntryKey("/");
@@ -414,11 +415,6 @@ export const Books = ({
 			className={styles.page}
 			data-owns-scroll
 			data-list-view={listView || undefined}
-			style={
-				detailsInset > 0
-					? ({ "--details-inset": `${detailsInset}px` } as CSSProperties)
-					: undefined
-			}
 		>
 			{/*
 			 * Finder-style scope bar above the grid's scroll region. It is a
@@ -548,13 +544,13 @@ export const Books = ({
 					})}
 				</span>
 			</div>
+			{import.meta.env.DEV && listView && <ListDensityTuner />}
 			<BookDetailsDrawer
 				book={details.book}
 				open={details.open}
 				onClose={closeBookDetails}
 				returnFocusRef={gridContainerRef}
 				className={styles.drawer}
-				onWidthChange={setDetailsWidth}
 			/>
 			<ContextMenu
 				menu={grid.menu.menu}
