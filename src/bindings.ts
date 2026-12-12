@@ -620,7 +620,7 @@ softwareUpdateChanged: "software-update-changed"
 
 /** user-defined constants **/
 
-export const MENU_ACCELERATORS = {"commands":[["add-book","CmdOrCtrl+N"],["undo","CmdOrCtrl+Z"],["redo","CmdOrCtrl+Shift+Z"],["select-all","CmdOrCtrl+A"],["find","CmdOrCtrl+F"],["book-show-details","CmdOrCtrl+I"],["book-open","CmdOrCtrl+O"],["book-edit","CmdOrCtrl+E"],["book-show-in-file-manager","CmdOrCtrl+Shift+R"],["book-delete","CmdOrCtrl+Backspace"],["toggle-sidebar","Ctrl+Cmd+S"],[{"go":"allBooks"},"CmdOrCtrl+1"],[{"go":"authors"},"CmdOrCtrl+2"],[{"go":"series"},"CmdOrCtrl+3"],[{"go":"tags"},"CmdOrCtrl+4"],[{"go":"publishers"},"CmdOrCtrl+5"],["go-back","CmdOrCtrl+["],["go-forward","CmdOrCtrl+]"]],"settings":"CmdOrCtrl+,"} as const;
+export const MENU_ACCELERATORS = {"commands":[["add-book","CmdOrCtrl+N"],["undo","CmdOrCtrl+Z"],["redo","CmdOrCtrl+Shift+Z"],["select-all","CmdOrCtrl+A"],["find","CmdOrCtrl+F"],["book-show-details","CmdOrCtrl+I"],["book-open","CmdOrCtrl+O"],["book-edit","CmdOrCtrl+E"],["book-show-in-file-manager","CmdOrCtrl+Shift+R"],["book-delete","CmdOrCtrl+Backspace"],["toggle-sidebar","Ctrl+Cmd+S"],["view-as-grid","Ctrl+Cmd+1"],["view-as-list","Ctrl+Cmd+2"],[{"go":"allBooks"},"CmdOrCtrl+1"],[{"go":"authors"},"CmdOrCtrl+2"],[{"go":"series"},"CmdOrCtrl+3"],[{"go":"tags"},"CmdOrCtrl+4"],[{"go":"publishers"},"CmdOrCtrl+5"],["go-back","CmdOrCtrl+["],["go-forward","CmdOrCtrl+]"]],"settings":"CmdOrCtrl+,"} as const;
 
 /** user-defined types **/
 
@@ -996,7 +996,7 @@ export type MatchReason =
 /**
  * A menu choice delivered to the library window.
  */
-export type MenuCommand = "add-book" | "new-shelf" | "add-library" | "show-library-in-file-manager" | "find" | "undo" | "redo" | "select-all" | "book-show-details" | "book-open" | "book-edit" | "book-mark-finished" | "book-show-in-file-manager" | "book-copy-title" | "book-delete" | "toggle-sidebar" | "toggle-unread-only" | { sort: MenuSortOrder } | { go: GoDestination } | "go-back" | "go-forward" | { switchLibrary: string }
+export type MenuCommand = "add-book" | "new-shelf" | "add-library" | "show-library-in-file-manager" | "find" | "undo" | "redo" | "select-all" | "book-show-details" | "book-open" | "book-edit" | "book-mark-finished" | "book-show-in-file-manager" | "book-copy-title" | "book-delete" | "toggle-sidebar" | "toggle-unread-only" | "view-as-grid" | "view-as-list" | { sort: MenuSortOrder } | { go: GoDestination } | "go-back" | "go-forward" | { switchLibrary: string }
 /**
  * A menu choice, sent to the library window.
  */
@@ -1022,7 +1022,11 @@ export type MenuStateUpdate = { selection: MenuSelection } | { view: MenuViewOpt
  * native items undo, or the app's undo history.
  */
 export type MenuUndo = { owner: "textField" } | ({ owner: "app" } & AppUndo)
-export type MenuViewOptions = { sidebarVisible: boolean; unreadOnly: boolean; sortOrder: MenuSortOrder }
+export type MenuViewOptions = { sidebarVisible: boolean; unreadOnly: boolean; sortOrder: MenuSortOrder; 
+/**
+ * The library shows books as a list rather than a grid of covers.
+ */
+listView?: boolean }
 /**
  * The metadata sources Citadel can look books up against. The serialized
  * short form is the single id used across the Rust enum, the TS string union,

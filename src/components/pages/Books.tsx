@@ -321,6 +321,15 @@ export const Books = ({
 		}, []),
 	);
 
+	// View > as Grid / as List.
+	const viewRequest = useMenuRequests((s) => s.viewRequest);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: runs once per request, with the layout as it stands.
+	useEffect(() => {
+		if (viewRequest === null) return;
+		useMenuRequests.setState({ viewRequest: null });
+		changeView(viewRequest);
+	}, [viewRequest]);
+
 	// Edit > Find (⌘F): focus the search, once the page shows.
 	const findPending = useMenuRequests((s) => s.findPending);
 	useEffect(() => {

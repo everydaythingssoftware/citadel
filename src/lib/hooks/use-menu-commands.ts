@@ -37,7 +37,11 @@ import {
 import { useBookEditor } from "@/stores/book-editor/store";
 import { updateBookSelection } from "@/stores/book-selection/store";
 import { useLibraryView } from "@/stores/library-view/store";
-import { requestFind, setShelfSheetOpen } from "@/stores/menu-requests/store";
+import {
+	requestFind,
+	requestView,
+	setShelfSheetOpen,
+} from "@/stores/menu-requests/store";
 import { toggleSidebar } from "@/stores/sidebar/store";
 import { redoLast, undoLast, useUndoStore } from "@/stores/undo/store";
 
@@ -143,6 +147,14 @@ export const useMenuCommands = (): { addLibrary: AddLibraryFlow } => {
 				return;
 			case "toggle-sidebar":
 				toggleSidebar();
+				return;
+			case "view-as-grid":
+				toBooks();
+				requestView("covers");
+				return;
+			case "view-as-list":
+				toBooks();
+				requestView("list");
 				return;
 			case "toggle-unread-only": {
 				const view = useLibraryView.getState();
