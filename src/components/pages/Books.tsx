@@ -1,6 +1,13 @@
 import { useNavigate } from "@tanstack/react-router";
 import clsx from "clsx";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+	type CSSProperties,
+	useCallback,
+	useEffect,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 import {
 	AlertDialog,
 	Button,
@@ -32,6 +39,7 @@ import { useEntryScroll } from "@/lib/hooks/use-entry-scroll";
 import { useLibraryKeymap } from "@/lib/hooks/use-library-keymap";
 import { useLibrarySelection } from "@/lib/hooks/use-library-selection";
 import { useOnLibraryFlip } from "@/lib/hooks/use-on-library-flip";
+import { useOverlayInset } from "@/lib/hooks/use-overlay-inset";
 import { useShownEntryKey } from "@/lib/hooks/use-shown-entry-key";
 import { SCROLL_REGION, scrollRegionAttributes } from "@/lib/navigation";
 import {
@@ -40,7 +48,10 @@ import {
 	hasRouteFilters,
 	routeFiltersToShelf,
 } from "@/lib/shelves";
-import { closeBookDetails } from "@/stores/book-selection/store";
+import {
+	closeBookDetails,
+	useBookSelectionStore,
+} from "@/stores/book-selection/store";
 import {
 	useAuthors,
 	useBookCache,
@@ -256,6 +267,14 @@ export const Books = ({
 	}, [libraryReady, tag_id, publisher_id, tags, publishers, actions]);
 
 	const details = useBookDetails(books);
+	// The details drawer slides over the list, as it does over the covers;
+	// the list leaves room so each row's title and actions stay in view.
+	const pageRef = useRef<HTMLDivElement>(null);
+	const detailsInset = useOverlayInset(
+		pageRef,
+		"[data-drawer]",
+		listView && details.open,
+	);
 
 	// Coming Back to this entry finds the selection and details as left.
 	const entryKey = useShownEntryKey("/");
@@ -275,7 +294,9 @@ export const Books = ({
 	const gridHandleRef = useRef<BookGridHandle | null>(null);
 	const changeView = (next: string) => {
 		if ((next !== "covers" && next !== "list") || next === view) return;
-		gridHandleRef.current?.preserveScrollAnchor();
+		gridHandleRef.current?.preserveScrollAnchor(
+			useBookSelectionStore.getState().selection.cursor,
+		);
 		setView(next);
 	};
 
@@ -386,9 +407,15 @@ export const Books = ({
 
 	return (
 		<div
+			ref={pageRef}
 			className={styles.page}
 			data-owns-scroll
 			data-list-view={listView || undefined}
+			style={
+				detailsInset > 0
+					? ({ "--details-inset": `${detailsInset}px` } as CSSProperties)
+					: undefined
+			}
 		>
 			{/*
 			 * Finder-style scope bar above the grid's scroll region. It is a

@@ -9,6 +9,7 @@ import {
 	rowOfIndex,
 	rowSlice,
 	topRowAnchor,
+	visibleBookAnchor,
 } from "./grid-virtual";
 
 describe("computeColumnCount", () => {
@@ -303,5 +304,64 @@ describe("anchoredScrollOffset", () => {
 				maxOffset: 10_000,
 			}),
 		).toBe(0);
+	});
+});
+
+describe("visibleBookAnchor", () => {
+	const rows = rowsOf([200, 200, 200, 200, 200]);
+
+	it("anchors a book whose row is on screen where it sits", () => {
+		// Book 9 is in row 2 (4 columns), which starts at 20 + 2 × 232.
+		expect(
+			visibleBookAnchor({
+				rows,
+				columns: 4,
+				bookIndex: 9,
+				scrollOffset: 300,
+				viewportHeight: 400,
+			}),
+		).toEqual({ bookIndex: 9, rowOffset: 484 - 300, keepInView: 400 });
+	});
+
+	it("ignores a book scrolled out of view, or no book", () => {
+		const at = (bookIndex: number) =>
+			visibleBookAnchor({
+				rows,
+				columns: 4,
+				bookIndex,
+				scrollOffset: 300,
+				viewportHeight: 400,
+			});
+		expect(at(0)).toBeNull();
+		expect(at(19)).toBeNull();
+		expect(at(-1)).toBeNull();
+	});
+});
+
+describe("anchoredScrollOffset keeping a book in view", () => {
+	it("scrolls a taller new row up until all of it fits", () => {
+		// The book sat 300px down a 400px viewport; its new 200px row would
+		// end below the fold, so the offset grows until the row's end fits.
+		const after = rowsOf([200, 200, 200, 200]);
+		expect(
+			anchoredScrollOffset({
+				anchor: { bookIndex: 8, rowOffset: 300, keepInView: 400 },
+				rows: after,
+				columns: 4,
+				maxOffset: 10_000,
+			}),
+		).toBe(20 + 2 * 232 + 200 - 400);
+	});
+
+	it("never puts the row's top above the viewport", () => {
+		const after = rowsOf([200, 200, 200, 200]);
+		expect(
+			anchoredScrollOffset({
+				anchor: { bookIndex: 8, rowOffset: 0, keepInView: 100 },
+				rows: after,
+				columns: 4,
+				maxOffset: 10_000,
+			}),
+		).toBe(20 + 2 * 232);
 	});
 });

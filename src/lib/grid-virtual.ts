@@ -137,6 +137,11 @@ export interface ScrollAnchor {
 	bookIndex: number;
 	/** The row's top minus the scroll offset (≤ 0 when it starts above). */
 	rowOffset: number;
+	/**
+	 * The viewport's height when the whole row must stay on screen after the
+	 * relayout, even if its new row is taller than its old one.
+	 */
+	keepInView?: number;
 }
 
 /**
@@ -171,6 +176,37 @@ export const topRowAnchor = ({
 };
 
 /**
+ * This book, where its row is at least partly on screen: a view switch
+ * keeps the selected book where the eye already is.
+ */
+export const visibleBookAnchor = ({
+	rows,
+	columns,
+	bookIndex,
+	scrollOffset,
+	viewportHeight,
+}: {
+	rows: ArrayLike<RowExtent>;
+	columns: number;
+	bookIndex: number;
+	scrollOffset: number;
+	viewportHeight: number;
+}): ScrollAnchor | null => {
+	if (bookIndex < 0) return null;
+	const row = rows[rowOfIndex(bookIndex, columns)];
+	if (row === undefined) return null;
+	const onScreen =
+		row.end > scrollOffset && row.start < scrollOffset + viewportHeight;
+	return onScreen
+		? {
+				bookIndex,
+				rowOffset: Math.max(0, row.start - scrollOffset),
+				keepInView: viewportHeight,
+			}
+		: null;
+};
+
+/**
  * The scroll offset that puts the row now holding the anchor's book where
  * its old row was, clamped to the scroll range.
  */
@@ -191,5 +227,10 @@ export const anchoredScrollOffset = ({
 			? undefined
 			: rows[Math.min(rowOfIndex(anchor.bookIndex, columns), lastRow)];
 	if (row === undefined) return 0;
-	return Math.max(0, Math.min(row.start - anchor.rowOffset, maxOffset));
+	const offset = row.start - anchor.rowOffset;
+	const inView =
+		anchor.keepInView === undefined
+			? offset
+			: Math.min(Math.max(offset, row.end - anchor.keepInView), row.start);
+	return Math.max(0, Math.min(inView, maxOffset));
 };

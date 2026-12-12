@@ -200,26 +200,10 @@
 	color: var(--ctd-ink-soft);
 }
 
-/* Give the list's trailing actions their own space beside the inspector. */
+/* The details drawer covers the list's right side; its rows narrow to stay
+ * clear of it. Phones show the details as a full-screen sheet instead. */
 @media (width > 36em) {
-	.page[data-list-view] {
-		display: grid;
-		grid-template-columns: minmax(0, 1fr) auto;
-		grid-template-rows: auto minmax(0, 1fr) var(--footer-height);
-	}
-
-	.page[data-list-view] > .scopeBar,
 	.page[data-list-view] > .gridArea {
-		grid-column: 1;
-	}
-
-	.page[data-list-view] > .drawer {
-		position: relative;
-		inset: auto;
-		grid-area: 1 / 2 / 3 / 3;
-	}
-
-	.page[data-list-view] > .footer {
-		grid-area: 3 / 1 / 4 / 3;
+		padding-inline-end: var(--details-inset, 0px);
 	}
 }

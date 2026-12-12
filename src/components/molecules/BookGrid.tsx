@@ -21,6 +21,7 @@ import {
 	rowSlice,
 	type ScrollAnchor,
 	topRowAnchor,
+	visibleBookAnchor,
 } from "@/lib/grid-virtual";
 import { bookDomId } from "@/lib/hooks/use-book-grid-interaction";
 import { useBookGridLayout } from "@/lib/hooks/use-book-grid-layout";
@@ -57,8 +58,11 @@ export interface BookGridHandle {
 	columns: number;
 	/** Scrolls the shelf row holding this flat book index into view. */
 	scrollToIndex(index: number): void;
-	/** Records the visible book just before switching layouts. */
-	preserveScrollAnchor(): void;
+	/**
+	 * Notes, just before the layout switches, the book to keep in place: the
+	 * selected one while it is on screen, or else the top one.
+	 */
+	preserveScrollAnchor(selectedIndex: number): void;
 }
 
 /** The inclusive flat-index range of books near the viewport. */
@@ -118,7 +122,9 @@ export const BookGrid = ({
 	// The top row's first book, noted just before the columns change, so the
 	// new layout can put its row back where it was (see the effect below).
 	const anchorRef = useRef<ScrollAnchor | null>(null);
-	const noteAnchorRef = useRef<((alignToTop?: boolean) => void) | null>(null);
+	const noteAnchorRef = useRef<
+		((viewSwitch?: { selectedIndex: number }) => void) | null
+	>(null);
 	const layout = useBookGridLayout({
 		wrapperRef,
 		onWillRelayout: () => {
@@ -185,19 +191,38 @@ export const BookGrid = ({
 		virtualizer.measure();
 	}, [resultKey, virtualizer]);
 
-	// Preserve a row's offset on resize. When switching views, align the
-	// anchor to the top so a shorter row cannot land above the viewport.
-	noteAnchorRef.current = (alignToTop = false) => {
+	// Keep the top-left book in view when the columns change (a window
+	// resize, a drag of the sidebar's edge): note the top row's first book
+	// and its distance from the viewport's top while the old rows are still
+	// laid out, then scroll its new row to the same distance before the
+	// frame paints. A view switch anchors the selected book instead while it
+	// is on screen, or else puts the top book at the top, so a shorter row
+	// cannot land above the viewport.
+	noteAnchorRef.current = (viewSwitch) => {
 		const element = scrollElementRef.current;
-		const anchor = element
-			? topRowAnchor({
-					rows: virtualizer.measurementsCache,
-					columns,
-					scrollOffset: element.scrollTop,
-				})
-			: null;
+		if (!element) {
+			anchorRef.current = null;
+			return;
+		}
+		const rows = virtualizer.measurementsCache;
+		const selected =
+			viewSwitch === undefined
+				? null
+				: visibleBookAnchor({
+						rows,
+						columns,
+						bookIndex: viewSwitch.selectedIndex,
+						scrollOffset: element.scrollTop,
+						viewportHeight: element.clientHeight,
+					});
+		const top = topRowAnchor({
+			rows,
+			columns,
+			scrollOffset: element.scrollTop,
+		});
 		anchorRef.current =
-			anchor && alignToTop ? { ...anchor, rowOffset: 0 } : anchor;
+			selected ??
+			(top && viewSwitch !== undefined ? { ...top, rowOffset: 0 } : top);
 	};
 	const [, renderAgain] = useReducer((count: number) => count + 1, 0);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: runs when the layout changes, after the virtualizer has taken the new rows.
@@ -222,7 +247,8 @@ export const BookGrid = ({
 		if (!handleRef) return;
 		handleRef.current = {
 			columns,
-			preserveScrollAnchor: () => noteAnchorRef.current?.(true),
+			preserveScrollAnchor: (selectedIndex) =>
+				noteAnchorRef.current?.({ selectedIndex }),
 			scrollToIndex: (index) =>
 				virtualizer.scrollToIndex(rowOfIndex(index, columns), {
 					align: "auto",
