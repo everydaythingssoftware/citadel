@@ -15,18 +15,28 @@
 	color: white;
 }
 
-/* On a list row's cover: small, inside the corner, with no lift. */
-.seal[data-size="small"] {
-	right: 3px;
-	bottom: 3px;
-	width: 16px;
-	height: 16px;
-	box-shadow: 0 0 0 1.5px var(--ctd-surface);
-}
-
 :global(:root[data-theme="dark"]) .seal {
 	background-color: oklch(58% 0.13 150);
 	color: oklch(16% 0.02 150);
+}
+
+/* On a list row's cover: over the corner like the large one, but small
+ * and quiet, a green check on the page colour. */
+.seal[data-size="small"] {
+	right: -5px;
+	bottom: -5px;
+	width: 16px;
+	height: 16px;
+	background-color: var(--ctd-surface);
+	box-shadow:
+		0 0 0 1px var(--ctd-border),
+		0 1px 2px oklch(0% 0 0 / 0.12);
+	color: var(--ctd-success);
+}
+
+:global(:root[data-theme="dark"]) .seal[data-size="small"] {
+	background-color: var(--ctd-surface);
+	color: var(--ctd-success);
 }
 
 .seal svg {
@@ -40,7 +50,7 @@
 }
 
 .seal[data-size="small"] svg {
-	width: 10px;
-	height: 10px;
+	width: 11px;
+	height: 11px;
 	stroke-width: 2.4;
 }
