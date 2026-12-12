@@ -23,13 +23,25 @@ interface PressOrigin {
 	bookId: string;
 	x: number;
 	y: number;
+	/** A touch held this long opens the book's menu (`LONG_PRESS_MS`). */
+	holdTimer?: ReturnType<typeof setTimeout>;
+	/** The hold opened the menu: the click that ends the press is not a tap. */
+	heldOpen?: boolean;
 }
 interface PressState {
 	current: PressOrigin | null;
 }
 
+/** How long a touch stays down before it opens the menu, as on iOS. */
+const LONG_PRESS_MS = 500;
+
+const endHold = (press: PressOrigin | null) => {
+	if (press?.holdTimer !== undefined) clearTimeout(press.holdTimer);
+	if (press) press.holdTimer = undefined;
+};
+
 /** Bind selection, menus and dragging without owning the book's markup or layout. */
-const bookInteractionBindings = (
+export const bookInteractionBindings = (
 	actions: BookActions,
 	pressedAt: PressState,
 ) => {
@@ -43,15 +55,39 @@ const bookInteractionBindings = (
 		const props: HTMLAttributes<HTMLDivElement> = {
 			draggable: true,
 			onPointerDown: (event) => {
-				pressedAt.current = {
+				endHold(pressedAt.current);
+				const press: PressOrigin = {
 					bookId: book.id,
 					x: event.clientX,
 					y: event.clientY,
 				};
+				// Touch has no right-click: holding a book opens its menu.
+				if (event.pointerType === "touch")
+					press.holdTimer = setTimeout(() => {
+						press.holdTimer = undefined;
+						press.heldOpen = true;
+						actions.onContextMenu(
+							{ clientX: press.x, clientY: press.y, preventDefault: () => {} },
+							index,
+							book,
+						);
+					}, LONG_PRESS_MS);
+				pressedAt.current = press;
 			},
+			onPointerMove: (event) => {
+				const press = pressedAt.current;
+				if (
+					press?.holdTimer !== undefined &&
+					movedBeyondClickSlop(press, { x: event.clientX, y: event.clientY })
+				)
+					endHold(press);
+			},
+			onPointerUp: () => endHold(pressedAt.current),
+			onPointerCancel: () => endHold(pressedAt.current),
 			onClick: (event) => {
 				const from = pressedAt.current;
 				pressedAt.current = null;
+				if (from?.heldOpen) return;
 				if (
 					from?.bookId === book.id &&
 					movedBeyondClickSlop(from, { x: event.clientX, y: event.clientY })
@@ -59,8 +95,22 @@ const bookInteractionBindings = (
 					return;
 				actions.onPress(index, book, event);
 			},
-			onContextMenu: (event) => actions.onContextMenu(event, index, book),
-			onDragStart: (event) => actions.onDragStart(event, index, book),
+			onContextMenu: (event) => {
+				// A browser that opens a menu on a long press (Android) is the
+				// same press as the hold: one menu, whichever comes first.
+				const press = pressedAt.current;
+				if (press?.heldOpen) {
+					event.preventDefault();
+					return;
+				}
+				endHold(press);
+				if (press) press.heldOpen = true;
+				actions.onContextMenu(event, index, book);
+			},
+			onDragStart: (event) => {
+				endHold(pressedAt.current);
+				actions.onDragStart(event, index, book);
+			},
 		};
 		cache.set(book, { index, props });
 		return props;

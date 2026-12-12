@@ -11,11 +11,8 @@ import {
 import type { CoverThumbnail, LibraryBook } from "@/bindings";
 import { F7Ellipsis } from "@/components/icons/F7Ellipsis";
 import { IconButton, LoadingOverlay } from "@/components/ui";
-import {
-	bookOptionLabel,
-	formatAddedDate,
-	listRowByline,
-} from "@/lib/book-text";
+import { formatAuthorList } from "@/lib/authors";
+import { bookOptionLabel, formatAddedDate } from "@/lib/book-text";
 import { bookCoverProps } from "@/lib/covers/book-cover";
 import {
 	anchoredScrollOffset,
@@ -33,6 +30,7 @@ import {
 	type BookActions,
 	useBookInteractions,
 } from "@/lib/hooks/use-book-interactions";
+import { PHONE_QUERY, useMediaQuery } from "@/lib/hooks/use-breakpoint";
 import { menuEventBelow } from "@/lib/hooks/use-context-menu";
 import { titleWhenTruncated } from "@/lib/truncation";
 import { useCoverThumbsMap } from "@/stores/library/store";
@@ -49,11 +47,22 @@ const ESTIMATED_ROW_HEIGHT = COVER_SHELF_HEIGHT;
  * unfetched-slot placeholder's `aspect-ratio: 2 / 3`.
  */
 const TYPICAL_COVER_RATIO = 1.5;
-/** A list row's cover, and the space above and below it. */
-const LIST_COVER_HEIGHT = 96;
-const LIST_ROW_HEIGHT = LIST_COVER_HEIGHT + 2 * 8;
-/** A list cover's slot is as wide as a typical cover of its height. */
-const LIST_COVER_WIDTH = Math.round(LIST_COVER_HEIGHT / TYPICAL_COVER_RATIO);
+interface ListSize {
+	coverHeight: number;
+	/** The cover's slot: as wide as a typical cover of its height. */
+	coverWidth: number;
+	rowHeight: number;
+}
+const listSize = (coverHeight: number, padding: number): ListSize => ({
+	coverHeight,
+	coverWidth: Math.round(coverHeight / TYPICAL_COVER_RATIO),
+	rowHeight: coverHeight + 2 * padding,
+});
+/** A list row's cover and the space above and below it; two-thirds on a phone. */
+const LIST_SIZE = listSize(96, 8);
+const COMPACT_LIST_SIZE = listSize(64, 6);
+/** A phone either way up: narrow, or short in landscape. */
+const COMPACT_LIST_QUERY = `${PHONE_QUERY}, (max-height: 36em)`;
 // Rows pre-mounted beyond the viewport on each side. Cells are cheap since
 // covers became 300px thumbnails with reserved boxes, so a deep overscan
 // (~1.5 viewports each way) buys fling-scroll headroom. Deep overscan taxes
@@ -158,9 +167,12 @@ export const BookGrid = ({
 	// above the viewport during upward scrolling, the measure-then-correct
 	// delta shifts the whole shelf for a frame.
 	const coverThumbs = useCoverThumbsMap();
+	const list = useMediaQuery(COMPACT_LIST_QUERY)
+		? COMPACT_LIST_SIZE
+		: LIST_SIZE;
 	const estimateRowHeight = useCallback(
 		(rowIndex: number) => {
-			if (listView) return LIST_ROW_HEIGHT;
+			if (listView) return list.rowHeight;
 			const { start, end } = rowSlice(rowIndex, columns, books.length);
 			let tallest = 0;
 			for (let index = start; index < end; index++) {
@@ -179,15 +191,16 @@ export const BookGrid = ({
 			}
 			return tallest > 0 ? Math.round(tallest) : ESTIMATED_ROW_HEIGHT;
 		},
-		[listView, cellWidth, columns, books, coverThumbs],
+		[listView, list, cellWidth, columns, books, coverThumbs],
 	);
 
 	// Rows are keyed by layout as well as index: a new column count regroups
 	// every row, so sizes measured for the old rows must not carry over, and
 	// the exact estimates take their place without a measure-then-correct.
 	const getRowKey = useCallback(
-		(rowIndex: number) => `${columns}x${cellWidth}:${rowIndex}`,
-		[columns, cellWidth],
+		(rowIndex: number) =>
+			`${columns}x${listView ? list.rowHeight : cellWidth}:${rowIndex}`,
+		[columns, cellWidth, listView, list],
 	);
 
 	const virtualizer = useVirtualizer({
@@ -330,7 +343,7 @@ export const BookGrid = ({
 								key={virtualRow.key}
 								className={classes.listSlot}
 								style={{
-									height: LIST_ROW_HEIGHT,
+									height: list.rowHeight,
 									transform: `translateY(${virtualRow.start - PADDING.top}px)`,
 								}}
 								role="presentation"
@@ -340,9 +353,9 @@ export const BookGrid = ({
 										<div className={classes.listBook}>
 											<div
 												className={classes.listCover}
-												style={{ width: LIST_COVER_WIDTH }}
+												style={{ width: list.coverWidth }}
 											>
-												<BookCover loading maxHeight={LIST_COVER_HEIGHT} />
+												<BookCover loading maxHeight={list.coverHeight} />
 											</div>
 										</div>
 									</div>
@@ -352,6 +365,7 @@ export const BookGrid = ({
 										index={start}
 										setSize={books.length}
 										showAddedDate={showAddedDate}
+										size={list}
 										thumb={coverThumbs.get(book.id)}
 										selected={isSelected(book.id, start)}
 										interactions={interactionProps(book, start)}
@@ -427,6 +441,7 @@ interface BookListRowProps {
 	index: number;
 	setSize: number;
 	showAddedDate: boolean;
+	size: ListSize;
 	thumb: CoverThumbnail | undefined;
 	selected: boolean;
 	interactions: HTMLAttributes<HTMLDivElement>;
@@ -444,13 +459,14 @@ const BookListRow = ({
 	index,
 	setSize,
 	showAddedDate,
+	size,
 	thumb,
 	selected,
 	interactions,
 	menuOpen,
 	onContextMenu,
 }: BookListRowProps) => {
-	const byline = listRowByline(book);
+	const byline = formatAuthorList(book.author_list);
 	const added = showAddedDate ? formatAddedDate(book.added_at) : null;
 	return (
 		// biome-ignore lint/a11y/useFocusableInteractive: focus remains on the listbox, which identifies its cursor via aria-activedescendant.
@@ -465,13 +481,13 @@ const BookListRow = ({
 			aria-label={bookOptionLabel(book)}
 		>
 			<div className={classes.listBook} {...interactions}>
-				<div className={classes.listCover} style={{ width: LIST_COVER_WIDTH }}>
+				<div className={classes.listCover} style={{ width: size.coverWidth }}>
 					<BookCover
 						{...bookCoverProps(book, thumb)}
 						finished={false}
 						seal={book.is_read ? "small" : undefined}
 						alt=""
-						maxHeight={LIST_COVER_HEIGHT}
+						maxHeight={size.coverHeight}
 					/>
 				</div>
 				<div className={classes.listText}>

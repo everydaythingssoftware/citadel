@@ -28,9 +28,3 @@ export const formatAddedDate = (iso: string): string | null => {
 	const date = new Date(iso);
 	return Number.isNaN(date.getTime()) ? null : ADDED_DATE.format(date);
 };
-
-/** A list row's second line: the authors, then the series. */
-export const listRowByline = (book: LibraryBook): string =>
-	[formatAuthorList(book.author_list), bookSeriesText(book)]
-		.filter((part): part is string => Boolean(part))
-		.join(" · ");

@@ -1,11 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { LibraryBook } from "@/bindings";
-import {
-	bookOptionLabel,
-	bookSeriesText,
-	formatAddedDate,
-	listRowByline,
-} from "./book-text";
+import { bookOptionLabel, bookSeriesText, formatAddedDate } from "./book-text";
 
 const book = (overrides: Partial<LibraryBook> = {}): LibraryBook => ({
 	id: "1",
@@ -48,21 +43,6 @@ describe("bookOptionLabel", () => {
 		expect(bookOptionLabel(book({ is_read: true }))).toBe(
 			"Dune Messiah, finished",
 		);
-	});
-});
-
-describe("listRowByline", () => {
-	it("joins the authors and the series", () => {
-		expect(
-			listRowByline(
-				book({ author_list: [herbert], series: "Dune", series_index: 2 }),
-			),
-		).toBe("Frank Herbert · Dune, book 2");
-	});
-
-	it("leaves out what the book lacks", () => {
-		expect(listRowByline(book({ series: "Dune" }))).toBe("Dune");
-		expect(listRowByline(book())).toBe("");
 	});
 });
 
