@@ -1,6 +1,6 @@
 import type { SVGProps } from "react";
 
-/** Grid view: four rounded squares, apart. */
+/** Grid view: four squares, apart. */
 export const GridViewGlyph = (props: SVGProps<SVGSVGElement>) => (
 	<svg
 		xmlns="http://www.w3.org/2000/svg"
@@ -11,14 +11,14 @@ export const GridViewGlyph = (props: SVGProps<SVGSVGElement>) => (
 		aria-hidden="true"
 		{...props}
 	>
-		<rect x="6" y="6" width="18.5" height="18.5" rx="7" />
-		<rect x="31.5" y="6" width="18.5" height="18.5" rx="7" />
-		<rect x="6" y="31.5" width="18.5" height="18.5" rx="7" />
-		<rect x="31.5" y="31.5" width="18.5" height="18.5" rx="7" />
+		<rect x="6" y="6" width="18" height="18" rx="4" />
+		<rect x="32" y="6" width="18" height="18" rx="4" />
+		<rect x="6" y="32" width="18" height="18" rx="4" />
+		<rect x="32" y="32" width="18" height="18" rx="4" />
 	</svg>
 );
 
-/** List view: three pill-ended bars, apart. */
+/** List view: three bars, apart. */
 export const ListViewGlyph = (props: SVGProps<SVGSVGElement>) => (
 	<svg
 		xmlns="http://www.w3.org/2000/svg"
@@ -29,8 +29,8 @@ export const ListViewGlyph = (props: SVGProps<SVGSVGElement>) => (
 		aria-hidden="true"
 		{...props}
 	>
-		<rect x="6" y="6" width="44" height="10" rx="6.5" />
-		<rect x="6" y="23" width="44" height="10" rx="6.5" />
-		<rect x="6" y="40" width="44" height="10" rx="6.5" />
+		<rect x="6" y="6" width="44" height="10" rx="4" />
+		<rect x="6" y="23" width="44" height="10" rx="4" />
+		<rect x="6" y="40" width="44" height="10" rx="4" />
 	</svg>
 );
