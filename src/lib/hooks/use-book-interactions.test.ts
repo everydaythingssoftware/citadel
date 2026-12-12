@@ -61,6 +61,23 @@ describe("book interactions on touch", () => {
 		expect(actions.onContextMenu).toHaveBeenCalledTimes(1);
 	});
 
+	it("leaves a press on a link inside the book to the link", () => {
+		const { actions, props } = setup();
+		const link = {};
+		const fromLink = {
+			pointerType: "touch",
+			clientX: 10,
+			clientY: 10,
+			target: { closest: () => link },
+			currentTarget: { contains: (node: unknown) => node === link },
+		} as never;
+		props.onPointerDown?.(fromLink);
+		vi.advanceTimersByTime(500);
+		props.onClick?.(fromLink);
+		expect(actions.onContextMenu).not.toHaveBeenCalled();
+		expect(actions.onPress).not.toHaveBeenCalled();
+	});
+
 	it("doesn't time a mouse press", () => {
 		const { actions, props, pointer } = setup();
 		props.onPointerDown?.(pointer("mouse"));

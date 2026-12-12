@@ -92,24 +92,10 @@
 
 /* One step below the authors, as the series sits under them in details. */
 .listSeries {
-	/* Room below the line for the link's underline, which the clip would cut. */
 	margin: 1px 0 0;
-	padding-bottom: 2px;
 	color: var(--ctd-ink-soft);
 	font-size: var(--ctd-text-subheadline);
 	line-height: var(--ctd-leading-subheadline);
-}
-
-.listLink:any-link {
-	color: inherit;
-	text-decoration: underline;
-	text-decoration-thickness: 1px;
-	text-underline-offset: 0.15em;
-	text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
-}
-
-.listLink:hover {
-	text-decoration-color: currentColor;
 }
 
 .listMeta {

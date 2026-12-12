@@ -1,6 +1,7 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
 import {
 	type HTMLAttributes,
+	memo,
 	type RefObject,
 	useCallback,
 	useEffect,
@@ -30,7 +31,10 @@ import {
 	type BookActions,
 	useBookInteractions,
 } from "@/lib/hooks/use-book-interactions";
-import { PHONE_QUERY, useMediaQuery } from "@/lib/hooks/use-breakpoint";
+import {
+	PHONE_EITHER_WAY_QUERY,
+	useMediaQuery,
+} from "@/lib/hooks/use-breakpoint";
 import { menuEventBelow } from "@/lib/hooks/use-context-menu";
 import { titleWhenTruncated } from "@/lib/truncation";
 import { useCoverThumbsMap } from "@/stores/library/store";
@@ -53,27 +57,22 @@ interface ListSize {
 	/** The cover's slot: as wide as a typical cover of its height. */
 	coverWidth: number;
 	rowHeight: number;
-	/** Room for a line naming the series, under the authors. */
-	showSeries: boolean;
 }
-const listSize = (
-	coverHeight: number,
-	padding: number,
-	showSeries: boolean,
-): ListSize => ({
+const listSize = ({
+	coverHeight,
+	padding,
+}: {
+	coverHeight: number;
+	/** Above and below the cover. */
+	padding: number;
+}): ListSize => ({
 	coverHeight,
 	coverWidth: Math.round(coverHeight / TYPICAL_COVER_RATIO),
 	rowHeight: coverHeight + 2 * padding,
-	showSeries,
 });
-/**
- * A list row's cover and the space above and below it. On a phone: two-thirds
- * the size, and the authors alone.
- */
-const LIST_SIZE = listSize(96, 8, true);
-const COMPACT_LIST_SIZE = listSize(64, 6, false);
-/** A phone either way up: narrow, or short in landscape. */
-const COMPACT_LIST_QUERY = `${PHONE_QUERY}, (max-height: 36em)`;
+const LIST_SIZE = listSize({ coverHeight: 96, padding: 8 });
+/** On a phone: two-thirds the size, and the authors alone (no series). */
+const COMPACT_LIST_SIZE = listSize({ coverHeight: 64, padding: 6 });
 // Rows pre-mounted beyond the viewport on each side. Cells are cheap since
 // covers became 300px thumbnails with reserved boxes, so a deep overscan
 // (~1.5 viewports each way) buys fling-scroll headroom. Deep overscan taxes
@@ -178,9 +177,8 @@ export const BookGrid = ({
 	// above the viewport during upward scrolling, the measure-then-correct
 	// delta shifts the whole shelf for a frame.
 	const coverThumbs = useCoverThumbsMap();
-	const list = useMediaQuery(COMPACT_LIST_QUERY)
-		? COMPACT_LIST_SIZE
-		: LIST_SIZE;
+	const compactList = useMediaQuery(PHONE_EITHER_WAY_QUERY);
+	const list = compactList ? COMPACT_LIST_SIZE : LIST_SIZE;
 	const estimateRowHeight = useCallback(
 		(rowIndex: number) => {
 			if (listView) return list.rowHeight;
@@ -377,6 +375,7 @@ export const BookGrid = ({
 										setSize={books.length}
 										showAddedDate={showAddedDate}
 										size={list}
+										showSeries={!compactList}
 										thumb={coverThumbs.get(book.id)}
 										selected={isSelected(book.id, start)}
 										interactions={interactionProps(book, start)}
@@ -453,6 +452,7 @@ interface BookListRowProps {
 	setSize: number;
 	showAddedDate: boolean;
 	size: ListSize;
+	showSeries: boolean;
 	thumb: CoverThumbnail | undefined;
 	selected: boolean;
 	interactions: HTMLAttributes<HTMLDivElement>;
@@ -465,18 +465,19 @@ interface BookListRowProps {
  * both views read alike. The row's actions button is for the pointer; the
  * keyboard and screen readers reach the same menu with Shift+F10.
  */
-const BookListRow = ({
+const BookListRow = memo(function BookListRow({
 	book,
 	index,
 	setSize,
 	showAddedDate,
 	size,
+	showSeries,
 	thumb,
 	selected,
 	interactions,
 	menuOpen,
 	onContextMenu,
-}: BookListRowProps) => {
+}: BookListRowProps) {
 	const authors = formatAuthorList(book.author_list);
 	const added = showAddedDate ? formatAddedDate(book.added_at) : null;
 	return (
@@ -495,8 +496,9 @@ const BookListRow = ({
 				<div className={classes.listCover} style={{ width: size.coverWidth }}>
 					<BookCover
 						{...bookCoverProps(book, thumb)}
+						// The small check marks a finished book here, not the dimmed cover.
 						finished={false}
-						seal={book.is_read ? "small" : undefined}
+						seal={book.is_read}
 						alt=""
 						maxHeight={size.coverHeight}
 					/>
@@ -516,13 +518,8 @@ const BookListRow = ({
 							{authors}
 						</div>
 					)}
-					{size.showSeries && (
-						<BookSeries
-							book={book}
-							className={classes.listSeries}
-							linkClassName={classes.listLink}
-							nested
-						/>
+					{showSeries && (
+						<BookSeries book={book} className={classes.listSeries} inListbox />
 					)}
 				</div>
 				{added !== null && <div className={classes.listMeta}>{added}</div>}
@@ -548,4 +545,4 @@ const BookListRow = ({
 			</div>
 		</div>
 	);
-};
+});

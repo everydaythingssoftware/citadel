@@ -10,7 +10,7 @@ import type { CoverColors } from "@/bindings";
 import { coverPlaceholder } from "@/lib/cover-placeholder";
 import { useCoverImage } from "@/lib/hooks/use-cover-image";
 import styles from "./BookCover.module.css";
-import { FinishedSeal, type FinishedSealProps } from "./FinishedSeal";
+import { FinishedSeal } from "./FinishedSeal";
 import { PlaceholderCover } from "./placeholder-cover/PlaceholderCover";
 
 export const COVER_SHELF_HEIGHT = 230;
@@ -28,8 +28,8 @@ export interface BookCoverProps extends HTMLAttributes<HTMLDivElement> {
 	maxHeight?: number | string;
 	selected?: boolean;
 	finished?: boolean;
-	/** A finished book's check, over the cover's corner, at this size. */
-	seal?: FinishedSealProps["size"];
+	/** A small finished check over the cover's corner. */
+	seal?: boolean;
 	loading?: boolean;
 	exit?: "added" | "skipped";
 	/**
@@ -58,7 +58,7 @@ const BookCoverContent = ({
 	maxHeight = COVER_SHELF_HEIGHT,
 	selected = false,
 	finished = false,
-	seal,
+	seal = false,
 	loading = false,
 	exit,
 	flat = false,
@@ -145,7 +145,7 @@ const BookCoverContent = ({
 					</>
 				)}
 			</div>
-			{seal && <FinishedSeal size={seal} />}
+			{seal && <FinishedSeal size="small" />}
 		</div>
 	);
 };

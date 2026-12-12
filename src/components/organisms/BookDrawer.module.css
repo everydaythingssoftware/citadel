@@ -103,9 +103,8 @@
 }
 
 .series {
-	/* Room for the link's underline inside the clip, without moving anything. */
+	/* BookSeries pads the line for its underline; take that back out. */
 	margin: 2px 0 -2px;
-	padding-bottom: 2px;
 	overflow: hidden;
 	font-size: var(--ctd-text-callout);
 	color: var(--ctd-ink-soft);

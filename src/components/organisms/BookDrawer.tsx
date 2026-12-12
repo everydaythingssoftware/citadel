@@ -135,7 +135,7 @@ export const BookDrawer = ({ book, onClose }: BookDrawerProps) => {
 						finished={false}
 					/>
 					{/* On the frame, not the image: it sits a few pixels lower. */}
-					{book.is_read && <FinishedSeal size="large" />}
+					{book.is_read && <FinishedSeal />}
 				</div>
 				<div className={styles.heading}>
 					<h2 className={styles.title} data-selectable="">
@@ -182,12 +182,7 @@ const Byline = ({ book, onClose }: BookDrawerProps) => {
 					))}
 				</p>
 			)}
-			<BookSeries
-				book={book}
-				className={styles.series}
-				linkClassName={styles.link}
-				onFollow={onClose}
-			/>
+			<BookSeries book={book} className={styles.series} onFollow={onClose} />
 		</>
 	);
 };

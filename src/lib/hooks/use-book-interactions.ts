@@ -1,4 +1,4 @@
-import type { DragEvent, HTMLAttributes } from "react";
+import type { DragEvent, HTMLAttributes, SyntheticEvent } from "react";
 import { useMemo, useRef } from "react";
 import type { LibraryBook } from "@/bindings";
 import type { BookClickModifiers } from "@/lib/book-selection";
@@ -36,8 +36,21 @@ interface PressState {
 const LONG_PRESS_MS = 500;
 
 const endHold = (press: PressOrigin | null) => {
-	if (press?.holdTimer !== undefined) clearTimeout(press.holdTimer);
-	if (press) press.holdTimer = undefined;
+	if (!press) return;
+	clearTimeout(press.holdTimer);
+	press.holdTimer = undefined;
+};
+
+/** A link or button inside the book (a row's series link) is its own press. */
+const onInnerControl = (event: SyntheticEvent<HTMLElement>): boolean => {
+	const control =
+		(event.target as Partial<Element> | null)?.closest?.("a[href], button") ??
+		null;
+	return (
+		control !== null &&
+		control !== event.currentTarget &&
+		event.currentTarget.contains(control)
+	);
 };
 
 /** Bind selection, menus and dragging without owning the book's markup or layout. */
@@ -56,6 +69,10 @@ export const bookInteractionBindings = (
 			draggable: true,
 			onPointerDown: (event) => {
 				endHold(pressedAt.current);
+				if (onInnerControl(event)) {
+					pressedAt.current = null;
+					return;
+				}
 				const press: PressOrigin = {
 					bookId: book.id,
 					x: event.clientX,
@@ -87,6 +104,7 @@ export const bookInteractionBindings = (
 			onClick: (event) => {
 				const from = pressedAt.current;
 				pressedAt.current = null;
+				if (onInnerControl(event)) return;
 				if (from?.heldOpen) return;
 				if (
 					from?.bookId === book.id &&

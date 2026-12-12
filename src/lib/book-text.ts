@@ -5,13 +5,14 @@ import { formatSeriesIndex } from "@/lib/series";
 /** What a screen reader says for a book in the library, in either view. */
 export const bookOptionLabel = (book: LibraryBook): string => {
 	const authors = formatAuthorList(book.author_list);
-	const parts = [
+	return [
 		book.title,
-		authors || null,
-		book.series !== null ? seriesLead(book).toLowerCase() + book.series : null,
-		book.is_read ? "finished" : null,
-	];
-	return parts.filter((part): part is string => part !== null).join(", ");
+		authors,
+		book.series !== null && seriesLead(book).toLowerCase() + book.series,
+		book.is_read && "finished",
+	]
+		.filter(Boolean)
+		.join(", ");
 };
 
 /** "Dune Saga, book 2", or the series alone when it has no number. */
