@@ -12,8 +12,8 @@
 	inset: 0 0 auto;
 }
 
-/* Hairline dividers between rows; hover and selection draw a rounded box
- * inside the row, clear of the dividers above and below. */
+/* Hover and selection draw a rounded box inside the row, clear of the
+ * dividers above and below. */
 .listRow {
 	position: relative;
 	isolation: isolate;
@@ -21,7 +21,15 @@
 	box-sizing: border-box;
 	display: flex;
 	align-items: stretch;
-	box-shadow: inset 0 -1px 0 var(--ctd-border);
+}
+
+/* A hairline under each row from where its text starts, as in a macOS list. */
+.listRow::after {
+	content: "";
+	position: absolute;
+	inset: auto 0 0 calc(8px + var(--list-cover-width) + 12px);
+	z-index: -1;
+	border-bottom: 1px solid var(--ctd-border);
 }
 
 .listRow::before {
@@ -58,6 +66,7 @@
 }
 
 .listCover {
+	width: var(--list-cover-width);
 	display: flex;
 	flex: none;
 	align-items: center;
@@ -75,6 +84,14 @@
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
+}
+
+/* A phone row has room for a long title on two lines, and no hover to show it whole. */
+.listTitle.twoLines {
+	display: -webkit-box;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+	white-space: normal;
 }
 
 .listTitle {
@@ -110,4 +127,35 @@
 	display: flex;
 	align-items: center;
 	padding-inline-end: 8px;
+}
+
+/*
+ * A held touch (`data-holding`, set while a long-press runs) gives way a
+ * little after a moment, so a scroll doesn't flash it and the hold is felt
+ * building to the menu; it springs back when the menu opens or the finger
+ * lifts.
+ */
+.cell > *,
+.listCover {
+	transition: transform 150ms ease-out;
+}
+
+.cell > [data-holding],
+.listBook[data-holding] .listCover {
+	transform: scale(0.94);
+	transition: transform 350ms ease-in 150ms;
+}
+
+.listRow:not([aria-selected="true"]):has(> .listBook[data-holding])::before {
+	background: var(--ctd-surface-soft);
+	transition: background-color 0s 150ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.cell > [data-holding],
+	.listBook[data-holding] .listCover {
+		transform: none;
+		opacity: 0.7;
+		transition: opacity 0s 150ms;
+	}
 }

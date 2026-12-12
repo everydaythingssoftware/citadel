@@ -10,6 +10,8 @@ interface BookSeriesProps {
 	className?: string;
 	/** In a listbox option, which keeps focus: Tab skips the link. */
 	inListbox?: boolean;
+	/** Off, the series is plain text: a link too small to tap in a row that a tap selects. */
+	linked?: boolean;
 	onFollow?: () => void;
 }
 
@@ -18,6 +20,7 @@ export const BookSeries = ({
 	book,
 	className,
 	inListbox = false,
+	linked = true,
 	onFollow,
 }: BookSeriesProps) => {
 	const seriesId = useSeriesId(book.series);
@@ -25,7 +28,7 @@ export const BookSeries = ({
 	return (
 		<p className={clsx(classes.series, className)}>
 			{seriesLead(book)}
-			{seriesId !== undefined ? (
+			{linked && seriesId !== undefined ? (
 				<Link
 					to="/"
 					search={{ series_id: seriesId }}

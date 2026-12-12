@@ -1,5 +1,7 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
+import clsx from "clsx";
 import {
+	type CSSProperties,
 	type HTMLAttributes,
 	memo,
 	type RefObject,
@@ -73,6 +75,8 @@ const listSize = ({
 const LIST_SIZE = listSize({ coverHeight: 96, padding: 8 });
 /** On a phone: two-thirds the size, and the authors alone (no series). */
 const COMPACT_LIST_SIZE = listSize({ coverHeight: 64, padding: 6 });
+/** Wide enough for a long title beside its date, as a Finder list's columns are. */
+const LIST_MAX_WIDTH = 960;
 // Rows pre-mounted beyond the viewport on each side. Cells are cheap since
 // covers became 300px thumbnails with reserved boxes, so a deep overscan
 // (~1.5 viewports each way) buys fling-scroll headroom. Deep overscan taxes
@@ -178,6 +182,7 @@ export const BookGrid = ({
 	// delta shifts the whole shelf for a frame.
 	const coverThumbs = useCoverThumbsMap();
 	const compactList = useMediaQuery(PHONE_EITHER_WAY_QUERY);
+	const touch = useMediaQuery("(pointer: coarse)");
 	const list = compactList ? COMPACT_LIST_SIZE : LIST_SIZE;
 	const estimateRowHeight = useCallback(
 		(rowIndex: number) => {
@@ -331,13 +336,20 @@ export const BookGrid = ({
 			<LoadingOverlay visible={loading} />
 			<div
 				role="presentation"
-				style={{
-					position: "relative",
-					height: virtualizer.getTotalSize(),
-					// The block of columns, centred: a sidebar toggle only slides it.
-					width: listView ? "100%" : layout.blockWidth,
-					marginInline: "auto",
-				}}
+				style={
+					{
+						position: "relative",
+						height: virtualizer.getTotalSize(),
+						// The block of columns, centred: a sidebar toggle only slides it.
+						width: listView ? "100%" : layout.blockWidth,
+						// A wide window doesn't strand a row's date and "…" far from its title.
+						maxWidth: listView ? LIST_MAX_WIDTH : undefined,
+						marginInline: "auto",
+						...(listView && {
+							"--list-cover-width": `${list.coverWidth}px`,
+						}),
+					} as CSSProperties
+				}
 			>
 				{virtualRows.map((virtualRow) => {
 					const { start, end } = rowSlice(
@@ -360,10 +372,7 @@ export const BookGrid = ({
 								{book === undefined ? (
 									<div className={classes.listRow} aria-hidden="true">
 										<div className={classes.listBook}>
-											<div
-												className={classes.listCover}
-												style={{ width: list.coverWidth }}
-											>
+											<div className={classes.listCover}>
 												<BookCover loading maxHeight={list.coverHeight} />
 											</div>
 										</div>
@@ -375,7 +384,8 @@ export const BookGrid = ({
 										setSize={books.length}
 										showAddedDate={showAddedDate}
 										size={list}
-										showSeries={!compactList}
+										compact={compactList}
+										seriesLinked={!touch}
 										thumb={coverThumbs.get(book.id)}
 										selected={isSelected(book.id, start)}
 										interactions={interactionProps(book, start)}
@@ -452,7 +462,9 @@ interface BookListRowProps {
 	setSize: number;
 	showAddedDate: boolean;
 	size: ListSize;
-	showSeries: boolean;
+	/** Phones: no series line, and the title may take two lines. */
+	compact: boolean;
+	seriesLinked: boolean;
 	thumb: CoverThumbnail | undefined;
 	selected: boolean;
 	interactions: HTMLAttributes<HTMLDivElement>;
@@ -471,7 +483,8 @@ const BookListRow = memo(function BookListRow({
 	setSize,
 	showAddedDate,
 	size,
-	showSeries,
+	compact,
+	seriesLinked,
 	thumb,
 	selected,
 	interactions,
@@ -493,7 +506,7 @@ const BookListRow = memo(function BookListRow({
 			aria-label={bookOptionLabel(book)}
 		>
 			<div className={classes.listBook} {...interactions}>
-				<div className={classes.listCover} style={{ width: size.coverWidth }}>
+				<div className={classes.listCover}>
 					<BookCover
 						{...bookCoverProps(book, thumb)}
 						// The small check marks a finished book here, not the dimmed cover.
@@ -505,7 +518,7 @@ const BookListRow = memo(function BookListRow({
 				</div>
 				<div className={classes.listText}>
 					<div
-						className={classes.listTitle}
+						className={clsx(classes.listTitle, compact && classes.twoLines)}
 						onPointerEnter={titleWhenTruncated}
 					>
 						{book.title}
@@ -518,8 +531,13 @@ const BookListRow = memo(function BookListRow({
 							{authors}
 						</div>
 					)}
-					{showSeries && (
-						<BookSeries book={book} className={classes.listSeries} inListbox />
+					{!compact && (
+						<BookSeries
+							book={book}
+							className={classes.listSeries}
+							inListbox
+							linked={seriesLinked}
+						/>
 					)}
 				</div>
 				{added !== null && <div className={classes.listMeta}>{added}</div>}

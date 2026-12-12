@@ -14,10 +14,16 @@ const setup = () => {
 		onDragStart: vi.fn(),
 	} satisfies BookActions;
 	const props = bookInteractionBindings(actions, { current: null })(book, 0);
+	const attributes = new Set<string>();
+	const target = {
+		setAttribute: (name: string) => attributes.add(name),
+		removeAttribute: (name: string) => attributes.delete(name),
+		hasAttribute: (name: string) => attributes.has(name),
+	};
 	const pointer = (pointerType: string, x = 10, y = 10) =>
-		({ pointerType, clientX: x, clientY: y }) as never;
+		({ pointerType, clientX: x, clientY: y, currentTarget: target }) as never;
 	const click = () => props.onClick?.({ clientX: 10, clientY: 10 } as never);
-	return { actions, props, pointer, click };
+	return { actions, props, pointer, click, target };
 };
 
 describe("book interactions on touch", () => {
@@ -32,6 +38,24 @@ describe("book interactions on touch", () => {
 		props.onPointerUp?.(pointer("touch"));
 		click();
 		expect(actions.onPress).not.toHaveBeenCalled();
+	});
+
+	it("marks the book while the hold runs, until the menu opens", () => {
+		const { props, pointer, target } = setup();
+		props.onPointerDown?.(pointer("touch"));
+		expect(target.hasAttribute("data-holding")).toBe(true);
+		vi.advanceTimersByTime(500);
+		expect(target.hasAttribute("data-holding")).toBe(false);
+	});
+
+	it("unmarks the book when the touch lifts or moves away", () => {
+		const { props, pointer, target } = setup();
+		props.onPointerDown?.(pointer("touch"));
+		props.onPointerUp?.(pointer("touch"));
+		expect(target.hasAttribute("data-holding")).toBe(false);
+		props.onPointerDown?.(pointer("touch"));
+		props.onPointerMove?.(pointer("touch", 10, 40));
+		expect(target.hasAttribute("data-holding")).toBe(false);
 	});
 
 	it("is a tap when the touch lifts sooner", () => {

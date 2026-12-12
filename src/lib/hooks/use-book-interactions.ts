@@ -27,6 +27,8 @@ interface PressOrigin {
 	holdTimer?: ReturnType<typeof setTimeout>;
 	/** The hold opened the menu: the click that ends the press is not a tap. */
 	heldOpen?: boolean;
+	/** Marked `data-holding` while the hold runs, so it can show the press. */
+	held?: HTMLElement;
 }
 interface PressState {
 	current: PressOrigin | null;
@@ -39,6 +41,9 @@ const endHold = (press: PressOrigin | null) => {
 	if (!press) return;
 	clearTimeout(press.holdTimer);
 	press.holdTimer = undefined;
+	// Set on the element rather than in state, so a press re-renders no row.
+	press.held?.removeAttribute("data-holding");
+	press.held = undefined;
 };
 
 /** A link or button inside the book (a row's series link) is its own press. */
@@ -79,9 +84,11 @@ export const bookInteractionBindings = (
 					y: event.clientY,
 				};
 				// Touch has no right-click: holding a book opens its menu.
-				if (event.pointerType === "touch")
+				if (event.pointerType === "touch") {
+					press.held = event.currentTarget;
+					press.held.setAttribute("data-holding", "");
 					press.holdTimer = setTimeout(() => {
-						press.holdTimer = undefined;
+						endHold(press);
 						press.heldOpen = true;
 						actions.onContextMenu(
 							{ clientX: press.x, clientY: press.y, preventDefault: () => {} },
@@ -89,6 +96,7 @@ export const bookInteractionBindings = (
 							book,
 						);
 					}, LONG_PRESS_MS);
+				}
 				pressedAt.current = press;
 			},
 			onPointerMove: (event) => {
