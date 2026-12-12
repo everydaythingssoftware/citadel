@@ -138,10 +138,10 @@ export interface ScrollAnchor {
 	/** The row's top minus the scroll offset (≤ 0 when it starts above). */
 	rowOffset: number;
 	/**
-	 * The viewport's height when the whole row must stay on screen after the
-	 * relayout, even if its new row is taller than its old one.
+	 * Set when the whole row must stay on screen after the relayout, even if
+	 * its new row is taller than its old one: the viewport's height.
 	 */
-	keepInView?: number;
+	viewportHeight?: number;
 }
 
 /**
@@ -201,7 +201,7 @@ export const visibleBookAnchor = ({
 		? {
 				bookIndex,
 				rowOffset: Math.max(0, row.start - scrollOffset),
-				keepInView: viewportHeight,
+				viewportHeight,
 			}
 		: null;
 };
@@ -229,8 +229,8 @@ export const anchoredScrollOffset = ({
 	if (row === undefined) return 0;
 	const offset = row.start - anchor.rowOffset;
 	const inView =
-		anchor.keepInView === undefined
+		anchor.viewportHeight === undefined
 			? offset
-			: Math.min(Math.max(offset, row.end - anchor.keepInView), row.start);
+			: Math.min(Math.max(offset, row.end - anchor.viewportHeight), row.start);
 	return Math.max(0, Math.min(inView, maxOffset));
 };

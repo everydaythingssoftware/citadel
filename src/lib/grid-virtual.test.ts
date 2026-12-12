@@ -320,7 +320,7 @@ describe("visibleBookAnchor", () => {
 				scrollOffset: 300,
 				viewportHeight: 400,
 			}),
-		).toEqual({ bookIndex: 9, rowOffset: 484 - 300, keepInView: 400 });
+		).toEqual({ bookIndex: 9, rowOffset: 484 - 300, viewportHeight: 400 });
 	});
 
 	it("ignores a book scrolled out of view, or no book", () => {
@@ -345,7 +345,7 @@ describe("anchoredScrollOffset keeping a book in view", () => {
 		const after = rowsOf([200, 200, 200, 200]);
 		expect(
 			anchoredScrollOffset({
-				anchor: { bookIndex: 8, rowOffset: 300, keepInView: 400 },
+				anchor: { bookIndex: 8, rowOffset: 300, viewportHeight: 400 },
 				rows: after,
 				columns: 4,
 				maxOffset: 10_000,
@@ -357,7 +357,7 @@ describe("anchoredScrollOffset keeping a book in view", () => {
 		const after = rowsOf([200, 200, 200, 200]);
 		expect(
 			anchoredScrollOffset({
-				anchor: { bookIndex: 8, rowOffset: 0, keepInView: 100 },
+				anchor: { bookIndex: 8, rowOffset: 0, viewportHeight: 100 },
 				rows: after,
 				columns: 4,
 				maxOffset: 10_000,

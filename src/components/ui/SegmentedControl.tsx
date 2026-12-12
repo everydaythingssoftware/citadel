@@ -4,12 +4,11 @@ import type { ReactNode } from "react";
 import styles from "./SegmentedControl.module.css";
 import { Tooltip } from "./Tooltip";
 
-export interface SegmentedControlItem {
-	value: string;
+export interface SegmentedControlItem<TValue extends string = string> {
+	value: TValue;
 	label: ReactNode;
+	/** Names a segment whose label is an icon; shown as its tooltip too. */
 	"aria-label"?: string;
-	/** Shown on hover; for a segment whose label is an icon. */
-	tooltip?: string;
 	disabled?: boolean;
 	/**
 	 * Looks disabled but still takes hover and clicks, so it can say why: this
@@ -18,18 +17,24 @@ export interface SegmentedControlItem {
 	lockedReason?: string;
 }
 
-export interface SegmentedControlProps {
-	value: string;
-	onChange: (value: string) => void;
-	onLockedClick?: (value: string) => void;
-	items: SegmentedControlItem[];
+export interface SegmentedControlProps<TValue extends string = string> {
+	value: TValue;
+	onChange: (value: TValue) => void;
+	onLockedClick?: (value: TValue) => void;
+	items: readonly SegmentedControlItem<TValue>[];
 	"aria-label"?: string;
 	/** Reads as unavailable as a whole, while a locked item says why. */
 	dimmed?: boolean;
 	className?: string;
+	/**
+	 * An arrow key checks the segment it moves to, as in a native radio
+	 * group. For a view switch; leave it off where a change has consequences
+	 * (settings), so moving focus doesn't commit one.
+	 */
+	selectOnFocus?: boolean;
 }
 
-export const SegmentedControl = ({
+export const SegmentedControl = <TValue extends string>({
 	value,
 	onChange,
 	onLockedClick,
@@ -37,19 +42,18 @@ export const SegmentedControl = ({
 	"aria-label": ariaLabel,
 	dimmed = false,
 	className,
-}: SegmentedControlProps) => (
+	selectOnFocus = false,
+}: SegmentedControlProps<TValue>) => (
 	<ToggleGroup.Root
 		type="single"
 		value={value}
 		onValueChange={(next) => {
 			// Radix emits "" when the active segment is clicked again, but
 			// NSSegmentedControl select-one never deselects, so swallow it.
-			if (!next) return;
-			if (items.some((item) => item.value === next && item.lockedReason)) {
-				onLockedClick?.(next);
-				return;
-			}
-			onChange(next);
+			const item = items.find((candidate) => candidate.value === next);
+			if (!item) return;
+			if (item.lockedReason) onLockedClick?.(item.value);
+			else onChange(item.value);
 		}}
 		aria-label={ariaLabel}
 		data-dimmed={dimmed ? "" : undefined}
@@ -65,17 +69,19 @@ export const SegmentedControl = ({
 					data-locked={item.lockedReason ? "" : undefined}
 					disabled={item.disabled}
 					className={styles.item}
-					// Screen readers call the segments radio buttons, and an arrow
-					// key checks the radio it moves to, as in a native radio group.
-					onFocus={() => {
-						if (!item.lockedReason && item.value !== value)
-							onChange(item.value);
-					}}
+					onFocus={
+						selectOnFocus
+							? () => {
+									if (!item.lockedReason && item.value !== value)
+										onChange(item.value);
+								}
+							: undefined
+					}
 				>
 					{item.label}
 				</ToggleGroup.Item>
 			);
-			const tooltip = item.lockedReason ?? item.tooltip;
+			const tooltip = item.lockedReason ?? item["aria-label"];
 			return tooltip ? (
 				<Tooltip
 					key={item.value}

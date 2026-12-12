@@ -9,6 +9,7 @@ import {
 	ContextMenu,
 	SearchField,
 	SegmentedControl,
+	type SegmentedControlItem,
 	Select,
 	Sheet,
 	TextInput,
@@ -56,6 +57,7 @@ import {
 import {
 	LibraryBookSortOrder,
 	type LibraryBookSortOrderKey,
+	type LibraryBookView,
 	useLibraryView,
 } from "@/stores/library-view/store";
 import {
@@ -90,18 +92,16 @@ const SORT_LABELS: Record<LibraryBookSortOrderKey, string> = {
 	addedOldest: "Oldest added",
 };
 
-const VIEW_OPTIONS = [
+const VIEW_OPTIONS: readonly SegmentedControlItem<LibraryBookView>[] = [
 	{
 		value: "covers",
 		label: <GridViewGlyph />,
 		"aria-label": "Grid view",
-		tooltip: "Grid view",
 	},
 	{
 		value: "list",
 		label: <ListViewGlyph />,
 		"aria-label": "List view",
-		tooltip: "List view",
 	},
 ];
 
@@ -284,10 +284,6 @@ export const Books = ({
 	// Filled in by the virtualized BookGrid; lets keyboard selection scroll
 	// rows into view even when their cards are not mounted.
 	const gridHandleRef = useRef<BookGridHandle | null>(null);
-	const changeView = (next: string) => {
-		if (next === "covers" || next === "list") setView(next);
-	};
-
 	// Back returns the grid to where it was left; a new search, filter or
 	// sort starts at the top. Generation bumps from same-key invalidations
 	// (a mutation) share the key, so they keep the scroll.
@@ -417,7 +413,8 @@ export const Books = ({
 						aria-label="Library view"
 						items={VIEW_OPTIONS}
 						value={view}
-						onChange={changeView}
+						onChange={setView}
+						selectOnFocus
 						className={styles.viewControl}
 					/>
 					<Select

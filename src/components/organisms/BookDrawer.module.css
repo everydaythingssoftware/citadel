@@ -112,17 +112,9 @@
 	white-space: nowrap;
 }
 
-.link:any-link {
-	color: inherit;
-	white-space: nowrap;
-	text-decoration: underline;
-	text-decoration-thickness: 1px;
-	text-underline-offset: 2.5px;
-	text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
-}
-
-.link:hover {
-	text-decoration-color: currentColor;
+/* Author links look like the series link under them. */
+.link {
+	composes: link from "../molecules/BookSeries.module.css";
 }
 
 .actions {
