@@ -1,7 +1,6 @@
 import { useNavigate } from "@tanstack/react-router";
 import clsx from "clsx";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ListDensityTuner } from "@/components/dev/ListDensityTuner";
 import { GridViewGlyph, ListViewGlyph } from "@/components/icons/ViewGlyphs";
 import {
 	AlertDialog,
@@ -544,7 +543,6 @@ export const Books = ({
 					})}
 				</span>
 			</div>
-			{import.meta.env.DEV && listView && <ListDensityTuner />}
 			<BookDetailsDrawer
 				book={details.book}
 				open={details.open}
