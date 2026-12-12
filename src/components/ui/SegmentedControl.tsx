@@ -66,7 +66,8 @@ export const SegmentedControl = ({
 					// Screen readers call the segments radio buttons, and an arrow
 					// key checks the radio it moves to, as in a native radio group.
 					onFocus={() => {
-						if (!item.lockedReason && item.value !== value) onChange(item.value);
+						if (!item.lockedReason && item.value !== value)
+							onChange(item.value);
 					}}
 				>
 					{item.label}
