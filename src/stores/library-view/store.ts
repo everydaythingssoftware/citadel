@@ -16,16 +16,19 @@ export const LibraryBookSortOrder = {
 } as const satisfies Record<LibraryBookSortOrderKey, string>;
 
 export type { LibraryBookSortOrderKey };
+export type LibraryBookView = "covers" | "list";
 
 export interface LibraryViewState {
 	query: string;
 	sortOrder: LibraryBookSortOrderKey;
 	hideRead: boolean;
+	view: LibraryBookView;
 	activeShelfId: string | null;
 
 	setQuery: (query: string) => void;
 	setSortOrder: (sortOrder: LibraryBookSortOrderKey) => void;
 	setHideRead: (hideRead: boolean) => void;
+	setView: (view: LibraryBookView) => void;
 	applyShelf: (shelf: SmartShelf) => void;
 	detachShelf: () => void;
 	resetToAllBooks: () => void;
@@ -34,20 +37,19 @@ export interface LibraryViewState {
 
 const loadInitial = (): Pick<
 	LibraryViewState,
-	"query" | "sortOrder" | "hideRead" | "activeShelfId"
+	"query" | "sortOrder" | "hideRead" | "view" | "activeShelfId"
 > => {
 	const defaults = {
 		query: "",
 		sortOrder: "authorAz" as LibraryBookSortOrderKey,
 		hideRead: false,
+		view: "covers" as LibraryBookView,
 		activeShelfId: null as string | null,
 	};
 
 	try {
 		const stored = window.localStorage.getItem(PREFS_KEY);
 		if (!stored) return defaults;
-		// Older builds also persisted a `view` ("covers" | "list") key here;
-		// unknown keys are ignored and dropped on the next persist().
 		const parsed = JSON.parse(stored) as Partial<typeof defaults>;
 		return {
 			query: typeof parsed.query === "string" ? parsed.query : defaults.query,
@@ -59,6 +61,7 @@ const loadInitial = (): Pick<
 				typeof parsed.hideRead === "boolean"
 					? parsed.hideRead
 					: defaults.hideRead,
+			view: parsed.view === "list" ? "list" : defaults.view,
 			activeShelfId:
 				typeof parsed.activeShelfId === "string" ||
 				parsed.activeShelfId === null
@@ -77,6 +80,7 @@ const persist = (state: LibraryViewState) => {
 			query: state.query,
 			sortOrder: state.sortOrder,
 			hideRead: state.hideRead,
+			view: state.view,
 			activeShelfId: state.activeShelfId,
 		}),
 	);
@@ -95,6 +99,10 @@ export const useLibraryView = create<LibraryViewState>((set, get) => ({
 	},
 	setHideRead: (hideRead) => {
 		set({ hideRead, activeShelfId: null });
+		persist(get());
+	},
+	setView: (view) => {
+		set({ view });
 		persist(get());
 	},
 	// Selecting a shelf applies its filter here and navigates to "/". Shelf

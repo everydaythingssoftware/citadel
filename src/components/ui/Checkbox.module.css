@@ -76,3 +76,17 @@
 	border-color: var(--ctd-accent-strong);
 	opacity: 0.45;
 }
+
+/* Touch screens: the box and its label take a tap anywhere in a 44pt-tall
+   band around them. */
+@media (pointer: coarse) {
+	.label {
+		position: relative;
+	}
+
+	.label::before {
+		content: "";
+		position: absolute;
+		inset: -14px -4px -14px -30px;
+	}
+}

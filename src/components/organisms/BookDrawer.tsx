@@ -13,9 +13,11 @@ import {
 } from "react";
 import type { Identifier, LibraryBook } from "@/bindings";
 import { BookCover } from "@/components/atoms/BookCover";
+import { FinishedSeal } from "@/components/atoms/FinishedSeal";
 import { EditGlyph } from "@/components/icons/EditGlyph";
 import { TablerCopy } from "@/components/icons/TablerCopy";
 import { BookFileList } from "@/components/molecules/BookFileList";
+import { BookSeries } from "@/components/molecules/BookSeries";
 import { Button, ContextMenu, Drawer, Tooltip } from "@/components/ui";
 import { safeAsyncEventHandler } from "@/lib/async";
 import {
@@ -23,6 +25,7 @@ import {
 	identifierUrl,
 	sortIdentifiers,
 } from "@/lib/book-identifiers";
+import { bookSeriesText, formatAddedDate } from "@/lib/book-text";
 import { coverWash } from "@/lib/cover-palette";
 import { bookCoverProps } from "@/lib/covers/book-cover";
 import { useBookDrawerResize } from "@/lib/hooks/use-book-drawer-resize";
@@ -31,11 +34,9 @@ import { useDetailsPanelFocus } from "@/lib/hooks/use-details-panel-focus";
 import { useScrolled } from "@/lib/hooks/use-scrolled";
 import { languageNameForCode } from "@/lib/languages";
 import { usePlatform } from "@/lib/platform/context";
-import { formatSeriesIndex } from "@/lib/series";
 import {
 	useLibraryActions,
 	useLibraryStore,
-	useSeriesList,
 	useTags,
 } from "@/stores/library/store";
 import styles from "./BookDrawer.module.css";
@@ -133,13 +134,8 @@ export const BookDrawer = ({ book, onClose }: BookDrawerProps) => {
 						coverColors={thumb?.cover_colors}
 						finished={false}
 					/>
-					{book.is_read && (
-						<span className={styles.seal} role="img" aria-label="Finished">
-							<svg viewBox="0 0 16 16" aria-hidden="true">
-								<path d="M4.25 8.4 6.9 10.9 11.75 5.6" />
-							</svg>
-						</span>
-					)}
+					{/* On the frame, not the image: it sits a few pixels lower. */}
+					{book.is_read && <FinishedSeal />}
 				</div>
 				<div className={styles.heading}>
 					<h2 className={styles.title} data-selectable="">
@@ -166,13 +162,6 @@ const joinNames = (count: number, index: number): string => {
 };
 
 const Byline = ({ book, onClose }: BookDrawerProps) => {
-	// Books carry only their series NAME; LibraryBookQuery filters on the id,
-	// which comes from the store's series list.
-	const seriesList = useSeriesList();
-	const seriesId =
-		book.series !== null
-			? seriesList.find((series) => series.name === book.series)?.id
-			: undefined;
 	return (
 		<>
 			{book.author_list.length > 0 && (
@@ -193,25 +182,7 @@ const Byline = ({ book, onClose }: BookDrawerProps) => {
 					))}
 				</p>
 			)}
-			{book.series !== null && (
-				<p className={styles.series}>
-					{book.series_index !== null
-						? `Book ${formatSeriesIndex(book.series_index)} of `
-						: "Part of "}
-					{seriesId !== undefined ? (
-						<Link
-							to="/"
-							search={{ series_id: seriesId }}
-							onClick={onClose}
-							className={styles.link}
-						>
-							{book.series}
-						</Link>
-					) : (
-						book.series
-					)}
-				</p>
-			)}
+			<BookSeries book={book} className={styles.series} onFollow={onClose} />
 		</>
 	);
 };
@@ -402,27 +373,10 @@ const Files = ({ files }: { files: BookFiles }) => {
 	);
 };
 
-const formatAdded = (iso: string): string | null => {
-	const date = new Date(iso);
-	if (Number.isNaN(date.getTime())) return null;
-	return date.toLocaleDateString(undefined, {
-		day: "numeric",
-		month: "short",
-		year: "numeric",
-	});
-};
-
-const seriesText = (book: LibraryBook): string | null => {
-	if (book.series === null) return null;
-	return book.series_index !== null
-		? `${book.series}, book ${formatSeriesIndex(book.series_index)}`
-		: book.series;
-};
-
 const Details = ({ book }: { book: LibraryBook }) => {
-	const added = formatAdded(book.added_at);
+	const added = formatAddedDate(book.added_at);
 	const languages = book.language_list.map(languageNameForCode).join(", ");
-	const series = seriesText(book);
+	const series = bookSeriesText(book);
 	if (
 		added === null &&
 		languages.length === 0 &&
@@ -502,7 +456,7 @@ const IdentifierRow = ({ identifier }: { identifier: Identifier }) => {
 				</span>
 			)}
 			{!url && platform.capabilities.canCopyToClipboard && (
-				<Tooltip label={copied ? "Copied" : `Copy ${name}`} openDelay={200}>
+				<Tooltip label={copied ? "Copied" : `Copy ${name}`} explains>
 					<button
 						type="button"
 						className={styles.copy}

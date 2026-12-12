@@ -442,11 +442,7 @@ const SharingPane = ({ controller, sharing, setSharing }: SharingPaneProps) => {
 							aria-label="Reachable from"
 							value={sharing.target}
 							dimmed={!allNetworksUnlocked}
-							onChange={(next) => {
-								if (next === "localNetworks" || next === "allInterfaces") {
-									changeTarget(next);
-								}
-							}}
+							onChange={changeTarget}
 							onLockedClick={pointAtSignIn}
 							items={[
 								{ value: "localNetworks", label: "Local network" },

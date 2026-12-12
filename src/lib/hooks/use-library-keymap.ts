@@ -9,8 +9,8 @@ import {
 	selectAll,
 	selectOnly,
 } from "@/lib/book-selection";
-import { useKeymap } from "@/lib/hooks/use-keymap";
 import { selectingContent } from "@/lib/chrome-guards";
+import { useKeymap } from "@/lib/hooks/use-keymap";
 import { keyboardBusyAt } from "@/lib/keyboard-owner";
 import type { KeyBinding, SelectionDirection } from "@/lib/keymap";
 import { moveSelection } from "@/lib/keymap";
@@ -47,6 +47,10 @@ const ARROW_CHORDS: [string, SelectionDirection][] = [
 	["arrowdown", "down"],
 	["arrowleft", "left"],
 	["arrowright", "right"],
+	["home", "first"],
+	["end", "last"],
+	["pageup", "pageUp"],
+	["pagedown", "pageDown"],
 ];
 
 // An open menu, sheet or alert owns the keyboard; the grid behind it must
@@ -55,6 +59,8 @@ const MENU_OR_ALERT = '[role="menu"], [role="alertdialog"]';
 const OVERLAY_SELECTOR = `${MENU_OR_ALERT}, [role="dialog"]`;
 const gridOwnsKeyboard = () =>
 	!document.activeElement?.closest(OVERLAY_SELECTOR);
+const gridOwnsActivation = () =>
+	gridOwnsKeyboard() && !document.activeElement?.closest("button");
 
 // The details drawer shows the selection, so arrows pressed in it still
 // move through the grid, unless they belong to a control there (a list,
@@ -107,6 +113,7 @@ export const useLibraryKeymap = ({
 			count: books.length,
 			columns: gridRef.current?.columns ?? 1,
 			direction,
+			rowsPerPage: gridRef.current?.rowsPerPage() ?? 1,
 		});
 		if (nextIndex < 0 || nextIndex >= books.length) return;
 		updateBookSelection((current) =>
@@ -165,7 +172,7 @@ export const useLibraryKeymap = ({
 		if (cursorBook !== undefined) {
 			bindings.push({
 				chord: "enter",
-				when: gridOwnsKeyboard,
+				when: gridOwnsActivation,
 				onMatch: () => openBookDetails(cursorBook),
 			});
 		}
@@ -196,7 +203,7 @@ export const useLibraryKeymap = ({
 	if (cursorBook !== undefined && quickLook.isSome) {
 		bindings.push({
 			chord: "space",
-			when: gridOwnsKeyboard,
+			when: gridOwnsActivation,
 			onMatch: () => {
 				const path = primaryLocalPath(cursorBook);
 				if (path !== null) safeAsyncEventHandler(() => quickLook.value(path))();

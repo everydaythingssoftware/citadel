@@ -159,7 +159,15 @@ export const createKeymapHandler =
 		return false;
 	};
 
-export type SelectionDirection = "up" | "down" | "left" | "right";
+export type SelectionDirection =
+	| "up"
+	| "down"
+	| "left"
+	| "right"
+	| "first"
+	| "last"
+	| "pageUp"
+	| "pageDown";
 
 export const NO_SELECTION = -1;
 
@@ -168,6 +176,8 @@ export interface MoveSelectionOptions {
 	count: number;
 	columns: number;
 	direction: SelectionDirection;
+	/** How many rows a page key moves: as many as fit in the viewport. */
+	rowsPerPage?: number;
 }
 
 export const moveSelection = ({
@@ -175,13 +185,32 @@ export const moveSelection = ({
 	count,
 	columns,
 	direction,
+	rowsPerPage = 1,
 }: MoveSelectionOptions): number => {
 	if (count === 0) return NO_SELECTION;
+	if (direction === "first") return 0;
+	if (direction === "last") return count - 1;
 	if (index < 0) {
-		return direction === "down" || direction === "right" ? 0 : NO_SELECTION;
+		return direction === "down" ||
+			direction === "right" ||
+			direction === "pageDown"
+			? 0
+			: NO_SELECTION;
 	}
 	const current = Math.min(index, count - 1);
+	const page = Math.max(rowsPerPage, 1) * columns;
 	switch (direction) {
+		// A page key keeps the column, stopping at the first or last row.
+		case "pageDown": {
+			const candidate = current + page;
+			if (candidate < count) return candidate;
+			const lastRowStart = Math.floor((count - 1) / columns) * columns;
+			return Math.min(lastRowStart + (current % columns), count - 1);
+		}
+		case "pageUp": {
+			const candidate = current - page;
+			return candidate < 0 ? current % columns : candidate;
+		}
 		case "right":
 			return Math.min(current + 1, count - 1);
 		case "left":

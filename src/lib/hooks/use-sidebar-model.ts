@@ -1,6 +1,6 @@
-import type { GoDestination } from "@/bindings";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { useEffect, useMemo } from "react";
+import type { GoDestination } from "@/bindings";
 import { shortcutEnvironment } from "@/lib/app-shortcuts";
 import type { ContextMenuEntry } from "@/lib/context-menu";
 import {

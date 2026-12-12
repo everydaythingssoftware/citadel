@@ -79,6 +79,9 @@ const OFF_MAC_CHORD: Partial<Record<TNamedCommand, string>> = {
 	"go-back": "alt+arrowleft",
 	"go-forward": "alt+arrowright",
 	"book-delete": "delete",
+	// File Explorer's view-mode keys.
+	"view-as-grid": "mod+shift+1",
+	"view-as-list": "mod+shift+2",
 };
 
 /**

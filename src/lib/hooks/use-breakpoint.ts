@@ -11,6 +11,8 @@ const BREAKPOINTS: Record<string, string> = {
 
 /** Phones: where panels become full-screen sheets (the `xs` breakpoint). */
 export const PHONE_QUERY = "(max-width: 36em)";
+/** A phone either way up: narrow, or as short as a phone is narrow (landscape). */
+export const PHONE_EITHER_WAY_QUERY = "(max-width: 36em), (max-height: 36em)";
 
 export function useMediaQuery(query: string): boolean {
 	const subscribe = useCallback(

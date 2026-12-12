@@ -970,6 +970,21 @@ export const useAuthorsError = () =>
 
 // Selectors for series
 export const useSeriesList = () => useLibraryStore((state) => state.series);
+/** Each series list's ids by name, built once per list for every row that asks. */
+const seriesIdsByName = new WeakMap<LibrarySeries[], Map<string, number>>();
+const seriesIdIndex = (series: LibrarySeries[]) => {
+	let index = seriesIdsByName.get(series);
+	if (!index) {
+		index = new Map(series.map(({ name, id }) => [name, id]));
+		seriesIdsByName.set(series, index);
+	}
+	return index;
+};
+/** Books carry only their series' name; filtering by series needs its id. */
+export const useSeriesId = (name: string | null) =>
+	useLibraryStore((state) =>
+		name === null ? undefined : seriesIdIndex(state.series).get(name),
+	);
 export const useSeriesLoading = () =>
 	useLibraryStore((state) => state.seriesLoading);
 

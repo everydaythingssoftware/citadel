@@ -70,6 +70,7 @@ export const useMenuBarSync = () => {
 	const sidebarVisible = useSidebar((state) => state.visible);
 	const unreadOnly = useLibraryView((state) => state.hideRead);
 	const sortOrder = useLibraryView((state) => state.sortOrder);
+	const listView = useLibraryView((state) => state.view === "list");
 	const editor = useBookEditor((state) => state.editor);
 	const history = useUndoStore((state) => state.history);
 	const busy = useKeyboardBusy();
@@ -85,8 +86,11 @@ export const useMenuBarSync = () => {
 	);
 
 	useEffect(
-		() => push(platform, { view: { sidebarVisible, unreadOnly, sortOrder } }),
-		[platform, sidebarVisible, unreadOnly, sortOrder],
+		() =>
+			push(platform, {
+				view: { sidebarVisible, unreadOnly, sortOrder, listView },
+			}),
+		[platform, sidebarVisible, unreadOnly, sortOrder, listView],
 	);
 
 	const activeLibraryId = activeLibrary?.id;

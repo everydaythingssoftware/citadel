@@ -512,7 +512,7 @@ const PublicUrlLine = ({
 		<div className={classes.rowActions}>
 			{current && <span className={classes.currentPill}>Current</span>}
 			{always && (
-				<Tooltip label="Always included" openDelay={150}>
+				<Tooltip label="Always included" explains>
 					<button
 						type="button"
 						className={classes.alwaysInfo}

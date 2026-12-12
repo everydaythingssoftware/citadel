@@ -144,6 +144,14 @@ export const useMenuCommands = (): { addLibrary: AddLibraryFlow } => {
 			case "toggle-sidebar":
 				toggleSidebar();
 				return;
+			case "view-as-grid":
+				toBooks();
+				useLibraryView.getState().setView("covers");
+				return;
+			case "view-as-list":
+				toBooks();
+				useLibraryView.getState().setView("list");
+				return;
 			case "toggle-unread-only": {
 				const view = useLibraryView.getState();
 				view.setHideRead(!view.hideRead);

@@ -50,6 +50,8 @@ pub struct MenuBar<R: Runtime> {
     sidebar: MenuItem<R>,
     unread_only: CheckMenuItem<R>,
     sort: Vec<(MenuSortOrder, CheckMenuItem<R>)>,
+    view_as_grid: CheckMenuItem<R>,
+    view_as_list: CheckMenuItem<R>,
 }
 
 fn command_item<R: Runtime>(
@@ -196,6 +198,12 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<(Menu<R>, MenuBar<
         ],
     )?;
 
+    let view_as = |command: MenuCommand, label: &str| {
+        let accelerator = command.accelerator();
+        CheckMenuItem::with_id(app, command.menu_id(), label, true, false, accelerator)
+    };
+    let view_as_grid = view_as(MenuCommand::ViewAsGrid, "as Grid")?;
+    let view_as_list = view_as(MenuCommand::ViewAsList, "as List")?;
     let sidebar = command_item(app, MenuCommand::ToggleSidebar, "Hide Sidebar")?;
     let sort = MenuSortOrder::ALL
         .iter()
@@ -228,6 +236,9 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<(Menu<R>, MenuBar<
         "View",
         true,
         &[
+            &view_as_grid,
+            &view_as_list,
+            &separator()?,
             &sidebar,
             &separator()?,
             &sort_menu,
@@ -316,6 +327,8 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<(Menu<R>, MenuBar<
             sidebar,
             unread_only,
             sort,
+            view_as_grid,
+            view_as_list,
         },
     ))
 }
@@ -341,7 +354,7 @@ impl<R: Runtime> MenuBar<R> {
         if changes.libraries {
             self.rebuild_libraries(next)?;
         }
-        if changes.unread_only || changes.sort_order {
+        if changes.unread_only || changes.sort_order || changes.list_view {
             self.set_checks(next)?;
         }
 
@@ -394,6 +407,8 @@ impl<R: Runtime> MenuBar<R> {
     /// the click, decides what they show.
     pub fn set_checks(&self, view: &MenuView) -> tauri::Result<()> {
         self.unread_only.set_checked(view.unread_only)?;
+        self.view_as_grid.set_checked(!view.list_view)?;
+        self.view_as_list.set_checked(view.list_view)?;
         for (order, item) in &self.sort {
             item.set_checked(*order == view.sort_order)?;
         }

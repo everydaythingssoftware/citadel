@@ -138,7 +138,11 @@ fn deliver(app: &AppHandle, command: MenuCommand) {
 fn is_check_item(command: &MenuCommand) -> bool {
     matches!(
         command,
-        MenuCommand::ToggleUnreadOnly | MenuCommand::Sort(_) | MenuCommand::SwitchLibrary(_)
+        MenuCommand::ToggleUnreadOnly
+            | MenuCommand::ViewAsGrid
+            | MenuCommand::ViewAsList
+            | MenuCommand::Sort(_)
+            | MenuCommand::SwitchLibrary(_)
     )
 }
 

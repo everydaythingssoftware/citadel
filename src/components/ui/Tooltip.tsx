@@ -1,5 +1,6 @@
 import * as RadixTooltip from "@radix-ui/react-tooltip";
 import type { ReactElement, ReactNode } from "react";
+import { EXPLAINING_HINT_DELAY_MS, HINT_TIMINGS } from "@/lib/show-delay";
 import styles from "./Tooltip.module.css";
 
 export interface TooltipProviderProps {
@@ -7,12 +8,14 @@ export interface TooltipProviderProps {
 }
 
 /**
- * App-level provider (mounted once in App.tsx). Sharing one provider lets
- * skipDelayDuration work: moving between adjacent toolbar controls shows
- * their tooltips without re-waiting the full open delay.
+ * App-level provider (mounted once in App.tsx), so the warm window spans
+ * every tooltip: one shown a moment ago lets the next show at once.
  */
 export const TooltipProvider = ({ children }: TooltipProviderProps) => (
-	<RadixTooltip.Provider delayDuration={500} skipDelayDuration={300}>
+	<RadixTooltip.Provider
+		delayDuration={HINT_TIMINGS.delayMs}
+		skipDelayDuration={HINT_TIMINGS.warmMs}
+	>
 		{children}
 	</RadixTooltip.Provider>
 );
@@ -20,11 +23,18 @@ export const TooltipProvider = ({ children }: TooltipProviderProps) => (
 export interface TooltipProps {
 	label: string;
 	children: ReactElement;
-	openDelay?: number;
+	/** It explains or confirms a click (`EXPLAINING_HINT_DELAY_MS`), not a name. */
+	explains?: boolean;
 }
 
-export const Tooltip = ({ label, children, openDelay = 500 }: TooltipProps) => (
-	<RadixTooltip.Root delayDuration={openDelay}>
+export const Tooltip = ({
+	label,
+	children,
+	explains = false,
+}: TooltipProps) => (
+	<RadixTooltip.Root
+		delayDuration={explains ? EXPLAINING_HINT_DELAY_MS : undefined}
+	>
 		{/* asChild: children must forward their ref to a DOM element. */}
 		<RadixTooltip.Trigger asChild>{children}</RadixTooltip.Trigger>
 		<RadixTooltip.Portal>

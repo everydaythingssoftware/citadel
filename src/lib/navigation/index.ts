@@ -6,6 +6,7 @@
  */
 export const SCROLL_REGION = {
 	libraryGrid: "library-grid",
+	libraryList: "library-list",
 } as const;
 
 export type TScrollRegion = (typeof SCROLL_REGION)[keyof typeof SCROLL_REGION];

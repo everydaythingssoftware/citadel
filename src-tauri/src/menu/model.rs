@@ -26,6 +26,8 @@ pub enum MenuCommand {
     BookDelete,
     ToggleSidebar,
     ToggleUnreadOnly,
+    ViewAsGrid,
+    ViewAsList,
     Sort(MenuSortOrder),
     Go(GoDestination),
     GoBack,
@@ -76,6 +78,9 @@ pub const MENU_ACCELERATORS: MenuAccelerators = MenuAccelerators {
         (MenuCommand::BookShowInFileManager, "CmdOrCtrl+Shift+R"),
         (MenuCommand::BookDelete, "CmdOrCtrl+Backspace"),
         (MenuCommand::ToggleSidebar, "Ctrl+Cmd+S"),
+        // ⌘1–⌘5 are the Go menu's; the views take ⌃⌘, as the sidebar does.
+        (MenuCommand::ViewAsGrid, "Ctrl+Cmd+1"),
+        (MenuCommand::ViewAsList, "Ctrl+Cmd+2"),
         (MenuCommand::Go(GoDestination::AllBooks), "CmdOrCtrl+1"),
         (MenuCommand::Go(GoDestination::Authors), "CmdOrCtrl+2"),
         (MenuCommand::Go(GoDestination::Series), "CmdOrCtrl+3"),
@@ -152,6 +157,9 @@ pub struct MenuViewOptions {
     pub sidebar_visible: bool,
     pub unread_only: bool,
     pub sort_order: MenuSortOrder,
+    /// The library shows books as a list rather than a grid of covers.
+    #[serde(default)]
+    pub list_view: bool,
 }
 
 impl Default for MenuViewOptions {
@@ -160,6 +168,7 @@ impl Default for MenuViewOptions {
             sidebar_visible: true,
             unread_only: false,
             sort_order: MenuSortOrder::NameAz,
+            list_view: false,
         }
     }
 }
@@ -262,6 +271,7 @@ pub struct MenuView {
     pub sidebar_label: &'static str,
     pub unread_only: bool,
     pub sort_order: MenuSortOrder,
+    pub list_view: bool,
     pub libraries: Vec<MenuLibrary>,
     pub restart_to_update: bool,
     /// Undo and Redo as the app's own items; `None` keeps the native ones.
@@ -350,6 +360,7 @@ pub fn menu_view(state: &MenuState, file_manager_name: &str) -> MenuView {
         },
         unread_only: state.view.unread_only,
         sort_order: state.view.sort_order,
+        list_view: state.view.list_view,
         libraries: state.libraries.clone(),
         restart_to_update: state.update_ready_version.is_some(),
         undo: match &state.undo {
@@ -371,6 +382,7 @@ pub struct MenuChanges {
     pub sidebar: bool,
     pub unread_only: bool,
     pub sort_order: bool,
+    pub list_view: bool,
     pub libraries: bool,
     pub restart_to_update: bool,
     pub undo: bool,
@@ -383,6 +395,7 @@ impl MenuChanges {
             || self.sidebar
             || self.unread_only
             || self.sort_order
+            || self.list_view
             || self.libraries
             || self.restart_to_update
             || self.undo
@@ -396,6 +409,7 @@ pub fn menu_changes(previous: Option<&MenuView>, next: &MenuView) -> MenuChanges
             sidebar: true,
             unread_only: true,
             sort_order: true,
+            list_view: true,
             libraries: true,
             restart_to_update: true,
             undo: true,
@@ -406,6 +420,7 @@ pub fn menu_changes(previous: Option<&MenuView>, next: &MenuView) -> MenuChanges
         sidebar: previous.sidebar_label != next.sidebar_label,
         unread_only: previous.unread_only != next.unread_only,
         sort_order: previous.sort_order != next.sort_order,
+        list_view: previous.list_view != next.list_view,
         libraries: previous.libraries != next.libraries,
         restart_to_update: previous.restart_to_update != next.restart_to_update,
         undo: previous.undo != next.undo,
@@ -425,6 +440,7 @@ mod tests {
         assert_eq!(MenuCommand::GoBack.accelerator(), Some("CmdOrCtrl+["));
         assert_eq!(MenuCommand::SelectAll.accelerator(), Some("CmdOrCtrl+A"));
         assert_eq!(MenuCommand::NewShelf.accelerator(), None);
+        assert_eq!(MenuCommand::ViewAsList.accelerator(), Some("Ctrl+Cmd+2"));
     }
 
     #[test]
@@ -443,6 +459,10 @@ mod tests {
     fn commands_have_the_frontend_shape() {
         let wire = |command: MenuCommand| serde_json::to_value(command).unwrap();
         assert_eq!(wire(MenuCommand::AddBook), serde_json::json!("add-book"));
+        assert_eq!(
+            wire(MenuCommand::ViewAsGrid),
+            serde_json::json!("view-as-grid")
+        );
         assert_eq!(
             wire(MenuCommand::SelectAll),
             serde_json::json!("select-all")
@@ -494,7 +514,7 @@ mod tests {
     fn updates_read_the_frontend_shape() {
         let mut state = MenuState::default();
         for update in [
-            serde_json::json!({ "view": { "sidebarVisible": false, "unreadOnly": true, "sortOrder": "authorZa" } }),
+            serde_json::json!({ "view": { "sidebarVisible": false, "unreadOnly": true, "sortOrder": "authorZa", "listView": true } }),
             serde_json::json!({ "libraries": [{ "id": "l1", "name": "Books", "active": true }] }),
             serde_json::json!({ "undo": { "owner": "app", "undoLabel": "Undo Mark as Finished", "redoLabel": null } }),
             serde_json::json!({ "selectAll": "books" }),
@@ -503,6 +523,7 @@ mod tests {
             state.apply(serde_json::from_value(update).unwrap());
         }
         assert_eq!(state.view.sort_order, MenuSortOrder::AuthorZa);
+        assert!(state.view.list_view);
         assert_eq!(state.select_all, MenuSelectAll::Books);
         assert_eq!(state.libraries.len(), 1);
         assert_eq!(
@@ -638,6 +659,22 @@ mod tests {
         assert_eq!(
             menu_view(&app, "Finder").undo.map(|view| view.undo.label),
             Some("Undo Mark as Finished".to_string())
+        );
+    }
+
+    #[test]
+    fn the_view_items_change_with_the_library_view() {
+        let grid = menu_view(&MenuState::default(), "Finder");
+        assert!(!grid.list_view);
+        let mut state = MenuState::default();
+        state.view.list_view = true;
+        let list = menu_view(&state, "Finder");
+        assert_eq!(
+            menu_changes(Some(&grid), &list),
+            MenuChanges {
+                list_view: true,
+                ..MenuChanges::default()
+            }
         );
     }
 }

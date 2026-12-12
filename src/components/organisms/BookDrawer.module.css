@@ -75,38 +75,6 @@
 }
 
 /* Finished, shown once: the green lives on the cover. */
-.seal {
-	position: absolute;
-	right: -9px;
-	bottom: -9px;
-	z-index: 2;
-	display: grid;
-	place-items: center;
-	width: 28px;
-	height: 28px;
-	border-radius: 50%;
-	background-color: var(--ctd-success);
-	box-shadow:
-		0 0 0 3px var(--ctd-surface),
-		0 2px 6px oklch(0% 0 0 / 0.3);
-	color: white;
-}
-
-:global(:root[data-theme="dark"]) .seal {
-	background-color: oklch(58% 0.13 150);
-	color: oklch(16% 0.02 150);
-}
-
-.seal svg {
-	width: 15px;
-	height: 15px;
-	fill: none;
-	stroke: currentColor;
-	stroke-width: 2;
-	stroke-linecap: round;
-	stroke-linejoin: round;
-}
-
 .heading {
 	min-width: 0;
 }
@@ -135,7 +103,8 @@
 }
 
 .series {
-	margin: 2px 0 0;
+	/* BookSeries pads the line for its underline; take that back out. */
+	margin: 2px 0 -2px;
 	overflow: hidden;
 	font-size: var(--ctd-text-callout);
 	color: var(--ctd-ink-soft);
@@ -143,17 +112,9 @@
 	white-space: nowrap;
 }
 
-.link:any-link {
-	color: inherit;
-	white-space: nowrap;
-	text-decoration: underline;
-	text-decoration-thickness: 1px;
-	text-underline-offset: 2.5px;
-	text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
-}
-
-.link:hover {
-	text-decoration-color: currentColor;
+/* Author links look like the series link under them. */
+.link {
+	composes: link from "../molecules/BookSeries.module.css";
 }
 
 .actions {
@@ -203,16 +164,10 @@
 		margin-top: 10px;
 	}
 
-	.seal {
-		right: -7px;
-		bottom: -7px;
-		width: 24px;
-		height: 24px;
-	}
-
-	.seal svg {
-		width: 13px;
-		height: 13px;
+	.cover {
+		--seal-size: 24px;
+		--seal-offset: -7px;
+		--seal-glyph: 13px;
 	}
 }
 

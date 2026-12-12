@@ -1,12 +1,15 @@
 import { useNavigate } from "@tanstack/react-router";
 import clsx from "clsx";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { GridViewGlyph, ListViewGlyph } from "@/components/icons/ViewGlyphs";
 import {
 	AlertDialog,
 	Button,
 	Checkbox,
 	ContextMenu,
 	SearchField,
+	SegmentedControl,
+	type SegmentedControlItem,
 	Select,
 	Sheet,
 	TextInput,
@@ -54,6 +57,7 @@ import {
 import {
 	LibraryBookSortOrder,
 	type LibraryBookSortOrderKey,
+	type LibraryBookView,
 	useLibraryView,
 } from "@/stores/library-view/store";
 import {
@@ -88,6 +92,19 @@ const SORT_LABELS: Record<LibraryBookSortOrderKey, string> = {
 	addedOldest: "Oldest added",
 };
 
+const VIEW_OPTIONS: readonly SegmentedControlItem<LibraryBookView>[] = [
+	{
+		value: "covers",
+		label: <GridViewGlyph />,
+		"aria-label": "Grid view",
+	},
+	{
+		value: "list",
+		label: <ListViewGlyph />,
+		"aria-label": "List view",
+	},
+];
+
 /**
  * How long the search text must sit still before it becomes a new paged
  * cache key (each distinct key costs backend fetches). The field itself
@@ -104,9 +121,15 @@ export const Books = ({
 	const query = useLibraryView((s) => s.query);
 	const sortOrder = useLibraryView((s) => s.sortOrder);
 	const hideRead = useLibraryView((s) => s.hideRead);
+	const view = useLibraryView((s) => s.view);
+	const listView = view === "list";
+	const scrollRegion = listView
+		? SCROLL_REGION.libraryList
+		: SCROLL_REGION.libraryGrid;
 	const setQuery = useLibraryView((s) => s.setQuery);
 	const setSortOrder = useLibraryView((s) => s.setSortOrder);
 	const setHideRead = useLibraryView((s) => s.setHideRead);
+	const setView = useLibraryView((s) => s.setView);
 	const resetToAllBooks = useLibraryView((s) => s.resetToAllBooks);
 
 	// An author, series, tag or publisher link promises "those books in one
@@ -261,12 +284,11 @@ export const Books = ({
 	// Filled in by the virtualized BookGrid; lets keyboard selection scroll
 	// rows into view even when their cards are not mounted.
 	const gridHandleRef = useRef<BookGridHandle | null>(null);
-
 	// Back returns the grid to where it was left; a new search, filter or
 	// sort starts at the top. Generation bumps from same-key invalidations
 	// (a mutation) share the key, so they keep the scroll.
 	const { startOffset: gridStartOffset } = useEntryScroll({
-		region: SCROLL_REGION.libraryGrid,
+		region: scrollRegion,
 		elementRef: gridContainerRef,
 		viewKey: cache.key,
 		viewReady: queryResolved && cache.key === serializeBookFilter(filter),
@@ -315,11 +337,10 @@ export const Books = ({
 	// results — never transiently while a new search is still in flight.
 	const noMatches =
 		!loading && queryResolved && total === 0 && (libraryTotal ?? 0) > 0;
-	const showGrid = !emptyLibrary && !noMatches;
+	const showBooks = !emptyLibrary && !noMatches;
 	const regionProps = {
 		ref: gridContainerRef,
-		...scrollRegionAttributes(SCROLL_REGION.libraryGrid),
-		style: { outline: "none" },
+		...scrollRegionAttributes(scrollRegion),
 		className: clsx(
 			styles.gridArea,
 			"ctd-scroller",
@@ -388,8 +409,17 @@ export const Books = ({
 							tokens={searchTokens.length > 0 ? searchTokens : undefined}
 						/>
 					</span>
+					<SegmentedControl
+						aria-label="Library view"
+						items={VIEW_OPTIONS}
+						value={view}
+						onChange={setView}
+						selectOnFocus
+						className={styles.viewControl}
+					/>
 					<Select
 						width={150}
+						className={styles.sortControl}
 						aria-label="Sort order"
 						options={(
 							Object.keys(LibraryBookSortOrder) as LibraryBookSortOrderKey[]
@@ -416,10 +446,11 @@ export const Books = ({
 					/>
 				</div>
 			</div>
-			{showGrid ? (
-				// The scroll region is the listbox VoiceOver reads: it keeps focus
-				// while arrows move the cursor (aria-activedescendant), since the
-				// virtualized cards come and go. Its keys live in use-library-keymap.
+			{showBooks ? (
+				// The scroll region is the listbox VoiceOver reads, in both views: it
+				// keeps focus while arrows move the cursor (aria-activedescendant),
+				// since the virtualized books come and go. Its keys live in
+				// use-library-keymap.
 				<div
 					{...regionProps}
 					role="listbox"
@@ -431,6 +462,12 @@ export const Books = ({
 					onKeyDown={grid.onGridKeyDown}
 				>
 					<BookGrid
+						view={view}
+						showAddedDate={
+							sortOrder === "addedNewest" || sortOrder === "addedOldest"
+						}
+						menuBookId={grid.menuBookId}
+						cursor={grid.cursor}
 						bookList={books}
 						loading={loading}
 						bookActions={grid.bookActions}
