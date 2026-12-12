@@ -128,6 +128,56 @@ export const makeStoryBooks = (count: number, local: boolean): LibraryBook[] =>
 		};
 	});
 
+const LONG_TITLE =
+	"The Unfortunate Traveller, or The Life of Jack Wilton, with Some Account of His Wanderings Through the Courts of Europe";
+const CO_AUTHORS = [
+	"Neil Gaiman",
+	"Terry Pratchett",
+	"Ursula K. Le Guin",
+	"Gene Wolfe",
+];
+const DAY_MS = 24 * 60 * 60 * 1000;
+const NEWEST_ADDED = Date.parse("2026-11-10T10:00:00Z");
+
+/**
+ * The same books with the awkward cases a list row must handle: the second
+ * has a very long title and the third several authors. Each was added a few
+ * days before the one above it, so the list reads as sorted newest first
+ * (the fake library does not sort).
+ */
+export const makeVariedStoryBooks = (
+	count: number,
+	local: boolean,
+): LibraryBook[] =>
+	makeStoryBooks(count, local).map((book, index) => {
+		const added_at = new Date(NEWEST_ADDED - index * 3 * DAY_MS).toISOString();
+		if (index === 1) {
+			return {
+				...book,
+				title: LONG_TITLE,
+				sortable_title: LONG_TITLE,
+				cover_image: book.cover_image && {
+					...book.cover_image,
+					url: cover(LONG_TITLE, index),
+				},
+				added_at,
+			};
+		}
+		if (index === 2) {
+			return {
+				...book,
+				author_list: CO_AUTHORS.map((name, authorIndex) => ({
+					id: `co-author-${authorIndex}`,
+					name,
+					sortable_name: name,
+					book_count: 1,
+				})),
+				added_at,
+			};
+		}
+		return { ...book, added_at };
+	});
+
 /** An in-memory library: pages, search, finished flags and deletes all work. */
 export const fakeStoryLibrary = (
 	books: LibraryBook[],
