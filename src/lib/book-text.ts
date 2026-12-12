@@ -23,20 +23,8 @@ export const bookSeriesText = (book: LibraryBook): string | null => {
 		: book.series;
 };
 
-const ADDED_DATE = new Intl.DateTimeFormat(undefined, {
-	day: "numeric",
-	month: "short",
-	year: "numeric",
-});
-
 /** "Book 2 of " or "Part of ", before a series' name. */
 export const seriesLead = (book: LibraryBook): string =>
 	book.series_index !== null
 		? `Book ${formatSeriesIndex(book.series_index)} of `
 		: "Part of ";
-
-/** "12 Mar 2025" in the reader's locale; null for an unreadable date. */
-export const formatAddedDate = (iso: string): string | null => {
-	const date = new Date(iso);
-	return Number.isNaN(date.getTime()) ? null : ADDED_DATE.format(date);
-};

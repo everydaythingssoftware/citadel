@@ -16,8 +16,8 @@ import type { CoverThumbnail, LibraryBook } from "@/bindings";
 import { F7Ellipsis } from "@/components/icons/F7Ellipsis";
 import { IconButton, LoadingOverlay } from "@/components/ui";
 import { formatAuthorList } from "@/lib/authors";
-import { formatAddedDate } from "@/lib/book-text";
 import { bookCoverProps } from "@/lib/covers/book-cover";
+import { formatStoredDate } from "@/lib/dates";
 import {
 	anchoredScrollOffset,
 	BOOK_GRID,
@@ -578,7 +578,7 @@ const BookListRow = memo(function BookListRow({
 	onContextMenu,
 }: BookListRowProps) {
 	const authors = formatAuthorList(book.author_list);
-	const added = showAddedDate ? formatAddedDate(book.added_at) : null;
+	const added = showAddedDate ? formatStoredDate(book.added_at) : null;
 	return (
 		<div
 			className={classes.listRow}

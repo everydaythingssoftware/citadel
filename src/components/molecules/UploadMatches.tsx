@@ -1,24 +1,9 @@
 import clsx from "clsx";
 import { Fragment, useId } from "react";
 import { BookCover } from "@/components/atoms/BookCover";
+import { formatStoredDate } from "@/lib/dates";
 import type { BookMatch } from "@/lib/services/library";
 import styles from "./UploadMatches.module.css";
-
-const addedDate = (added: string | null | undefined): string | undefined => {
-	if (!added) return undefined;
-	// A bare date is a calendar day, not midnight UTC.
-	const day = /^(\d{4})-(\d{2})-(\d{2})$/.exec(added);
-	const date = day
-		? new Date(Number(day[1]), Number(day[2]) - 1, Number(day[3]))
-		: new Date(added);
-	return Number.isNaN(date.getTime())
-		? undefined
-		: date.toLocaleDateString(undefined, {
-				day: "numeric",
-				month: "long",
-				year: "numeric",
-			});
-};
 
 /**
  * A book already here, enough to tell whether it's the same one. A format
@@ -32,7 +17,7 @@ export const MatchedBook = ({
 	/** The new book's formats, as "EPUB". */
 	formats: readonly string[];
 }) => {
-	const added = addedDate(match.added);
+	const added = formatStoredDate(match.added);
 	return (
 		<>
 			<span className={styles.matchCover}>
