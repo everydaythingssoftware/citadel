@@ -11,8 +11,6 @@
 .listSlot {
 	--list-pad-x: 8px;
 	--list-gap: 12px;
-	position: absolute;
-	inset: 0 0 auto;
 }
 
 /* Hover and selection draw a rounded box inside the row, clear of the
