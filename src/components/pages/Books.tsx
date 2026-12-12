@@ -94,7 +94,7 @@ const SORT_LABELS: Record<LibraryBookSortOrderKey, string> = {
 
 const VIEW_OPTIONS: readonly SegmentedControlItem<LibraryBookView>[] = [
 	{
-		value: "covers",
+		value: "grid",
 		label: <GridViewGlyph />,
 		"aria-label": "Grid view",
 	},

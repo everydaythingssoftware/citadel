@@ -138,7 +138,7 @@ interface BookGridProps {
 
 export const BookGrid = ({
 	loading,
-	view = "covers",
+	view = "grid",
 	showAddedDate = false,
 	menuBookId,
 	cursor = -1,

@@ -47,7 +47,7 @@ describe("useLibraryView", () => {
 		expect(state.query).toBe("");
 		expect(state.sortOrder).toBe("authorAz");
 		expect(state.hideRead).toBe(false);
-		expect(state.view).toBe("covers");
+		expect(state.view).toBe("grid");
 		expect(state.activeShelfId).toBe(null);
 	});
 
@@ -66,12 +66,19 @@ describe("useLibraryView", () => {
 		restarted.useLibraryView.getState().resetToAllBooks();
 		expect(restarted.useLibraryView.getState().view).toBe("list");
 
-		restarted.useLibraryView.getState().setView("covers");
+		restarted.useLibraryView.getState().setView("grid");
 		const switchedBack = await importStore(storage);
-		expect(switchedBack.useLibraryView.getState().view).toBe("covers");
+		expect(switchedBack.useLibraryView.getState().view).toBe("grid");
 	});
 
-	it("falls back to covers for an unknown saved layout", async () => {
+	it("reads the grid's old saved name as the grid", async () => {
+		const storage = createFakeLocalStorage();
+		storage.setItem(PREFS_KEY, JSON.stringify({ view: "covers" }));
+		const { useLibraryView } = await importStore(storage);
+		expect(useLibraryView.getState().view).toBe("grid");
+	});
+
+	it("falls back to the grid for an unknown saved layout", async () => {
 		const storage = createFakeLocalStorage();
 		storage.setItem(
 			PREFS_KEY,
@@ -79,7 +86,7 @@ describe("useLibraryView", () => {
 		);
 		const { useLibraryView } = await importStore(storage);
 		expect(useLibraryView.getState()).toMatchObject({
-			view: "covers",
+			view: "grid",
 			query: "dune",
 		});
 	});
