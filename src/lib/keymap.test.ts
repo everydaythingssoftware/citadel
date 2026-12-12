@@ -551,3 +551,77 @@ describe("panelTakesEscape", () => {
 		).toBe(true);
 	});
 });
+
+describe("moveSelection to the ends and by pages", () => {
+	it("jumps to the first and last book, selected or not", () => {
+		for (const index of [-1, 7]) {
+			expect(
+				moveSelection({ index, count: 20, columns: 4, direction: "first" }),
+			).toBe(0);
+			expect(
+				moveSelection({ index, count: 20, columns: 4, direction: "last" }),
+			).toBe(19);
+		}
+	});
+
+	it("moves a page of rows, keeping the column", () => {
+		expect(
+			moveSelection({
+				index: 1,
+				count: 40,
+				columns: 4,
+				direction: "pageDown",
+				rowsPerPage: 3,
+			}),
+		).toBe(13);
+		expect(
+			moveSelection({
+				index: 13,
+				count: 40,
+				columns: 4,
+				direction: "pageUp",
+				rowsPerPage: 3,
+			}),
+		).toBe(1);
+	});
+
+	it("stops at the first and last rows", () => {
+		expect(
+			moveSelection({
+				index: 6,
+				count: 23,
+				columns: 4,
+				direction: "pageUp",
+				rowsPerPage: 3,
+			}),
+		).toBe(2);
+		// The last row holds 20–22: column 1 lands on 21, column 3 on 22.
+		expect(
+			moveSelection({
+				index: 13,
+				count: 23,
+				columns: 4,
+				direction: "pageDown",
+				rowsPerPage: 3,
+			}),
+		).toBe(21);
+		expect(
+			moveSelection({
+				index: 15,
+				count: 23,
+				columns: 4,
+				direction: "pageDown",
+				rowsPerPage: 3,
+			}),
+		).toBe(22);
+	});
+
+	it("starts at the top on page down with nothing selected", () => {
+		expect(
+			moveSelection({ index: -1, count: 9, columns: 1, direction: "pageDown" }),
+		).toBe(0);
+		expect(
+			moveSelection({ index: -1, count: 9, columns: 1, direction: "pageUp" }),
+		).toBe(NO_SELECTION);
+	});
+});

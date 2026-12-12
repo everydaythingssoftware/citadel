@@ -63,6 +63,11 @@ export const SegmentedControl = ({
 					data-locked={item.lockedReason ? "" : undefined}
 					disabled={item.disabled}
 					className={styles.item}
+					// Screen readers call the segments radio buttons, and an arrow
+					// key checks the radio it moves to, as in a native radio group.
+					onFocus={() => {
+						if (!item.lockedReason && item.value !== value) onChange(item.value);
+					}}
 				>
 					{item.label}
 				</ToggleGroup.Item>

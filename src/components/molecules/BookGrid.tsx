@@ -62,6 +62,8 @@ export interface BookGridHandle {
 	columns: number;
 	/** Scrolls the shelf row holding this flat book index into view. */
 	scrollToIndex(index: number): void;
+	/** How many whole rows fit in the viewport: a page key's move. */
+	rowsPerPage(): number;
 	/**
 	 * Notes, just before the layout switches, the book to keep in place: the
 	 * selected one while it is on screen, or else the top one.
@@ -260,11 +262,18 @@ export const BookGrid = ({
 				virtualizer.scrollToIndex(rowOfIndex(index, columns), {
 					align: "auto",
 				}),
+			rowsPerPage: () => {
+				const element = scrollElementRef.current;
+				const row = virtualizer.measurementsCache[0];
+				if (!element || row === undefined) return 1;
+				const pitch = row.end - row.start + (listView ? 0 : ROW_GAP);
+				return Math.max(1, Math.floor(element.clientHeight / pitch));
+			},
 		};
 		return () => {
 			handleRef.current = null;
 		};
-	}, [handleRef, virtualizer, columns]);
+	}, [handleRef, virtualizer, columns, listView, scrollElementRef]);
 
 	// Report the rendered row window (includes overscan) as a flat-index
 	// range so unfetched pages covering it can load.

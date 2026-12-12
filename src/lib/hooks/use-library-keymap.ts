@@ -47,6 +47,10 @@ const ARROW_CHORDS: [string, SelectionDirection][] = [
 	["arrowdown", "down"],
 	["arrowleft", "left"],
 	["arrowright", "right"],
+	["home", "first"],
+	["end", "last"],
+	["pageup", "pageUp"],
+	["pagedown", "pageDown"],
 ];
 
 // An open menu, sheet or alert owns the keyboard; the grid behind it must
@@ -109,6 +113,7 @@ export const useLibraryKeymap = ({
 			count: books.length,
 			columns: gridRef.current?.columns ?? 1,
 			direction,
+			rowsPerPage: gridRef.current?.rowsPerPage() ?? 1,
 		});
 		if (nextIndex < 0 || nextIndex >= books.length) return;
 		updateBookSelection((current) =>
