@@ -43,6 +43,12 @@ describe("bookOptionLabel", () => {
 	it("is the title alone without authors", () => {
 		expect(bookOptionLabel(book())).toBe("Dune Messiah");
 	});
+
+	it("says a finished book is finished", () => {
+		expect(bookOptionLabel(book({ is_read: true }))).toBe(
+			"Dune Messiah, finished",
+		);
+	});
 });
 
 describe("listRowByline", () => {

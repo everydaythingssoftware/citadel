@@ -9,6 +9,7 @@ import {
 	useRef,
 } from "react";
 import type { CoverThumbnail, LibraryBook } from "@/bindings";
+import { FinishedSeal } from "@/components/atoms/FinishedSeal";
 import { F7Ellipsis } from "@/components/icons/F7Ellipsis";
 import { IconButton, LoadingOverlay } from "@/components/ui";
 import {
@@ -471,11 +472,15 @@ const BookListRow = ({
 					className={classes.listCover}
 					style={{ width: listCoverWidth(coverHeight) }}
 				>
-					<BookCover
-						{...bookCoverProps(book, thumb)}
-						alt=""
-						maxHeight={coverHeight}
-					/>
+					<div className={classes.listCoverFrame}>
+						<BookCover
+							{...bookCoverProps(book, thumb)}
+							finished={false}
+							alt=""
+							maxHeight={coverHeight}
+						/>
+						{book.is_read && <FinishedSeal size="small" />}
+					</div>
 				</div>
 				<div className={classes.listText}>
 					<div
@@ -493,10 +498,9 @@ const BookListRow = ({
 						</div>
 					)}
 				</div>
-				{(added !== null || book.is_read) && (
+				{added !== null && (
 					<div className={classes.listMeta}>
-						{book.is_read && <span>Finished</span>}
-						{added !== null && <span>{added}</span>}
+						<span>{added}</span>
 					</div>
 				)}
 			</div>

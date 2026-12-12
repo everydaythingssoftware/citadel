@@ -5,7 +5,8 @@ import { formatSeriesIndex } from "@/lib/series";
 /** What a screen reader says for a book in the library, in either view. */
 export const bookOptionLabel = (book: LibraryBook): string => {
 	const authors = formatAuthorList(book.author_list);
-	return authors ? `${book.title}, ${authors}` : book.title;
+	const name = authors ? `${book.title}, ${authors}` : book.title;
+	return book.is_read ? `${name}, finished` : name;
 };
 
 /** "Dune Saga, book 2", or the series alone when it has no number. */

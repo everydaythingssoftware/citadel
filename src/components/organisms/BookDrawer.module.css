@@ -75,38 +75,6 @@
 }
 
 /* Finished, shown once: the green lives on the cover. */
-.seal {
-	position: absolute;
-	right: -9px;
-	bottom: -9px;
-	z-index: 2;
-	display: grid;
-	place-items: center;
-	width: 28px;
-	height: 28px;
-	border-radius: 50%;
-	background-color: var(--ctd-success);
-	box-shadow:
-		0 0 0 3px var(--ctd-surface),
-		0 2px 6px oklch(0% 0 0 / 0.3);
-	color: white;
-}
-
-:global(:root[data-theme="dark"]) .seal {
-	background-color: oklch(58% 0.13 150);
-	color: oklch(16% 0.02 150);
-}
-
-.seal svg {
-	width: 15px;
-	height: 15px;
-	fill: none;
-	stroke: currentColor;
-	stroke-width: 2;
-	stroke-linecap: round;
-	stroke-linejoin: round;
-}
-
 .heading {
 	min-width: 0;
 }
@@ -203,14 +171,14 @@
 		margin-top: 10px;
 	}
 
-	.seal {
+	.cover > .seal {
 		right: -7px;
 		bottom: -7px;
 		width: 24px;
 		height: 24px;
 	}
 
-	.seal svg {
+	.cover > .seal svg {
 		width: 13px;
 		height: 13px;
 	}

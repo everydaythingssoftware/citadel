@@ -9,8 +9,8 @@ import {
 	selectAll,
 	selectOnly,
 } from "@/lib/book-selection";
-import { useKeymap } from "@/lib/hooks/use-keymap";
 import { selectingContent } from "@/lib/chrome-guards";
+import { useKeymap } from "@/lib/hooks/use-keymap";
 import { keyboardBusyAt } from "@/lib/keyboard-owner";
 import type { KeyBinding, SelectionDirection } from "@/lib/keymap";
 import { moveSelection } from "@/lib/keymap";

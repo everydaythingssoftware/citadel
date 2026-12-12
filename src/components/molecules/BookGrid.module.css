@@ -64,6 +64,12 @@
 	justify-content: center;
 }
 
+/* As big as the cover, so the finished seal sits on its corner. */
+.listCoverFrame {
+	position: relative;
+	display: flex;
+}
+
 .listText {
 	flex: 1;
 	min-width: 0;

@@ -9,7 +9,7 @@ export interface ListDensity {
 	rowPadding: number;
 }
 
-export const LIST_DENSITY: ListDensity = { coverHeight: 64, rowPadding: 8 };
+export const LIST_DENSITY: ListDensity = { coverHeight: 96, rowPadding: 8 };
 
 const TUNED_KEY = "dev-list-density";
 

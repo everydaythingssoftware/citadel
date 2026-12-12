@@ -42,3 +42,16 @@
 	color: var(--ctd-control-disabled-text);
 	background-color: transparent;
 }
+
+/* Touch screens: a 44pt hit area around the 36pt button, invisibly. */
+@media (pointer: coarse) {
+	.iconButton {
+		position: relative;
+	}
+
+	.iconButton::before {
+		content: "";
+		position: absolute;
+		inset: -4px;
+	}
+}
