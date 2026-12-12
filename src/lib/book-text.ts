@@ -23,6 +23,12 @@ const ADDED_DATE = new Intl.DateTimeFormat(undefined, {
 	year: "numeric",
 });
 
+/** A list row's second line: the authors, then the series when there's room. */
+export const listRowByline = (book: LibraryBook, withSeries: boolean): string =>
+	[formatAuthorList(book.author_list), withSeries ? bookSeriesText(book) : null]
+		.filter((part): part is string => Boolean(part))
+		.join(" · ");
+
 /** "12 Mar 2025" in the reader's locale; null for an unreadable date. */
 export const formatAddedDate = (iso: string): string | null => {
 	const date = new Date(iso);

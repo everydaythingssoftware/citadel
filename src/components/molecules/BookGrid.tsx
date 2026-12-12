@@ -11,8 +11,11 @@ import {
 import type { CoverThumbnail, LibraryBook } from "@/bindings";
 import { F7Ellipsis } from "@/components/icons/F7Ellipsis";
 import { IconButton, LoadingOverlay } from "@/components/ui";
-import { formatAuthorList } from "@/lib/authors";
-import { bookOptionLabel, formatAddedDate } from "@/lib/book-text";
+import {
+	bookOptionLabel,
+	formatAddedDate,
+	listRowByline,
+} from "@/lib/book-text";
 import { bookCoverProps } from "@/lib/covers/book-cover";
 import {
 	anchoredScrollOffset,
@@ -52,15 +55,25 @@ interface ListSize {
 	/** The cover's slot: as wide as a typical cover of its height. */
 	coverWidth: number;
 	rowHeight: number;
+	/** Room for the series after the authors. */
+	showSeries: boolean;
 }
-const listSize = (coverHeight: number, padding: number): ListSize => ({
+const listSize = (
+	coverHeight: number,
+	padding: number,
+	showSeries: boolean,
+): ListSize => ({
 	coverHeight,
 	coverWidth: Math.round(coverHeight / TYPICAL_COVER_RATIO),
 	rowHeight: coverHeight + 2 * padding,
+	showSeries,
 });
-/** A list row's cover and the space above and below it; two-thirds on a phone. */
-const LIST_SIZE = listSize(96, 8);
-const COMPACT_LIST_SIZE = listSize(64, 6);
+/**
+ * A list row's cover and the space above and below it. On a phone: two-thirds
+ * the size, and the authors alone.
+ */
+const LIST_SIZE = listSize(96, 8, true);
+const COMPACT_LIST_SIZE = listSize(64, 6, false);
 /** A phone either way up: narrow, or short in landscape. */
 const COMPACT_LIST_QUERY = `${PHONE_QUERY}, (max-height: 36em)`;
 // Rows pre-mounted beyond the viewport on each side. Cells are cheap since
@@ -466,7 +479,7 @@ const BookListRow = ({
 	menuOpen,
 	onContextMenu,
 }: BookListRowProps) => {
-	const byline = formatAuthorList(book.author_list);
+	const byline = listRowByline(book, size.showSeries);
 	const added = showAddedDate ? formatAddedDate(book.added_at) : null;
 	return (
 		// biome-ignore lint/a11y/useFocusableInteractive: focus remains on the listbox, which identifies its cursor via aria-activedescendant.
