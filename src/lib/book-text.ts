@@ -1,0 +1,34 @@
+import type { LibraryBook } from "@/bindings";
+import { formatAuthorList } from "@/lib/authors";
+import { formatSeriesIndex } from "@/lib/series";
+
+/** What a screen reader says for a book in the library, in either view. */
+export const bookOptionLabel = (book: LibraryBook): string => {
+	const authors = formatAuthorList(book.author_list);
+	return authors ? `${book.title}, ${authors}` : book.title;
+};
+
+/** "Dune Saga, book 2", or the series alone when it has no number. */
+export const bookSeriesText = (book: LibraryBook): string | null => {
+	if (book.series === null) return null;
+	return book.series_index !== null
+		? `${book.series}, book ${formatSeriesIndex(book.series_index)}`
+		: book.series;
+};
+
+/** "12 Mar 2025" in the reader's locale; null for an unreadable date. */
+export const formatAddedDate = (iso: string): string | null => {
+	const date = new Date(iso);
+	if (Number.isNaN(date.getTime())) return null;
+	return date.toLocaleDateString(undefined, {
+		day: "numeric",
+		month: "short",
+		year: "numeric",
+	});
+};
+
+/** A list row's second line: the authors, then the series. */
+export const listRowByline = (book: LibraryBook): string =>
+	[formatAuthorList(book.author_list), bookSeriesText(book)]
+		.filter((part): part is string => Boolean(part))
+		.join(" · ");

@@ -39,7 +39,6 @@ import { useEntryScroll } from "@/lib/hooks/use-entry-scroll";
 import { useLibraryKeymap } from "@/lib/hooks/use-library-keymap";
 import { useLibrarySelection } from "@/lib/hooks/use-library-selection";
 import { useOnLibraryFlip } from "@/lib/hooks/use-on-library-flip";
-import { useOverlayInset } from "@/lib/hooks/use-overlay-inset";
 import { useShownEntryKey } from "@/lib/hooks/use-shown-entry-key";
 import { SCROLL_REGION, scrollRegionAttributes } from "@/lib/navigation";
 import {
@@ -269,12 +268,8 @@ export const Books = ({
 	const details = useBookDetails(books);
 	// The details drawer slides over the list, as it does over the covers;
 	// the list leaves room so each row's title and actions stay in view.
-	const pageRef = useRef<HTMLDivElement>(null);
-	const detailsInset = useOverlayInset(
-		pageRef,
-		"[data-drawer]",
-		listView && details.open,
-	);
+	const [detailsWidth, setDetailsWidth] = useState(0);
+	const detailsInset = listView && details.open ? detailsWidth : 0;
 
 	// Coming Back to this entry finds the selection and details as left.
 	const entryKey = useShownEntryKey("/");
@@ -407,7 +402,6 @@ export const Books = ({
 
 	return (
 		<div
-			ref={pageRef}
 			className={styles.page}
 			data-owns-scroll
 			data-list-view={listView || undefined}
@@ -472,23 +466,25 @@ export const Books = ({
 				</div>
 			</div>
 			{showBooks ? (
-				// Keep focus on the scroll region as virtualized books mount and unmount.
-				// biome-ignore lint/a11y/noStaticElementInteractions: Both layouts use interactive roles on the shared region.
-				// biome-ignore lint/a11y/useAriaPropsSupportedByRole: Both grid and listbox support these props. Grid attributes are set only in list layout.
+				// The scroll region is the listbox VoiceOver reads, in both views: it
+				// keeps focus while arrows move the cursor (aria-activedescendant),
+				// since the virtualized books come and go. Its keys live in
+				// use-library-keymap.
 				<div
 					{...regionProps}
-					role={listView ? "grid" : "listbox"}
+					role="listbox"
 					aria-label="Books"
 					aria-multiselectable
 					aria-activedescendant={grid.activeDescendant}
-					aria-rowcount={listView ? books.length : undefined}
-					aria-keyshortcuts={listView ? "Shift+F10" : undefined}
 					tabIndex={0}
 					onClick={grid.onBackgroundClick}
 					onKeyDown={grid.onGridKeyDown}
 				>
 					<BookGrid
 						view={view}
+						showAddedDate={
+							sortOrder === "addedNewest" || sortOrder === "addedOldest"
+						}
 						menuBookId={grid.menuBookId}
 						bookList={books}
 						loading={loading}
@@ -549,6 +545,7 @@ export const Books = ({
 				onClose={closeBookDetails}
 				returnFocusRef={gridContainerRef}
 				className={styles.drawer}
+				onWidthChange={setDetailsWidth}
 			/>
 			<ContextMenu
 				menu={grid.menu.menu}

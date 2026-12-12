@@ -179,7 +179,7 @@ export const useBookGridInteraction = (
 		if (cursorBook === undefined) return;
 		const card = document.getElementById(bookDomId(cursorBook.id));
 		if (card === null) return;
-		const anchor = card.querySelector('[aria-haspopup="menu"]') ?? card;
+		const anchor = card.querySelector("[data-menu-anchor]") ?? card;
 		const opened = keyboardMenuEvent(event, anchor.getBoundingClientRect());
 		if (opened.isSome)
 			bookActions.onContextMenu(opened.value, cursor, cursorBook);

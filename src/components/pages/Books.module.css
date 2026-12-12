@@ -147,7 +147,7 @@
 	outline: none;
 }
 
-.gridArea[role="grid"]:focus-visible {
+.page[data-list-view] > .gridArea:focus-visible {
 	outline: 2px solid var(--ctd-focus-ring);
 	outline-offset: -2px;
 }

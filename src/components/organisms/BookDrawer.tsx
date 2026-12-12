@@ -31,6 +31,7 @@ import { useDetailsPanelFocus } from "@/lib/hooks/use-details-panel-focus";
 import { useScrolled } from "@/lib/hooks/use-scrolled";
 import { languageNameForCode } from "@/lib/languages";
 import { usePlatform } from "@/lib/platform/context";
+import { bookSeriesText, formatAddedDate } from "@/lib/book-text";
 import { formatSeriesIndex } from "@/lib/series";
 import {
 	useLibraryActions,
@@ -54,6 +55,8 @@ interface BookDetailsDrawerProps {
 	returnFocusRef: RefObject<HTMLElement | null>;
 	/** Places the drawer in its page. */
 	className?: string;
+	/** Hears the drawer's width, so the page can leave room for it. */
+	onWidthChange?: (width: number) => void;
 }
 
 /**
@@ -66,9 +69,11 @@ export const BookDetailsDrawer = ({
 	onClose,
 	returnFocusRef,
 	className,
+	onWidthChange,
 }: BookDetailsDrawerProps) => {
 	const [content, setContent] = useState<HTMLDivElement | null>(null);
 	const resize = useBookDrawerResize(content);
+	useEffect(() => onWidthChange?.(resize.width), [onWidthChange, resize.width]);
 	const focus = useDetailsPanelFocus(open, content, returnFocusRef);
 	return (
 		<Drawer
@@ -402,27 +407,10 @@ const Files = ({ files }: { files: BookFiles }) => {
 	);
 };
 
-const formatAdded = (iso: string): string | null => {
-	const date = new Date(iso);
-	if (Number.isNaN(date.getTime())) return null;
-	return date.toLocaleDateString(undefined, {
-		day: "numeric",
-		month: "short",
-		year: "numeric",
-	});
-};
-
-const seriesText = (book: LibraryBook): string | null => {
-	if (book.series === null) return null;
-	return book.series_index !== null
-		? `${book.series}, book ${formatSeriesIndex(book.series_index)}`
-		: book.series;
-};
-
 const Details = ({ book }: { book: LibraryBook }) => {
-	const added = formatAdded(book.added_at);
+	const added = formatAddedDate(book.added_at);
 	const languages = book.language_list.map(languageNameForCode).join(", ");
-	const series = seriesText(book);
+	const series = bookSeriesText(book);
 	if (
 		added === null &&
 		languages.length === 0 &&

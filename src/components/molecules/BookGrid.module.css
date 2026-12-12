@@ -12,14 +12,19 @@
 	inset: 0 0 auto;
 }
 
+/* Finder-style rows: hairline dividers, and a selection that fills the row. */
 .listRow {
 	height: 100%;
 	box-sizing: border-box;
 	display: flex;
 	align-items: stretch;
-	border: 1px solid var(--ctd-border);
+	box-shadow: inset 0 -1px 0 var(--ctd-border);
+}
+
+.listRow:hover,
+.listRow[aria-selected="true"] {
 	border-radius: var(--ctd-radius-control);
-	background: var(--ctd-surface-strong);
+	box-shadow: none;
 }
 
 .listRow:hover {
@@ -28,11 +33,10 @@
 
 .listRow[aria-selected="true"] {
 	background: var(--ctd-nav-active-bg);
-	border-color: var(--ctd-border-strong);
 }
 
-:global([role="grid"]:focus-visible) .listRow[aria-selected="true"] {
-	border-color: var(--ctd-focus-border);
+:global([role="listbox"]:focus-visible) .listRow[aria-selected="true"] {
+	box-shadow: inset 0 0 0 1px var(--ctd-focus-border);
 }
 
 .listBook {
@@ -40,47 +44,56 @@
 	flex: 1;
 	min-width: 0;
 	align-items: center;
-	gap: clamp(12px, 3vw, 24px);
-	padding: 8px;
+	gap: 12px;
+	padding: 6px 8px;
 }
 
 .listCover {
 	display: flex;
 	flex: none;
-	width: 64px;
+	width: 40px;
 	align-items: center;
 	justify-content: center;
 }
 
 .listText {
+	flex: 1;
 	min-width: 0;
-	overflow-wrap: anywhere;
 }
 
-.listTitle {
-	display: -webkit-box;
-	overflow: hidden;
-	-webkit-box-orient: vertical;
-	-webkit-line-clamp: 2;
-	color: var(--ctd-ink);
-	font-size: var(--ctd-text-body);
-	font-weight: 600;
-}
-
-.listAuthors {
+.listTitle,
+.listByline {
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
-	color: var(--ctd-ink-soft);
-	font-size: var(--ctd-text-callout);
 }
 
-.listAuthors:not(:empty) {
-	margin-top: 3px;
+.listTitle {
+	color: var(--ctd-ink);
+	font-size: var(--ctd-text-body);
+	line-height: var(--ctd-leading-body);
+	font-weight: 600;
+}
+
+.listByline {
+	color: var(--ctd-ink-soft);
+	font-size: var(--ctd-text-callout);
+	line-height: var(--ctd-leading-callout);
+}
+
+.listMeta {
+	display: flex;
+	flex: none;
+	flex-direction: column;
+	align-items: flex-end;
+	color: var(--ctd-ink-soft);
+	font-size: var(--ctd-text-callout);
+	line-height: var(--ctd-leading-callout);
+	font-variant-numeric: tabular-nums;
 }
 
 .listActions {
 	display: flex;
 	align-items: center;
-	padding-inline-end: 12px;
+	padding-inline-end: 8px;
 }

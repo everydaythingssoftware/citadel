@@ -11,7 +11,11 @@ import {
 import type { CoverThumbnail, LibraryBook } from "@/bindings";
 import { F7Ellipsis } from "@/components/icons/F7Ellipsis";
 import { IconButton, LoadingOverlay } from "@/components/ui";
-import { formatAuthorList } from "@/lib/authors";
+import {
+	bookOptionLabel,
+	formatAddedDate,
+	listRowByline,
+} from "@/lib/book-text";
 import { bookCoverProps } from "@/lib/covers/book-cover";
 import {
 	anchoredScrollOffset,
@@ -29,6 +33,7 @@ import {
 	type BookActions,
 	useBookInteractions,
 } from "@/lib/hooks/use-book-interactions";
+import { titleWhenTruncated } from "@/lib/truncation";
 import { useCoverThumbsMap } from "@/stores/library/store";
 import type { LibraryBookView } from "@/stores/library-view/store";
 import { BookCover, COVER_SHELF_HEIGHT } from "../atoms/BookCover";
@@ -37,9 +42,8 @@ import classes from "./BookGrid.module.css";
 const { columnGap: COLUMN_GAP, rowGap: ROW_GAP, padding: PADDING } = BOOK_GRID;
 /** Shared cover height cap; rows self-measure after mount. */
 const ESTIMATED_ROW_HEIGHT = COVER_SHELF_HEIGHT;
-const LIST_COVER_HEIGHT = 96;
-const LIST_ROW_HEIGHT = LIST_COVER_HEIGHT + 18;
-const LIST_ROW_GAP = 8;
+const LIST_COVER_HEIGHT = 48;
+const LIST_ROW_HEIGHT = 60;
 /**
  * Height/width fallback for covers whose thumbnail (and so real aspect
  * ratio) isn't known yet: classic 2:3 book proportions, matching the
@@ -71,6 +75,8 @@ export type VisibleRangeChange = (startIndex: number, endIndex: number) => void;
 interface BookGridProps {
 	loading: boolean;
 	view?: LibraryBookView;
+	/** List rows show each book's added date (when sorted by it). */
+	showAddedDate?: boolean;
 	menuBookId?: LibraryBook["id"];
 	/**
 	 * Indexed array of the filtered library: length is the total match
@@ -106,6 +112,7 @@ interface BookGridProps {
 export const BookGrid = ({
 	loading,
 	view = "covers",
+	showAddedDate = false,
 	menuBookId,
 	bookList: books,
 	bookActions,
@@ -177,7 +184,7 @@ export const BookGrid = ({
 		getScrollElement: () => scrollElementRef.current,
 		estimateSize: estimateRowHeight,
 		getItemKey: getRowKey,
-		gap: listView ? LIST_ROW_GAP : ROW_GAP,
+		gap: listView ? 0 : ROW_GAP,
 		overscan: OVERSCAN_ROWS,
 		// Rows start below the wrapper's top padding inside the scroll region.
 		scrollMargin: PADDING.top,
@@ -324,6 +331,8 @@ export const BookGrid = ({
 									<BookListRow
 										book={book}
 										index={start}
+										setSize={books.length}
+										showAddedDate={showAddedDate}
 										thumb={coverThumbs.get(book.id)}
 										selected={isSelected(book.id, start)}
 										interactions={interactionProps(book, start)}
@@ -365,7 +374,6 @@ export const BookGrid = ({
 										</div>
 									);
 								const selected = isSelected(book.id, index);
-								const authors = formatAuthorList(book.author_list);
 								return (
 									// biome-ignore lint/a11y/useFocusableInteractive: focus remains on the listbox, which identifies its cursor via aria-activedescendant.
 									<div
@@ -377,9 +385,7 @@ export const BookGrid = ({
 										aria-selected={selected}
 										aria-posinset={index + 1}
 										aria-setsize={books.length}
-										aria-label={
-											authors ? `${book.title}, ${authors}` : book.title
-										}
+										aria-label={bookOptionLabel(book)}
 									>
 										<BookCover
 											{...bookCoverProps(book, coverThumbs.get(book.id))}
@@ -400,6 +406,8 @@ export const BookGrid = ({
 interface BookListRowProps {
 	book: LibraryBook;
 	index: number;
+	setSize: number;
+	showAddedDate: boolean;
 	thumb: CoverThumbnail | undefined;
 	selected: boolean;
 	interactions: HTMLAttributes<HTMLDivElement>;
@@ -407,65 +415,89 @@ interface BookListRowProps {
 	onContextMenu: BookActions["onContextMenu"];
 }
 
+/**
+ * One book in the list: an option of the same listbox the covers are, so
+ * both views read alike. The row's actions button is for the pointer; the
+ * keyboard and screen readers reach the same menu with Shift+F10.
+ */
 const BookListRow = ({
 	book,
 	index,
+	setSize,
+	showAddedDate,
 	thumb,
 	selected,
 	interactions,
 	menuOpen,
 	onContextMenu,
-}: BookListRowProps) => (
-	// biome-ignore lint/a11y/useSemanticElements: Virtualized rows are positioned divs in the shared scroll region.
-	// biome-ignore lint/a11y/useFocusableInteractive: The grid owns focus and points here with aria-activedescendant.
-	<div
-		className={classes.listRow}
-		role="row"
-		data-book-id={book.id}
-		id={bookDomId(book.id)}
-		aria-selected={selected}
-		aria-rowindex={index + 1}
-	>
-		{/* biome-ignore lint/a11y/useSemanticElements: The virtualized ARIA grid is not an HTML table. */}
-		{/* biome-ignore lint/a11y/useFocusableInteractive: The grid owns focus. */}
-		<div className={classes.listBook} role="gridcell" {...interactions}>
-			<div className={classes.listCover} aria-hidden="true">
-				<BookCover
-					{...bookCoverProps(book, thumb)}
-					alt=""
-					maxHeight={LIST_COVER_HEIGHT}
-				/>
-			</div>
-			<div className={classes.listText}>
-				<div className={classes.listTitle}>{book.title}</div>
-				<div className={classes.listAuthors}>
-					{formatAuthorList(book.author_list)}
+}: BookListRowProps) => {
+	const byline = listRowByline(book);
+	const added = showAddedDate ? formatAddedDate(book.added_at) : null;
+	return (
+		// biome-ignore lint/a11y/useFocusableInteractive: focus remains on the listbox, which identifies its cursor via aria-activedescendant.
+		<div
+			className={classes.listRow}
+			data-book-id={book.id}
+			id={bookDomId(book.id)}
+			role="option"
+			aria-selected={selected}
+			aria-posinset={index + 1}
+			aria-setsize={setSize}
+			aria-label={bookOptionLabel(book)}
+		>
+			<div className={classes.listBook} {...interactions}>
+				<div className={classes.listCover}>
+					<BookCover
+						{...bookCoverProps(book, thumb)}
+						alt=""
+						maxHeight={LIST_COVER_HEIGHT}
+					/>
 				</div>
+				<div className={classes.listText}>
+					<div
+						className={classes.listTitle}
+						onPointerEnter={titleWhenTruncated}
+					>
+						{book.title}
+					</div>
+					{byline && (
+						<div
+							className={classes.listByline}
+							onPointerEnter={titleWhenTruncated}
+						>
+							{byline}
+						</div>
+					)}
+				</div>
+				{(added !== null || book.is_read) && (
+					<div className={classes.listMeta}>
+						{book.is_read && <span>Finished</span>}
+						{added !== null && <span>{added}</span>}
+					</div>
+				)}
+			</div>
+			<div className={classes.listActions} aria-hidden="true">
+				<IconButton
+					aria-label={`Actions for ${book.title}`}
+					data-menu-anchor=""
+					data-open={menuOpen || undefined}
+					tabIndex={-1}
+					onClick={(event) => {
+						const rect = event.currentTarget.getBoundingClientRect();
+						onContextMenu(
+							{
+								clientX: rect.left,
+								clientY: rect.bottom,
+								preventDefault: () => event.preventDefault(),
+							},
+							index,
+							book,
+						);
+					}}
+				>
+					<F7Ellipsis aria-hidden="true" />
+				</IconButton>
 			</div>
 		</div>
-		{/* biome-ignore lint/a11y/useSemanticElements: The virtualized ARIA grid is not an HTML table. */}
-		{/* biome-ignore lint/a11y/useFocusableInteractive: The grid opens the menu with Shift+F10. */}
-		<div className={classes.listActions} role="gridcell">
-			<IconButton
-				aria-label={`Actions for ${book.title}`}
-				aria-haspopup="menu"
-				aria-expanded={menuOpen}
-				tabIndex={-1}
-				onClick={(event) => {
-					const rect = event.currentTarget.getBoundingClientRect();
-					onContextMenu(
-						{
-							clientX: rect.left,
-							clientY: rect.bottom,
-							preventDefault: () => event.preventDefault(),
-						},
-						index,
-						book,
-					);
-				}}
-			>
-				<F7Ellipsis aria-hidden="true" />
-			</IconButton>
-		</div>
-	</div>
-);
+	);
+};
