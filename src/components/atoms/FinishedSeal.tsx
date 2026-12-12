@@ -1,19 +1,14 @@
-import clsx from "clsx";
 import styles from "./FinishedSeal.module.css";
 
 export interface FinishedSealProps {
 	/** `small` sits on a list row's cover; `large` on the details cover. */
 	size?: "small" | "large";
-	className?: string;
 }
 
 /** The check on a finished book's cover, over its bottom-right corner. */
-export const FinishedSeal = ({
-	size = "large",
-	className,
-}: FinishedSealProps) => (
+export const FinishedSeal = ({ size = "large" }: FinishedSealProps) => (
 	<span
-		className={clsx(styles.seal, className)}
+		className={styles.seal}
 		data-size={size}
 		role="img"
 		aria-label="Finished"

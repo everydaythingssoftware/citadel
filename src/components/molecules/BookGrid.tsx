@@ -9,7 +9,6 @@ import {
 	useRef,
 } from "react";
 import type { CoverThumbnail, LibraryBook } from "@/bindings";
-import { FinishedSeal } from "@/components/atoms/FinishedSeal";
 import { F7Ellipsis } from "@/components/icons/F7Ellipsis";
 import { IconButton, LoadingOverlay } from "@/components/ui";
 import {
@@ -34,6 +33,7 @@ import {
 	type BookActions,
 	useBookInteractions,
 } from "@/lib/hooks/use-book-interactions";
+import { menuEventBelow } from "@/lib/hooks/use-context-menu";
 import { titleWhenTruncated } from "@/lib/truncation";
 import { useCoverThumbsMap } from "@/stores/library/store";
 import type { LibraryBookView } from "@/stores/library-view/store";
@@ -54,17 +54,6 @@ const LIST_COVER_HEIGHT = 96;
 const LIST_ROW_HEIGHT = LIST_COVER_HEIGHT + 2 * 8;
 /** A list cover's slot is as wide as a typical cover of its height. */
 const LIST_COVER_WIDTH = Math.round(LIST_COVER_HEIGHT / TYPICAL_COVER_RATIO);
-/**
- * How wide a list cover draws: its own proportions at the list's height,
- * never wider than its slot. Known before the image loads, so the frame
- * the finished seal sits on is the cover's size from the start.
- */
-const listCoverFrameWidth = (thumb: CoverThumbnail | undefined) =>
-	Math.min(
-		LIST_COVER_WIDTH,
-		LIST_COVER_HEIGHT *
-			(thumb ? thumb.width / thumb.height : 1 / TYPICAL_COVER_RATIO),
-	);
 // Rows pre-mounted beyond the viewport on each side. Cells are cheap since
 // covers became 300px thumbnails with reserved boxes, so a deep overscan
 // (~1.5 viewports each way) buys fling-scroll headroom. Deep overscan taxes
@@ -79,11 +68,6 @@ export interface BookGridHandle {
 	scrollToIndex(index: number): void;
 	/** How many whole rows fit in the viewport: a page key's move. */
 	rowsPerPage(): number;
-	/**
-	 * Notes, just before the layout switches, the book to keep in place: the
-	 * selected one while it is on screen, or else the top one.
-	 */
-	preserveScrollAnchor(selectedIndex: number): void;
 }
 
 /** The inclusive flat-index range of books near the viewport. */
@@ -95,6 +79,8 @@ interface BookGridProps {
 	/** List rows show each book's added date (when sorted by it). */
 	showAddedDate?: boolean;
 	menuBookId?: LibraryBook["id"];
+	/** The selection cursor's index, kept in place when the view switches. */
+	cursor?: number;
 	/**
 	 * Indexed array of the filtered library: length is the total match
 	 * count, `undefined` entries are books whose page has not been fetched
@@ -131,6 +117,7 @@ export const BookGrid = ({
 	view = "covers",
 	showAddedDate = false,
 	menuBookId,
+	cursor = -1,
 	bookList: books,
 	bookActions,
 	isSelected,
@@ -149,6 +136,13 @@ export const BookGrid = ({
 	const noteAnchorRef = useRef<
 		((viewSwitch?: { selectedIndex: number }) => void) | null
 	>(null);
+	// A view switch keeps the selected book where it was: noted now, in the
+	// render that switches, while the old rows are still laid out.
+	const shownViewRef = useRef(view);
+	if (shownViewRef.current !== view) {
+		shownViewRef.current = view;
+		noteAnchorRef.current?.({ selectedIndex: cursor });
+	}
 	const layout = useBookGridLayout({
 		wrapperRef,
 		onWillRelayout: () => {
@@ -271,8 +265,6 @@ export const BookGrid = ({
 		if (!handleRef) return;
 		handleRef.current = {
 			columns,
-			preserveScrollAnchor: (selectedIndex) =>
-				noteAnchorRef.current?.({ selectedIndex }),
 			scrollToIndex: (index) =>
 				virtualizer.scrollToIndex(rowOfIndex(index, columns), {
 					align: "auto",
@@ -474,18 +466,13 @@ const BookListRow = ({
 		>
 			<div className={classes.listBook} {...interactions}>
 				<div className={classes.listCover} style={{ width: LIST_COVER_WIDTH }}>
-					<div
-						className={classes.listCoverFrame}
-						style={{ width: listCoverFrameWidth(thumb) }}
-					>
-						<BookCover
-							{...bookCoverProps(book, thumb)}
-							finished={false}
-							alt=""
-							maxHeight={LIST_COVER_HEIGHT}
-						/>
-						{book.is_read && <FinishedSeal size="small" />}
-					</div>
+					<BookCover
+						{...bookCoverProps(book, thumb)}
+						finished={false}
+						seal={book.is_read ? "small" : undefined}
+						alt=""
+						maxHeight={LIST_COVER_HEIGHT}
+					/>
 				</div>
 				<div className={classes.listText}>
 					<div
@@ -503,26 +490,19 @@ const BookListRow = ({
 						</div>
 					)}
 				</div>
-				{added !== null && (
-					<div className={classes.listMeta}>
-						<span>{added}</span>
-					</div>
-				)}
+				{added !== null && <div className={classes.listMeta}>{added}</div>}
 			</div>
 			<div className={classes.listActions} aria-hidden="true">
 				<IconButton
 					aria-label={`Actions for ${book.title}`}
 					data-menu-anchor=""
-					data-open={menuOpen || undefined}
+					active={menuOpen}
 					tabIndex={-1}
 					onClick={(event) => {
-						const rect = event.currentTarget.getBoundingClientRect();
 						onContextMenu(
-							{
-								clientX: rect.left,
-								clientY: rect.bottom,
-								preventDefault: () => event.preventDefault(),
-							},
+							menuEventBelow(event.currentTarget.getBoundingClientRect(), () =>
+								event.preventDefault(),
+							),
 							index,
 							book,
 						);

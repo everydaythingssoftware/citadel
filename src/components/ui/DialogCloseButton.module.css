@@ -19,3 +19,16 @@
 	outline: none;
 	box-shadow: var(--ctd-focus-shadow);
 }
+
+/* Touch screens: a 44pt hit area around the button, whatever its size. */
+@media (pointer: coarse) {
+	.close {
+		position: relative;
+	}
+
+	.close::before {
+		content: "";
+		position: absolute;
+		inset: min(0px, calc((100% - 44px) / 2));
+	}
+}

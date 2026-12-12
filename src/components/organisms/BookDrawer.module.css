@@ -171,16 +171,10 @@
 		margin-top: 10px;
 	}
 
-	.cover > .seal {
-		right: -7px;
-		bottom: -7px;
-		width: 24px;
-		height: 24px;
-	}
-
-	.cover > .seal svg {
-		width: 13px;
-		height: 13px;
+	.cover {
+		--seal-size: 24px;
+		--seal-offset: -7px;
+		--seal-glyph: 13px;
 	}
 }
 

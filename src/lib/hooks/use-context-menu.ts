@@ -31,16 +31,22 @@ export interface ContextMenuController {
  * A menu opened from the keyboard drops from the focused control's
  * bottom-left corner, where a pointer would have been.
  */
+/** A menu opened from a control drops from its bottom-left corner. */
+export const menuEventBelow = (
+	rect: { left: number; bottom: number },
+	preventDefault: () => void,
+): ContextMenuOpenEvent => ({
+	clientX: rect.left + 8,
+	clientY: rect.bottom,
+	preventDefault,
+});
+
 export const keyboardMenuEvent = (
 	event: { key: string; shiftKey: boolean; preventDefault(): void },
 	rect: { left: number; bottom: number },
 ): Option<ContextMenuOpenEvent> =>
 	event.key === "ContextMenu" || (event.key === "F10" && event.shiftKey)
-		? some({
-				clientX: rect.left + 8,
-				clientY: rect.bottom,
-				preventDefault: () => event.preventDefault(),
-			})
+		? some(menuEventBelow(rect, () => event.preventDefault()))
 		: none();
 
 /**

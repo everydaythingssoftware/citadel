@@ -37,11 +37,8 @@
 	transition: color 120ms ease-out;
 }
 
+.item[aria-checked="false"]:hover:not([data-disabled], [data-locked]),
 .item[aria-checked="false"]:hover:not([data-disabled], [data-locked]) > svg {
-	color: var(--ctd-ink);
-}
-
-.item[aria-checked="false"]:hover:not([data-disabled], [data-locked]) {
 	color: var(--ctd-ink);
 }
 

@@ -1,12 +1,13 @@
+/* Sized by custom properties, so a layout can resize it by setting them. */
 .seal {
 	position: absolute;
-	right: -9px;
-	bottom: -9px;
+	right: var(--seal-offset, -9px);
+	bottom: var(--seal-offset, -9px);
 	z-index: 2;
 	display: grid;
 	place-items: center;
-	width: 28px;
-	height: 28px;
+	width: var(--seal-size, 28px);
+	height: var(--seal-size, 28px);
 	border-radius: 50%;
 	background-color: var(--ctd-success);
 	box-shadow:
@@ -15,18 +16,17 @@
 	color: white;
 }
 
-:global(:root[data-theme="dark"]) .seal {
+:global(:root[data-theme="dark"]) .seal:not([data-size="small"]) {
 	background-color: oklch(58% 0.13 150);
 	color: oklch(16% 0.02 150);
 }
 
-/* On a list row's cover: over the corner like the large one, but small
- * and quiet, a green check on the page colour. */
+/* On a list row's cover: small and quiet, a green check on the page colour. */
 .seal[data-size="small"] {
-	right: -5px;
-	bottom: -5px;
-	width: 16px;
-	height: 16px;
+	--seal-size: 16px;
+	--seal-offset: -5px;
+	--seal-glyph: 11px;
+	--seal-stroke: 2.4;
 	background-color: var(--ctd-surface);
 	box-shadow:
 		0 0 0 1px var(--ctd-border),
@@ -34,23 +34,12 @@
 	color: var(--ctd-success);
 }
 
-:global(:root[data-theme="dark"]) .seal[data-size="small"] {
-	background-color: var(--ctd-surface);
-	color: var(--ctd-success);
-}
-
 .seal svg {
-	width: 15px;
-	height: 15px;
+	width: var(--seal-glyph, 15px);
+	height: var(--seal-glyph, 15px);
 	fill: none;
 	stroke: currentColor;
-	stroke-width: 2;
+	stroke-width: var(--seal-stroke, 2);
 	stroke-linecap: round;
 	stroke-linejoin: round;
-}
-
-.seal[data-size="small"] svg {
-	width: 11px;
-	height: 11px;
-	stroke-width: 2.4;
 }

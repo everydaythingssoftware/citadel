@@ -52,6 +52,8 @@ export interface BookGridInteraction {
 	bookActions: BookActions;
 	menu: ContextMenuController;
 	menuBookId: LibraryBook["id"] | undefined;
+	/** The cursor's index in the results; -1 without one. */
+	cursor: number;
 	/** The option `aria-activedescendant` names: the cursor's book. */
 	activeDescendant: string | undefined;
 	/** A click on the grid's empty space clears the selection and details. */
@@ -196,6 +198,7 @@ export const useBookGridInteraction = (
 		bookActions,
 		menu,
 		menuBookId: menu.menu ? menuBookId.current : undefined,
+		cursor,
 		activeDescendant:
 			cursorBook !== undefined ? bookDomId(cursorBook.id) : undefined,
 		onBackgroundClick,

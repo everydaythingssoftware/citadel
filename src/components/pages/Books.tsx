@@ -41,10 +41,7 @@ import {
 	hasRouteFilters,
 	routeFiltersToShelf,
 } from "@/lib/shelves";
-import {
-	closeBookDetails,
-	useBookSelectionStore,
-} from "@/stores/book-selection/store";
+import { closeBookDetails } from "@/stores/book-selection/store";
 import {
 	useAuthors,
 	useBookCache,
@@ -288,11 +285,7 @@ export const Books = ({
 	// rows into view even when their cards are not mounted.
 	const gridHandleRef = useRef<BookGridHandle | null>(null);
 	const changeView = (next: string) => {
-		if ((next !== "covers" && next !== "list") || next === view) return;
-		gridHandleRef.current?.preserveScrollAnchor(
-			useBookSelectionStore.getState().selection.cursor,
-		);
-		setView(next);
+		if (next === "covers" || next === "list") setView(next);
 	};
 
 	// Back returns the grid to where it was left; a new search, filter or
@@ -320,15 +313,6 @@ export const Books = ({
 			lastRangeRef.current = { start: 0, end: 0 };
 		}, []),
 	);
-
-	// View > as Grid / as List.
-	const viewRequest = useMenuRequests((s) => s.viewRequest);
-	// biome-ignore lint/correctness/useExhaustiveDependencies: runs once per request, with the layout as it stands.
-	useEffect(() => {
-		if (viewRequest === null) return;
-		useMenuRequests.setState({ viewRequest: null });
-		changeView(viewRequest);
-	}, [viewRequest]);
 
 	// Edit > Find (⌘F): focus the search, once the page shows.
 	const findPending = useMenuRequests((s) => s.findPending);
@@ -410,11 +394,7 @@ export const Books = ({
 	];
 
 	return (
-		<div
-			className={styles.page}
-			data-owns-scroll
-			data-list-view={listView || undefined}
-		>
+		<div className={styles.page} data-owns-scroll>
 			{/*
 			 * Finder-style scope bar above the grid's scroll region. It is a
 			 * size container: the sidebar and window both change the panel's
@@ -490,6 +470,7 @@ export const Books = ({
 							sortOrder === "addedNewest" || sortOrder === "addedOldest"
 						}
 						menuBookId={grid.menuBookId}
+						cursor={grid.cursor}
 						bookList={books}
 						loading={loading}
 						bookActions={grid.bookActions}

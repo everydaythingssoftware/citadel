@@ -13,7 +13,6 @@ import {
 } from "react";
 import type { Identifier, LibraryBook } from "@/bindings";
 import { BookCover } from "@/components/atoms/BookCover";
-import { FinishedSeal } from "@/components/atoms/FinishedSeal";
 import { EditGlyph } from "@/components/icons/EditGlyph";
 import { TablerCopy } from "@/components/icons/TablerCopy";
 import { BookFileList } from "@/components/molecules/BookFileList";
@@ -134,8 +133,8 @@ export const BookDrawer = ({ book, onClose }: BookDrawerProps) => {
 						{...bookCoverProps(book)}
 						coverColors={thumb?.cover_colors}
 						finished={false}
+						seal={book.is_read ? "large" : undefined}
 					/>
-					{book.is_read && <FinishedSeal className={styles.seal} />}
 				</div>
 				<div className={styles.heading}>
 					<h2 className={styles.title} data-selectable="">

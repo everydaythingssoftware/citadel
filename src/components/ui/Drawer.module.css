@@ -129,18 +129,3 @@
 		transform: translateX(100%);
 	}
 }
-
-/* Touch screens: the close button is 36pt, with a 44pt hit area. */
-@media (pointer: coarse) {
-	.header button {
-		position: relative;
-		width: 36px;
-		height: 36px;
-	}
-
-	.header button::before {
-		content: "";
-		position: absolute;
-		inset: -4px;
-	}
-}

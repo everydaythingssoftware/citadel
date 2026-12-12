@@ -17,15 +17,16 @@ export const bookSeriesText = (book: LibraryBook): string | null => {
 		: book.series;
 };
 
+const ADDED_DATE = new Intl.DateTimeFormat(undefined, {
+	day: "numeric",
+	month: "short",
+	year: "numeric",
+});
+
 /** "12 Mar 2025" in the reader's locale; null for an unreadable date. */
 export const formatAddedDate = (iso: string): string | null => {
 	const date = new Date(iso);
-	if (Number.isNaN(date.getTime())) return null;
-	return date.toLocaleDateString(undefined, {
-		day: "numeric",
-		month: "short",
-		year: "numeric",
-	});
+	return Number.isNaN(date.getTime()) ? null : ADDED_DATE.format(date);
 };
 
 /** A list row's second line: the authors, then the series. */
