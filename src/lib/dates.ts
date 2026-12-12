@@ -7,6 +7,19 @@ const SHORT_DATE = new Intl.DateTimeFormat(undefined, {
 /** "12 Mar 2025", in the reader's locale. */
 export const formatShortDate = (date: Date): string => SHORT_DATE.format(date);
 
+const LONG_DATE = new Intl.DateTimeFormat(undefined, { dateStyle: "long" });
+const LONG_DATE_THIS_YEAR = new Intl.DateTimeFormat(undefined, {
+	month: "long",
+	day: "numeric",
+});
+
+/** "October 12" this year, "October 12, 2025" otherwise, in the reader's locale. */
+export const formatLongDate = (date: Date, now: Date = new Date()): string =>
+	(date.getFullYear() === now.getFullYear()
+		? LONG_DATE_THIS_YEAR
+		: LONG_DATE
+	).format(date);
+
 const BARE_DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
 
 /**

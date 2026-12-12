@@ -1,4 +1,5 @@
 import type { DatabaseProblemKind, RecoveryStep } from "@/bindings";
+import { formatLongDate } from "@/lib/dates";
 
 /**
  * Every word about citadel.db problems: the recovery screen and the notice
@@ -67,17 +68,8 @@ export const RESTORED_NOTICE = {
 		`To recover from a problem, Citadel went back to your settings${date ? ` from ${date}` : ""}. Re-add any libraries you’ve added since.`,
 };
 
-/** "October 12" this year, "October 12, 2025" otherwise. */
+/** When a backup was made: "October 12" this year, "October 12, 2025" otherwise. */
 export const formatBackupDate = (
 	createdAt: string | null,
 	now: Date = new Date(),
-): DateText => {
-	if (!createdAt) return null;
-	const date = new Date(createdAt);
-	return date.toLocaleDateString(
-		"en-CA",
-		date.getFullYear() === now.getFullYear()
-			? { month: "long", day: "numeric" }
-			: { dateStyle: "long" },
-	);
-};
+): DateText => (createdAt ? formatLongDate(new Date(createdAt), now) : null);

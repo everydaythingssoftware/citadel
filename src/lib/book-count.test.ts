@@ -6,15 +6,17 @@ import {
 	pluralize,
 } from "./book-count";
 
+const grouped = (count: number) => count.toLocaleString();
+
 describe("pluralize", () => {
 	it("uses the singular for exactly one", () => {
 		expect(pluralize(1, "book")).toBe("1 book");
 	});
 
-	it("uses the plural for zero and many, with thousands separators", () => {
+	it("uses the plural for zero and many, grouped the reader’s way", () => {
 		expect(pluralize(0, "book")).toBe("0 books");
 		expect(pluralize(2, "book")).toBe("2 books");
-		expect(pluralize(1204, "book")).toBe("1,204 books");
+		expect(pluralize(1204, "book")).toBe(`${grouped(1204)} books`);
 	});
 
 	it("takes an irregular plural", () => {
@@ -26,13 +28,13 @@ describe("booksTitle", () => {
 	it("reads as a title-case noun", () => {
 		expect(booksTitle(1)).toBe("Book");
 		expect(booksTitle(2)).toBe("2 Books");
-		expect(booksTitle(1500)).toBe("1,500 Books");
+		expect(booksTitle(1500)).toBe(`${grouped(1500)} Books`);
 	});
 });
 
 describe("formatCount", () => {
-	it("groups thousands", () => {
-		expect(formatCount(1234567)).toBe("1,234,567");
+	it("groups digits in the reader’s locale", () => {
+		expect(formatCount(1234567)).toBe(grouped(1234567));
 	});
 });
 
@@ -45,10 +47,10 @@ describe("bookCountStatus", () => {
 
 	it("shows the filtered share of the library", () => {
 		expect(bookCountStatus({ ...base, total: 1, libraryTotal: 1204 })).toBe(
-			"1 of 1,204 books",
+			`1 of ${grouped(1204)} books`,
 		);
 		expect(bookCountStatus({ ...base, total: 40, libraryTotal: 1204 })).toBe(
-			"40 of 1,204 books",
+			`40 of ${grouped(1204)} books`,
 		);
 	});
 
@@ -66,7 +68,7 @@ describe("bookCountStatus", () => {
 				libraryTotal: 1204,
 				selectedCount: 3,
 			}),
-		).toBe("3 of 1,204 selected");
+		).toBe(`3 of ${grouped(1204)} selected`);
 		expect(
 			bookCountStatus({
 				...base,
@@ -74,7 +76,7 @@ describe("bookCountStatus", () => {
 				libraryTotal: 1204,
 				selectedCount: 1,
 			}),
-		).toBe("1,204 books");
+		).toBe(`${grouped(1204)} books`);
 	});
 
 	it("says it is loading", () => {

@@ -31,7 +31,7 @@ describe("deleteBooksCopy", () => {
 		expect(copy.description).toContain("Other books");
 		expect(copy.confirmLabel).toBe("Move to Trash");
 		expect(deleteBooksCopy("permanent", 1500).description).toContain(
-			"1,500 books",
+			`${(1500).toLocaleString()} books`,
 		);
 	});
 });

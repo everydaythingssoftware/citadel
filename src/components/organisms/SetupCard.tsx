@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { FluentLibraryFilled } from "@/components/icons/FluentLibraryFilled";
 import { Button, Spinner } from "@/components/ui";
+import { formatCount, pluralize } from "@/lib/book-count";
 import { REVEAL_ANIMATE_MIN } from "@/lib/first-run/machine";
 import styles from "./FirstRunFlow.module.css";
 
@@ -16,9 +17,7 @@ import styles from "./FirstRunFlow.module.css";
 const EXIT_MS = 280;
 const ENTER_CLEANUP_MS = 340;
 
-export const fmt = (n: number) => n.toLocaleString("en-US");
-export const plural = (n: number, word: string) =>
-	n === 1 ? word : `${word}s`;
+const plural = (n: number, word: string) => (n === 1 ? word : `${word}s`);
 
 /* ------------------------------- icons -------------------------------- */
 
@@ -248,7 +247,7 @@ export const RevealView = ({
 	);
 
 	useEffect(() => {
-		const settled = `Library opened. ${fmt(books)} ${plural(books, "book")} by ${fmt(authors)} ${plural(authors, "author")}.`;
+		const settled = `Library opened. ${pluralize(books, "book")} by ${pluralize(authors, "author")}.`;
 		if (!animate) {
 			setShown({ books, authors });
 			announce(settled);
@@ -281,10 +280,10 @@ export const RevealView = ({
 				Your library is ready.
 			</h1>
 			<div className={styles.count}>
-				{fmt(shown.books)} {plural(books, "book")}
+				{formatCount(shown.books)} {plural(books, "book")}
 			</div>
 			<div className={styles.countSub}>
-				by {fmt(shown.authors)} {plural(authors, "author")}
+				by {formatCount(shown.authors)} {plural(authors, "author")}
 			</div>
 			<div className={clsx(styles.actions, styles.revealActions)}>
 				<Button

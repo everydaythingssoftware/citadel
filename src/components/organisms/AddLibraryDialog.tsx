@@ -8,6 +8,7 @@ import {
 	folderName,
 	joinFolder,
 } from "@/lib/add-library/flow";
+import { pluralize } from "@/lib/book-count";
 import { abbreviateHomePath, useHomeDir } from "@/lib/hooks/use-home-dir";
 import styles from "./AddLibraryDialog.module.css";
 
@@ -25,9 +26,6 @@ const isDialogStep = (step: AddLibraryStep): step is DialogStep =>
 	step.id === "open-inside" ||
 	step.id === "create-here" ||
 	step.id === "create-inside";
-
-const plural = (count: number, word: string) =>
-	`${count.toLocaleString()} ${count === 1 ? word : `${word}s`}`;
 
 const NewFolderIcon = () => (
 	<svg
@@ -138,7 +136,7 @@ const DialogBody = ({ step, send, abbreviate }: DialogBodyProps) => {
 			</RadixAlertDialog.Title>
 			{step.id === "open-inside" && step.bookCount !== null && (
 				<RadixAlertDialog.Description className={styles.description}>
-					Your library has {plural(step.bookCount, "book")}.
+					Your library has {pluralize(step.bookCount, "book")}.
 				</RadixAlertDialog.Description>
 			)}
 			{step.id === "create-inside" && (
