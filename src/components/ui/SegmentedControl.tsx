@@ -80,9 +80,7 @@ export const SegmentedControl = ({
 				<Tooltip
 					key={item.value}
 					label={tooltip}
-					// Why a segment is locked answers a click, so it comes quickly; a
-					// segment's name waits like the shortcut hints do.
-					openDelay={item.lockedReason ? 200 : undefined}
+					explains={Boolean(item.lockedReason)}
 				>
 					{segment}
 				</Tooltip>

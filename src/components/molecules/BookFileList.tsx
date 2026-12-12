@@ -187,7 +187,7 @@ const IconAction = ({
 	onClick: () => void;
 	children: ReactNode;
 }) => (
-	<Tooltip label={label} openDelay={400}>
+	<Tooltip label={label}>
 		<button
 			type="button"
 			className={styles.iconButton}
@@ -210,7 +210,7 @@ const WebDownloadButton = ({
 	const label = downloadButtonLabel(row.format, download);
 	if (download.status === "downloading")
 		return (
-			<Tooltip label={label} openDelay={400}>
+			<Tooltip label={label}>
 				<button
 					type="button"
 					className={styles.iconButton}

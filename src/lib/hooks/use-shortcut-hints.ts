@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { HINT_TIMINGS } from "@/lib/hint-timings";
 import { useShowDelay } from "@/lib/hooks/use-show-delay";
+import { HINT_TIMINGS } from "@/lib/show-delay";
 import {
 	continuesHintHold,
 	endsHintHold,

@@ -9,6 +9,18 @@ export interface ShowDelayTimings {
 	warmMs: number;
 }
 
+/** Tooltips and the sidebar's shortcut digits: half a second, warm for one. */
+export const HINT_TIMINGS = {
+	delayMs: 500,
+	warmMs: 1000,
+} as const satisfies ShowDelayTimings;
+
+/**
+ * A tooltip that explains or confirms what a click just did (why a control is
+ * locked, "Copied") is waited for, so it comes sooner than a control's name.
+ */
+export const EXPLAINING_HINT_DELAY_MS = 200;
+
 export interface ShowDelay {
 	/** It is asked for: show after the delay, or at once while warm. */
 	want: () => void;

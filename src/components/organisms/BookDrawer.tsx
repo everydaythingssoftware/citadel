@@ -456,7 +456,7 @@ const IdentifierRow = ({ identifier }: { identifier: Identifier }) => {
 				</span>
 			)}
 			{!url && platform.capabilities.canCopyToClipboard && (
-				<Tooltip label={copied ? "Copied" : `Copy ${name}`} openDelay={200}>
+				<Tooltip label={copied ? "Copied" : `Copy ${name}`} explains>
 					<button
 						type="button"
 						className={styles.copy}
