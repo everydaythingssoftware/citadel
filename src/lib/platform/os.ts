@@ -6,6 +6,10 @@ export type OperatingSystem =
 	| "android"
 	| "other";
 
+/** Phones and tablets: their menus are tapped, not reached by keyboard. */
+export const isTouchOperatingSystem = (os: OperatingSystem): boolean =>
+	os === "ios" || os === "android";
+
 export interface OperatingSystemHints {
 	/** `navigator.userAgentData.platform`, where the browser has it. */
 	platform?: string;

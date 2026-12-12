@@ -186,6 +186,16 @@ describe("bookShortcutHint", () => {
 		);
 	});
 
+	it("shows none on phones and tablets", () => {
+		for (const os of ["ios", "android"] as const) {
+			const env = { os, desktop: false };
+			expect(bookShortcutHint(BOOK_COMMAND.quickLook, env).isSome).toBe(false);
+			expect(bookShortcutHint(BOOK_COMMAND.showDetails, env).isSome).toBe(
+				false,
+			);
+		}
+	});
+
 	it("shows Ctrl chords on Windows", () => {
 		expect(bookShortcutHint(BOOK_COMMAND.open, windowsApp).value?.label).toBe(
 			"Ctrl+O",
