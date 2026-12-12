@@ -1,8 +1,6 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
 import {
 	type CSSProperties,
-	type HTMLAttributes,
-	memo,
 	type ReactNode,
 	type RefObject,
 	useCallback,
@@ -12,12 +10,9 @@ import {
 	useReducer,
 	useRef,
 } from "react";
-import type { CoverThumbnail, LibraryBook } from "@/bindings";
-import { F7Ellipsis } from "@/components/icons/F7Ellipsis";
-import { IconButton, LoadingOverlay } from "@/components/ui";
-import { formatAuthorList } from "@/lib/authors";
+import type { LibraryBook } from "@/bindings";
+import { LoadingOverlay } from "@/components/ui";
 import { bookCoverProps } from "@/lib/covers/book-cover";
-import { formatStoredDate } from "@/lib/dates";
 import {
 	anchoredScrollOffset,
 	BOOK_GRID,
@@ -25,13 +20,12 @@ import {
 	rowOfIndex,
 	rowSlice,
 	type ScrollAnchor,
+	shelfRowHeight,
+	TYPICAL_COVER_RATIO,
 	topRowAnchor,
 	visibleBookAnchor,
 } from "@/lib/grid-virtual";
-import {
-	bookMenuEventBelow,
-	bookOptionProps,
-} from "@/lib/hooks/use-book-grid-interaction";
+import { bookOptionProps } from "@/lib/hooks/use-book-grid-interaction";
 import { useBookGridLayout } from "@/lib/hooks/use-book-grid-layout";
 import {
 	type BookActions,
@@ -45,25 +39,14 @@ import {
 import { useCoverThumbsMap } from "@/stores/library/store";
 import type { LibraryBookView } from "@/stores/library-view/store";
 import { BookCover, COVER_SHELF_HEIGHT } from "../atoms/BookCover";
-import { TruncatedText } from "../atoms/TruncatedText";
 import classes from "./BookGrid.module.css";
-import { BookSeries } from "./BookSeries";
+import {
+	BookListRow,
+	BookListRowPlaceholder,
+	type ListSize,
+} from "./BookListRow";
 
 const { columnGap: COLUMN_GAP, rowGap: ROW_GAP, padding: PADDING } = BOOK_GRID;
-/** Shared cover height cap; rows self-measure after mount. */
-const ESTIMATED_ROW_HEIGHT = COVER_SHELF_HEIGHT;
-/**
- * Height/width fallback for covers whose thumbnail (and so real aspect
- * ratio) isn't known yet: classic 2:3 book proportions, matching the
- * unfetched-slot placeholder's `aspect-ratio: 2 / 3`.
- */
-const TYPICAL_COVER_RATIO = 1.5;
-interface ListSize {
-	coverHeight: number;
-	/** The cover's slot: as wide as a typical cover of its height. */
-	coverWidth: number;
-	rowHeight: number;
-}
 const listSize = ({
 	coverHeight,
 	padding,
@@ -127,7 +110,6 @@ interface RowModel {
 	followsWidth: boolean;
 	/** The block of rows, inside the padded wrapper. */
 	blockStyle: CSSProperties;
-	rowClassName?: string;
 	rowStyle: CSSProperties;
 	Cell: (props: CellProps) => ReactNode;
 }
@@ -400,7 +382,6 @@ export const BookGrid = ({
 							ref={rows.measured ? virtualizer.measureElement : undefined}
 							data-index={virtualRow.index}
 							role="presentation"
-							className={rows.rowClassName}
 							style={{
 								position: "absolute",
 								top: 0,
@@ -443,28 +424,19 @@ const gridRows = ({
 	columns,
 	gap: ROW_GAP,
 	sizeKey: `${columns}x${cellWidth}`,
-	// Exact row heights up front: a row is as tall as its tallest cover, and
-	// cover aspect ratios are known before mount (the thumbnail index loads
-	// at library open). A wrong estimate isn't cosmetic — when a row mounts
-	// above the viewport during upward scrolling, the measure-then-correct
-	// delta shifts the whole shelf for a frame.
-	estimateRowHeight: (rowIndex) => {
-		const { start, end } = rowSlice(rowIndex, columns, books.length);
-		let tallest = 0;
-		for (let index = start; index < end; index++) {
-			const book = books[index];
-			const thumb = book !== undefined ? coverThumbs.get(book.id) : undefined;
-			// Unknown ratio = a placeholder (unfetched slot or placeholder
-			// art), as wide as the cell at the typical 2:3.
-			const ratio =
-				thumb !== undefined ? thumb.height / thumb.width : TYPICAL_COVER_RATIO;
-			tallest = Math.max(
-				tallest,
-				Math.min(cellWidth * ratio, ESTIMATED_ROW_HEIGHT),
-			);
-		}
-		return tallest > 0 ? Math.round(tallest) : ESTIMATED_ROW_HEIGHT;
-	},
+	estimateRowHeight: (row) =>
+		shelfRowHeight({
+			row,
+			columns,
+			itemCount: books.length,
+			cellWidth,
+			maxHeight: COVER_SHELF_HEIGHT,
+			coverRatio: (index) => {
+				const book = books[index];
+				const thumb = book !== undefined ? coverThumbs.get(book.id) : undefined;
+				return thumb !== undefined ? thumb.height / thumb.width : undefined;
+			},
+		}),
 	measured: true,
 	followsWidth: true,
 	// The block of columns, centred: a sidebar toggle only slides it.
@@ -489,9 +461,9 @@ const listRows = (size: ListSize): RowModel => ({
 		width: "100%",
 		// A wide window doesn't strand a row's date and "…" far from its title.
 		maxWidth: LIST_MAX_WIDTH,
+		// The rows' cover slot (BookListRow.module.css).
 		"--list-cover-width": `${size.coverWidth}px`,
 	} as CSSProperties,
-	rowClassName: classes.listSlot,
 	rowStyle: { height: size.rowHeight },
 	Cell: ListCell,
 });
@@ -520,13 +492,7 @@ const GridCell = ({ book, index, cells }: CellProps) => {
 
 const ListCell = ({ book, index, cells }: CellProps) =>
 	book === undefined ? (
-		<div className={classes.listRow} aria-hidden="true">
-			<div className={classes.listBook}>
-				<div className={classes.listCover}>
-					<BookCover loading maxHeight={cells.list.coverHeight} />
-				</div>
-			</div>
-		</div>
+		<BookListRowPlaceholder size={cells.list} />
 	) : (
 		<BookListRow
 			book={book}
@@ -542,93 +508,3 @@ const ListCell = ({ book, index, cells }: CellProps) =>
 			onContextMenu={cells.onContextMenu}
 		/>
 	);
-
-interface BookListRowProps {
-	book: LibraryBook;
-	index: number;
-	setSize: number;
-	showAddedDate: boolean;
-	size: ListSize;
-	/** Phones: no series line, and the title may take two lines. */
-	compact: boolean;
-	thumb: CoverThumbnail | undefined;
-	selected: boolean;
-	interactions: HTMLAttributes<HTMLDivElement>;
-	menuOpen: boolean;
-	onContextMenu: BookActions["onContextMenu"];
-}
-
-/**
- * One book in the list: an option of the same listbox the covers are, so
- * both views read alike. The row's actions button is for the pointer; the
- * keyboard and screen readers reach the same menu with Shift+F10.
- */
-const BookListRow = memo(function BookListRow({
-	book,
-	index,
-	setSize,
-	showAddedDate,
-	size,
-	compact,
-	thumb,
-	selected,
-	interactions,
-	menuOpen,
-	onContextMenu,
-}: BookListRowProps) {
-	const authors = formatAuthorList(book.author_list);
-	const added = showAddedDate ? formatStoredDate(book.added_at) : null;
-	return (
-		<div
-			className={classes.listRow}
-			{...bookOptionProps(book, index, setSize, selected)}
-		>
-			<div className={classes.listBook} {...interactions}>
-				<div className={classes.listCover}>
-					<BookCover
-						{...bookCoverProps(book, thumb)}
-						// The small check marks a finished book here, not the dimmed cover.
-						finished={false}
-						seal={book.is_read}
-						alt=""
-						maxHeight={size.coverHeight}
-					/>
-				</div>
-				<div className={classes.listText}>
-					<TruncatedText
-						className={classes.listTitle}
-						// A phone has room for a long title on two lines, and no hover to show it whole.
-						lines={compact ? 2 : 1}
-					>
-						{book.title}
-					</TruncatedText>
-					{authors && (
-						<TruncatedText className={classes.listByline}>
-							{authors}
-						</TruncatedText>
-					)}
-					{!compact && (
-						<BookSeries book={book} className={classes.listSeries} inListbox />
-					)}
-				</div>
-				{added !== null && <div className={classes.listMeta}>{added}</div>}
-			</div>
-			<div className={classes.listActions} aria-hidden="true">
-				<IconButton
-					aria-label={`Actions for ${book.title}`}
-					data-menu-anchor=""
-					active={menuOpen}
-					tabIndex={-1}
-					onClick={(event) => {
-						const opened = bookMenuEventBelow(book.id, () =>
-							event.preventDefault(),
-						);
-						if (opened.isSome) onContextMenu(opened.value, index, book);
-					}}
-				>
-					<F7Ellipsis aria-hidden="true" />
-				</IconButton>
-			</div>
-		</div>
-	);
-});
