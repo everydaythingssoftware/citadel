@@ -1,5 +1,6 @@
-const numberFormat = new Intl.NumberFormat("en-US");
+const numberFormat = new Intl.NumberFormat();
 
+/** "1,204", grouped the reader's way. */
 export const formatCount = (count: number): string =>
 	numberFormat.format(count);
 

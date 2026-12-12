@@ -8,6 +8,7 @@ import {
 	type RowExtent,
 	rowOfIndex,
 	rowSlice,
+	shelfRowHeight,
 	topRowAnchor,
 	visibleBookAnchor,
 } from "./grid-virtual";
@@ -102,6 +103,69 @@ describe("rowSlice", () => {
 			expect(index).toBeGreaterThanOrEqual(start);
 			expect(index).toBeLessThan(end);
 		}
+	});
+});
+
+describe("shelfRowHeight", () => {
+	const shelf = {
+		columns: 4,
+		itemCount: 10,
+		cellWidth: 150,
+		maxHeight: 300,
+	};
+	const ratios =
+		(byIndex: (number | undefined)[]) =>
+		(index: number): number | undefined =>
+			byIndex[index];
+
+	it("is as tall as the row's tallest cover", () => {
+		expect(
+			shelfRowHeight({
+				...shelf,
+				row: 0,
+				coverRatio: ratios([1, 1.6, 1.2, 0.8]),
+			}),
+		).toBe(240);
+	});
+
+	it("caps a tall cover at the shelf height", () => {
+		expect(
+			shelfRowHeight({ ...shelf, row: 0, coverRatio: ratios([1, 3, 1, 1]) }),
+		).toBe(300);
+	});
+
+	it("draws an unknown or unfetched cover at the typical 2:3", () => {
+		expect(
+			shelfRowHeight({ ...shelf, row: 1, coverRatio: () => undefined }),
+		).toBe(225);
+		expect(
+			shelfRowHeight({
+				...shelf,
+				row: 0,
+				coverRatio: ratios([1, undefined, 1, 1]),
+			}),
+		).toBe(225);
+	});
+
+	it("counts only the short last row's own books", () => {
+		// Row 2 holds books 8 and 9; book 7's tall cover is in row 1.
+		const coverRatio = ratios([1, 1, 1, 1, 1, 1, 1, 1.9, 1.2, 1]);
+		expect(shelfRowHeight({ ...shelf, row: 2, coverRatio })).toBe(180);
+	});
+
+	it("rounds to whole pixels", () => {
+		expect(
+			shelfRowHeight({
+				...shelf,
+				cellWidth: 113.3,
+				row: 0,
+				coverRatio: ratios([1.41, 1, 1, 1]),
+			}),
+		).toBe(160);
+	});
+
+	it("is the shelf height for a row with no books", () => {
+		expect(shelfRowHeight({ ...shelf, row: 3, coverRatio: () => 1 })).toBe(300);
 	});
 });
 

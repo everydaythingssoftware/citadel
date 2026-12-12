@@ -1,19 +1,13 @@
 import { useState } from "react";
 import classes from "@/components/organisms/SettingsPanes.module.css";
 import { Button, TextInput } from "@/components/ui";
+import { formatShortDate } from "@/lib/dates";
 import {
 	CREDENTIAL_BUSY,
 	type ProviderCredentialController,
 } from "@/lib/hooks/use-provider-credentials";
 import { getDescriptor } from "@/lib/metadata-providers/registry";
 import type { ProviderId } from "@/lib/metadata-providers/types";
-
-const formatDate = (date: Date): string =>
-	date.toLocaleDateString(undefined, {
-		year: "numeric",
-		month: "short",
-		day: "numeric",
-	});
 
 /** A keyed provider's status line when the server keeps the user's key. */
 export const serverKeyStatus = ({
@@ -50,9 +44,9 @@ export const ServerProviderKey = ({
 		<>
 			{saved && !saved.needsReentry && (
 				<p className={classes.rowDescription}>
-					Added {formatDate(saved.createdAt)}
+					Added {formatShortDate(saved.createdAt)}
 					{saved.verifiedAt &&
-						` · last checked ${formatDate(saved.verifiedAt)}`}
+						` · last checked ${formatShortDate(saved.verifiedAt)}`}
 				</p>
 			)}
 			{saved?.needsReentry && (

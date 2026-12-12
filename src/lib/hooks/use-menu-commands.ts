@@ -146,7 +146,7 @@ export const useMenuCommands = (): { addLibrary: AddLibraryFlow } => {
 				return;
 			case "view-as-grid":
 				toBooks();
-				useLibraryView.getState().setView("covers");
+				useLibraryView.getState().setView("grid");
 				return;
 			case "view-as-list":
 				toBooks();

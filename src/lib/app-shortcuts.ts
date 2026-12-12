@@ -3,7 +3,10 @@ import type { TBookCommand } from "@/lib/book-menu";
 import { BOOK_COMMAND } from "@/lib/book-menu";
 import { usesCommandKey } from "@/lib/keymap";
 import { none, type Option, some } from "@/lib/option";
-import type { OperatingSystem } from "@/lib/platform/os";
+import {
+	isTouchOperatingSystem,
+	type OperatingSystem,
+} from "@/lib/platform/os";
 import type { MenuCommand, PlatformAdapter } from "@/lib/platform/types";
 
 /** Where a shortcut is pressed: which OS, and the app or a browser tab. */
@@ -290,12 +293,14 @@ export interface ShortcutHint {
 
 /**
  * The key equivalent a book menu item shows, only where pressing it works
- * on this platform. Quick Look is Space wherever it exists.
+ * on this platform. Quick Look is Space wherever it exists. Phones and
+ * tablets show none: their menus are tapped.
  */
 export const bookShortcutHint = (
 	command: TBookCommand,
 	env: ShortcutEnvironment,
 ): Option<ShortcutHint> => {
+	if (isTouchOperatingSystem(env.os)) return none();
 	if (command === BOOK_COMMAND.quickLook)
 		return some({ label: "Space", aria: "Space" });
 	const chord = shortcutChord(command, env);

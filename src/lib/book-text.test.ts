@@ -1,11 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { LibraryBook } from "@/bindings";
-import {
-	bookOptionLabel,
-	bookSeriesText,
-	formatAddedDate,
-	seriesLead,
-} from "./book-text";
+import { bookOptionLabel, bookSeriesText, seriesLead } from "./book-text";
 
 const book = (overrides: Partial<LibraryBook> = {}): LibraryBook => ({
 	id: "1",
@@ -71,15 +66,5 @@ describe("seriesLead", () => {
 describe("bookSeriesText", () => {
 	it("is null outside a series", () => {
 		expect(bookSeriesText(book())).toBeNull();
-	});
-});
-
-describe("formatAddedDate", () => {
-	it("is null for an unreadable date", () => {
-		expect(formatAddedDate("not a date")).toBeNull();
-	});
-
-	it("names the year", () => {
-		expect(formatAddedDate("2025-03-12T10:00:00Z")).toContain("2025");
 	});
 });

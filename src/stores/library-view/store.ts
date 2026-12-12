@@ -16,7 +16,7 @@ export const LibraryBookSortOrder = {
 } as const satisfies Record<LibraryBookSortOrderKey, string>;
 
 export type { LibraryBookSortOrderKey };
-export type LibraryBookView = "covers" | "list";
+export type LibraryBookView = "grid" | "list";
 
 export interface LibraryViewState {
 	query: string;
@@ -43,7 +43,7 @@ const loadInitial = (): Pick<
 		query: "",
 		sortOrder: "authorAz" as LibraryBookSortOrderKey,
 		hideRead: false,
-		view: "covers" as LibraryBookView,
+		view: "grid" as LibraryBookView,
 		activeShelfId: null as string | null,
 	};
 

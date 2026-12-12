@@ -207,16 +207,6 @@ export const SettingsPanes = () => {
 	);
 };
 
-/** The sections the browser's in-app Settings page offers. */
-export const browserSettingsSections = (
-	administrator: boolean,
-): readonly TSettingsSection[] => [
-	SettingsSection.general,
-	...(administrator ? [SettingsSection.server] : []),
-	...(providerKeysOnServer ? [SettingsSection.metadata] : []),
-	SettingsSection.shortcuts,
-];
-
 interface SettingsSectionContentProps {
 	section: TSettingsSection;
 }

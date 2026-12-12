@@ -18,6 +18,7 @@ import type {
 } from "@/lib/platform/types";
 import { useBookSelectionStore } from "@/stores/book-selection/store";
 import { LibraryState, useLibraryStore } from "@/stores/library/store";
+import { useLibraryView } from "@/stores/library-view/store";
 import { Books } from "./Books";
 import {
 	desktopStoryPlatform,
@@ -64,6 +65,14 @@ const Frame = ({ platform, count, readOnly = false }: FrameProps) => {
 		useBookSelectionStore.setState({
 			selection: emptySelection,
 			detailsOpen: false,
+		});
+		// The default grid, whatever another story or the saved prefs left.
+		useLibraryView.setState({
+			view: "grid",
+			sortOrder: "authorAz",
+			query: "",
+			hideRead: false,
+			activeShelfId: null,
 		});
 		useLibraryStore.setState({
 			library,

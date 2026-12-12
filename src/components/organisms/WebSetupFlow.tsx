@@ -2,6 +2,7 @@ import clsx from "clsx";
 import type { FormEvent, ReactNode } from "react";
 import { useCallback, useEffect, useState } from "react";
 import { Button, Checkbox, Spinner, TextInput } from "@/components/ui";
+import { pluralize } from "@/lib/book-count";
 import type { CopyText } from "@/lib/hooks/use-copy-text";
 import { useCopyText } from "@/lib/hooks/use-copy-text";
 import { usePrefersReducedMotion } from "@/lib/hooks/use-reduced-motion";
@@ -35,10 +36,8 @@ import {
 	ChooserView,
 	ErrLine,
 	FolderGlyph,
-	fmt,
 	GlobeGlyph,
 	MorphCard,
-	plural,
 	RevealView,
 } from "./SetupCard";
 import styles from "./WebSetupFlow.module.css";
@@ -427,11 +426,9 @@ const PathView = ({
 					<FolderGlyph />
 					<span>
 						<strong>
-							{fmt(inspectionLibrary?.bookCount ?? 0)}{" "}
-							{plural(inspectionLibrary?.bookCount ?? 0, "book")}
+							{pluralize(inspectionLibrary?.bookCount ?? 0, "book")}
 						</strong>{" "}
-						by {fmt(inspectionLibrary?.authorCount ?? 0)}{" "}
-						{plural(inspectionLibrary?.authorCount ?? 0, "author")}
+						by {pluralize(inspectionLibrary?.authorCount ?? 0, "author")}
 						{inspectionLibrary?.upgradeAvailable
 							? ", in an older Calibre format"
 							: ""}
@@ -486,7 +483,7 @@ const FoundChoices = ({ found, onUse, onCreateIn }: FoundChoicesProps) => (
 		{found.libraries.map((library, index) => {
 			const books = library.library?.bookCount ?? 0;
 			const details = [
-				`${fmt(books)} ${plural(books, "book")}`,
+				pluralize(books, "book"),
 				library.path,
 				library.library?.writable === false ? "read-only" : null,
 			].filter(Boolean);

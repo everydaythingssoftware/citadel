@@ -25,9 +25,10 @@ import {
 	identifierUrl,
 	sortIdentifiers,
 } from "@/lib/book-identifiers";
-import { bookSeriesText, formatAddedDate } from "@/lib/book-text";
+import { bookSeriesText } from "@/lib/book-text";
 import { coverWash } from "@/lib/cover-palette";
 import { bookCoverProps } from "@/lib/covers/book-cover";
+import { formatStoredDate } from "@/lib/dates";
 import { useBookDrawerResize } from "@/lib/hooks/use-book-drawer-resize";
 import { type BookFiles, useBookFiles } from "@/lib/hooks/use-book-files";
 import { useDetailsPanelFocus } from "@/lib/hooks/use-details-panel-focus";
@@ -374,7 +375,7 @@ const Files = ({ files }: { files: BookFiles }) => {
 };
 
 const Details = ({ book }: { book: LibraryBook }) => {
-	const added = formatAddedDate(book.added_at);
+	const added = formatStoredDate(book.added_at);
 	const languages = book.language_list.map(languageNameForCode).join(", ");
 	const series = bookSeriesText(book);
 	if (

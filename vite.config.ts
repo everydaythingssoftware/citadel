@@ -19,6 +19,8 @@ export default defineConfig({
         proxy: process.env.CITADEL_API_URL ? {"/api": {target: process.env.CITADEL_API_URL, changeOrigin: false}} : undefined,
 		// 2. tauri expects a fixed port, fail if that port is not available
 		strictPort: true,
+		// A phone on the LAN opens `http://<computer>.local:1420` (`dev:web -- --host`).
+		allowedHosts: [".local"],
 		watch: {
 			// 3. tell vite to ignore watching `src-tauri`
 			ignored: ["**/src-tauri/**"],

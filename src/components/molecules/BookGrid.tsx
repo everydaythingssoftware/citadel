@@ -1,21 +1,17 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
-import clsx from "clsx";
 import {
 	type CSSProperties,
-	type HTMLAttributes,
-	memo,
+	type ReactNode,
 	type RefObject,
 	useCallback,
 	useEffect,
 	useLayoutEffect,
+	useMemo,
 	useReducer,
 	useRef,
 } from "react";
-import type { CoverThumbnail, LibraryBook } from "@/bindings";
-import { F7Ellipsis } from "@/components/icons/F7Ellipsis";
-import { IconButton, LoadingOverlay } from "@/components/ui";
-import { formatAuthorList } from "@/lib/authors";
-import { formatAddedDate } from "@/lib/book-text";
+import type { LibraryBook } from "@/bindings";
+import { LoadingOverlay } from "@/components/ui";
 import { bookCoverProps } from "@/lib/covers/book-cover";
 import {
 	anchoredScrollOffset,
@@ -24,6 +20,8 @@ import {
 	rowOfIndex,
 	rowSlice,
 	type ScrollAnchor,
+	shelfRowHeight,
+	TYPICAL_COVER_RATIO,
 	topRowAnchor,
 	visibleBookAnchor,
 } from "@/lib/grid-virtual";
@@ -38,29 +36,17 @@ import {
 	PHONE_EITHER_WAY_QUERY,
 	useMediaQuery,
 } from "@/lib/hooks/use-breakpoint";
-import { menuEventBelow } from "@/lib/hooks/use-context-menu";
-import { titleWhenTruncated } from "@/lib/truncation";
 import { useCoverThumbsMap } from "@/stores/library/store";
 import type { LibraryBookView } from "@/stores/library-view/store";
 import { BookCover, COVER_SHELF_HEIGHT } from "../atoms/BookCover";
 import classes from "./BookGrid.module.css";
-import { BookSeries } from "./BookSeries";
+import {
+	BookListRow,
+	BookListRowPlaceholder,
+	type ListSize,
+} from "./BookListRow";
 
 const { columnGap: COLUMN_GAP, rowGap: ROW_GAP, padding: PADDING } = BOOK_GRID;
-/** Shared cover height cap; rows self-measure after mount. */
-const ESTIMATED_ROW_HEIGHT = COVER_SHELF_HEIGHT;
-/**
- * Height/width fallback for covers whose thumbnail (and so real aspect
- * ratio) isn't known yet: classic 2:3 book proportions, matching the
- * unfetched-slot placeholder's `aspect-ratio: 2 / 3`.
- */
-const TYPICAL_COVER_RATIO = 1.5;
-interface ListSize {
-	coverHeight: number;
-	/** The cover's slot: as wide as a typical cover of its height. */
-	coverWidth: number;
-	rowHeight: number;
-}
 const listSize = ({
 	coverHeight,
 	padding,
@@ -84,6 +70,49 @@ const LIST_MAX_WIDTH = 960;
 // update paths instead (every mounted card re-renders on a result-set swap),
 // so don't raise it past where fling tests stop improving.
 const OVERSCAN_ROWS = 10;
+
+type CoverThumbs = ReturnType<typeof useCoverThumbsMap>;
+
+/** What every cell is drawn from, whichever the layout. */
+interface CellContext {
+	setSize: number;
+	coverThumbs: CoverThumbs;
+	isSelected: BookGridProps["isSelected"];
+	interactionProps: ReturnType<typeof useBookInteractions>;
+	menuBookId: LibraryBook["id"] | undefined;
+	onContextMenu: BookActions["onContextMenu"];
+	showAddedDate: boolean;
+	list: ListSize;
+	compactList: boolean;
+}
+
+interface CellProps {
+	/** Undefined while its page is unfetched: a placeholder. */
+	book: LibraryBook | undefined;
+	index: number;
+	cells: CellContext;
+}
+
+/**
+ * How the windowed rows are laid out: a shelf of covers per row, or one
+ * book per row. Everything else about the virtualized list is shared.
+ */
+interface RowModel {
+	columns: number;
+	/** Between rows. */
+	gap: number;
+	/** Changes whenever row heights do: rows keyed by it start over. */
+	sizeKey: string;
+	estimateRowHeight: (rowIndex: number) => number;
+	/** Rows measure themselves after mount, rather than being a set height. */
+	measured: boolean;
+	/** A change of columns keeps the top book in place. */
+	followsWidth: boolean;
+	/** The block of rows, inside the padded wrapper. */
+	blockStyle: CSSProperties;
+	rowStyle: CSSProperties;
+	Cell: (props: CellProps) => ReactNode;
+}
 
 /** What the keyboard needs of the windowed grid (use-library-keymap). */
 export interface BookGridHandle {
@@ -138,7 +167,7 @@ interface BookGridProps {
 
 export const BookGrid = ({
 	loading,
-	view = "covers",
+	view = "grid",
 	showAddedDate = false,
 	menuBookId,
 	cursor = -1,
@@ -170,59 +199,42 @@ export const BookGrid = ({
 	const layout = useBookGridLayout({
 		wrapperRef,
 		onWillRelayout: () => {
-			if (!listView) noteAnchorRef.current?.();
+			if (rows.followsWidth) noteAnchorRef.current?.();
 		},
 	});
-	const columns = listView ? 1 : layout.columns;
-	const cellWidth = listView ? 0 : layout.cellWidth;
 
-	// Exact row heights up front: a row is as tall as its tallest cover, and
-	// cover aspect ratios are known before mount (the thumbnail index loads
-	// at library open). A wrong estimate isn't cosmetic — when a row mounts
-	// above the viewport during upward scrolling, the measure-then-correct
-	// delta shifts the whole shelf for a frame.
 	const coverThumbs = useCoverThumbsMap();
 	const compactList = useMediaQuery(PHONE_EITHER_WAY_QUERY);
 	const list = compactList ? COMPACT_LIST_SIZE : LIST_SIZE;
-	const estimateRowHeight = useCallback(
-		(rowIndex: number) => {
-			if (listView) return list.rowHeight;
-			const { start, end } = rowSlice(rowIndex, columns, books.length);
-			let tallest = 0;
-			for (let index = start; index < end; index++) {
-				const book = books[index];
-				const thumb = book !== undefined ? coverThumbs.get(book.id) : undefined;
-				// Unknown ratio = a placeholder (unfetched slot or placeholder
-				// art), as wide as the cell at the typical 2:3.
-				const ratio =
-					thumb !== undefined
-						? thumb.height / thumb.width
-						: TYPICAL_COVER_RATIO;
-				tallest = Math.max(
-					tallest,
-					Math.min(cellWidth * ratio, ESTIMATED_ROW_HEIGHT),
-				);
-			}
-			return tallest > 0 ? Math.round(tallest) : ESTIMATED_ROW_HEIGHT;
-		},
-		[listView, list, cellWidth, columns, books, coverThumbs],
+	const rows = useMemo(
+		() =>
+			listView
+				? listRows(list)
+				: gridRows({
+						columns: layout.columns,
+						cellWidth: layout.cellWidth,
+						blockWidth: layout.blockWidth,
+						books,
+						coverThumbs,
+					}),
+		[listView, list, layout, books, coverThumbs],
 	);
+	const { columns } = rows;
 
 	// Rows are keyed by layout as well as index: a new column count regroups
 	// every row, so sizes measured for the old rows must not carry over, and
 	// the exact estimates take their place without a measure-then-correct.
 	const getRowKey = useCallback(
-		(rowIndex: number) =>
-			`${columns}x${listView ? list.rowHeight : cellWidth}:${rowIndex}`,
-		[columns, cellWidth, listView, list],
+		(rowIndex: number) => `${rows.sizeKey}:${rowIndex}`,
+		[rows.sizeKey],
 	);
 
 	const virtualizer = useVirtualizer({
 		count: computeRowCount(books.length, columns),
 		getScrollElement: () => scrollElementRef.current,
-		estimateSize: estimateRowHeight,
+		estimateSize: rows.estimateRowHeight,
 		getItemKey: getRowKey,
-		gap: listView ? 0 : ROW_GAP,
+		gap: rows.gap,
 		overscan: OVERSCAN_ROWS,
 		// Rows start below the wrapper's top padding inside the scroll region.
 		scrollMargin: PADDING.top,
@@ -284,7 +296,7 @@ export const BookGrid = ({
 		});
 		virtualizer.scrollOffset = element.scrollTop;
 		renderAgain();
-	}, [columns, cellWidth, listView]);
+	}, [rows.sizeKey]);
 
 	// Once a row scrolls in, the selected card mounts and renders its
 	// selection ring from props.
@@ -300,14 +312,14 @@ export const BookGrid = ({
 				const element = scrollElementRef.current;
 				const row = virtualizer.measurementsCache[0];
 				if (!element || row === undefined) return 1;
-				const pitch = row.end - row.start + (listView ? 0 : ROW_GAP);
+				const pitch = row.end - row.start + rows.gap;
 				return Math.max(1, Math.floor(element.clientHeight / pitch));
 			},
 		};
 		return () => {
 			handleRef.current = null;
 		};
-	}, [handleRef, virtualizer, columns, listView, scrollElementRef]);
+	}, [handleRef, virtualizer, columns, rows.gap, scrollElementRef]);
 
 	// Report the rendered row window (includes overscan) as a flat-index
 	// range so unfetched pages covering it can load.
@@ -322,6 +334,18 @@ export const BookGrid = ({
 		if (end < start) return;
 		onVisibleRangeChange(start, end);
 	}, [onVisibleRangeChange, firstRow, lastRow, columns, books.length]);
+
+	const cells: CellContext = {
+		setSize: books.length,
+		coverThumbs,
+		isSelected,
+		interactionProps,
+		menuBookId,
+		onContextMenu: bookActions.onContextMenu,
+		showAddedDate,
+		list,
+		compactList,
+	};
 
 	return (
 		<div
@@ -340,13 +364,9 @@ export const BookGrid = ({
 					{
 						position: "relative",
 						height: virtualizer.getTotalSize(),
-						// The block of columns, centred: a sidebar toggle only slides it.
-						width: listView ? "100%" : layout.blockWidth,
-						// A wide window doesn't strand a row's date and "…" far from its title.
-						maxWidth: listView ? LIST_MAX_WIDTH : undefined,
 						marginInline: "auto",
-						"--list-cover-width": `${list.coverWidth}px`,
 						"--long-press-ms": `${LONG_PRESS_MS}ms`,
+						...rows.blockStyle,
 					} as CSSProperties
 				}
 			>
@@ -356,50 +376,11 @@ export const BookGrid = ({
 						columns,
 						books.length,
 					);
-					if (listView) {
-						const book = books[start];
-						return (
-							<div
-								key={virtualRow.key}
-								className={classes.listSlot}
-								style={{
-									height: list.rowHeight,
-									transform: `translateY(${virtualRow.start - PADDING.top}px)`,
-								}}
-								role="presentation"
-							>
-								{book === undefined ? (
-									<div className={classes.listRow} aria-hidden="true">
-										<div className={classes.listBook}>
-											<div className={classes.listCover}>
-												<BookCover loading maxHeight={list.coverHeight} />
-											</div>
-										</div>
-									</div>
-								) : (
-									<BookListRow
-										book={book}
-										index={start}
-										setSize={books.length}
-										showAddedDate={showAddedDate}
-										size={list}
-										compact={compactList}
-										thumb={coverThumbs.get(book.id)}
-										selected={isSelected(book.id, start)}
-										interactions={interactionProps(book, start)}
-										menuOpen={menuBookId === book.id}
-										onContextMenu={bookActions.onContextMenu}
-									/>
-								)}
-							</div>
-						);
-					}
 					return (
 						<div
 							key={virtualRow.key}
-							ref={virtualizer.measureElement}
+							ref={rows.measured ? virtualizer.measureElement : undefined}
 							data-index={virtualRow.index}
-							data-books-grid
 							role="presentation"
 							style={{
 								position: "absolute",
@@ -407,38 +388,17 @@ export const BookGrid = ({
 								left: 0,
 								width: "100%",
 								transform: `translateY(${virtualRow.start - PADDING.top}px)`,
-								display: "grid",
-								gridTemplateColumns: `repeat(${columns}, ${cellWidth}px)`,
-								columnGap: COLUMN_GAP,
+								...rows.rowStyle,
 							}}
 						>
-							{books.slice(start, end).map((book, offset) => {
-								const index = start + offset;
-								if (book === undefined)
-									return (
-										<div
-											className={classes.cell}
-											aria-hidden="true"
-											key={`placeholder-${index}`}
-										>
-											<BookCover loading />
-										</div>
-									);
-								const selected = isSelected(book.id, index);
-								return (
-									<div
-										key={book.id}
-										className={classes.cell}
-										{...bookOptionProps(book, index, books.length, selected)}
-									>
-										<BookCover
-											{...bookCoverProps(book, coverThumbs.get(book.id))}
-											{...interactionProps(book, index)}
-											selected={selected}
-										/>
-									</div>
-								);
-							})}
+							{books.slice(start, end).map((book, offset) => (
+								<rows.Cell
+									key={book?.id ?? `placeholder-${start + offset}`}
+									book={book}
+									index={start + offset}
+									cells={cells}
+								/>
+							))}
 						</div>
 					);
 				})}
@@ -447,97 +407,104 @@ export const BookGrid = ({
 	);
 };
 
-interface BookListRowProps {
-	book: LibraryBook;
-	index: number;
-	setSize: number;
-	showAddedDate: boolean;
-	size: ListSize;
-	/** Phones: no series line, and the title may take two lines. */
-	compact: boolean;
-	thumb: CoverThumbnail | undefined;
-	selected: boolean;
-	interactions: HTMLAttributes<HTMLDivElement>;
-	menuOpen: boolean;
-	onContextMenu: BookActions["onContextMenu"];
-}
+/** Shelves of covers, centred, each as tall as its tallest cover. */
+const gridRows = ({
+	columns,
+	cellWidth,
+	blockWidth,
+	books,
+	coverThumbs,
+}: {
+	columns: number;
+	cellWidth: number;
+	blockWidth: number;
+	books: readonly (LibraryBook | undefined)[];
+	coverThumbs: CoverThumbs;
+}): RowModel => ({
+	columns,
+	gap: ROW_GAP,
+	sizeKey: `${columns}x${cellWidth}`,
+	estimateRowHeight: (row) =>
+		shelfRowHeight({
+			row,
+			columns,
+			itemCount: books.length,
+			cellWidth,
+			maxHeight: COVER_SHELF_HEIGHT,
+			coverRatio: (index) => {
+				const book = books[index];
+				const thumb = book !== undefined ? coverThumbs.get(book.id) : undefined;
+				return thumb !== undefined ? thumb.height / thumb.width : undefined;
+			},
+		}),
+	measured: true,
+	followsWidth: true,
+	// The block of columns, centred: a sidebar toggle only slides it.
+	blockStyle: { width: blockWidth },
+	rowStyle: {
+		display: "grid",
+		gridTemplateColumns: `repeat(${columns}, ${cellWidth}px)`,
+		columnGap: COLUMN_GAP,
+	},
+	Cell: GridCell,
+});
 
-/**
- * One book in the list: an option of the same listbox the covers are, so
- * both views read alike. The row's actions button is for the pointer; the
- * keyboard and screen readers reach the same menu with Shift+F10.
- */
-const BookListRow = memo(function BookListRow({
-	book,
-	index,
-	setSize,
-	showAddedDate,
-	size,
-	compact,
-	thumb,
-	selected,
-	interactions,
-	menuOpen,
-	onContextMenu,
-}: BookListRowProps) {
-	const authors = formatAuthorList(book.author_list);
-	const added = showAddedDate ? formatAddedDate(book.added_at) : null;
+/** One book per row, every row the same height. */
+const listRows = (size: ListSize): RowModel => ({
+	columns: 1,
+	gap: 0,
+	sizeKey: `list:${size.rowHeight}`,
+	estimateRowHeight: () => size.rowHeight,
+	measured: false,
+	followsWidth: false,
+	blockStyle: {
+		width: "100%",
+		// A wide window doesn't strand a row's date and "…" far from its title.
+		maxWidth: LIST_MAX_WIDTH,
+		// The rows' cover slot (BookListRow.module.css).
+		"--list-cover-width": `${size.coverWidth}px`,
+	} as CSSProperties,
+	rowStyle: { height: size.rowHeight },
+	Cell: ListCell,
+});
+
+const GridCell = ({ book, index, cells }: CellProps) => {
+	if (book === undefined)
+		return (
+			<div className={classes.cell} aria-hidden="true">
+				<BookCover loading />
+			</div>
+		);
+	const selected = cells.isSelected(book.id, index);
 	return (
 		<div
-			className={classes.listRow}
-			{...bookOptionProps(book, index, setSize, selected)}
+			className={classes.cell}
+			{...bookOptionProps(book, index, cells.setSize, selected)}
 		>
-			<div className={classes.listBook} {...interactions}>
-				<div className={classes.listCover}>
-					<BookCover
-						{...bookCoverProps(book, thumb)}
-						// The small check marks a finished book here, not the dimmed cover.
-						finished={false}
-						seal={book.is_read}
-						alt=""
-						maxHeight={size.coverHeight}
-					/>
-				</div>
-				<div className={classes.listText}>
-					<div
-						className={clsx(classes.listTitle, compact && classes.twoLines)}
-						onPointerEnter={titleWhenTruncated}
-					>
-						{book.title}
-					</div>
-					{authors && (
-						<div
-							className={classes.listByline}
-							onPointerEnter={titleWhenTruncated}
-						>
-							{authors}
-						</div>
-					)}
-					{!compact && (
-						<BookSeries book={book} className={classes.listSeries} inListbox />
-					)}
-				</div>
-				{added !== null && <div className={classes.listMeta}>{added}</div>}
-			</div>
-			<div className={classes.listActions} aria-hidden="true">
-				<IconButton
-					aria-label={`Actions for ${book.title}`}
-					data-menu-anchor=""
-					active={menuOpen}
-					tabIndex={-1}
-					onClick={(event) => {
-						onContextMenu(
-							menuEventBelow(event.currentTarget.getBoundingClientRect(), () =>
-								event.preventDefault(),
-							),
-							index,
-							book,
-						);
-					}}
-				>
-					<F7Ellipsis aria-hidden="true" />
-				</IconButton>
-			</div>
+			<BookCover
+				{...bookCoverProps(book, cells.coverThumbs.get(book.id))}
+				{...cells.interactionProps(book, index)}
+				selected={selected}
+			/>
 		</div>
 	);
-});
+};
+
+const ListCell = ({ book, index, cells }: CellProps) =>
+	book === undefined ? (
+		<BookListRowPlaceholder size={cells.list} />
+	) : (
+		<BookListRow
+			book={book}
+			index={index}
+			setSize={cells.setSize}
+			showAddedDate={cells.showAddedDate}
+			size={cells.list}
+			compact={cells.compactList}
+			thumb={cells.coverThumbs.get(book.id)}
+			selected={cells.isSelected(book.id, index)}
+			interactions={cells.interactionProps(book, index)}
+			menuOpen={cells.menuBookId === book.id}
+			onContextMenu={cells.onContextMenu}
+		/>
+	);

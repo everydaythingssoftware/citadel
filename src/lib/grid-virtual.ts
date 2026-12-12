@@ -1,6 +1,7 @@
 /**
  * Pure math for the virtualized cover grid (BookGrid.tsx): its layout from
- * a width, index <-> row/column translation, and the scroll anchor that keeps
+ * a width, index <-> row/column translation, each shelf row's height from
+ * its covers, and the scroll anchor that keeps
  * the top row's books in view when the column count changes. The
  * virtualizer windows whole shelf rows; these helpers translate between flat
  * book indices and rows so the grid keeps consuming a plain indexed array.
@@ -55,6 +56,49 @@ export const rowSlice = (
 	const start = Math.min(row * safeColumns, itemCount);
 	const end = Math.min(start + safeColumns, itemCount);
 	return { start, end };
+};
+
+/**
+ * Height/width for covers whose thumbnail (and so real aspect ratio) isn't
+ * known yet: classic 2:3 book proportions, matching the unfetched-slot
+ * placeholder's `aspect-ratio: 2 / 3`.
+ */
+export const TYPICAL_COVER_RATIO = 1.5;
+
+/**
+ * A shelf row's exact height up front: as tall as its tallest cover, each
+ * as wide as the cell and no taller than `maxHeight`. Cover aspect ratios
+ * are known before mount (the thumbnail index loads at library open). A
+ * wrong estimate isn't cosmetic — when a row mounts above the viewport
+ * during upward scrolling, the measure-then-correct delta shifts the whole
+ * shelf for a frame. An empty row is `maxHeight`.
+ */
+export const shelfRowHeight = ({
+	row,
+	columns,
+	itemCount,
+	cellWidth,
+	maxHeight,
+	coverRatio,
+}: {
+	row: number;
+	columns: number;
+	itemCount: number;
+	cellWidth: number;
+	maxHeight: number;
+	/**
+	 * Height/width of the cover at this flat index; undefined for a
+	 * placeholder (unfetched slot or placeholder art), drawn at the typical 2:3.
+	 */
+	coverRatio: (index: number) => number | undefined;
+}): number => {
+	const { start, end } = rowSlice(row, columns, itemCount);
+	let tallest = 0;
+	for (let index = start; index < end; index++) {
+		const ratio = coverRatio(index) ?? TYPICAL_COVER_RATIO;
+		tallest = Math.max(tallest, Math.min(cellWidth * ratio, maxHeight));
+	}
+	return tallest > 0 ? Math.round(tallest) : maxHeight;
 };
 
 /**

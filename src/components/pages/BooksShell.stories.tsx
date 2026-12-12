@@ -13,12 +13,18 @@ import type { PlatformAdapter } from "@/lib/platform/types";
 import { Route as RootRoute } from "@/routes/__root";
 import { useBookSelectionStore } from "@/stores/book-selection/store";
 import { LibraryState, useLibraryStore } from "@/stores/library/store";
+import {
+	type LibraryBookSortOrderKey,
+	type LibraryBookView,
+	useLibraryView,
+} from "@/stores/library-view/store";
 import { useSettings } from "@/stores/settings/store";
 import { Books } from "./Books";
 import {
 	desktopStoryPlatform as desktopPlatform,
 	fakeStoryLibrary,
 	makeStoryBooks,
+	makeVariedStoryBooks,
 	webStoryPlatform as webPlatform,
 } from "./books-story-fixtures";
 
@@ -30,6 +36,11 @@ interface FrameProps {
 	inactive?: boolean;
 	/** How many books the library holds. */
 	bookCount?: number;
+	/** Covers or one book per row. */
+	view?: LibraryBookView;
+	sortOrder?: LibraryBookSortOrderKey;
+	/** Mixes in a very long title, several authors and spread-out added dates. */
+	varied?: boolean;
 }
 
 /** The Books page inside the real window shell: toolbar, sidebar, status bar. */
@@ -38,6 +49,9 @@ const Frame = ({
 	detailsIndex,
 	inactive = false,
 	bookCount = 60,
+	view = "grid",
+	sortOrder = "authorAz",
+	varied = false,
 }: FrameProps) => {
 	const [ready, setReady] = useState(false);
 	useEffect(() => {
@@ -50,7 +64,19 @@ const Frame = ({
 			if (inactive) html.dataset.windowInactive = "";
 			else delete html.dataset.windowInactive;
 		});
-		const books = makeStoryBooks(bookCount, desktop);
+		const books = (varied ? makeVariedStoryBooks : makeStoryBooks)(
+			bookCount,
+			desktop,
+		);
+		// Every story sets the whole view, so none inherits another's (or the
+		// browser's saved one). setState skips persist(): localStorage is left alone.
+		useLibraryView.setState({
+			view,
+			sortOrder,
+			query: "",
+			hideRead: false,
+			activeShelfId: null,
+		});
 		useSettings.setState({
 			libraryPaths: [
 				{
@@ -88,7 +114,7 @@ const Frame = ({
 			clearTimeout(attributes);
 			clearTimeout(timer);
 		};
-	}, [platform, detailsIndex, inactive, bookCount]);
+	}, [platform, detailsIndex, inactive, bookCount, view, sortOrder, varied]);
 	const router = useMemo(() => {
 		const root = createRootRoute({ component: RootRoute.options.component });
 		const index = createRoute({
@@ -153,4 +179,33 @@ export const WebDetails: Story = {
 export const PhoneDetails: Story = {
 	args: { platform: webPlatform("ios"), detailsIndex: 1 },
 	globals: { viewport: { value: "mobile1" } },
+};
+
+/** One book per row; the second has a very long title, the third several authors. */
+export const MacList: Story = {
+	args: { platform: desktopPlatform("macos"), view: "list", varied: true },
+};
+
+/** Sorted by date added, so each row shows when its book was added. */
+export const MacListRecentlyAdded: Story = {
+	args: { ...MacList.args, sortOrder: "addedNewest" },
+};
+
+export const MacListDetails: Story = {
+	args: { ...MacList.args, detailsIndex: 2 },
+};
+
+export const WindowsList: Story = {
+	args: { platform: desktopPlatform("windows"), view: "list", varied: true },
+};
+
+/** Compact rows: a smaller cover, a title that may wrap to two lines, no series. */
+export const PhoneList: Story = {
+	args: { platform: webPlatform("ios"), view: "list", varied: true },
+	globals: { viewport: { value: "mobile1" } },
+};
+
+export const PhoneListRecentlyAdded: Story = {
+	args: { ...PhoneList.args, sortOrder: "addedNewest" },
+	globals: PhoneList.globals,
 };
