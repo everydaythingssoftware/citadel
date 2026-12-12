@@ -50,6 +50,20 @@ const ESTIMATED_ROW_HEIGHT = COVER_SHELF_HEIGHT;
  * unfetched-slot placeholder's `aspect-ratio: 2 / 3`.
  */
 const TYPICAL_COVER_RATIO = 1.5;
+/**
+ * How wide a list cover draws: its own proportions at the list's height,
+ * never wider than its slot. Known before the image loads, so the frame
+ * the finished seal sits on is the cover's size from the start.
+ */
+const listCoverFrameWidth = (
+	coverHeight: number,
+	thumb: CoverThumbnail | undefined,
+) =>
+	Math.min(
+		listCoverWidth(coverHeight),
+		coverHeight *
+			(thumb ? thumb.width / thumb.height : 1 / TYPICAL_COVER_RATIO),
+	);
 /** A list cover's slot is as wide as a typical cover of its height. */
 const listCoverWidth = (coverHeight: number) =>
 	Math.round(coverHeight / TYPICAL_COVER_RATIO);
@@ -472,7 +486,10 @@ const BookListRow = ({
 					className={classes.listCover}
 					style={{ width: listCoverWidth(coverHeight) }}
 				>
-					<div className={classes.listCoverFrame}>
+					<div
+						className={classes.listCoverFrame}
+						style={{ width: listCoverFrameWidth(coverHeight, thumb) }}
+					>
 						<BookCover
 							{...bookCoverProps(book, thumb)}
 							finished={false}
