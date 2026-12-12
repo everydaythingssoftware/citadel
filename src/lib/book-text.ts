@@ -5,8 +5,13 @@ import { formatSeriesIndex } from "@/lib/series";
 /** What a screen reader says for a book in the library, in either view. */
 export const bookOptionLabel = (book: LibraryBook): string => {
 	const authors = formatAuthorList(book.author_list);
-	const name = authors ? `${book.title}, ${authors}` : book.title;
-	return book.is_read ? `${name}, finished` : name;
+	const parts = [
+		book.title,
+		authors || null,
+		book.series !== null ? seriesLead(book).toLowerCase() + book.series : null,
+		book.is_read ? "finished" : null,
+	];
+	return parts.filter((part): part is string => part !== null).join(", ");
 };
 
 /** "Dune Saga, book 2", or the series alone when it has no number. */
@@ -23,11 +28,11 @@ const ADDED_DATE = new Intl.DateTimeFormat(undefined, {
 	year: "numeric",
 });
 
-/** A list row's second line: the authors, then the series when there's room. */
-export const listRowByline = (book: LibraryBook, withSeries: boolean): string =>
-	[formatAuthorList(book.author_list), withSeries ? bookSeriesText(book) : null]
-		.filter((part): part is string => Boolean(part))
-		.join(" · ");
+/** "Book 2 of " or "Part of ", before a series' name. */
+export const seriesLead = (book: LibraryBook): string =>
+	book.series_index !== null
+		? `Book ${formatSeriesIndex(book.series_index)} of `
+		: "Part of ";
 
 /** "12 Mar 2025" in the reader's locale; null for an unreadable date. */
 export const formatAddedDate = (iso: string): string | null => {

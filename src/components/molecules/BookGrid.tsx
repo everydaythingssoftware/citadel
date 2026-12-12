@@ -11,11 +11,8 @@ import {
 import type { CoverThumbnail, LibraryBook } from "@/bindings";
 import { F7Ellipsis } from "@/components/icons/F7Ellipsis";
 import { IconButton, LoadingOverlay } from "@/components/ui";
-import {
-	bookOptionLabel,
-	formatAddedDate,
-	listRowByline,
-} from "@/lib/book-text";
+import { formatAuthorList } from "@/lib/authors";
+import { bookOptionLabel, formatAddedDate } from "@/lib/book-text";
 import { bookCoverProps } from "@/lib/covers/book-cover";
 import {
 	anchoredScrollOffset,
@@ -40,6 +37,7 @@ import { useCoverThumbsMap } from "@/stores/library/store";
 import type { LibraryBookView } from "@/stores/library-view/store";
 import { BookCover, COVER_SHELF_HEIGHT } from "../atoms/BookCover";
 import classes from "./BookGrid.module.css";
+import { BookSeries } from "./BookSeries";
 
 const { columnGap: COLUMN_GAP, rowGap: ROW_GAP, padding: PADDING } = BOOK_GRID;
 /** Shared cover height cap; rows self-measure after mount. */
@@ -55,7 +53,7 @@ interface ListSize {
 	/** The cover's slot: as wide as a typical cover of its height. */
 	coverWidth: number;
 	rowHeight: number;
-	/** Room for the series after the authors. */
+	/** Room for a line naming the series, under the authors. */
 	showSeries: boolean;
 }
 const listSize = (
@@ -479,7 +477,7 @@ const BookListRow = ({
 	menuOpen,
 	onContextMenu,
 }: BookListRowProps) => {
-	const byline = listRowByline(book, size.showSeries);
+	const authors = formatAuthorList(book.author_list);
 	const added = showAddedDate ? formatAddedDate(book.added_at) : null;
 	return (
 		// biome-ignore lint/a11y/useFocusableInteractive: focus remains on the listbox, which identifies its cursor via aria-activedescendant.
@@ -510,13 +508,21 @@ const BookListRow = ({
 					>
 						{book.title}
 					</div>
-					{byline && (
+					{authors && (
 						<div
 							className={classes.listByline}
 							onPointerEnter={titleWhenTruncated}
 						>
-							{byline}
+							{authors}
 						</div>
+					)}
+					{size.showSeries && (
+						<BookSeries
+							book={book}
+							className={classes.listSeries}
+							linkClassName={classes.listLink}
+							nested
+						/>
 					)}
 				</div>
 				{added !== null && <div className={classes.listMeta}>{added}</div>}

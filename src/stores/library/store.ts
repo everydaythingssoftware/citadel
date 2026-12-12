@@ -970,6 +970,13 @@ export const useAuthorsError = () =>
 
 // Selectors for series
 export const useSeriesList = () => useLibraryStore((state) => state.series);
+/** Books carry only their series' name; filtering by series needs its id. */
+export const useSeriesId = (name: string | null) =>
+	useLibraryStore((state) =>
+		name === null
+			? undefined
+			: state.series.find((series) => series.name === name)?.id,
+	);
 export const useSeriesLoading = () =>
 	useLibraryStore((state) => state.seriesLoading);
 

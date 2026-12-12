@@ -16,6 +16,7 @@ import { BookCover } from "@/components/atoms/BookCover";
 import { EditGlyph } from "@/components/icons/EditGlyph";
 import { TablerCopy } from "@/components/icons/TablerCopy";
 import { BookFileList } from "@/components/molecules/BookFileList";
+import { BookSeries } from "@/components/molecules/BookSeries";
 import { Button, ContextMenu, Drawer, Tooltip } from "@/components/ui";
 import { safeAsyncEventHandler } from "@/lib/async";
 import {
@@ -32,11 +33,9 @@ import { useDetailsPanelFocus } from "@/lib/hooks/use-details-panel-focus";
 import { useScrolled } from "@/lib/hooks/use-scrolled";
 import { languageNameForCode } from "@/lib/languages";
 import { usePlatform } from "@/lib/platform/context";
-import { formatSeriesIndex } from "@/lib/series";
 import {
 	useLibraryActions,
 	useLibraryStore,
-	useSeriesList,
 	useTags,
 } from "@/stores/library/store";
 import styles from "./BookDrawer.module.css";
@@ -161,13 +160,6 @@ const joinNames = (count: number, index: number): string => {
 };
 
 const Byline = ({ book, onClose }: BookDrawerProps) => {
-	// Books carry only their series NAME; LibraryBookQuery filters on the id,
-	// which comes from the store's series list.
-	const seriesList = useSeriesList();
-	const seriesId =
-		book.series !== null
-			? seriesList.find((series) => series.name === book.series)?.id
-			: undefined;
 	return (
 		<>
 			{book.author_list.length > 0 && (
@@ -188,25 +180,12 @@ const Byline = ({ book, onClose }: BookDrawerProps) => {
 					))}
 				</p>
 			)}
-			{book.series !== null && (
-				<p className={styles.series}>
-					{book.series_index !== null
-						? `Book ${formatSeriesIndex(book.series_index)} of `
-						: "Part of "}
-					{seriesId !== undefined ? (
-						<Link
-							to="/"
-							search={{ series_id: seriesId }}
-							onClick={onClose}
-							className={styles.link}
-						>
-							{book.series}
-						</Link>
-					) : (
-						book.series
-					)}
-				</p>
-			)}
+			<BookSeries
+				book={book}
+				className={styles.series}
+				linkClassName={styles.link}
+				onFollow={onClose}
+			/>
 		</>
 	);
 };

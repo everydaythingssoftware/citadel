@@ -4,7 +4,7 @@ import {
 	bookOptionLabel,
 	bookSeriesText,
 	formatAddedDate,
-	listRowByline,
+	seriesLead,
 } from "./book-text";
 
 const book = (overrides: Partial<LibraryBook> = {}): LibraryBook => ({
@@ -44,6 +44,14 @@ describe("bookOptionLabel", () => {
 		expect(bookOptionLabel(book())).toBe("Dune Messiah");
 	});
 
+	it("places the book in its series", () => {
+		expect(
+			bookOptionLabel(
+				book({ author_list: [herbert], series: "Dune", series_index: 2 }),
+			),
+		).toBe("Dune Messiah, Frank Herbert, book 2 of Dune");
+	});
+
 	it("says a finished book is finished", () => {
 		expect(bookOptionLabel(book({ is_read: true }))).toBe(
 			"Dune Messiah, finished",
@@ -51,24 +59,12 @@ describe("bookOptionLabel", () => {
 	});
 });
 
-describe("listRowByline", () => {
-	const dune = book({
-		author_list: [herbert],
-		series: "Dune",
-		series_index: 2,
-	});
-
-	it("joins the authors and the series", () => {
-		expect(listRowByline(dune, true)).toBe("Frank Herbert · Dune, book 2");
-	});
-
-	it("leaves the series out where there's no room", () => {
-		expect(listRowByline(dune, false)).toBe("Frank Herbert");
-	});
-
-	it("leaves out what the book lacks", () => {
-		expect(listRowByline(book({ series: "Dune" }), true)).toBe("Dune");
-		expect(listRowByline(book(), true)).toBe("");
+describe("seriesLead", () => {
+	it("numbers the book in its series", () => {
+		expect(seriesLead(book({ series: "Dune", series_index: 2 }))).toBe(
+			"Book 2 of ",
+		);
+		expect(seriesLead(book({ series: "Dune" }))).toBe("Part of ");
 	});
 });
 
