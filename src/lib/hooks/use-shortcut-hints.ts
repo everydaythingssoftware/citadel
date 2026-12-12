@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { HINT_TIMINGS } from "@/lib/hint-timings";
 import { useShowDelay } from "@/lib/hooks/use-show-delay";
 import {
 	continuesHintHold,
@@ -7,12 +8,6 @@ import {
 	type ModifierKeyEvent,
 	startsHintHold,
 } from "@/lib/sidebar-navigation";
-
-/**
- * The modifier held alone for half a second shows the digits; pressed again
- * within a second of them hiding, it shows them at once.
- */
-const HINT_TIMINGS = { delayMs: 500, warmMs: 1000 } as const;
 
 const asModifierEvent = (event: KeyboardEvent): ModifierKeyEvent => ({
 	key: event.key,
