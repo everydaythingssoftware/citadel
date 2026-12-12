@@ -82,21 +82,10 @@
 	min-width: 0;
 }
 
-.listTitle,
-.listByline,
 .listSeries {
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
-}
-
-/* A phone row has room for a long title on two lines, and no hover to show it whole. */
-.listTitle.twoLines {
-	display: -webkit-box;
-	-webkit-box-orient: vertical;
-	-webkit-line-clamp: 2;
-	line-clamp: 2;
-	white-space: normal;
 }
 
 .listTitle {

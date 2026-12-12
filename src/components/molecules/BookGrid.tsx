@@ -1,5 +1,4 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
-import clsx from "clsx";
 import {
 	type CSSProperties,
 	type HTMLAttributes,
@@ -41,10 +40,10 @@ import {
 	PHONE_EITHER_WAY_QUERY,
 	useMediaQuery,
 } from "@/lib/hooks/use-breakpoint";
-import { titleWhenTruncated } from "@/lib/truncation";
 import { useCoverThumbsMap } from "@/stores/library/store";
 import type { LibraryBookView } from "@/stores/library-view/store";
 import { BookCover, COVER_SHELF_HEIGHT } from "../atoms/BookCover";
+import { TruncatedText } from "../atoms/TruncatedText";
 import classes from "./BookGrid.module.css";
 import { BookSeries } from "./BookSeries";
 
@@ -501,19 +500,17 @@ const BookListRow = memo(function BookListRow({
 					/>
 				</div>
 				<div className={classes.listText}>
-					<div
-						className={clsx(classes.listTitle, compact && classes.twoLines)}
-						onPointerEnter={titleWhenTruncated}
+					<TruncatedText
+						className={classes.listTitle}
+						// A phone has room for a long title on two lines, and no hover to show it whole.
+						lines={compact ? 2 : 1}
 					>
 						{book.title}
-					</div>
+					</TruncatedText>
 					{authors && (
-						<div
-							className={classes.listByline}
-							onPointerEnter={titleWhenTruncated}
-						>
+						<TruncatedText className={classes.listByline}>
 							{authors}
-						</div>
+						</TruncatedText>
 					)}
 					{!compact && (
 						<BookSeries book={book} className={classes.listSeries} inListbox />
