@@ -27,7 +27,10 @@ import {
 	topRowAnchor,
 	visibleBookAnchor,
 } from "@/lib/grid-virtual";
-import { bookOptionProps } from "@/lib/hooks/use-book-grid-interaction";
+import {
+	bookMenuEventBelow,
+	bookOptionProps,
+} from "@/lib/hooks/use-book-grid-interaction";
 import { useBookGridLayout } from "@/lib/hooks/use-book-grid-layout";
 import {
 	type BookActions,
@@ -38,7 +41,6 @@ import {
 	PHONE_EITHER_WAY_QUERY,
 	useMediaQuery,
 } from "@/lib/hooks/use-breakpoint";
-import { menuEventBelow } from "@/lib/hooks/use-context-menu";
 import { titleWhenTruncated } from "@/lib/truncation";
 import { useCoverThumbsMap } from "@/stores/library/store";
 import type { LibraryBookView } from "@/stores/library-view/store";
@@ -526,13 +528,10 @@ const BookListRow = memo(function BookListRow({
 					active={menuOpen}
 					tabIndex={-1}
 					onClick={(event) => {
-						onContextMenu(
-							menuEventBelow(event.currentTarget.getBoundingClientRect(), () =>
-								event.preventDefault(),
-							),
-							index,
-							book,
+						const opened = bookMenuEventBelow(book.id, () =>
+							event.preventDefault(),
 						);
+						if (opened.isSome) onContextMenu(opened.value, index, book);
 					}}
 				>
 					<F7Ellipsis aria-hidden="true" />

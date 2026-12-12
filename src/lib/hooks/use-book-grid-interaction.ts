@@ -27,9 +27,12 @@ import {
 } from "@/lib/hooks/use-book-selection";
 import {
 	type ContextMenuController,
-	keyboardMenuEvent,
+	type ContextMenuOpenEvent,
+	isMenuKey,
+	menuEventBelow,
 	useContextMenu,
 } from "@/lib/hooks/use-context-menu";
+import { none, type Option, some } from "@/lib/option";
 import { usePlatform } from "@/lib/platform/context";
 import {
 	closeBookDetails,
@@ -65,6 +68,20 @@ export const bookOptionProps = (
 		"aria-setsize": setSize,
 		"aria-label": bookOptionLabel(book),
 	}) as const;
+
+/**
+ * Where a book's menu opens without a pointer: below its list row's "…"
+ * button, or below its cover in the grid. Nothing while it isn't mounted.
+ */
+export const bookMenuEventBelow = (
+	bookId: LibraryBook["id"],
+	preventDefault: () => void,
+): Option<ContextMenuOpenEvent> => {
+	const option = document.getElementById(bookDomId(bookId));
+	if (option === null) return none();
+	const anchor = option.querySelector("[data-menu-anchor]") ?? option;
+	return some(menuEventBelow(anchor.getBoundingClientRect(), preventDefault));
+};
 
 export interface BookGridInteraction {
 	bookActions: BookActions;
@@ -196,11 +213,10 @@ export const useBookGridInteraction = (
 	);
 
 	const onGridKeyDown = (event: React.KeyboardEvent<HTMLElement>) => {
-		if (cursorBook === undefined) return;
-		const card = document.getElementById(bookDomId(cursorBook.id));
-		if (card === null) return;
-		const anchor = card.querySelector("[data-menu-anchor]") ?? card;
-		const opened = keyboardMenuEvent(event, anchor.getBoundingClientRect());
+		if (cursorBook === undefined || !isMenuKey(event)) return;
+		const opened = bookMenuEventBelow(cursorBook.id, () =>
+			event.preventDefault(),
+		);
 		if (opened.isSome)
 			bookActions.onContextMenu(opened.value, cursor, cursorBook);
 	};
