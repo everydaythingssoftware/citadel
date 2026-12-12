@@ -15,7 +15,7 @@ import type { CoverThumbnail, LibraryBook } from "@/bindings";
 import { F7Ellipsis } from "@/components/icons/F7Ellipsis";
 import { IconButton, LoadingOverlay } from "@/components/ui";
 import { formatAuthorList } from "@/lib/authors";
-import { bookOptionLabel, formatAddedDate } from "@/lib/book-text";
+import { formatAddedDate } from "@/lib/book-text";
 import { bookCoverProps } from "@/lib/covers/book-cover";
 import {
 	anchoredScrollOffset,
@@ -27,10 +27,11 @@ import {
 	topRowAnchor,
 	visibleBookAnchor,
 } from "@/lib/grid-virtual";
-import { bookDomId } from "@/lib/hooks/use-book-grid-interaction";
+import { bookOptionProps } from "@/lib/hooks/use-book-grid-interaction";
 import { useBookGridLayout } from "@/lib/hooks/use-book-grid-layout";
 import {
 	type BookActions,
+	LONG_PRESS_MS,
 	useBookInteractions,
 } from "@/lib/hooks/use-book-interactions";
 import {
@@ -182,7 +183,6 @@ export const BookGrid = ({
 	// delta shifts the whole shelf for a frame.
 	const coverThumbs = useCoverThumbsMap();
 	const compactList = useMediaQuery(PHONE_EITHER_WAY_QUERY);
-	const touch = useMediaQuery("(pointer: coarse)");
 	const list = compactList ? COMPACT_LIST_SIZE : LIST_SIZE;
 	const estimateRowHeight = useCallback(
 		(rowIndex: number) => {
@@ -345,9 +345,8 @@ export const BookGrid = ({
 						// A wide window doesn't strand a row's date and "…" far from its title.
 						maxWidth: listView ? LIST_MAX_WIDTH : undefined,
 						marginInline: "auto",
-						...(listView && {
-							"--list-cover-width": `${list.coverWidth}px`,
-						}),
+						"--list-cover-width": `${list.coverWidth}px`,
+						"--long-press-ms": `${LONG_PRESS_MS}ms`,
 					} as CSSProperties
 				}
 			>
@@ -385,7 +384,6 @@ export const BookGrid = ({
 										showAddedDate={showAddedDate}
 										size={list}
 										compact={compactList}
-										seriesLinked={!touch}
 										thumb={coverThumbs.get(book.id)}
 										selected={isSelected(book.id, start)}
 										interactions={interactionProps(book, start)}
@@ -428,17 +426,10 @@ export const BookGrid = ({
 									);
 								const selected = isSelected(book.id, index);
 								return (
-									// biome-ignore lint/a11y/useFocusableInteractive: focus remains on the listbox, which identifies its cursor via aria-activedescendant.
 									<div
 										key={book.id}
 										className={classes.cell}
-										data-book-id={book.id}
-										id={bookDomId(book.id)}
-										role="option"
-										aria-selected={selected}
-										aria-posinset={index + 1}
-										aria-setsize={books.length}
-										aria-label={bookOptionLabel(book)}
+										{...bookOptionProps(book, index, books.length, selected)}
 									>
 										<BookCover
 											{...bookCoverProps(book, coverThumbs.get(book.id))}
@@ -464,7 +455,6 @@ interface BookListRowProps {
 	size: ListSize;
 	/** Phones: no series line, and the title may take two lines. */
 	compact: boolean;
-	seriesLinked: boolean;
 	thumb: CoverThumbnail | undefined;
 	selected: boolean;
 	interactions: HTMLAttributes<HTMLDivElement>;
@@ -484,7 +474,6 @@ const BookListRow = memo(function BookListRow({
 	showAddedDate,
 	size,
 	compact,
-	seriesLinked,
 	thumb,
 	selected,
 	interactions,
@@ -494,16 +483,9 @@ const BookListRow = memo(function BookListRow({
 	const authors = formatAuthorList(book.author_list);
 	const added = showAddedDate ? formatAddedDate(book.added_at) : null;
 	return (
-		// biome-ignore lint/a11y/useFocusableInteractive: focus remains on the listbox, which identifies its cursor via aria-activedescendant.
 		<div
 			className={classes.listRow}
-			data-book-id={book.id}
-			id={bookDomId(book.id)}
-			role="option"
-			aria-selected={selected}
-			aria-posinset={index + 1}
-			aria-setsize={setSize}
-			aria-label={bookOptionLabel(book)}
+			{...bookOptionProps(book, index, setSize, selected)}
 		>
 			<div className={classes.listBook} {...interactions}>
 				<div className={classes.listCover}>
@@ -532,12 +514,7 @@ const BookListRow = memo(function BookListRow({
 						</div>
 					)}
 					{!compact && (
-						<BookSeries
-							book={book}
-							className={classes.listSeries}
-							inListbox
-							linked={seriesLinked}
-						/>
+						<BookSeries book={book} className={classes.listSeries} inListbox />
 					)}
 				</div>
 				{added !== null && <div className={classes.listMeta}>{added}</div>}

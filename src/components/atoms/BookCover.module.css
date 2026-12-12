@@ -213,3 +213,26 @@
 	position: absolute;
 	inset: 0;
 }
+
+/*
+ * Held by a touch (`data-holding`, while a long-press runs; see
+ * use-book-interactions): after a moment the cover gives way, building to
+ * its menu, so a scroll never flashes it. It springs back when the menu
+ * opens or the finger lifts.
+ */
+.cover[data-interactive] {
+	transition: transform 150ms ease-out;
+}
+
+.cover[data-holding] {
+	transform: scale(0.94);
+	transition: transform calc(var(--long-press-ms, 500ms) - 150ms) ease-in 150ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.cover[data-holding] {
+		transform: none;
+		opacity: 0.7;
+		transition: opacity 0s 150ms;
+	}
+}

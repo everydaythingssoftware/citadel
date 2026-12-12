@@ -34,14 +34,17 @@ interface PressState {
 	current: PressOrigin | null;
 }
 
-/** How long a touch stays down before it opens the menu, as on iOS. */
-const LONG_PRESS_MS = 500;
+/**
+ * How long a touch stays down before it opens the menu, as on iOS. The held
+ * element is marked `data-holding` meanwhile, for CSS to show the hold
+ * building (as `--long-press-ms`), without re-rendering a row.
+ */
+export const LONG_PRESS_MS = 500;
 
 const endHold = (press: PressOrigin | null) => {
 	if (!press) return;
 	clearTimeout(press.holdTimer);
 	press.holdTimer = undefined;
-	// Set on the element rather than in state, so a press re-renders no row.
 	press.held?.removeAttribute("data-holding");
 	press.held = undefined;
 };
