@@ -30,6 +30,7 @@ const herbert = {
 	id: "a",
 	name: "Frank Herbert",
 	sortable_name: "Herbert, Frank",
+	book_count: 1,
 };
 
 describe("bookOptionLabel", () => {
