@@ -103,7 +103,9 @@
 }
 
 .series {
-	margin: 2px 0 0;
+	/* Room below the line for the link's underline, which the clip would cut. */
+	margin: 0;
+	padding: 2px 0;
 	overflow: hidden;
 	font-size: var(--ctd-text-callout);
 	color: var(--ctd-ink-soft);
