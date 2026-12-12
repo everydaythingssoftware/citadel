@@ -31,6 +31,16 @@
 		color 120ms ease-out;
 }
 
+/* A solid icon reads heavier than text in the same colour. */
+.item:not([data-disabled], [data-locked]) > svg {
+	color: var(--ctd-ink-soft);
+	transition: color 120ms ease-out;
+}
+
+.item[aria-checked="false"]:hover:not([data-disabled], [data-locked]) > svg {
+	color: var(--ctd-ink);
+}
+
 .item[aria-checked="false"]:hover:not([data-disabled], [data-locked]) {
 	color: var(--ctd-ink);
 }
