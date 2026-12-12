@@ -399,7 +399,6 @@ export const BookGrid = ({
 							key={virtualRow.key}
 							ref={rows.measured ? virtualizer.measureElement : undefined}
 							data-index={virtualRow.index}
-							data-books-grid
 							role="presentation"
 							className={rows.rowClassName}
 							style={{

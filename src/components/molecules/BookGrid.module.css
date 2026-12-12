@@ -80,12 +80,6 @@
 	min-width: 0;
 }
 
-.listSeries {
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
-
 .listTitle {
 	color: var(--ctd-ink);
 	font-size: var(--ctd-text-body);
@@ -101,6 +95,9 @@
 
 /* One step below the authors, as the series sits under them in details. */
 .listSeries {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 	margin: 1px 0 0;
 	color: var(--ctd-ink-soft);
 	font-size: var(--ctd-text-subheadline);
