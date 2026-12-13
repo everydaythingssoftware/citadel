@@ -1049,7 +1049,7 @@ fn page_plan(lib: &mut Library, text: &str, scope: SearchScope) -> Vec<String> {
         .collect()
 }
 
-/// ADR 0019 selects a correlated subquery for each linked field, because the
+/// ADR 0021 selects a correlated subquery for each linked field, because the
 /// page query can then stop after 100 rows. A list subquery finds the same
 /// books, but it reads the full link table first.
 #[test]

@@ -1,4 +1,4 @@
-# 19. Search grammar is a subset of the Calibre search language
+# 21. Search grammar is a subset of the Calibre search language
 
 Status: Accepted - 2026-11-27.
 

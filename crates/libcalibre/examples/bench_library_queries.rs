@@ -345,7 +345,7 @@ fn explain(
 }
 
 /// Make sure that a plan reads a linked field through a correlated
-/// subquery. ADR 0019 selects this form, because the page query can then
+/// subquery. ADR 0021 selects this form, because the page query can then
 /// stop after 100 rows.
 fn require_correlated(label: &str, details: &[String]) -> Result<(), String> {
     let correlated = details.iter().any(|detail| detail.contains("CORRELATED"));
