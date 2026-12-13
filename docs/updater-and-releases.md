@@ -24,6 +24,7 @@ File: `.github/workflows/release.yml`
 - Nightly builds are published as prereleases.
 - `createUpdaterArtifacts` is enabled by the release workflow only; local builds keep it off.
 - Each platform builds and uploads its signed bundles in its own job. The `updater-manifest` job then writes `latest.json` once, from the release's `.sig` assets (`tools/release/updater-manifest.mjs`). It runs only when every platform built; if one fails, rerun that job and the manifest follows.
+- Every release is created as a prerelease, so the updater and GitHub's "latest" keep pointing at the previous one while platforms build. The `updater-manifest` job makes a stable release the latest once `latest.json` is up; nightlies stay prereleases.
 
 ## Versions
 
