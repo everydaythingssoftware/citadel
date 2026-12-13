@@ -27,6 +27,10 @@ export default defineConfig({
 		},
 	},
 	test: {
-		include: ["src/**/*.{test,spec}.{js,ts}", "tools/testing/**/*.test.ts"],
+		include: [
+			"src/**/*.{test,spec}.{js,ts}",
+			"tools/testing/**/*.test.ts",
+			"tools/release/**/*.test.mjs",
+		],
 	},
 });
