@@ -304,6 +304,9 @@ jobs:
             Includes updater metadata (`latest.json`) for Tauri updater clients.
           prerelease: ${{ needs.version.outputs.prerelease == 'true' }}
           generateReleaseNotes: true
+          # The updater-manifest job writes latest.json once, after every
+          # platform: jobs that each merged their own entry into it raced.
+          includeUpdaterJson: false
 
       # RPM versions can't contain "-", so a SemVer pre-release such as
       # 0.7.2-nightly.20261118.273 fails Tauri's RPM bundler. The RPM is
@@ -357,6 +360,30 @@ jobs:
             Cargo.toml
             package.json
             src-tauri/tauri.conf.json
+
+  # One writer for latest.json. It runs only when every platform built, so
+  # the updater never offers a release that is missing one.
+  updater-manifest:
+    needs: [version, release]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Publish latest.json
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.CITADEL_RELEASE_TOKEN }}
+          VERSION: ${{ needs.version.outputs.version }}
+          RELEASE_TYPE: ${{ needs.version.outputs.release_type }}
+        run: |
+          set -euo pipefail
+          printf 'Automated %s release.\n\nIncludes updater metadata (`latest.json`) for Tauri updater clients.\n' \
+            "$RELEASE_TYPE" > notes.txt
+          node tools/release/updater-manifest.mjs "v$VERSION" notes.txt > latest.json
+          jq '{version, platforms: (.platforms | keys)}' latest.json
+          gh release upload "v$VERSION" latest.json --clobber
 
   server-image:
     needs: [version, release]
