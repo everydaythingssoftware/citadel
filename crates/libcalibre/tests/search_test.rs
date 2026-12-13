@@ -623,6 +623,29 @@ fn non_ascii_values_find_books() {
 }
 
 #[test]
+fn field_terms_fold_the_unicode_case() {
+    let (_temp, mut lib) = setup_with_library();
+    lib.add_book(BookAdd {
+        tags: Some(vec!["Фэнтези".to_string()]),
+        publisher: Some("Издательство Ёж".to_string()),
+        ..book_with_authors("Война и мир", &["Лев Толстой"])
+    })
+    .unwrap();
+    lib.add_book(book_with_authors("Unrelated Book", &[]))
+        .unwrap();
+
+    assert_eq!(titles(&mut lib, "tags:фэнтези", DEFAULT), ["Война и мир"]);
+    assert_eq!(titles(&mut lib, "фэнтези", ALL), ["Война и мир"]);
+    assert_eq!(titles(&mut lib, "publisher:еж", DEFAULT), ["Война и мир"]);
+    assert_eq!(titles(&mut lib, "tags:=фэнтези", DEFAULT), ["Война и мир"]);
+    assert_eq!(
+        titles(&mut lib, "title:\"=война и мир\"", DEFAULT),
+        ["Война и мир"]
+    );
+    assert!(titles(&mut lib, "title:=война", DEFAULT).is_empty());
+}
+
+#[test]
 fn invalid_text_returns_invalid_search() {
     let (_temp, mut lib) = fixture();
     assert_eq!(
@@ -983,13 +1006,10 @@ fn a_comment_of_spaces_only_is_no_comment() {
 }
 
 #[test]
-fn case_folding_is_ascii_only() {
+fn case_folding_covers_non_ascii_letters() {
     let (_temp, mut lib) = fixture();
     assert_eq!(titles(&mut lib, "CIEN", DEFAULT), ["Cien años de soledad"]);
-    assert!(
-        titles(&mut lib, "AÑOS", DEFAULT).is_empty(),
-        "SQLite LIKE folds ASCII letters only"
-    );
+    assert_eq!(titles(&mut lib, "AÑOS", DEFAULT), ["Cien años de soledad"]);
 }
 
 #[test]
