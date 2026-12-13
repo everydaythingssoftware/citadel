@@ -1,9 +1,5 @@
 import { describe, expect, it } from "vitest";
-// @ts-expect-error plain script, no types
-import {
-	UPDATER_BUNDLES,
-	updaterManifest,
-} from "../release/updater-manifest.mjs";
+import { UPDATER_BUNDLES, updaterManifest } from "./updater-manifest.mjs";
 
 const downloadUrl = "https://example.test/releases/download/v1.2.3";
 const signatures = {
@@ -13,7 +9,7 @@ const signatures = {
 	"Citadel_1.2.3_x64-setup.exe.sig": "x64-sig",
 	"Citadel_aarch64.app.tar.gz.sig": "mac-sig",
 };
-const manifest = (sigs: Record<string, string>) =>
+const manifest = (sigs) =>
 	updaterManifest({
 		version: "1.2.3",
 		notes: "Notes.",
@@ -32,7 +28,7 @@ describe("updaterManifest", () => {
 		});
 		expect(Object.keys(platforms).sort()).toEqual(
 			UPDATER_BUNDLES.flatMap(
-				(bundle: { targets: string[] }) => bundle.targets,
+				(bundle) => bundle.targets,
 			).sort(),
 		);
 		expect(platforms["windows-x86_64"]).toEqual({
