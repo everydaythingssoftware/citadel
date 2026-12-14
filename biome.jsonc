@@ -34,6 +34,7 @@
 			"src/**/*.css",
 			"tools/api/**/*.ts",
 			"tools/dev/**/*.ts",
+			"tools/fixtures/**/*.ts",
 			"tools/testing/**/*.ts",
 			"tools/testing/**/*.mjs",
 			"!src/bindings.ts",

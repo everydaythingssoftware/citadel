@@ -26,6 +26,7 @@ export type Ports = Record<PortName, number>;
 
 export interface Checkout {
 	root: string;
+	primaryRoot: string;
 	linked: boolean;
 	slug: string;
 	stateDir: string;
@@ -73,10 +74,30 @@ const uniqueSlug = (name: string, key: string): string => {
 	return `${base}-${shortHash(key)}`;
 };
 
-const locateCheckout = (cwd: string): { root: string; linked: boolean } => {
+const jjPrimaryRoot = (jjRoot: string): string => {
+	try {
+		const target = readFileSync(
+			path.join(jjRoot, ".jj", "repo"),
+			"utf8",
+		).trim();
+		const repoDir = path.resolve(jjRoot, ".jj", target);
+		// `<primary>/.jj/repo` -> `<primary>`
+		return path.dirname(path.dirname(repoDir));
+	} catch {
+		return jjRoot;
+	}
+};
+
+const locateCheckout = (
+	cwd: string,
+): { root: string; primaryRoot: string; linked: boolean } => {
 	const jjRoot = findJjRoot(cwd);
 	if (jjRoot !== undefined && isJjSecondaryWorkspace(jjRoot)) {
-		return { root: jjRoot, linked: true };
+		return {
+			root: jjRoot,
+			primaryRoot: jjPrimaryRoot(jjRoot),
+			linked: true,
+		};
 	}
 	try {
 		const root = git(cwd, "rev-parse", "--show-toplevel");
@@ -85,9 +106,12 @@ const locateCheckout = (cwd: string): { root: string; linked: boolean } => {
 			root,
 			git(root, "rev-parse", "--git-common-dir"),
 		);
-		return { root, linked: gitDir !== commonDir };
+		const linked = gitDir !== commonDir;
+		const primaryRoot = linked ? path.dirname(commonDir) : root;
+		return { root, primaryRoot, linked };
 	} catch {
-		return { root: jjRoot ?? path.resolve(cwd), linked: false };
+		const fallback = jjRoot ?? path.resolve(cwd);
+		return { root: fallback, primaryRoot: fallback, linked: false };
 	}
 };
 
@@ -108,6 +132,7 @@ export function checkout(
 		);
 		return {
 			root: located.root,
+			primaryRoot: located.primaryRoot,
 			linked: true,
 			slug: uniqueSlug(customInstance, stateDir),
 			stateDir,
@@ -118,6 +143,7 @@ export function checkout(
 	const baseName = path.basename(located.root);
 	return {
 		root: located.root,
+		primaryRoot: located.primaryRoot,
 		linked: located.linked,
 		slug: located.linked ? uniqueSlug(baseName, stateDir) : slugify(baseName),
 		stateDir,
@@ -322,23 +348,41 @@ export function pruneWorktreeAppData(
 }
 
 /**
- * Starts a worktree's desktop settings from the main dev build's, so it opens
- * the same library instead of first-run onboarding, with its own sharing port.
- * Existing worktree settings are left alone.
+ * Starts a worktree's desktop settings from the main dev build's, with its own
+ * sharing port. When `libraryPath` is given, points the fresh worktree at that
+ * sample library so Citadel imports it automatically on first launch. Existing
+ * worktree settings are left alone.
  */
-export function seedSettings(at: Checkout, chosen: Ports): string | undefined {
+export function seedSettings(
+	at: Checkout,
+	chosen: Ports,
+	options: { libraryPath?: string | null } = {},
+): string | undefined {
 	const source = appDataDir(DEV_IDENTIFIER);
 	const target = appDataDir(identifier(at));
-	if (!source || !target) return undefined;
+	if (!target) return undefined;
 	const targetFile = path.join(target, "settings.json");
-	const sourceFile = path.join(source, "settings.json");
-	if (existsSync(targetFile) || !existsSync(sourceFile)) return undefined;
-	const settings = JSON.parse(readFileSync(sourceFile, "utf8")) as Record<
-		string,
-		unknown
-	>;
+	if (existsSync(targetFile)) return undefined;
+	const sourceFile = source ? path.join(source, "settings.json") : undefined;
+	const hasSource = sourceFile !== undefined && existsSync(sourceFile);
+	if (!hasSource && !options.libraryPath) return undefined;
+	const settings = hasSource
+		? (JSON.parse(readFileSync(sourceFile, "utf8")) as Record<string, unknown>)
+		: {};
 	const sharing = (settings.sharing ?? {}) as Record<string, unknown>;
 	settings.sharing = { ...sharing, port: chosen.opds };
+	if (options.libraryPath) {
+		const absolutePath = path.resolve(options.libraryPath);
+		const id = "dev-sample";
+		settings.libraryPaths = [
+			{
+				id,
+				displayName: path.basename(absolutePath),
+				absolutePath,
+			},
+		];
+		settings.activeLibraryId = id;
+	}
 	mkdirSync(target, { recursive: true });
 	writeFileSync(targetFile, `${JSON.stringify(settings, null, 2)}\n`);
 	return targetFile;

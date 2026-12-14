@@ -38,6 +38,7 @@ export default defineConfig(async ({ command }) => ({
 		include: [
 			"src/**/*.{test,spec}.{js,ts}",
 			"tools/dev/**/*.test.ts",
+			"tools/fixtures/**/*.test.ts",
 			"tools/testing/**/*.test.ts",
 			"tools/release/**/*.test.mjs",
 		],

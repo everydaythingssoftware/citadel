@@ -7,5 +7,11 @@
     "moduleResolution": "bundler",
     "allowSyntheticDefaultImports": true
   },
-  "include": ["vite.config.ts", "tools/dev"]
+  "include": [
+    "vite.config.ts",
+    "tools/dev",
+    "tools/fixtures/presets.ts",
+    "tools/fixtures/files.ts",
+    "tools/fixtures/fixtures.test.ts"
+  ]
 }
