@@ -1,5 +1,5 @@
 import clsx from "clsx";
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { GridViewGlyph, ListViewGlyph } from "@/components/icons/ViewGlyphs";
 import {
 	AlertDialog,
@@ -183,19 +183,30 @@ const BooksView = ({ page }: { page: BookPageModel }) => {
 	// Stale-while-revalidate: while the new query's first page is in flight
 	// (cache.total === null), show the previous snapshot so the grid never
 	// blanks. Once the new query resolves, live cache takes over.
+	//
+	// The snapshot is the last view resolved, which on a new page is the
+	// page that was left: showing it while this one loads would put another
+	// page's books under this page's name or scroll, so it is kept for the
+	// filter changes of a page already showing its own books.
 	const queryResolved = cache.total !== null;
+	const gridReady = queryResolved && cache.key === serializeBookFilter(filter);
+	const [showsOwnBooks, setShowsOwnBooks] = useState(gridReady);
+	useEffect(() => {
+		if (gridReady) setShowsOwnBooks(true);
+	}, [gridReady]);
+	const snapshot = showsOwnBooks ? staleSnapshot : null;
 	const books = useMemo(
-		() => shownBookItems(cache, staleSnapshot),
-		[cache, staleSnapshot],
+		() => shownBookItems(cache, snapshot),
+		[cache, snapshot],
 	);
 	const total = queryResolved ? cache.total : (staleSnapshot?.total ?? 0);
 
 	// True loading = no resolved data at all (fresh library open, no stale
 	// snapshot to show). During a search transition we are "searching", not
 	// "loading" — the stale grid stays visible.
-	const loading = !libraryReady || (!queryResolved && staleSnapshot === null);
+	const loading = !libraryReady || (!queryResolved && snapshot === null);
 	// Dimming hint shown over the stale grid while the new query fetches.
-	const isSearching = libraryReady && !queryResolved && staleSnapshot !== null;
+	const isSearching = libraryReady && !queryResolved && snapshot !== null;
 
 	const details = useBookDetails(books);
 
@@ -224,7 +235,7 @@ const BooksView = ({ page }: { page: BookPageModel }) => {
 		region: scrollRegion,
 		elementRef: gridContainerRef,
 		viewKey: cache.key,
-		viewReady: queryResolved && cache.key === serializeBookFilter(filter),
+		viewReady: gridReady,
 		content: books,
 	});
 
@@ -415,7 +426,7 @@ const BooksView = ({ page }: { page: BookPageModel }) => {
 						bookActions={grid.bookActions}
 						isSelected={isSelected}
 						scrollElementRef={gridContainerRef}
-						initialScrollOffset={gridStartOffset}
+						initialScrollOffset={gridReady ? gridStartOffset : undefined}
 						resultKey={`${cache.key}:${queryResolved}`}
 						handleRef={gridHandleRef}
 						onVisibleRangeChange={onVisibleRangeChange}
