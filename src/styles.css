@@ -693,8 +693,10 @@ textarea {
 	transition: background-color 140ms ease-out;
 }
 
+/* The row whose books were open before coming Back shares the hover's look. */
 .ctd-author-row:hover,
-.ctd-author-row:focus-within {
+.ctd-author-row:focus-within,
+.ctd-author-row[data-current] {
 	background-color: var(--ctd-nav-hover-bg);
 }
 

@@ -1,10 +1,12 @@
 import { useEffect } from "react";
 
 import { NamedCountList } from "@/components/organisms/NamedCountList";
+import { placeLink } from "@/lib/book-page";
 import {
 	useLibraryActions,
 	useLibraryReady,
 	useTags,
+	useTagsError,
 	useTagsLoading,
 } from "@/stores/library/store";
 
@@ -15,14 +17,16 @@ export const Tags = () => {
 	// with book counts, and refreshed by the store after mutations.
 	const tags = useTags();
 	const loading = useTagsLoading();
+	const error = useTagsError();
 	const { loadTags } = useLibraryActions();
 	const libraryReady = useLibraryReady();
 
 	// Waits for the library: on a cold start this page can mount before the
 	// library opens, and the store's loader is a no-op until then.
 	useEffect(() => {
-		if (libraryReady && tags === null && !loading) void loadTags();
-	}, [libraryReady, tags, loading, loadTags]);
+		if (libraryReady && tags === null && !loading && error === null)
+			void loadTags();
+	}, [libraryReady, tags, loading, error, loadTags]);
 
 	if (tags === null) {
 		return null;
@@ -33,7 +37,7 @@ export const Tags = () => {
 			items={tags}
 			kind="tags"
 			noun={TAG_NOUN}
-			toSearch={(tag) => ({ tag_id: tag.id })}
+			toLink={(tag) => placeLink({ kind: "tag", id: tag.id })}
 		/>
 	);
 };

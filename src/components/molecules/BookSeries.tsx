@@ -13,7 +13,7 @@ interface BookSeriesProps {
 	onFollow?: () => void;
 }
 
-/** "Book 2 of Dune", the series a link to the library filtered by it. */
+/** "Book 2 of Dune", the series a link to the page of its books. */
 export const BookSeries = ({
 	book,
 	className,
@@ -27,8 +27,8 @@ export const BookSeries = ({
 			{seriesLead(book)}
 			{seriesId !== undefined ? (
 				<Link
-					to="/"
-					search={{ series_id: seriesId }}
+					to="/series/$seriesId"
+					params={{ seriesId: String(seriesId) }}
 					className={classes.link}
 					onClick={onFollow}
 					tabIndex={inListbox ? -1 : undefined}

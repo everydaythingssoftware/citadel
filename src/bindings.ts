@@ -901,7 +901,25 @@ export type LibraryBookQuery = {
  * Substring match across title, author names, and series names.
  * `None` or empty text matches all books.
  */
-text: string | null; author_id: string | null; series_id: number | null; tag_id: number | null; publisher_id: number | null; hide_read: boolean; sort: BookSortOrder; 
+text: string | null; 
+/**
+ * Only books by every one of these authors. As with the other id lists,
+ * an empty or omitted list doesn't filter.
+ */
+author_ids?: string[]; 
+/**
+ * Only books in every one of these series.
+ */
+series_ids?: number[]; 
+/**
+ * Only books carrying every one of these tags: two tags means books
+ * with both.
+ */
+tag_ids?: number[]; 
+/**
+ * Only books from every one of these publishers.
+ */
+publisher_ids?: number[]; hide_read: boolean; sort: BookSortOrder; 
 /**
  * Page size. `None` returns all matches.
  */

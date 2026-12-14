@@ -21,12 +21,21 @@ export interface SmartShelfFilter {
 	sortOrder: LibraryBookSortOrderKey;
 	hideRead: boolean;
 	/**
-	 * Author, series, tag or publisher the shelf was saved from (library ids).
-	 * Optional so shelves saved before these existed stay valid and unfiltered.
+	 * Authors, series, tags and publishers (library ids) a book must have,
+	 * every one of them. Optional so shelves saved before these existed stay
+	 * valid and unfiltered; read them through `shelfLists`.
 	 */
+	authorIds?: string[];
+	seriesIds?: number[];
+	tagIds?: number[];
+	publisherIds?: number[];
+	/** @deprecated Read only: shelves saved before lists held one of each. */
 	authorId?: string;
+	/** @deprecated Read only: shelves saved before lists held one of each. */
 	seriesId?: number;
+	/** @deprecated Read only: shelves saved before lists held one of each. */
 	tagId?: number;
+	/** @deprecated Read only: shelves saved before lists held one of each. */
 	publisherId?: number;
 	/**
 	 * Calibre UUID of the library those ids belong to; set only alongside

@@ -1,7 +1,10 @@
-import { useRouterState } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { useBookSelectionActions } from "@/lib/hooks/use-book-selection";
 import { useLibrarySelection } from "@/lib/hooks/use-library-selection";
+import {
+	useShowingBookFilters,
+	useShowingPage,
+} from "@/lib/hooks/use-showing-page";
 import { listen } from "@/lib/hooks/use-window-chrome-state";
 import { keyboardBusyAt } from "@/lib/keyboard-owner";
 import { appUndo, selectAllOwner } from "@/lib/menu-commands";
@@ -68,16 +71,14 @@ export const useMenuBarSync = () => {
 	const { selectedCount, allFinished } = useBookSelectionActions();
 	const { libraries, activeLibrary } = useLibrarySelection();
 	const sidebarVisible = useSidebar((state) => state.visible);
-	const unreadOnly = useLibraryView((state) => state.hideRead);
-	const sortOrder = useLibraryView((state) => state.sortOrder);
+	// Ticked as the showing book page has them; the preferences elsewhere.
+	const { hideRead: unreadOnly, sortOrder } = useShowingBookFilters();
 	const listView = useLibraryView((state) => state.view === "list");
 	const editor = useBookEditor((state) => state.editor);
 	const history = useUndoStore((state) => state.history);
 	const busy = useKeyboardBusy();
 	const windowActive = useWindowActive(platform);
-	const pathname = useRouterState({
-		select: (state) => state.location.pathname,
-	});
+	const bookPageShowing = useShowingPage().bookPage.kind === "page";
 
 	const count = busy ? 0 : selectedCount;
 	useEffect(
@@ -118,6 +119,8 @@ export const useMenuBarSync = () => {
 		[platform, appOwnsUndo, undoLabel, redoLabel],
 	);
 
-	const selectAll = windowActive ? selectAllOwner(busy, pathname) : "native";
+	const selectAll = windowActive
+		? selectAllOwner(busy, bookPageShowing)
+		: "native";
 	useEffect(() => push(platform, { selectAll }), [platform, selectAll]);
 };

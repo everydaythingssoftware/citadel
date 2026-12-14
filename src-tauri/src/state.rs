@@ -339,10 +339,10 @@ mod tests {
             .with_library_service(|service| {
                 service.query_books(LibraryBookQuery {
                     text: None,
-                    author_id: None,
-                    series_id: None,
-                    tag_id: None,
-                    publisher_id: None,
+                    author_ids: Vec::new(),
+                    series_ids: Vec::new(),
+                    tag_ids: Vec::new(),
+                    publisher_ids: Vec::new(),
                     hide_read: false,
                     sort: BookSortOrder::TitleAsc,
                     limit: Some(0),

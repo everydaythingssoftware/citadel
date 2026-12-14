@@ -355,7 +355,7 @@ fn test_author_id_filter() {
     let page = query(
         &mut lib,
         BookQuery {
-            author_id: Some(emma.authors[0].id),
+            author_ids: vec![emma.authors[0].id],
             ..BookQuery::default()
         },
     );
@@ -376,7 +376,7 @@ fn test_author_id_and_text_compose() {
         &mut lib,
         BookQuery {
             text: Some("emma".to_string()),
-            author_id: Some(emma.authors[0].id),
+            author_ids: vec![emma.authors[0].id],
             ..BookQuery::default()
         },
     );
@@ -408,7 +408,7 @@ fn test_series_id_filter() {
     let page = query(
         &mut lib,
         BookQuery {
-            series_id: Some(earthsea_id),
+            series_ids: vec![earthsea_id],
             ..BookQuery::default()
         },
     );
@@ -701,7 +701,7 @@ fn test_list_series_returns_counts_sorted_by_name() {
     let counts: Vec<i64> = series.iter().map(|s| s.book_count).collect();
     assert_eq!(counts, [1, 2]);
 
-    // The listed ids are the ones BookQuery::series_id filters on.
+    // The listed ids are the ones BookQuery::series_ids filters on.
     let earthsea = series.iter().find(|s| s.name == "Earthsea").unwrap();
     assert_eq!(earthsea.id, series_id_by_name(&mut lib, "Earthsea"));
 }
@@ -778,7 +778,7 @@ fn test_tag_id_filter() {
     let page = query(
         &mut lib,
         BookQuery {
-            tag_id: Some(fantasy.id),
+            tag_ids: vec![fantasy.id],
             ..BookQuery::default()
         },
     );
@@ -789,13 +789,187 @@ fn test_tag_id_filter() {
     let page = query(
         &mut lib,
         BookQuery {
-            tag_id: Some(fantasy.id),
+            tag_ids: vec![fantasy.id],
             text: Some("hobbit".to_string()),
             ..BookQuery::default()
         },
     );
     assert_eq!(titles(&page), ["The Hobbit"]);
     assert_eq!(page.total, 1);
+}
+
+#[test]
+fn test_two_tag_ids_keep_only_books_with_both() {
+    let (_temp, mut lib) = setup_with_library();
+
+    for (title, tags) in [
+        ("A Wizard of Earthsea", vec!["fantasy"]),
+        ("The Hobbit", vec!["fantasy", "classic"]),
+        ("The Lord of the Rings", vec!["classic", "fantasy", "epic"]),
+        ("Emma", vec!["classic"]),
+    ] {
+        lib.add_book(BookAdd {
+            tags: Some(tags.into_iter().map(str::to_string).collect()),
+            ..book(title, &["Some Author"])
+        })
+        .unwrap();
+    }
+    lib.add_book(book("Untagged", &["Some Author"])).unwrap();
+
+    let tags = lib.list_tags().unwrap();
+    let tag = |name: &str| tags.iter().find(|t| t.name == name).unwrap().id;
+    let both = BookQuery {
+        tag_ids: vec![tag("fantasy"), tag("classic")],
+        ..BookQuery::default()
+    };
+
+    let page = query(&mut lib, both.clone());
+    assert_eq!(titles(&page), ["The Hobbit", "The Lord of the Rings"]);
+    assert_eq!(page.total, 2);
+
+    // The count is of every match, not of the page.
+    let first = query(
+        &mut lib,
+        BookQuery {
+            limit: Some(1),
+            ..both.clone()
+        },
+    );
+    assert_eq!(titles(&first), ["The Hobbit"]);
+    assert_eq!(first.total, 2);
+
+    // The order of the ids doesn't matter.
+    let reversed = query(
+        &mut lib,
+        BookQuery {
+            tag_ids: vec![tag("classic"), tag("fantasy")],
+            ..BookQuery::default()
+        },
+    );
+    assert_eq!(titles(&reversed), titles(&page));
+
+    let all_three = query(
+        &mut lib,
+        BookQuery {
+            tag_ids: vec![tag("fantasy"), tag("classic"), tag("epic")],
+            ..BookQuery::default()
+        },
+    );
+    assert_eq!(titles(&all_three), ["The Lord of the Rings"]);
+    assert_eq!(all_three.total, 1);
+
+    // An empty list doesn't filter.
+    let unfiltered = query(
+        &mut lib,
+        BookQuery {
+            tag_ids: Vec::new(),
+            ..BookQuery::default()
+        },
+    );
+    assert_eq!(unfiltered.total, 5);
+}
+
+#[test]
+fn test_two_author_ids_keep_only_books_by_both() {
+    let (_temp, mut lib) = setup_with_library();
+
+    lib.add_book(book("Good Omens", &["Terry Pratchett", "Neil Gaiman"]))
+        .unwrap();
+    lib.add_book(book("Mort", &["Terry Pratchett"])).unwrap();
+    lib.add_book(book("Coraline", &["Neil Gaiman"])).unwrap();
+    lib.add_book(book(
+        "The Long Earth",
+        &["Terry Pratchett", "Stephen Baxter"],
+    ))
+    .unwrap();
+
+    let authors = lib.authors().unwrap();
+    let author = |name: &str| authors.iter().find(|a| a.name == name).unwrap().id;
+    let both = BookQuery {
+        author_ids: vec![author("Terry Pratchett"), author("Neil Gaiman")],
+        ..BookQuery::default()
+    };
+
+    let page = query(&mut lib, both.clone());
+    assert_eq!(titles(&page), ["Good Omens"]);
+    assert_eq!(page.total, 1);
+
+    let past_the_end = query(&mut lib, BookQuery { offset: 1, ..both });
+    assert!(past_the_end.items.is_empty());
+    assert_eq!(past_the_end.total, 1);
+
+    let none = query(
+        &mut lib,
+        BookQuery {
+            author_ids: vec![author("Neil Gaiman"), author("Stephen Baxter")],
+            ..BookQuery::default()
+        },
+    );
+    assert!(none.items.is_empty());
+    assert_eq!(none.total, 0);
+}
+
+#[test]
+fn test_id_lists_of_different_kinds_compose() {
+    let (_temp, mut lib) = setup_with_library();
+
+    let wizard = lib
+        .add_book(BookAdd {
+            tags: Some(vec!["fantasy".to_string()]),
+            series: Some("Earthsea".to_string()),
+            series_index: Some(1.0),
+            ..book("A Wizard of Earthsea", &["Ursula K. Le Guin"])
+        })
+        .unwrap();
+    let dispossessed = lib
+        .add_book(BookAdd {
+            tags: Some(vec!["science fiction".to_string()]),
+            ..book("The Dispossessed", &["Ursula K. Le Guin"])
+        })
+        .unwrap();
+    lib.add_book(BookAdd {
+        tags: Some(vec!["fantasy".to_string()]),
+        ..book("The Hobbit", &["J. R. R. Tolkien"])
+    })
+    .unwrap();
+    link_publisher(&mut lib, wizard.id, "Parnassus Press");
+    link_publisher(&mut lib, dispossessed.id, "Harper & Row");
+
+    let le_guin = wizard.authors[0].id;
+    let fantasy = lib
+        .list_tags()
+        .unwrap()
+        .into_iter()
+        .find(|t| t.name == "fantasy")
+        .unwrap()
+        .id;
+    let earthsea = series_id_by_name(&mut lib, "Earthsea");
+    let publishers = lib.list_publishers().unwrap();
+    let publisher = |name: &str| publishers.iter().find(|p| p.name == name).unwrap().id;
+
+    let page = query(
+        &mut lib,
+        BookQuery {
+            author_ids: vec![le_guin],
+            tag_ids: vec![fantasy],
+            series_ids: vec![earthsea],
+            publisher_ids: vec![publisher("Parnassus Press")],
+            ..BookQuery::default()
+        },
+    );
+    assert_eq!(titles(&page), ["A Wizard of Earthsea"]);
+    assert_eq!(page.total, 1);
+
+    // A book has one publisher, so two different ones match nothing.
+    let two_publishers = query(
+        &mut lib,
+        BookQuery {
+            publisher_ids: vec![publisher("Parnassus Press"), publisher("Harper & Row")],
+            ..BookQuery::default()
+        },
+    );
+    assert!(two_publishers.items.is_empty());
+    assert_eq!(two_publishers.total, 0);
 }
 
 #[test]
@@ -830,7 +1004,7 @@ fn test_list_publishers_and_publisher_id_filter() {
     let page = query(
         &mut lib,
         BookQuery {
-            publisher_id: Some(parnassus.id),
+            publisher_ids: vec![parnassus.id],
             ..BookQuery::default()
         },
     );
@@ -949,7 +1123,7 @@ fn test_sort_series_index_handles_fractions_and_stable_ties() {
     let page = query(
         &mut lib,
         BookQuery {
-            series_id: Some(saga),
+            series_ids: vec![saga],
             sort: BookSortOrder::SeriesIndexAsc,
             ..BookQuery::default()
         },
@@ -978,7 +1152,7 @@ fn test_tag_filter_composes_with_paging_and_totals() {
     let page = query(
         &mut lib,
         BookQuery {
-            tag_id: Some(selected_tag),
+            tag_ids: vec![selected_tag],
             limit: Some(2),
             offset: 1,
             ..BookQuery::default()
@@ -1018,7 +1192,7 @@ fn test_acquirable_query_composes_filters_and_excludes_fileless_books() {
     let page = lib
         .query_acquirable_books_with(BookQuery {
             text: Some("match".to_string()),
-            tag_id: Some(selected_tag),
+            tag_ids: vec![selected_tag],
             limit: Some(1),
             offset: 1,
             ..BookQuery::default()

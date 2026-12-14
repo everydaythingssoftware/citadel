@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
+import type { BookPageMatch, SubjectNames } from "@/lib/book-page";
 import type { BrowserSessionState } from "@/lib/hooks/use-browser-session";
+import { none, some } from "@/lib/option";
+import type { SmartShelf } from "@/lib/platform/settings/types";
 import type { SessionInfo, SetupStatus } from "@/lib/services/session";
 import {
 	APP_TITLE,
 	browserGateDocumentTitle,
 	formatDocumentTitle,
-	type RouteTitleNames,
 	routeDocumentTitle,
 } from "./document-title";
 
@@ -27,11 +29,18 @@ const adminSession: SessionInfo = {
 	libraryAccess: true,
 };
 
-const names: RouteTitleNames = {
-	authors: [{ id: "a1", name: "Ursula K. Le Guin" }],
-	series: [{ id: 7, name: "Earthsea" }],
-	tags: [{ id: 3, name: "Fantasy" }],
-	publishers: [{ id: 9, name: "Gollancz" }],
+const names: SubjectNames = {
+	authors: [
+		{
+			id: "a1",
+			name: "Ursula K. Le Guin",
+			sortable_name: "Le Guin, Ursula K.",
+			book_count: 12,
+		},
+	],
+	series: [{ id: 7, name: "Earthsea", book_count: 6 }],
+	tags: [{ id: 3, name: "Fantasy", book_count: 40 }],
+	publishers: [{ id: 9, name: "Gollancz", book_count: 20 }],
 };
 
 describe("formatDocumentTitle", () => {
@@ -51,46 +60,122 @@ describe("formatDocumentTitle", () => {
 	});
 });
 
+const NO_SUBJECTS: SubjectNames = {
+	authors: [],
+	series: [],
+	tags: [],
+	publishers: [],
+};
+
+const shelf: SmartShelf = {
+	id: "shelf-1",
+	name: "Unread sci-fi",
+	filter: { query: "", sortOrder: "authorAz", hideRead: true },
+};
+
+const allBooks: BookPageMatch = { kind: "page", place: { kind: "allBooks" } };
+const noBookPage: BookPageMatch = { kind: "none" };
+const shelfPage: BookPageMatch = {
+	kind: "page",
+	place: { kind: "shelf", id: "shelf-1" },
+};
+
 describe("routeDocumentTitle", () => {
 	it("defers book pages to the book route", () => {
-		expect(routeDocumentTitle("/books/42", {}, names)).toBeUndefined();
+		expect(
+			routeDocumentTitle("/books/42", noBookPage, names, none()),
+		).toBeUndefined();
 	});
 
-	it("names the settings and section routes", () => {
-		expect(routeDocumentTitle("/settings", {}, names)).toBe("Settings");
-		expect(routeDocumentTitle("/", {}, names)).toBe("All Books");
-		expect(routeDocumentTitle("/authors", {}, names)).toBe("Authors");
-		expect(routeDocumentTitle("/series", {}, names)).toBe("Series");
-		expect(routeDocumentTitle("/tags", {}, names)).toBe("Tags");
-		expect(routeDocumentTitle("/publishers", {}, names)).toBe("Publishers");
+	it("names the settings and list routes", () => {
+		expect(routeDocumentTitle("/settings", noBookPage, names, none())).toBe(
+			"Settings",
+		);
+		expect(routeDocumentTitle("/authors", noBookPage, names, none())).toBe(
+			"Authors",
+		);
+		expect(routeDocumentTitle("/series", noBookPage, names, none())).toBe(
+			"Series",
+		);
+		expect(routeDocumentTitle("/tags", noBookPage, names, none())).toBe("Tags");
+		expect(routeDocumentTitle("/publishers", noBookPage, names, none())).toBe(
+			"Publishers",
+		);
+		expect(
+			routeDocumentTitle("/elsewhere", noBookPage, names, none()),
+		).toBeNull();
 	});
 
-	it("prefers an open shelf name over route filters on /", () => {
+	it("names All Books and a shelf's page", () => {
+		expect(routeDocumentTitle("/", allBooks, names, none())).toBe("All Books");
+		expect(
+			routeDocumentTitle("/shelves/shelf-1", shelfPage, names, some(shelf)),
+		).toBe("Unread sci-fi");
+	});
+
+	it("names a subject's page by the subject", () => {
 		expect(
 			routeDocumentTitle(
-				"/",
-				{ author_id: "a1" },
-				{ ...names, openShelfName: "Favorites" },
+				"/authors/a1",
+				{ kind: "page", place: { kind: "author", id: "a1" } },
+				names,
+				none(),
 			),
-		).toBe("Favorites");
-	});
-
-	it("names deep-linked author, series, tag, and publisher views", () => {
-		expect(routeDocumentTitle("/", { author_id: "a1" }, names)).toBe(
-			"Ursula K. Le Guin",
-		);
-		expect(routeDocumentTitle("/", { series_id: 7 }, names)).toBe("Earthsea");
-		expect(routeDocumentTitle("/", { tag_id: 3 }, names)).toBe("Fantasy");
-		expect(routeDocumentTitle("/", { publisher_id: 9 }, names)).toBe(
-			"Gollancz",
-		);
+		).toBe("Ursula K. Le Guin");
 		expect(
 			routeDocumentTitle(
-				"/",
-				{ tag_id: 3 },
-				{ ...names, tags: null, publishers: null },
+				"/series/7",
+				{ kind: "page", place: { kind: "series", id: 7 } },
+				names,
+				none(),
+			),
+		).toBe("Earthsea");
+		expect(
+			routeDocumentTitle(
+				"/tags/3",
+				{ kind: "page", place: { kind: "tag", id: 3 } },
+				names,
+				none(),
+			),
+		).toBe("Fantasy");
+		expect(
+			routeDocumentTitle(
+				"/publishers/9",
+				{ kind: "page", place: { kind: "publisher", id: 9 } },
+				names,
+				none(),
+			),
+		).toBe("Gollancz");
+	});
+
+	it("falls back while a name is unknown or missing", () => {
+		expect(
+			routeDocumentTitle(
+				"/tags/3",
+				{ kind: "page", place: { kind: "tag", id: 3 } },
+				{ ...NO_SUBJECTS, tags: null },
+				none(),
 			),
 		).toBe("Tag");
+		expect(
+			routeDocumentTitle(
+				"/authors/99",
+				{ kind: "page", place: { kind: "author", id: "99" } },
+				names,
+				none(),
+			),
+		).toBe("Author");
+		expect(
+			routeDocumentTitle(
+				"/series/abc",
+				{ kind: "invalid", subject: "series" },
+				names,
+				none(),
+			),
+		).toBe("Series");
+		expect(routeDocumentTitle("/shelves/gone", shelfPage, names, none())).toBe(
+			"Shelf",
+		);
 	});
 });
 

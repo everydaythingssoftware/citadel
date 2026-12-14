@@ -4,12 +4,19 @@ import styles from "./SearchField.module.css";
 
 /**
  * A scoped-filter token rendered inside the field, macOS token-field style
- * (Finder/Mail). Tokens sit between the magnifier and the text input, so
- * future filter kinds (tags, …) stack in the same place.
+ * (Finder/Mail). Tokens sit between the magnifier and the text input. With
+ * two or more, they wrap onto further lines when the field runs out of
+ * width; a label too long for the field is cut short with an ellipsis.
  */
 export interface SearchFieldToken {
+	/** Tells apart tokens that share a label; the label stands in for it. */
+	id?: string;
 	label: string;
-	onRemove: () => void;
+	/**
+	 * Removes the token. A token without it is fixed: it has no remove
+	 * button and Backspace passes over it.
+	 */
+	onRemove?: () => void;
 	/** Optional hover explanation for the token. */
 	title?: string;
 }
@@ -20,7 +27,12 @@ export type SearchFieldProps = React.InputHTMLAttributes<HTMLInputElement> & {
 
 export const SearchField = forwardRef<HTMLInputElement, SearchFieldProps>(
 	({ className, tokens, onKeyDown, ...rest }, ref) => (
-		<span className={clsx(styles.wrapper, className)}>
+		<span
+			className={clsx(styles.wrapper, className)}
+			data-tokens={
+				tokens !== undefined && tokens.length > 1 ? "many" : undefined
+			}
+		>
 			<svg
 				className={styles.magnifier}
 				width="12"
@@ -44,29 +56,38 @@ export const SearchField = forwardRef<HTMLInputElement, SearchFieldProps>(
 				/>
 			</svg>
 			{tokens?.map((token) => (
-				<span key={token.label} className={styles.token} title={token.title}>
-					{token.label}
-					<button
-						type="button"
-						aria-label={`Remove filter ${token.label}`}
-						className={styles.tokenRemove}
-						onClick={token.onRemove}
-					>
-						<svg
-							width="7"
-							height="7"
-							viewBox="0 0 9 9"
-							fill="none"
-							aria-hidden="true"
+				<span
+					key={token.id ?? token.label}
+					className={clsx(
+						styles.token,
+						token.onRemove === undefined && styles.tokenFixed,
+					)}
+					title={token.title}
+				>
+					<span className={styles.tokenLabel}>{token.label}</span>
+					{token.onRemove !== undefined && (
+						<button
+							type="button"
+							aria-label={`Remove filter ${token.label}`}
+							className={styles.tokenRemove}
+							onClick={token.onRemove}
 						>
-							<path
-								d="M1.5 1.5l6 6M7.5 1.5l-6 6"
-								stroke="currentColor"
-								strokeWidth="1.6"
-								strokeLinecap="round"
-							/>
-						</svg>
-					</button>
+							<svg
+								width="7"
+								height="7"
+								viewBox="0 0 9 9"
+								fill="none"
+								aria-hidden="true"
+							>
+								<path
+									d="M1.5 1.5l6 6M7.5 1.5l-6 6"
+									stroke="currentColor"
+									strokeWidth="1.6"
+									strokeLinecap="round"
+								/>
+							</svg>
+						</button>
+					)}
 				</span>
 			))}
 			<input
@@ -74,10 +95,13 @@ export const SearchField = forwardRef<HTMLInputElement, SearchFieldProps>(
 				type="search"
 				className={styles.input}
 				onKeyDown={(event) => {
-					// Backspace in an empty input removes the last token, like
-					// a native NSTokenField.
+					// Backspace in an empty input removes the last token that can
+					// be removed, like a native NSTokenField.
 					if (event.key === "Backspace" && event.currentTarget.value === "") {
-						tokens?.at(-1)?.onRemove();
+						[...(tokens ?? [])]
+							.reverse()
+							.find((token) => token.onRemove !== undefined)
+							?.onRemove?.();
 					}
 					onKeyDown?.(event);
 				}}

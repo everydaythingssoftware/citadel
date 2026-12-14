@@ -1150,7 +1150,11 @@ export interface components {
             total: number;
         };
         LibraryBookQuery: {
-            author_id?: string | null;
+            /**
+             * @description Only books by every one of these authors. As with the other id lists,
+             *     an empty or omitted list doesn't filter.
+             */
+            author_ids?: string[];
             hide_read: boolean;
             /**
              * Format: int32
@@ -1159,13 +1163,16 @@ export interface components {
             limit?: number | null;
             /** Format: int32 */
             offset: number;
-            /** Format: int32 */
-            publisher_id?: number | null;
-            /** Format: int32 */
-            series_id?: number | null;
+            /** @description Only books from every one of these publishers. */
+            publisher_ids?: number[];
+            /** @description Only books in every one of these series. */
+            series_ids?: number[];
             sort: components["schemas"]["BookSortOrder"];
-            /** Format: int32 */
-            tag_id?: number | null;
+            /**
+             * @description Only books carrying every one of these tags: two tags means books
+             *     with both.
+             */
+            tag_ids?: number[];
             /**
              * @description Substring match across title, author names, and series names.
              *     `None` or empty text matches all books.

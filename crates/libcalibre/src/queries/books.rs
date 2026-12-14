@@ -103,10 +103,11 @@ pub(crate) struct BookPageFilters<'a> {
     /// folding is the Unicode simple case folding ([`crate::casefold::fold`]).
     /// Accents stay significant, except that "ё" matches "е".
     pub text: Option<&'a str>,
-    pub author_id: Option<AuthorId>,
-    pub series_id: Option<i32>,
-    pub tag_id: Option<i32>,
-    pub publisher_id: Option<i32>,
+    /// Each list keeps only the books linked to every one of its values.
+    pub author_ids: &'a [AuthorId],
+    pub series_ids: &'a [i32],
+    pub tag_ids: &'a [i32],
+    pub publisher_ids: &'a [i32],
     /// `(custom column id, value id)`: only books linked to that value.
     pub custom_value: Option<(i32, i32)>,
     /// Id of the read-state bool custom column. When set, books marked read are
@@ -168,7 +169,7 @@ fn filter_where_sql(filters: &BookPageFilters) -> String {
         );
     }
 
-    if let Some(author_id) = filters.author_id {
+    for author_id in filters.author_ids {
         clauses.push(format!(
             "EXISTS (SELECT 1 FROM books_authors_link bal2 \
              WHERE bal2.book = books.id AND bal2.author = {})",
@@ -176,21 +177,21 @@ fn filter_where_sql(filters: &BookPageFilters) -> String {
         ));
     }
 
-    if let Some(series_id) = filters.series_id {
+    for series_id in filters.series_ids {
         clauses.push(format!(
             "EXISTS (SELECT 1 FROM books_series_link bsl2 \
              WHERE bsl2.book = books.id AND bsl2.series = {series_id})"
         ));
     }
 
-    if let Some(tag_id) = filters.tag_id {
+    for tag_id in filters.tag_ids {
         clauses.push(format!(
             "EXISTS (SELECT 1 FROM books_tags_link btl2 \
              WHERE btl2.book = books.id AND btl2.tag = {tag_id})"
         ));
     }
 
-    if let Some(publisher_id) = filters.publisher_id {
+    for publisher_id in filters.publisher_ids {
         clauses.push(format!(
             "EXISTS (SELECT 1 FROM books_publishers_link bpl2 \
              WHERE bpl2.book = books.id AND bpl2.publisher = {publisher_id})"

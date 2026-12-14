@@ -2,7 +2,6 @@ import type { AppUndo, MenuSelectAll } from "@/bindings";
 import type { TShortcutCommand } from "@/lib/app-shortcuts";
 import { BOOK_COMMAND, type TBookCommand } from "@/lib/book-menu";
 import type { Option } from "@/lib/option";
-import { SIDEBAR_ROUTES } from "@/lib/sidebar-navigation";
 import { redoTitle, type UndoHistory, undoTitle } from "@/lib/undo-history";
 import type { OpenBookEditor } from "@/stores/book-editor/store";
 
@@ -31,15 +30,12 @@ export const appUndo = (
 		: { undoLabel: undoTitle(history), redoLabel: redoTitle(history) };
 
 /**
- * What Edit > Select All acts on: the books on the Books page, unless the
- * focus is in a text field, a sheet, an alert or a menu (`keyboardBusy`).
- * Else it is the native item. Focus in the details drawer counts as the
- * Books page, as it does for the Book menu.
+ * What Edit > Select All acts on: the books on a book page (All Books, a
+ * subject's or a shelf's), unless the focus is in a text field, a sheet, an
+ * alert or a menu (`keyboardBusy`). Else it is the native item. Focus in
+ * the details drawer counts as the book page, as it does for the Book menu.
  */
 export const selectAllOwner = (
 	keyboardBusy: boolean,
-	pathname: string,
-): MenuSelectAll =>
-	!keyboardBusy && pathname === SIDEBAR_ROUTES.allBooks.path
-		? "books"
-		: "native";
+	bookPageShowing: boolean,
+): MenuSelectAll => (!keyboardBusy && bookPageShowing ? "books" : "native");

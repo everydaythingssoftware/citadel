@@ -1,0 +1,93 @@
+/* Shares the scope bar's 24px insets, so the name lines up with the search
+ * field and the first column of covers below. */
+.root {
+	display: flex;
+	flex-direction: column;
+	flex-shrink: 0;
+	min-width: 0;
+	padding: 12px 24px 2px;
+	background-color: var(--ctd-content-bg);
+}
+
+/* Where the page sits, above its name. */
+.section {
+	display: flex;
+	align-items: center;
+	margin-bottom: 2px;
+	font-size: var(--ctd-text-body);
+	line-height: var(--ctd-leading-body);
+}
+
+/* Soft, so the name leads; the faint underline and the chevron say it is
+ * a link, and pointing at it or focusing it makes that plain. Its padding
+ * is room for the focus ring, taken back by the margin. */
+.sectionLink {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	margin: -1px -4px;
+	padding: 1px 4px;
+	border-radius: 4px;
+	color: var(--ctd-ink-soft);
+	text-decoration: none;
+	cursor: default;
+	transition: color 140ms ease;
+}
+
+/* The underline is the label's own: WebKit draws none for the text of an
+ * inline-flex link. */
+.sectionLabel {
+	text-decoration: underline;
+	text-decoration-color: oklch(from var(--ctd-ink) l c h / 0.14);
+	text-underline-offset: 3px;
+	transition: text-decoration-color 140ms ease;
+}
+
+.sectionLink:hover,
+.sectionLink:focus-visible {
+	color: var(--ctd-ink);
+}
+
+.sectionLink:hover .sectionLabel {
+	text-decoration-color: currentColor;
+}
+
+.sectionLink:focus-visible {
+	outline: none;
+	box-shadow: var(--ctd-focus-shadow);
+}
+
+.sectionLink > svg {
+	flex: none;
+	opacity: 0.7;
+}
+
+/* The name and what follows it share a baseline. What follows wraps under
+ * the name when there is no room beside it, and so stays at the leading
+ * edge with the name, never at the row's far end. */
+.nameRow {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 6px 12px;
+	min-width: 0;
+}
+
+/* Two lines, balanced, then an ellipsis. */
+.name {
+	display: -webkit-box;
+	overflow: hidden;
+	min-width: 0;
+	max-width: 100%;
+	margin: 0;
+	font-family: var(--ctd-font-serif);
+	font-size: var(--ctd-text-large-title);
+	font-weight: 400;
+	line-height: var(--ctd-leading-large-title);
+	letter-spacing: -0.005em;
+	color: var(--ctd-ink);
+	text-wrap: balance;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+	line-clamp: 2;
+}

@@ -3,7 +3,10 @@ import clsx from "clsx";
 import { useMemo, useState } from "react";
 
 import { SearchField } from "@/components/ui";
+import type { PlaceLink } from "@/lib/book-page";
+import { useListRowReturn } from "@/lib/hooks/use-list-return";
 import { useVirtualListRows } from "@/lib/hooks/use-virtual-list-rows";
+import { LIST_ROW_OPENED, type LinkClick } from "@/lib/list-return";
 import styles from "./NamedCountList.module.css";
 
 /** A named library entity with its linked-book count. */
@@ -13,11 +16,9 @@ export interface NamedCount {
 	book_count: number;
 }
 
-/** Deep-link search params for the library route ("/"). */
-export type BookListSearch =
-	| { series_id: number }
-	| { tag_id: number }
-	| { publisher_id: number };
+// A row's height, as the shared list styles make it: 6px of padding, a line
+// and its hairline.
+const ROW_HEIGHT = 40;
 
 interface NamedCountListProps<T extends NamedCount> {
 	/** Rows, already sorted by name. */
@@ -29,20 +30,20 @@ interface NamedCountListProps<T extends NamedCount> {
 	kind: string;
 	/** Singular and plural nouns, e.g. ["tag", "tags"]. */
 	noun: readonly [one: string, many: string];
-	/** Where a row links to: the library filtered by this entry. */
-	toSearch: (item: T) => BookListSearch;
+	/** Where a row links to: the page of this entry's books (`placeLink`). */
+	toLink: (item: T) => PlaceLink;
 }
 
 /**
  * A searchable, virtualized "name | book count" list that links each row to
- * the library filtered by that entry. Backs the Series, Tags and Publishers
+ * the page of that entry's books. Backs the Series, Tags and Publishers
  * pages.
  */
 export const NamedCountList = <T extends NamedCount>({
 	items,
 	kind,
 	noun,
-	toSearch,
+	toLink,
 }: NamedCountListProps<T>) => {
 	const [searchTerm, setSearchTerm] = useState("");
 	const [one, many] = noun;
@@ -76,7 +77,7 @@ export const NamedCountList = <T extends NamedCount>({
 				</span>
 			</div>
 
-			<NamedCountRows items={filteredItems} toSearch={toSearch} />
+			<NamedCountRows items={filteredItems} toLink={toLink} />
 
 			<div {...{ [`data-${kind}-footer`]: "" }} className={styles.footer}>
 				<span className={styles.footerText}>
@@ -91,14 +92,19 @@ export const NamedCountList = <T extends NamedCount>({
 
 interface NamedCountRowsProps<T extends NamedCount> {
 	items: T[];
-	toSearch: (item: T) => BookListSearch;
+	toLink: (item: T) => PlaceLink;
 }
 
 const NamedCountRows = <T extends NamedCount>({
 	items,
-	toSearch,
+	toLink,
 }: NamedCountRowsProps<T>) => {
-	const { rowsRef, virtualizer, scrollMargin } = useVirtualListRows(items);
+	const { rowsRef, virtualizer, scrollMargin } = useVirtualListRows(
+		items,
+		ROW_HEIGHT,
+	);
+	// The row whose books are open before coming Back is marked current.
+	const { currentRowId, noteRowOpened } = useListRowReturn();
 
 	return (
 		<div
@@ -122,7 +128,12 @@ const NamedCountRows = <T extends NamedCount>({
 							transform: `translateY(${virtualRow.start - scrollMargin}px)`,
 						}}
 					>
-						<NamedCountRow item={item} search={toSearch(item)} />
+						<NamedCountRow
+							item={item}
+							link={toLink(item)}
+							current={currentRowId === String(item.id)}
+							onRowOpened={noteRowOpened}
+						/>
 					</div>
 				);
 			})}
@@ -132,29 +143,44 @@ const NamedCountRows = <T extends NamedCount>({
 
 const NamedCountRow = ({
 	item,
-	search,
+	link,
+	current,
+	onRowOpened,
 }: {
 	item: NamedCount;
-	search: BookListSearch;
+	link: PlaceLink;
+	/** The row whose books were open before coming Back. */
+	current: boolean;
+	onRowOpened: (rowId: string | number, click?: LinkClick) => void;
 }) => {
 	return (
-		// The whole row links to the library filtered by this entry. The hover
+		// The whole row links to the page of this entry's books. The hover
 		// background, 40px min-height, and the overlay-link positioning live in
 		// styles.css (.ctd-author-row / .ctd-author-row-link).
-		<div className={clsx("ctd-author-row", styles.row, styles.grid)}>
+		<div
+			className={clsx("ctd-author-row", styles.row, styles.grid)}
+			data-current={current || undefined}
+		>
 			{/* Real anchor overlaying the row so middle-click / cmd-click /
 			    keyboard all work. The count link sits above it (position:
 			    relative + zIndex), so it keeps working without stopPropagation. */}
 			<Link
-				to="/"
-				search={search}
+				{...link}
+				state={LIST_ROW_OPENED}
 				className="ctd-author-row-link"
 				aria-label={`Show books in ${item.name}`}
+				aria-current={current ? "true" : undefined}
+				onClick={(event) => onRowOpened(item.id, event)}
 			/>
 
 			<span className={styles.cellText}>{item.name}</span>
 
-			<Link to="/" search={search} className={styles.countLink}>
+			<Link
+				{...link}
+				state={LIST_ROW_OPENED}
+				className={styles.countLink}
+				onClick={(event) => onRowOpened(item.id, event)}
+			>
 				{item.book_count}
 			</Link>
 		</div>

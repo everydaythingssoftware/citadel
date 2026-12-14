@@ -15,6 +15,7 @@ import {
 } from "@/components/organisms/BookUploads";
 import { MenuCommandHost } from "@/components/organisms/MenuCommandHost";
 import { Sidebar } from "@/components/organisms/Sidebar";
+import { BookPageHost } from "@/components/pages/BookPage";
 import { IconButton, Tooltip } from "@/components/ui";
 import { useAppKeymap } from "@/lib/hooks/use-app-keymap";
 import { useRouteDocumentTitle } from "@/lib/hooks/use-document-title";
@@ -27,6 +28,7 @@ import { useSwipeToClose } from "@/lib/hooks/use-swipe-to-close";
 import { useWindowChromeState } from "@/lib/hooks/use-window-chrome-state";
 import { useWindowShortcuts } from "@/lib/hooks/use-window-shortcuts";
 import { useWindowWidth } from "@/lib/hooks/use-window-width";
+import { SCROLL_REGION, scrollRegionAttributes } from "@/lib/navigation";
 import { some } from "@/lib/option";
 import { usePlatform } from "@/lib/platform/context";
 import { useSidebar, useSidebarWidth } from "@/stores/sidebar/store";
@@ -149,7 +151,13 @@ const Root = () => {
 
 					<main className={classes.main}>
 						<NavigationProgress visible={navigationPending} />
-						<div className={clsx(classes.content, "ctd-scroller")}>
+						<div
+							className={clsx(classes.content, "ctd-scroller")}
+							{...scrollRegionAttributes(SCROLL_REGION.page)}
+						>
+							{/* The book pages live above the routes, so the grid
+							    outlives a change of page; see BookPageHost. */}
+							<BookPageHost />
 							<Outlet />
 						</div>
 					</main>

@@ -39,6 +39,8 @@ import {
 	useLibraryActions,
 	useLibraryStore,
 	useTags,
+	useTagsError,
+	useTagsLoading,
 } from "@/stores/library/store";
 import styles from "./BookDrawer.module.css";
 
@@ -172,8 +174,8 @@ const Byline = ({ book, onClose }: BookDrawerProps) => {
 						<Fragment key={author.id}>
 							{joinNames(book.author_list.length, index)}
 							<Link
-								to="/"
-								search={{ author_id: author.id }}
+								to="/authors/$authorId"
+								params={{ authorId: author.id }}
 								onClick={onClose}
 								className={styles.link}
 							>
@@ -319,10 +321,18 @@ const DescriptionText = ({ html }: { html: string }) => {
 
 const Tags = ({ book, onClose }: BookDrawerProps) => {
 	const tags = useTags();
+	const tagsLoading = useTagsLoading();
+	const tagsError = useTagsError();
 	const actions = useLibraryActions();
 	useEffect(() => {
-		if (tags === null && book.tag_list.length > 0) void actions.loadTags();
-	}, [tags, book.tag_list.length, actions]);
+		if (
+			tags === null &&
+			!tagsLoading &&
+			tagsError === null &&
+			book.tag_list.length > 0
+		)
+			void actions.loadTags();
+	}, [tags, tagsLoading, tagsError, book.tag_list.length, actions]);
 	if (book.tag_list.length === 0) return null;
 	return (
 		<section className={styles.section}>
@@ -334,8 +344,8 @@ const Tags = ({ book, onClose }: BookDrawerProps) => {
 						<li key={name}>
 							{id !== undefined ? (
 								<Link
-									to="/"
-									search={{ tag_id: id }}
+									to="/tags/$tagId"
+									params={{ tagId: String(id) }}
 									onClick={onClose}
 									className={styles.tag}
 								>

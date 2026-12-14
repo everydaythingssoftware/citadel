@@ -1,0 +1,41 @@
+/* A quiet labelled button: the bookmark alone didn't say what it saved.
+ * Its own padding stands in for part of the bar's 12px gap. */
+.shelfButton {
+	flex: none;
+	white-space: nowrap;
+	margin-inline-start: -6px;
+}
+
+/* Fold the shelf label before the search field reaches its minimum width. */
+@container scope-bar (max-width: 660px) {
+	.shelfLabel {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
+	}
+
+	.shelfButton {
+		padding-inline: 6px;
+	}
+}
+
+/* Save-as-shelf sheet body. */
+.shelfForm {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+}
+
+.shelfFormHint {
+	font-size: var(--ctd-text-callout);
+	color: var(--ctd-ink-soft);
+}
+
+.shelfFormActions {
+	display: flex;
+	justify-content: flex-end;
+	gap: 8px;
+}

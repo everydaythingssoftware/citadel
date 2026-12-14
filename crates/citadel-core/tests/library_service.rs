@@ -43,10 +43,10 @@ fn fixture() -> (tempfile::TempDir, Library, String) {
 fn query(limit: Option<u32>) -> LibraryBookQuery {
     LibraryBookQuery {
         text: None,
-        author_id: None,
-        series_id: None,
-        tag_id: None,
-        publisher_id: None,
+        author_ids: Vec::new(),
+        series_ids: Vec::new(),
+        tag_ids: Vec::new(),
+        publisher_ids: Vec::new(),
         hide_read: false,
         sort: BookSortOrder::TitleAsc,
         limit,
@@ -233,6 +233,47 @@ fn staged_files_make_one_book_or_join_an_existing_one() {
 }
 
 #[test]
+fn book_queries_take_id_lists_and_omitted_lists_do_not_filter() {
+    let (_directory, mut library, id) = fixture();
+    let mut service = LibraryService::new(&mut library, &AssetUrlBuilder);
+    let body = serde_json::json!({
+        "text": null, "hide_read": false, "sort": "TitleAsc", "limit": 10, "offset": 0
+    });
+    let omitted: LibraryBookQuery = serde_json::from_value(body.clone()).unwrap();
+    assert!(omitted.author_ids.is_empty() && omitted.series_ids.is_empty());
+    assert!(omitted.tag_ids.is_empty() && omitted.publisher_ids.is_empty());
+    let all = service.query_books(omitted).unwrap();
+    assert_eq!((all.total, all.items[0].id.as_str()), (1, id.as_str()));
+
+    let author = service.list_authors().unwrap().remove(0).id;
+    let series = service.list_series().unwrap().remove(0).id;
+    let tag = service.list_tags().unwrap().remove(0).id;
+    let publisher = service.list_publishers().unwrap().remove(0).id;
+    let mut listed = body.clone();
+    listed["author_ids"] = serde_json::json!([author]);
+    listed["series_ids"] = serde_json::json!([series]);
+    listed["tag_ids"] = serde_json::json!([tag]);
+    listed["publisher_ids"] = serde_json::json!([publisher]);
+    let query: LibraryBookQuery = serde_json::from_value(listed.clone()).unwrap();
+    assert_eq!(query.author_ids, [author]);
+    assert_eq!(
+        (query.series_ids, query.tag_ids, query.publisher_ids),
+        (vec![series], vec![tag], vec![publisher])
+    );
+    let matching = service
+        .query_books(serde_json::from_value(listed.clone()).unwrap())
+        .unwrap();
+    assert_eq!(matching.total, 1);
+
+    // Every value of a list has to match.
+    listed["tag_ids"] = serde_json::json!([tag, tag + 1]);
+    let none = service
+        .query_books(serde_json::from_value(listed).unwrap())
+        .unwrap();
+    assert_eq!((none.total, none.items.len()), (0, 0));
+}
+
+#[test]
 fn invalid_identifiers_and_missing_books_have_shared_error_codes() {
     let (_directory, mut library, _) = fixture();
     let mut service = LibraryService::new(&mut library, &AssetUrlBuilder);
@@ -245,7 +286,7 @@ fn invalid_identifiers_and_missing_books_have_shared_error_codes() {
         LibraryErrorCode::NotFound
     );
     let mut invalid = query(Some(50));
-    invalid.author_id = Some("not-an-author".into());
+    invalid.author_ids = vec!["not-an-author".into()];
     assert_eq!(
         service.query_books(invalid).err().unwrap().code,
         LibraryErrorCode::InvalidArgument

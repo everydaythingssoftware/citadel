@@ -27,6 +27,19 @@
 	box-shadow: var(--ctd-focus-shadow);
 }
 
+/*
+ * Two or more tokens: they wrap onto further lines inside the field once
+ * they outgrow its width. One line of them is as tall as the plain field
+ * (the input gives up the block padding), and the corners keep that
+ * field's radius however many lines there are.
+ */
+.wrapper[data-tokens="many"] {
+	flex-wrap: wrap;
+	gap: 3px 5px;
+	padding-block: 2px;
+	border-radius: calc(var(--ctd-control-height) / 2);
+}
+
 .wrapper:has(.input:disabled) {
 	background-color: var(--ctd-control-disabled-bg);
 	border-color: var(--ctd-control-disabled-border);
@@ -39,6 +52,15 @@
 	left: 9px;
 	color: var(--ctd-ink-soft);
 	pointer-events: none;
+}
+
+/* Stays on the first line, where it sits in the one-line field. */
+.wrapper[data-tokens="many"] .magnifier {
+	top: calc(
+		(var(--ctd-control-height) - 12px) /
+		2 -
+		var(--ctd-control-border-width)
+	);
 }
 
 .input {
@@ -54,6 +76,13 @@
 	background: none;
 	border: none;
 	color: var(--ctd-control-text);
+}
+
+/* Room to type beside the tokens; with less, the input takes a new line. */
+.wrapper[data-tokens="many"] .input {
+	flex-basis: 9ch;
+	min-width: 9ch;
+	height: calc(var(--ctd-control-height) - 6px);
 }
 
 .input::placeholder {
@@ -81,7 +110,10 @@
 	display: inline-flex;
 	align-items: center;
 	gap: 4px;
-	flex-shrink: 0;
+	/* A token wider than the field gives way, and its label is cut short. */
+	flex-shrink: 1;
+	min-width: 0;
+	max-width: 100%;
 	padding: 1px 4px 1px 8px;
 	border-radius: 999px;
 	background-color: var(--ctd-nav-active-bg);
@@ -93,8 +125,25 @@
 	cursor: default;
 }
 
+.tokenLabel {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+/* A fixed token is part of the page, not something the viewer added: a
+ * fainter fill, softer text, and no remove button, so its label takes even
+ * padding. */
+.tokenFixed {
+	padding-inline: 8px;
+	background-color: var(--ctd-group-bg);
+	color: var(--ctd-ink-soft);
+	font-weight: 500;
+}
+
 .tokenRemove {
 	display: inline-flex;
+	flex: none;
 	align-items: center;
 	justify-content: center;
 	width: 14px;

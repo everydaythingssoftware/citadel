@@ -1,5 +1,5 @@
-import { useNavigate, useRouterState } from "@tanstack/react-router";
-import { useEffect, useMemo } from "react";
+import { useRouterState } from "@tanstack/react-router";
+import { useMemo } from "react";
 import type { GoDestination } from "@/bindings";
 import { shortcutEnvironment } from "@/lib/app-shortcuts";
 import type { ContextMenuEntry } from "@/lib/context-menu";
@@ -23,19 +23,14 @@ import {
 	useShelfRename,
 } from "@/lib/hooks/use-shelf-actions";
 import { useShortcutHints } from "@/lib/hooks/use-shortcut-hints";
+import { useShowingPage } from "@/lib/hooks/use-showing-page";
 import { useUpdateNotice } from "@/lib/hooks/use-update-notice";
 import { usesCommandKey } from "@/lib/keymap";
 import { none, type Option, some } from "@/lib/option";
 import { usePlatform } from "@/lib/platform/context";
 import type { OperatingSystem } from "@/lib/platform/os";
 import type { SmartShelf } from "@/lib/platform/settings/types";
-import {
-	routeFiltersFromSearch,
-	shelfInLibrary,
-	shelfLeftRoute,
-	shelfMatchesRoute,
-	shelfRouteFilters,
-} from "@/lib/shelves";
+import { shelfInLibrary } from "@/lib/shelves";
 import {
 	activeSidebarPosition,
 	SIDEBAR_ROUTE_IDS,
@@ -44,6 +39,7 @@ import {
 } from "@/lib/sidebar-navigation";
 import { LibraryState, useLibraryState } from "@/stores/library/store";
 import { useLibraryView } from "@/stores/library-view/store";
+import { requestSearchReset } from "@/stores/menu-requests/store";
 import { useSettings } from "@/stores/settings/store";
 
 export interface SidebarRouteRow {
@@ -51,7 +47,7 @@ export interface SidebarRouteRow {
 	path: string;
 	label: string;
 	active: boolean;
-	/** Clicking All Books also clears the search and the shelf. */
+	/** Clicking All Books also shows every book: unread-only goes off. */
 	onSelect?: () => void;
 }
 
@@ -72,7 +68,6 @@ export interface SidebarUpdateNotice {
 export interface SidebarViewModel {
 	routes: SidebarRouteRow[];
 	shelves: SidebarShelf[];
-	onOpenShelf: (shelf: SmartShelf) => void;
 	rename: ShelfRenameActions;
 	updateNotice: Option<SidebarUpdateNotice>;
 	showSettingsButton: boolean;
@@ -98,35 +93,31 @@ export interface SidebarModel {
 }
 
 /**
- * The sidebar's items and which one is showing, from the route and the open
- * shelf: what the sidebar draws and the keys that walk it both read.
+ * The sidebar's items and which one is showing, from the page on screen:
+ * what the sidebar draws and the keys that walk it both read.
  */
 export const useSidebarNavigation = () => {
-	const { pathname, search } = useRouterState({
-		select: (state) => state.location,
+	const pathname = useRouterState({
+		select: (state) => state.location.pathname,
 	});
+	const { bookPage } = useShowingPage();
 	const allShelves = useSettings((s) => s.smartShelves);
 	const libraryId = useLibrarySelection().activeLibrary?.id;
 	const shelves = useMemo(
 		() => allShelves.filter((shelf) => shelfInLibrary(shelf.filter, libraryId)),
 		[allShelves, libraryId],
 	);
-	const activeShelfId = useLibraryView((s) => s.activeShelfId);
-	const routeFilters = routeFiltersFromSearch(search);
-	const openShelfIndex =
-		activeShelfId === null
-			? null
-			: shelves.findIndex(
-					(shelf) =>
-						shelf.id === activeShelfId &&
-						shelfMatchesRoute(shelf.filter, routeFilters),
-				);
 	return {
 		pathname,
-		routeFilters,
+		/** The book page showing, if the page is one. */
+		bookPage,
 		shelves,
 		/** The item showing, by display position, or -1; ⌃Tab steps from it. */
-		activePosition: activeSidebarPosition({ pathname, openShelfIndex }),
+		activePosition: activeSidebarPosition({
+			pathname,
+			bookPage,
+			shelfIds: shelves.map((shelf) => shelf.id),
+		}),
 	};
 };
 
@@ -135,11 +126,9 @@ export const useSidebarModel = (): Option<SidebarModel> => {
 	const state = useLibraryState();
 	const {
 		pathname: currentPathname,
-		routeFilters,
 		shelves: smartShelves,
 		activePosition,
 	} = useSidebarNavigation();
-	const navigate = useNavigate();
 	const platform = usePlatform();
 	const onOpenSettings = useOpenSettings();
 	const session = useBrowserSessionControls();
@@ -156,49 +145,7 @@ export const useSidebarModel = (): Option<SidebarModel> => {
 	);
 
 	const libraryCount = useSettings((s) => s.libraryPaths.length);
-	const hydrated = useSettings((s) => s.hydrated);
-	const applyShelf = useLibraryView((s) => s.applyShelf);
 	const resetToAllBooks = useLibraryView((s) => s.resetToAllBooks);
-	const clearMissingActiveShelf = useLibraryView(
-		(s) => s.clearMissingActiveShelf,
-	);
-	const detachShelf = useLibraryView((s) => s.detachShelf);
-	const { author_id, series_id, tag_id, publisher_id } = routeFilters;
-
-	// activeShelfId comes from localStorage, shelves from settings.json; drop a
-	// shelf id that no longer exists once settings have hydrated.
-	useEffect(() => {
-		if (hydrated) {
-			clearMissingActiveShelf(smartShelves.map((shelf) => shelf.id));
-		}
-	}, [hydrated, smartShelves, clearMissingActiveShelf]);
-
-	// A shelf is only "showing" while the route carries its tag/author/series/
-	// publisher filter. When the route stops matching (the filter token was
-	// removed, or the app relaunched on a bare route), release the shelf
-	// rather than label a different view with its name.
-	useEffect(() => {
-		if (!hydrated || currentPathname !== "/") return;
-		const { activeShelfId: currentId } = useLibraryView.getState();
-		const active = smartShelves.find((shelf) => shelf.id === currentId);
-		if (
-			shelfLeftRoute(
-				{ author_id, series_id, tag_id, publisher_id },
-				active?.filter,
-			)
-		) {
-			detachShelf();
-		}
-	}, [
-		hydrated,
-		currentPathname,
-		smartShelves,
-		author_id,
-		series_id,
-		tag_id,
-		publisher_id,
-		detachShelf,
-	]);
 
 	if (state !== LibraryState.ready) return none();
 
@@ -234,17 +181,18 @@ export const useSidebarModel = (): Option<SidebarModel> => {
 				id,
 				...SIDEBAR_ROUTES[id],
 				active: activePosition === position,
-				...(id === "allBooks" && { onSelect: resetToAllBooks }),
+				...(id === "allBooks" && {
+					onSelect: () => {
+						resetToAllBooks();
+						requestSearchReset();
+					},
+				}),
 			})),
 			shelves: smartShelves.map((shelf, index) => ({
 				shelf,
 				active: activePosition === shelfPosition(index),
 				keys: shelfKeys(shelf),
 			})),
-			onOpenShelf: (shelf) => {
-				applyShelf(shelf);
-				void navigate({ to: "/", search: shelfRouteFilters(shelf.filter) });
-			},
 			rename,
 			shortcutHints,
 			shortcutOs: env.os,

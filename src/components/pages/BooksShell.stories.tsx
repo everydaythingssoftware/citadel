@@ -2,7 +2,6 @@ import type { Meta, StoryObj } from "@storybook/react";
 import {
 	createMemoryHistory,
 	createRootRoute,
-	createRoute,
 	createRouter,
 	RouterProvider,
 } from "@tanstack/react-router";
@@ -19,7 +18,7 @@ import {
 	useLibraryView,
 } from "@/stores/library-view/store";
 import { useSettings } from "@/stores/settings/store";
-import { Books } from "./Books";
+import { bookPageStoryRoutes } from "./book-page-story-routes";
 import {
 	desktopStoryPlatform as desktopPlatform,
 	fakeStoryLibrary,
@@ -73,9 +72,7 @@ const Frame = ({
 		useLibraryView.setState({
 			view,
 			sortOrder,
-			query: "",
 			hideRead: false,
-			activeShelfId: null,
 		});
 		useSettings.setState({
 			libraryPaths: [
@@ -117,13 +114,8 @@ const Frame = ({
 	}, [platform, detailsIndex, inactive, bookCount, view, sortOrder, varied]);
 	const router = useMemo(() => {
 		const root = createRootRoute({ component: RootRoute.options.component });
-		const index = createRoute({
-			getParentRoute: () => root,
-			path: "/",
-			component: () => <Books />,
-		});
 		return createRouter({
-			routeTree: root.addChildren([index]),
+			routeTree: root.addChildren(bookPageStoryRoutes(root)),
 			history: createMemoryHistory(),
 		});
 	}, []);

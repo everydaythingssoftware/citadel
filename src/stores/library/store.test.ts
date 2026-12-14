@@ -1,4 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import {
+	ALL_BOOKS_FILTER,
+	type BookGridFilter,
+	serializeBookFilter,
+} from "@/lib/book-page-cache";
 import type { Library, Options } from "@/lib/services/library";
 
 const initClient = vi.fn<(options: Options) => Promise<Library>>();
@@ -51,6 +56,8 @@ const fakeLibrary = () => {
 		})),
 		listAuthors: vi.fn(async () => []),
 		listSeries: vi.fn(async () => []),
+		listTags: vi.fn(async () => []),
+		listPublishers: vi.fn(async () => []),
 		listCoverThumbnails: vi.fn(async () => []),
 		warmCoverThumbnails: vi.fn(async () => []),
 		ensureCoverThumbnails: vi.fn(async () => []),
@@ -294,6 +301,86 @@ describe("selected-library custom fields, genres and covers", () => {
 		await expect(write).rejects.toThrow("Library changed");
 		expect(useLibraryStore.getState().bookCache.generation).toBe(generation);
 		expect(b.fake.setBookCoverFromMetadata).not.toHaveBeenCalled();
+	});
+});
+
+describe("retained book pages", () => {
+	const textFilter = (text: string): BookGridFilter => ({
+		...ALL_BOOKS_FILTER,
+		text,
+	});
+
+	it("brings a page visited before back with its books, no fetch", async () => {
+		const { useLibraryStore, a } = await bootOnA();
+		const { actions } = useLibraryStore.getState();
+		actions.setBookFilter(textFilter("dragon"));
+		await actions.ensureBookRange(0, 99);
+		const fetched = useLibraryStore.getState().bookCache;
+		expect(fetched.pages.has(0)).toBe(true);
+		const queries = a.fake.queryBooks.mock.calls.length;
+
+		actions.setBookFilter(textFilter("wizard"));
+		expect(useLibraryStore.getState().bookCache.key).toBe(
+			serializeBookFilter(textFilter("wizard")),
+		);
+
+		actions.setBookFilter(textFilter("dragon"));
+		expect(useLibraryStore.getState().bookCache).toBe(fetched);
+		await actions.ensureBookRange(0, 99);
+		expect(a.fake.queryBooks.mock.calls.length).toBe(queries);
+	});
+
+	it("drops kept pages when the books change, so they fetch afresh", async () => {
+		const { useLibraryStore, a } = await bootOnA();
+		const { actions } = useLibraryStore.getState();
+		actions.setBookFilter(textFilter("dragon"));
+		await actions.ensureBookRange(0, 99);
+		actions.setBookFilter(textFilter("wizard"));
+
+		actions.invalidateBooks();
+		actions.setBookFilter(textFilter("dragon"));
+		expect(useLibraryStore.getState().bookCache.pages.size).toBe(0);
+		const queries = a.fake.queryBooks.mock.calls.length;
+		await actions.ensureBookRange(0, 99);
+		expect(a.fake.queryBooks.mock.calls.length).toBeGreaterThan(queries);
+	});
+
+	it("does not keep a page across a library switch", async () => {
+		const { useLibraryStore, a } = await bootOnA();
+		const { actions } = useLibraryStore.getState();
+		actions.setBookFilter(textFilter("dragon"));
+		await actions.ensureBookRange(0, 99);
+		actions.setBookFilter(textFilter("wizard"));
+
+		const b = fakeLibrary();
+		initClient.mockResolvedValueOnce(b.library);
+		await actions.initialize(PATH_B);
+		expect(useLibraryStore.getState().confirmedLibraryPath).toBe(PATH_B);
+		a.fake.queryBooks.mockClear();
+		actions.setBookFilter(textFilter("dragon"));
+		expect(useLibraryStore.getState().bookCache.pages.size).toBe(0);
+	});
+});
+
+describe("lazy tag and publisher list errors", () => {
+	it("keeps tags and publishers null on load failure instead of empty", async () => {
+		const { useLibraryStore, a } = await bootOnA();
+		a.fake.listTags.mockRejectedValueOnce(new Error("tags unavailable"));
+		a.fake.listPublishers.mockRejectedValueOnce(
+			new Error("publishers unavailable"),
+		);
+
+		const { actions } = useLibraryStore.getState();
+		await actions.loadTags();
+		await actions.loadPublishers();
+
+		const state = useLibraryStore.getState();
+		expect(state.tags).toBeNull();
+		expect(state.tagsLoading).toBe(false);
+		expect(state.tagsError).toBe("tags unavailable");
+		expect(state.publishers).toBeNull();
+		expect(state.publishersLoading).toBe(false);
+		expect(state.publishersError).toBe("publishers unavailable");
 	});
 });
 

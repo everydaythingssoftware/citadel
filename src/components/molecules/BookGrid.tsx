@@ -148,6 +148,9 @@ interface BookGridProps {
 	scrollElementRef: RefObject<HTMLElement | null>;
 	/** Where the scroll region starts when the grid mounts. */
 	initialScrollOffset?: number;
+	/** Moves the region here before the frame paints, once per token. */
+	restoreOffset?: number;
+	restoreToken?: number;
 	/**
 	 * Changes when a different result set is shown. Row heights measured for
 	 * the previous set no longer apply, so they are dropped and re-estimated.
@@ -176,6 +179,8 @@ export const BookGrid = ({
 	isSelected,
 	scrollElementRef,
 	initialScrollOffset,
+	restoreOffset,
+	restoreToken,
 	resultKey,
 	handleRef,
 	onVisibleRangeChange,
@@ -297,6 +302,26 @@ export const BookGrid = ({
 		virtualizer.scrollOffset = element.scrollTop;
 		renderAgain();
 	}, [rows.sizeKey]);
+
+	// Arriving at another page: move the region and the virtualizer's window
+	// together before the frame paints, so the first painted frame is the
+	// arriving page's books at the offset its entry was left at — not the
+	// previous page's rows waiting for a scroll event to correct them.
+	const appliedRestoreRef = useRef<number | null>(null);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: the token is the trigger; the offset belongs to it.
+	useLayoutEffect(() => {
+		if (
+			restoreToken === undefined ||
+			appliedRestoreRef.current === restoreToken
+		)
+			return;
+		appliedRestoreRef.current = restoreToken;
+		const element = scrollElementRef.current;
+		if (!element || restoreOffset === undefined) return;
+		element.scrollTop = restoreOffset;
+		virtualizer.scrollOffset = element.scrollTop;
+		renderAgain();
+	}, [restoreToken]);
 
 	// Once a row scrolls in, the selected card mounts and renders its
 	// selection ring from props.

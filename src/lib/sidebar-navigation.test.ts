@@ -1,8 +1,10 @@
 import { describe, expect, expectTypeOf, it } from "vitest";
+import { bookPageMatch } from "./book-page";
 import {
 	activeSidebarPosition,
 	continuesHintHold,
 	endsHintHold,
+	placeSection,
 	SIDEBAR_ROUTES,
 	startsHintHold,
 	stepSidebarPosition,
@@ -16,21 +18,78 @@ describe("SIDEBAR_ROUTES", () => {
 });
 
 describe("activeSidebarPosition", () => {
-	const at = (pathname: string, openShelfIndex: number | null = null) =>
-		activeSidebarPosition({ pathname, openShelfIndex });
+	const SHELF_IDS = ["unread", "dragons"];
+	const at = (
+		pathname: string,
+		routeId: string = pathname,
+		params: Record<string, string> = {},
+	) =>
+		activeSidebarPosition({
+			pathname,
+			bookPage: bookPageMatch(routeId, params),
+			shelfIds: SHELF_IDS,
+		});
 
-	it("finds the item showing, a book counting as All Books, an open shelf after the route items", () => {
+	it("finds the list page showing, a book being edited counting as All Books", () => {
 		expect(at("/")).toBe(0);
-		expect(at("/books/12")).toBe(0);
-		expect(at("/tags")).toBe(3);
+		expect(at("/books/12", "/books/$bookId", { bookId: "12" })).toBe(0);
+		expect(at("/authors", "/authors/")).toBe(1);
+		expect(at("/tags", "/tags/")).toBe(3);
 		expect(at("/settings")).toBe(-1);
-		expect(at("/", 1)).toBe(6);
 	});
 
-	it("highlights nothing while a shelf is open but not showing", () => {
-		expect(at("/books/12", 1)).toBe(-1);
-		expect(at("/", -1)).toBe(-1);
-		expect(at("/authors", 1)).toBe(1);
+	it("lights a subject's list item on the subject's page", () => {
+		expect(at("/authors/12", "/authors/$authorId", { authorId: "12" })).toBe(1);
+		expect(at("/series/4", "/series/$seriesId", { seriesId: "4" })).toBe(2);
+		expect(at("/tags/7", "/tags/$tagId", { tagId: "7" })).toBe(3);
+		expect(
+			at("/publishers/3", "/publishers/$publisherId", { publisherId: "3" }),
+		).toBe(4);
+	});
+
+	it("still lights the list item when the subject's id is not one", () => {
+		expect(at("/tags/abc", "/tags/$tagId", { tagId: "abc" })).toBe(3);
+	});
+
+	it("lights a shelf on its page, after the route items", () => {
+		expect(
+			at("/shelves/unread", "/shelves/$shelfId", { shelfId: "unread" }),
+		).toBe(5);
+		expect(
+			at("/shelves/dragons", "/shelves/$shelfId", { shelfId: "dragons" }),
+		).toBe(6);
+	});
+
+	it("lights nothing on the page of a shelf the sidebar doesn't list", () => {
+		expect(at("/shelves/gone", "/shelves/$shelfId", { shelfId: "gone" })).toBe(
+			-1,
+		);
+	});
+});
+
+describe("placeSection", () => {
+	it("names the list a subject's page sits under, and links to it", () => {
+		expect(placeSection({ kind: "author", id: "12" })).toEqual({
+			label: "Authors",
+			link: { to: "/authors" },
+		});
+		expect(placeSection({ kind: "series", id: 4 })).toEqual({
+			label: "Series",
+			link: { to: "/series" },
+		});
+		expect(placeSection({ kind: "tag", id: 7 })).toEqual({
+			label: "Tags",
+			link: { to: "/tags" },
+		});
+		expect(placeSection({ kind: "publisher", id: 3 })).toEqual({
+			label: "Publishers",
+			link: { to: "/publishers" },
+		});
+	});
+
+	it("puts nothing above All Books or a shelf", () => {
+		expect(placeSection({ kind: "allBooks" })).toBeNull();
+		expect(placeSection({ kind: "shelf", id: "shelf-1" })).toBeNull();
 	});
 });
 

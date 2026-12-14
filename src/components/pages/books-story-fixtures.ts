@@ -1,4 +1,9 @@
-import type { LibraryBook, LibraryBookQuery } from "@/bindings";
+import type {
+	LibraryAuthor,
+	LibraryBook,
+	LibraryBookQuery,
+	LibraryTag,
+} from "@/bindings";
 import { none, some } from "@/lib/option";
 import { createWebPlatform } from "@/lib/platform/create";
 import { fileManagerNameFor } from "@/lib/platform/file-opener/file-manager-name";
@@ -48,6 +53,27 @@ const AUTHORS = [
 	"Italo Calvino",
 	"Penelope Fitzgerald",
 ];
+const TAGS = ["Fiction", "Classics"];
+
+/** The id of the author of the story book at `index`: "1" to "8". */
+const storyAuthorId = (index: number): string =>
+	String((index % AUTHORS.length) + 1);
+
+/** The story library's authors, whose ids the story books carry. */
+export const STORY_AUTHORS: LibraryAuthor[] = AUTHORS.map((name, index) => ({
+	id: storyAuthorId(index),
+	name,
+	sortable_name: name,
+	book_count: 1,
+}));
+
+/** The story library's tags; every story book has both. */
+export const STORY_TAGS: LibraryTag[] = TAGS.map((name, index) => ({
+	id: index + 1,
+	name,
+	book_count: 1,
+}));
+
 const PALETTES = [
 	["#2f4858", "#f6ae2d"],
 	["#7a2e3a", "#f2d0a4"],
@@ -84,13 +110,13 @@ export const makeStoryBooks = (count: number, local: boolean): LibraryBook[] =>
 			sortable_title: title,
 			author_list: [
 				{
-					id: `author-${index % AUTHORS.length}`,
+					id: storyAuthorId(index),
 					name: author,
 					sortable_name: author,
 					book_count: 1,
 				},
 			],
-			tag_list: ["Fiction", "Classics"],
+			tag_list: TAGS,
 			description: DESCRIPTION,
 			file_list: local
 				? [
@@ -178,7 +204,10 @@ export const makeVariedStoryBooks = (
 		return { ...book, added_at };
 	});
 
-/** An in-memory library: pages, search, finished flags and deletes all work. */
+/**
+ * An in-memory library: pages, search, author and tag filters, finished
+ * flags and deletes all work.
+ */
 export const fakeStoryLibrary = (
 	books: LibraryBook[],
 	{ readOnly = false }: { readOnly?: boolean } = {},
@@ -192,11 +221,20 @@ export const fakeStoryLibrary = (
 			list: async () => ({ uploads: [] }),
 		} as Partial<LocalBookImports> as LocalBookImports,
 		queryBooks: async (query: LibraryBookQuery) => {
+			const tagNames = (query.tag_ids ?? []).map(
+				(id) => STORY_TAGS.find((tag) => tag.id === id)?.name,
+			);
 			const matching = shelf.filter(
 				(book) =>
 					(!query.hide_read || !book.is_read) &&
 					(query.text === null ||
-						book.title.toLowerCase().includes(query.text.toLowerCase())),
+						book.title.toLowerCase().includes(query.text.toLowerCase())) &&
+					(query.author_ids ?? []).every((id) =>
+						book.author_list.some((author) => author.id === id),
+					) &&
+					tagNames.every(
+						(name) => name !== undefined && book.tag_list.includes(name),
+					),
 			);
 			const offset = query.offset ?? 0;
 			const items =

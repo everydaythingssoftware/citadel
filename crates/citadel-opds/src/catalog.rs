@@ -80,9 +80,9 @@ impl CatalogBookQuery {
         match self.filter {
             CatalogFilter::All => {}
             CatalogFilter::Unread => query.hide_read = true,
-            CatalogFilter::Author(id) => query.author_id = Some(AuthorId(id)),
-            CatalogFilter::Series(id) => query.series_id = Some(id),
-            CatalogFilter::Tag(id) => query.tag_id = Some(id),
+            CatalogFilter::Author(id) => query.author_ids = vec![AuthorId(id)],
+            CatalogFilter::Series(id) => query.series_ids = vec![id],
+            CatalogFilter::Tag(id) => query.tag_ids = vec![id],
             CatalogFilter::Genre(id) => query.custom_value = Some(citadel_core::genres::filter(id)),
             CatalogFilter::Search(text) => query.text = Some(text),
         }
