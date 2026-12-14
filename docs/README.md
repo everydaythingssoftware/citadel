@@ -9,6 +9,7 @@ browser engine installed on the user's system.
 ## 📚 Architecture Documentation
 
 - **[Frontend service boundaries](adr/0008-frontend-service-boundaries.md)** - Library, LibraryCatalog, Metadata, Platform and adapter-only runtime imports
+- **[A page for each subject and shelf](adr/0021-pages-for-subjects-and-shelves.md)** - Book pages: the place from the path, custom filters in the search params, shelves opened by URL
 - **[Shared Rust operations and HTTP contracts](adr/0007-shared-library-contract.md)** - Core/desktop/server boundaries and generated bindings
 - **[Citadel users and sessions](adr/0009-citadel-users-and-sessions.md)** - Server accounts database, browser sessions and library grants
 - **[OPDS device keys](adr/0013-opds-device-keys.md)** - Per-device OPDS keys: generated, hashed, shown once, rotated and revoked
