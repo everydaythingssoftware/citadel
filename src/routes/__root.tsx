@@ -17,6 +17,7 @@ import { MenuCommandHost } from "@/components/organisms/MenuCommandHost";
 import { Sidebar } from "@/components/organisms/Sidebar";
 import { IconButton, Tooltip } from "@/components/ui";
 import { useAppKeymap } from "@/lib/hooks/use-app-keymap";
+import { useRouteDocumentTitle } from "@/lib/hooks/use-document-title";
 import { SHELL_SIDEBAR_ATTRIBUTE } from "@/lib/hooks/use-book-grid-layout";
 import { ResizeEdge, useEdgeResize } from "@/lib/hooks/use-edge-resize";
 import { useNativeThemeSync } from "@/lib/hooks/use-native-theme-sync";
@@ -68,6 +69,7 @@ const Root = () => {
 		containerWidth: some(useWindowWidth()),
 	});
 	const { location } = useRouterState();
+	useRouteDocumentTitle();
 	const platform = usePlatform();
 	const mobileOpened = mobileOpenedOn === location;
 	const closeMobile = useCallback(() => setMobileOpenedOn(null), []);

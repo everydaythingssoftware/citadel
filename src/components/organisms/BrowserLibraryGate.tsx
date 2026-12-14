@@ -2,12 +2,14 @@ import type { ReactNode } from "react";
 import { AdministratorSetupForm } from "@/components/molecules/AdministratorSetupForm";
 import { SignInForm } from "@/components/molecules/SignInForm";
 import { Button, LoadingOverlay } from "@/components/ui";
+import { browserGateDocumentTitle } from "@/lib/document-title";
 import { useBrowserLibrary } from "@/lib/hooks/use-browser-library";
 import {
 	BrowserSessionContext,
 	type BrowserSessionControls,
 	useBrowserSession,
 } from "@/lib/hooks/use-browser-session";
+import { useDocumentTitle } from "@/lib/hooks/use-document-title";
 import type { SessionInfo, SetupStatus } from "@/lib/services/session";
 import { LibraryState } from "@/stores/library/store";
 import { WebSetupFlow } from "./WebSetupFlow";
@@ -59,6 +61,7 @@ const readerNotice = (
 export const BrowserLibraryGate = ({ children }: { children: ReactNode }) => {
 	const { state, refresh, signIn, createAdministrator, signOut, controls } =
 		useBrowserSession();
+	useDocumentTitle(browserGateDocumentTitle(state, controls !== null));
 	switch (state.status) {
 		case "checking":
 			return <Loading />;
@@ -143,6 +146,7 @@ const SignedInLibrary = ({
 	children,
 }: SignedInLibraryProps) => {
 	const { state, error, retry } = useBrowserLibrary();
+	useDocumentTitle(state === LibraryState.ready ? undefined : null);
 	if (state === LibraryState.ready) return <>{children}</>;
 	if (state === LibraryState.error)
 		return (
