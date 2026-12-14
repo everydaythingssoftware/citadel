@@ -219,22 +219,9 @@ export const placePathname = (place: Place): string => {
 	}
 };
 
-/** The sidebar item a page lights: a Go destination or a shelf's row. */
-export type PlaceSidebarItem =
+type PlaceSidebarItem =
 	| { kind: "route"; id: GoDestination }
 	| { kind: "shelf"; id: string };
-
-/** The sidebar item a place lights; a subject lights its list's item. */
-export const placeSidebarItem = (place: Place): PlaceSidebarItem => {
-	switch (place.kind) {
-		case "allBooks":
-			return { kind: "route", id: "allBooks" };
-		case "shelf":
-			return { kind: "shelf", id: place.id };
-		default:
-			return { kind: "route", id: SUBJECT_LIST[place.kind].destination };
-	}
-};
 
 /**
  * The sidebar item the router's match lights, a subject page with a bad id
@@ -246,13 +233,23 @@ export const bookPageSidebarItem = (
 	switch (match.kind) {
 		case "none":
 			return none();
-		case "page":
-			return some(placeSidebarItem(match.place));
 		case "invalid":
 			return some({
 				kind: "route",
 				id: SUBJECT_LIST[match.subject].destination,
 			});
+		case "page":
+			switch (match.place.kind) {
+				case "allBooks":
+					return some({ kind: "route", id: "allBooks" });
+				case "shelf":
+					return some({ kind: "shelf", id: match.place.id });
+				default:
+					return some({
+						kind: "route",
+						id: SUBJECT_LIST[match.place.kind].destination,
+					});
+			}
 	}
 };
 
@@ -390,9 +387,6 @@ const listsWithout = (
 	}
 };
 
-const listsHave = (lists: SubjectIdLists, subject: Subject): boolean =>
-	listsWith(lists, subject) === lists;
-
 const subjectsOf = (lists: SubjectIdLists): Subject[] => [
 	...lists.authorIds.map((id) => ({ kind: "author" as const, id })),
 	...lists.seriesIds.map((id) => ({ kind: "series" as const, id })),
@@ -410,24 +404,18 @@ const differenceOf = (
 	removed: SubjectIdLists,
 ): SubjectIdLists => subjectsOf(removed).reduce(listsWithout, lists);
 
-/** The store's persisted sort and unread-only preferences. */
-export interface BookPagePrefs {
+interface BookPagePrefs {
 	sortOrder: LibraryBookSortOrderKey;
 	hideRead: boolean;
 }
 
-/** What a page shows before the search overrides it. */
-export interface BookPageBase {
+interface BookPageBase {
 	query: string;
 	sortOrder: LibraryBookSortOrderKey;
 	hideRead: boolean;
 }
 
-/**
- * A shelf's saved text, sort and unread-only on its page; elsewhere no
- * text and the preferences.
- */
-export const bookPageBase = (
+const bookPageBase = (
 	place: Place,
 	shelf: Option<SmartShelf>,
 	prefs: BookPagePrefs,
@@ -533,55 +521,6 @@ export const withQuery = (
 ): BookPageSearch => {
 	const { q: _q, ...rest } = parseBookPageSearch(search);
 	return text === base.query ? rest : parseBookPageSearch({ ...rest, q: text });
-};
-
-/** The search sorted by `sortOrder`; no `sort` when that is the base's. */
-export const withSortOrder = (
-	search: BookPageSearch,
-	sortOrder: LibraryBookSortOrderKey,
-	base: BookPageBase,
-): BookPageSearch =>
-	sortOrder === base.sortOrder
-		? withoutSortOrder(search)
-		: parseBookPageSearch({ ...search, sort: sortOrder });
-
-/** The search without a sort override. */
-export const withoutSortOrder = (search: BookPageSearch): BookPageSearch => {
-	const { sort: _sort, ...rest } = parseBookPageSearch(search);
-	return rest;
-};
-
-/** The search with unread-only on or off; no `unread` when that is the base's. */
-export const withHideRead = (
-	search: BookPageSearch,
-	hideRead: boolean,
-	base: BookPageBase,
-): BookPageSearch =>
-	hideRead === base.hideRead
-		? withoutHideRead(search)
-		: parseBookPageSearch({ ...search, unread: hideRead });
-
-/** The search without an unread-only override. */
-export const withoutHideRead = (search: BookPageSearch): BookPageSearch => {
-	const { unread: _unread, ...rest } = parseBookPageSearch(search);
-	return rest;
-};
-
-/**
- * The search with one more custom id, last in its list. Unchanged if the
- * page already has it, built in (pass the view's `builtIn`) or custom.
- */
-export const withCustomId = (
-	search: BookPageSearch,
-	subject: Subject,
-	builtIn: SubjectIdLists,
-): BookPageSearch => {
-	const raw = recordOf(search);
-	const lists = searchLists(raw);
-	return searchOf(
-		listsHave(builtIn, subject) ? lists : listsWith(lists, subject),
-		raw,
-	);
 };
 
 /** The search without one custom id; its other ids stay. */
@@ -812,11 +751,7 @@ export const sameSearch = (
 	JSON.stringify(parseBookPageSearch(first)) ===
 	JSON.stringify(parseBookPageSearch(second));
 
-/**
- * What choosing a sort order or unread-only does: the page's next search
- * and, off a shelf's page, the preference to store.
- */
-export interface FilterChange<TValue> {
+interface FilterChange<TValue> {
 	search: BookPageSearch;
 	preference: Option<TValue>;
 }
@@ -831,10 +766,17 @@ export const sortOrderChange = (
 	sortOrder: LibraryBookSortOrderKey,
 	base: BookPageBase,
 	onShelf: boolean,
-): FilterChange<LibraryBookSortOrderKey> =>
-	onShelf
-		? { search: withSortOrder(search, sortOrder, base), preference: none() }
-		: { search: withoutSortOrder(search), preference: some(sortOrder) };
+): FilterChange<LibraryBookSortOrderKey> => {
+	const { sort: _sort, ...without } = parseBookPageSearch(search);
+	if (!onShelf) return { search: without, preference: some(sortOrder) };
+	return {
+		search:
+			sortOrder === base.sortOrder
+				? without
+				: parseBookPageSearch({ ...without, sort: sortOrder }),
+		preference: none(),
+	};
+};
 
 /** Turning unread-only on or off, by the same rule as `sortOrderChange`. */
 export const hideReadChange = (
@@ -842,10 +784,17 @@ export const hideReadChange = (
 	hideRead: boolean,
 	base: BookPageBase,
 	onShelf: boolean,
-): FilterChange<boolean> =>
-	onShelf
-		? { search: withHideRead(search, hideRead, base), preference: none() }
-		: { search: withoutHideRead(search), preference: some(hideRead) };
+): FilterChange<boolean> => {
+	const { unread: _unread, ...without } = parseBookPageSearch(search);
+	if (!onShelf) return { search: without, preference: some(hideRead) };
+	return {
+		search:
+			hideRead === base.hideRead
+				? without
+				: parseBookPageSearch({ ...without, unread: hideRead }),
+		preference: none(),
+	};
+};
 
 /** Where a book page goes when another library takes the window. */
 export type AfterLibrarySwitch =
