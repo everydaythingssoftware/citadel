@@ -267,6 +267,80 @@ describe("useSettings smart shelves", () => {
 		).rejects.toThrow("No shelf with id no-such-shelf");
 	});
 
+	it("updateSmartShelf replaces the shelf's filter and persists it", async () => {
+		const manager = createFakeSettingsManager();
+		const useSettings = await importStore(manager);
+		const shelf = await useSettings
+			.getState()
+			.createSmartShelf("Sci-Fi", filter);
+		const updated: SmartShelfFilter = {
+			query: "",
+			sortOrder: "addedNewest",
+			hideRead: true,
+			tagIds: [3, 4],
+			libraryId: "lib-a",
+		};
+
+		await useSettings.getState().updateSmartShelf(shelf.id, updated);
+
+		expect(useSettings.getState().smartShelves).toEqual([
+			{
+				id: "builtin-unread",
+				name: "Unread",
+				filter: { query: "", sortOrder: "authorAz", hideRead: true },
+			},
+			{ id: shelf.id, name: "Sci-Fi", filter: updated },
+		]);
+		expect(await manager.get("smartShelves")).toContainEqual({
+			id: shelf.id,
+			name: "Sci-Fi",
+			filter: updated,
+		});
+	});
+
+	it("keeps an updated shelf across an app restart with the same manager", async () => {
+		const manager = createFakeSettingsManager();
+		const first = await importStore(manager);
+		const shelf = await first.getState().createSmartShelf("Sci-Fi", filter);
+		const updated: SmartShelfFilter = { ...filter, authorIds: ["12"] };
+		await first.getState().updateSmartShelf(shelf.id, updated);
+
+		const second = await importStore(manager);
+
+		expect(second.getState().smartShelves).toContainEqual({
+			...shelf,
+			filter: updated,
+		});
+		expect(second.getState().smartShelves).toHaveLength(2);
+	});
+
+	it("updateSmartShelf stores its own copy of the filter", async () => {
+		const useSettings = await importStore(createFakeSettingsManager());
+		const updated: SmartShelfFilter = { ...filter, query: "arrakis" };
+
+		await useSettings.getState().updateSmartShelf("builtin-unread", updated);
+		updated.query = "changed afterwards";
+
+		const stored = useSettings
+			.getState()
+			.smartShelves.find((s) => s.id === "builtin-unread");
+		expect(stored?.name).toBe("Unread");
+		expect(stored?.filter.query).toBe("arrakis");
+	});
+
+	it("updateSmartShelf is a no-op for an unknown id", async () => {
+		const manager = createFakeSettingsManager();
+		const setSpy = vi.spyOn(manager, "set");
+		const useSettings = await importStore(manager);
+		const before = useSettings.getState().smartShelves;
+		setSpy.mockClear();
+
+		await useSettings.getState().updateSmartShelf("no-such-shelf", filter);
+
+		expect(setSpy).not.toHaveBeenCalled();
+		expect(useSettings.getState().smartShelves).toBe(before);
+	});
+
 	it("deleteSmartShelf removes the shelf and persists the removal", async () => {
 		const manager = createFakeSettingsManager();
 		const useSettings = await importStore(manager);
