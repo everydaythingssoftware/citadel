@@ -30,6 +30,7 @@ dist-ssr
 !.env.example
 .output
 .eslintcache
+*.tsbuildinfo
 
 test-library/**/metadata.db
 

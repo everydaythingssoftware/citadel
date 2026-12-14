@@ -13,9 +13,10 @@ bun run dev   # run with run_in_background: true
 
 This runs `tauri dev --config src-tauri/tauri.dev.conf.json`: Vite serves the
 frontend at http://localhost:1420, then cargo builds and runs the desktop shell
-(`target/debug/citadel-rs`). Incremental Rust rebuild is ~30s; a cold build
-takes minutes. The app is up once the output shows
-`Running \`/Users/phil/dev/citadel/target/debug/citadel-rs\``.
+(`target/debug/citadel-rs`). A linked worktree uses its own port and bundle id
+(`bun run dev:ports`; see "Running several worktrees at once" in AGENTS.md).
+Incremental Rust rebuild is ~30s; a cold build takes minutes. The app is up once
+the output shows `Running \`/Users/phil/dev/citadel/target/debug/citadel-rs\``.
 
 Hot reload is automatic both ways: frontend edits apply via Vite HMR; edits
 under `src-tauri/` or `crates/libcalibre/` trigger a cargo rebuild and app
