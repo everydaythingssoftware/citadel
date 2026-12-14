@@ -13,6 +13,7 @@ import {
 	preloadEditBook,
 	useEditBookData,
 } from "@/lib/hooks/use-edit-book-data";
+import { useDocumentTitle } from "@/lib/hooks/use-document-title";
 import { useGoBack } from "@/lib/hooks/use-go-back";
 import { useOnLibraryFlip } from "@/lib/hooks/use-on-library-flip";
 import { usePlatform } from "@/lib/platform/context";
@@ -71,6 +72,7 @@ const EditBookRoute = () => {
 		refreshBook,
 		refreshTags,
 	} = useEditBookData(bookId, Route.useLoaderData());
+	useDocumentTitle(book?.title ?? null);
 	const allAuthorList = useAuthors();
 
 	const onSave = useCallback(

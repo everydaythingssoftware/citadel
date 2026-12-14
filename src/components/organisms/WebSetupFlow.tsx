@@ -5,6 +5,7 @@ import { Button, Checkbox, Spinner, TextInput } from "@/components/ui";
 import { pluralize } from "@/lib/book-count";
 import type { CopyText } from "@/lib/hooks/use-copy-text";
 import { useCopyText } from "@/lib/hooks/use-copy-text";
+import { useDocumentTitle } from "@/lib/hooks/use-document-title";
 import { usePrefersReducedMotion } from "@/lib/hooks/use-reduced-motion";
 import type { WebSetupFlow as WebSetupFlowState } from "@/lib/hooks/use-web-setup-flow";
 import { useWebSetupFlow } from "@/lib/hooks/use-web-setup-flow";
@@ -913,6 +914,7 @@ export const WebSetupFlow = ({ onFinished }: WebSetupFlowProps) => {
 	}, [done, send]);
 
 	const label = resolved?.label;
+	useDocumentTitle(label ?? null);
 	useEffect(() => {
 		if (label) setAnnounced(label);
 	}, [label]);
