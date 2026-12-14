@@ -764,13 +764,300 @@ export const mergedShelfFilter = (
 ): SmartShelfFilter => {
 	const raw = recordOf(search);
 	const clean = parseBookPageSearch(raw);
-	return shelfFilterOf(
-		{
-			query: clean.q ?? filter.query,
-			sortOrder: clean.sort ?? filter.sortOrder,
-			hideRead: clean.unread ?? filter.hideRead,
-			...unionOf(shelfLists(filter), searchLists(raw)),
-		},
-		libraryId ?? filter.libraryId,
-	);
+	return {
+		...fieldsKeptAsSaved(filter),
+		...shelfFilterOf(
+			{
+				query: clean.q ?? filter.query,
+				sortOrder: clean.sort ?? filter.sortOrder,
+				hideRead: clean.unread ?? filter.hideRead,
+				...unionOf(shelfLists(filter), searchLists(raw)),
+			},
+			libraryId ?? filter.libraryId,
+		),
+	};
 };
+
+const REWRITTEN_SHELF_FIELDS: ReadonlySet<string> = new Set<
+	keyof SmartShelfFilter
+>([
+	"query",
+	"sortOrder",
+	"hideRead",
+	"authorIds",
+	"seriesIds",
+	"tagIds",
+	"publisherIds",
+	"authorId",
+	"seriesId",
+	"tagId",
+	"publisherId",
+	"libraryId",
+]);
+
+/**
+ * What a stored shelf holds besides the fields this app writes: another
+ * version's fields, which an update here must not throw away.
+ */
+const fieldsKeptAsSaved = (filter: SmartShelfFilter): object =>
+	Object.fromEntries(
+		Object.entries(filter).filter(([key]) => !REWRITTEN_SHELF_FIELDS.has(key)),
+	);
+
+/** Whether two searches say the same thing. */
+export const sameSearch = (
+	first: BookPageSearch,
+	second: BookPageSearch,
+): boolean =>
+	JSON.stringify(parseBookPageSearch(first)) ===
+	JSON.stringify(parseBookPageSearch(second));
+
+/**
+ * What choosing a sort order or unread-only does: the page's next search
+ * and, off a shelf's page, the preference to store.
+ */
+export interface FilterChange<TValue> {
+	search: BookPageSearch;
+	preference: Option<TValue>;
+}
+
+/**
+ * Choosing a sort order. A shelf's page keeps it in the search, over the
+ * shelf's saved one; every other page stores the preference and drops any
+ * override the search held.
+ */
+export const sortOrderChange = (
+	search: BookPageSearch,
+	sortOrder: LibraryBookSortOrderKey,
+	base: BookPageBase,
+	onShelf: boolean,
+): FilterChange<LibraryBookSortOrderKey> =>
+	onShelf
+		? { search: withSortOrder(search, sortOrder, base), preference: none() }
+		: { search: withoutSortOrder(search), preference: some(sortOrder) };
+
+/** Turning unread-only on or off, by the same rule as `sortOrderChange`. */
+export const hideReadChange = (
+	search: BookPageSearch,
+	hideRead: boolean,
+	base: BookPageBase,
+	onShelf: boolean,
+): FilterChange<boolean> =>
+	onShelf
+		? { search: withHideRead(search, hideRead, base), preference: none() }
+		: { search: withoutHideRead(search), preference: some(hideRead) };
+
+/** Where a book page goes when another library takes the window. */
+export type AfterLibrarySwitch =
+	| { kind: "stay" }
+	/** A subject's id means nothing in the new library: its list page. */
+	| { kind: "subjectList"; subject: SubjectKind }
+	/** The shelf belongs to the old library: All Books. */
+	| { kind: "allBooks" }
+	/** The page stays, without the ids its search held. */
+	| { kind: "search"; search: BookPageSearch };
+
+/**
+ * What a library switch does to a book page, as ids are library-local.
+ * `shelf` is the place's shelf whatever library it belongs to.
+ */
+export const afterLibrarySwitch = (
+	place: Place,
+	shelf: SmartShelf | undefined,
+	search: BookPageSearch,
+): AfterLibrarySwitch => {
+	if (place.kind !== "allBooks" && place.kind !== "shelf")
+		return { kind: "subjectList", subject: place.kind };
+	if (place.kind === "shelf" && shelf?.filter.libraryId !== undefined)
+		return { kind: "allBooks" };
+	const cleared = withoutCustomIds(search);
+	return sameSearch(cleared, search)
+		? { kind: "stay" }
+		: { kind: "search", search: cleared };
+};
+
+/** Why a page of a library that has books shows none. */
+export type BookPageEmpty =
+	/** The search text matches nothing. */
+	| { kind: "search"; text: string }
+	/** The filters the viewer added match nothing. */
+	| { kind: "customFilters" }
+	/** Unread only hides whatever the page has. */
+	| { kind: "unreadOnly" }
+	/** The place itself has no books. */
+	| { kind: "place" };
+
+/** The first thing to undo on a page with no books to show. */
+export const bookPageEmpty = (
+	view: Pick<BookPageView, "query" | "hideRead" | "custom">,
+): BookPageEmpty => {
+	const text = view.query.trim();
+	if (text.length > 0) return { kind: "search", text };
+	if (subjectsOf(view.custom).length > 0) return { kind: "customFilters" };
+	return view.hideRead ? { kind: "unreadOnly" } : { kind: "place" };
+};
+
+/** An empty page's words, and its button's if it has a way to show more. */
+export interface BookPageEmptyCopy {
+	title: string;
+	description: Option<string>;
+	action: Option<string>;
+}
+
+const NO_BOOKS_IN_PLACE = {
+	allBooks: "No books",
+	author: "No books by this author",
+	series: "No books in this series",
+	tag: "No books with this tag",
+	publisher: "No books from this publisher",
+	shelf: "No books on this shelf",
+} as const satisfies Record<Place["kind"], string>;
+
+/**
+ * What an empty page says. Off All Books the words stay within the page:
+ * "here", and never "Show all books".
+ */
+export const bookPageEmptyCopy = (
+	place: Place,
+	empty: BookPageEmpty,
+): BookPageEmptyCopy => {
+	const everywhere = place.kind === "allBooks";
+	switch (empty.kind) {
+		case "search":
+			return {
+				title: everywhere
+					? `No books match “${empty.text}”`
+					: `No books here match “${empty.text}”`,
+				description: some(
+					"Search looks at titles and authors. Check the spelling, or try fewer words.",
+				),
+				action: some("Clear search"),
+			};
+		case "customFilters":
+			return {
+				title: everywhere
+					? "No books match these filters"
+					: "No books here match the filters you added",
+				description: some("No book has all of them."),
+				action: some(everywhere ? "Clear filters" : "Clear added filters"),
+			};
+		case "unreadOnly":
+			return {
+				title: everywhere ? "No unread books" : "No unread books here",
+				description: some("Unread only is on, so finished books are hidden."),
+				action: some(everywhere ? "Show all books" : "Show finished books"),
+			};
+		case "place":
+			return {
+				title: NO_BOOKS_IN_PLACE[place.kind],
+				description:
+					place.kind === "shelf"
+						? some("Nothing in the library matches this shelf’s filters.")
+						: none(),
+				action: none(),
+			};
+	}
+};
+
+/** Whether any author, series, tag or publisher is in the lists. */
+export const hasSubjectIds = (lists: SubjectIdLists): boolean =>
+	subjectsOf(lists).length > 0;
+
+/** Whether the router's match is the page of this shelf. */
+export const showsShelf = (match: BookPageMatch, shelfId: string): boolean =>
+	match.kind === "page" &&
+	match.place.kind === "shelf" &&
+	match.place.id === shelfId;
+
+/** The page the window is showing, as far as the book pages go. */
+export interface ShowingPage {
+	/** Whether it is a book page, and which. */
+	bookPage: BookPageMatch;
+	/** The book page's search; empty on any other page. */
+	search: BookPageSearch;
+}
+
+const NO_SEARCH: BookPageSearch = {};
+
+/**
+ * Reads the router's innermost match, the page that is on screen, as a
+ * book page with its search. No match is no book page.
+ */
+export const showingPageOf = (
+	match:
+		| {
+				routeId: string;
+				params: Readonly<Record<string, unknown>>;
+				search: unknown;
+		  }
+		| undefined,
+): ShowingPage => {
+	const bookPage: BookPageMatch =
+		match === undefined
+			? { kind: "none" }
+			: bookPageMatch(match.routeId, match.params);
+	return {
+		bookPage,
+		search:
+			match === undefined || bookPage.kind === "none"
+				? NO_SEARCH
+				: parseBookPageSearch(match.search),
+	};
+};
+
+/** A book page that can't show: a subject or shelf that isn't there. */
+export type UnavailablePage = SubjectKind | "shelf";
+
+/** An unavailable page's words, and its button's: the way out. */
+export interface UnavailablePageCopy {
+	title: string;
+	description: string;
+	action: string;
+}
+
+const NOT_IN_LIBRARY =
+	"It may have been removed, or the link may come from another library.";
+
+const UNAVAILABLE_PAGE = {
+	author: {
+		title: "Author not found",
+		description: `This author isn’t in the library. ${NOT_IN_LIBRARY}`,
+		action: "Show all authors",
+	},
+	series: {
+		title: "Series not found",
+		description: `This series isn’t in the library. ${NOT_IN_LIBRARY}`,
+		action: "Show all series",
+	},
+	tag: {
+		title: "Tag not found",
+		description: `This tag isn’t in the library. ${NOT_IN_LIBRARY}`,
+		action: "Show all tags",
+	},
+	publisher: {
+		title: "Publisher not found",
+		description: `This publisher isn’t in the library. ${NOT_IN_LIBRARY}`,
+		action: "Show all publishers",
+	},
+	shelf: {
+		title: "This shelf isn’t available",
+		description: "It may have been deleted, or it belongs to another library.",
+		action: "Show all books",
+	},
+} as const satisfies Record<UnavailablePage, UnavailablePageCopy>;
+
+/**
+ * What the page of an unknown subject, or of a shelf that is gone or
+ * another library's, says in place of books.
+ */
+export const unavailablePageCopy = (
+	what: UnavailablePage,
+): UnavailablePageCopy => UNAVAILABLE_PAGE[what];
+
+/** Where an unavailable page's button leads: the subject's list, or All Books. */
+export const unavailablePageExit = (
+	what: UnavailablePage,
+): SubjectListLink | { to: typeof BOOK_PAGE_ROUTE_ID.allBooks } =>
+	what === "shelf"
+		? { to: BOOK_PAGE_ROUTE_ID.allBooks }
+		: subjectListLink(what);

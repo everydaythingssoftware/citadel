@@ -117,7 +117,6 @@ export const SidebarView = ({
 	libraryHeader,
 	routes,
 	shelves,
-	onOpenShelf,
 	rename,
 	updateNotice,
 	showSettingsButton,
@@ -155,7 +154,6 @@ export const SidebarView = ({
 							<ShelfRow
 								key={row.shelf.id}
 								row={row}
-								onOpen={() => onOpenShelf(row.shelf)}
 								rename={rename}
 								shortcutOs={shortcutOs}
 								shortcutPosition={shortcutHints ? shelfPosition(index) : null}
@@ -204,7 +202,6 @@ export const SidebarView = ({
 
 interface ShelfRowProps {
 	row: SidebarShelf;
-	onOpen: () => void;
 	rename: SidebarViewModel["rename"];
 	/** Its place in the sidebar while the shortcut digits show. */
 	shortcutPosition: number | null;
@@ -213,7 +210,6 @@ interface ShelfRowProps {
 
 const ShelfRow = ({
 	row: { shelf, active, keys },
-	onOpen,
 	rename,
 	shortcutPosition,
 	shortcutOs,
@@ -242,18 +238,18 @@ const ShelfRow = ({
 	}
 
 	return (
-		<button
-			type="button"
-			className={clsx(styles.navLink, styles.shelfNavLink)}
+		<Link
+			to="/shelves/$shelfId"
+			params={{ shelfId: shelf.id }}
+			className={styles.navLink}
 			data-active={active || undefined}
-			onClick={onOpen}
 			{...keys}
 		>
 			<RowLabel>{shelf.name}</RowLabel>
 			{shortcutPosition !== null && (
 				<ShortcutDigit position={shortcutPosition} os={shortcutOs} />
 			)}
-		</button>
+		</Link>
 	);
 };
 

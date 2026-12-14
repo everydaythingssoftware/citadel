@@ -7,6 +7,7 @@ import {
 	sidebarStepShortcuts,
 	type TShortcutCommand,
 } from "@/lib/app-shortcuts";
+import { placeLink } from "@/lib/book-page";
 import { selectAll } from "@/lib/book-selection";
 import {
 	allowsNativeSelectAll,
@@ -22,13 +23,13 @@ import { useBookSelectionActions } from "@/lib/hooks/use-book-selection";
 import { useKeymap } from "@/lib/hooks/use-keymap";
 import { useLibrarySelection } from "@/lib/hooks/use-library-selection";
 import { useOpenSettings } from "@/lib/hooks/use-open-settings";
+import { useShowingBookFilters } from "@/lib/hooks/use-showing-page";
 import { useSidebarNavigation } from "@/lib/hooks/use-sidebar-model";
 import { listen } from "@/lib/hooks/use-window-chrome-state";
 import { keyboardBusyAt, overlayOpen } from "@/lib/keyboard-owner";
 import type { KeyBinding } from "@/lib/keymap";
 import { appUndo, isBookCommand, selectAllOwner } from "@/lib/menu-commands";
 import { usePlatform } from "@/lib/platform/context";
-import { shelfRouteFilters } from "@/lib/shelves";
 import {
 	SIDEBAR_ROUTES,
 	sidebarItems,
@@ -37,7 +38,11 @@ import {
 import { useBookEditor } from "@/stores/book-editor/store";
 import { updateBookSelection } from "@/stores/book-selection/store";
 import { useLibraryView } from "@/stores/library-view/store";
-import { requestFind, setShelfSheetOpen } from "@/stores/menu-requests/store";
+import {
+	requestFind,
+	requestSearchReset,
+	setShelfSheetOpen,
+} from "@/stores/menu-requests/store";
 import { toggleSidebar } from "@/stores/sidebar/store";
 import { redoLast, undoLast, useUndoStore } from "@/stores/undo/store";
 
@@ -80,7 +85,10 @@ export const useMenuCommands = (): { addLibrary: AddLibraryFlow } => {
 	const platform = usePlatform();
 	const navigate = useNavigate();
 	const router = useRouter();
-	const { pathname, shelves, activePosition } = useSidebarNavigation();
+	const { bookPage, shelves, activePosition } = useSidebarNavigation();
+	const filters = useShowingBookFilters();
+	// The books grid, with its search field, is on screen.
+	const bookPageShowing = bookPage.kind === "page";
 	const selectionActions = useBookSelectionActions();
 	const { activeLibrary, switchTo } = useLibrarySelection();
 	const addLibrary = useAddLibraryFlow();
@@ -106,13 +114,12 @@ export const useMenuCommands = (): { addLibrary: AddLibraryFlow } => {
 	const openShelf = (index: number) => {
 		const shelf = shelfAt(index);
 		if (shelf === undefined) return;
-		useLibraryView.getState().applyShelf(shelf);
-		void navigate({ to: "/", search: shelfRouteFilters(shelf.filter) });
+		void navigate(placeLink({ kind: "shelf", id: shelf.id }));
 	};
 
+	/** The book page that is showing will do; from any other page, All Books. */
 	const toBooks = () => {
-		if (pathname !== SIDEBAR_ROUTES.allBooks.path)
-			void navigate({ to: SIDEBAR_ROUTES.allBooks.path });
+		if (!bookPageShowing) void navigate({ to: SIDEBAR_ROUTES.allBooks.path });
 	};
 
 	const run = (command: TShortcutCommand) => {
@@ -121,12 +128,13 @@ export const useMenuCommands = (): { addLibrary: AddLibraryFlow } => {
 			return;
 		}
 		if (typeof command !== "string") {
-			if ("sort" in command)
-				useLibraryView.getState().setSortOrder(command.sort);
+			if ("sort" in command) filters.setSortOrder(command.sort);
 			else if ("go" in command) {
-				// All Books also clears the search and shelf, like the sidebar link.
+				// All Books also clears the search and unread-only, like the
+				// sidebar link.
 				if (command.go === "allBooks") {
 					useLibraryView.getState().resetToAllBooks();
+					requestSearchReset();
 					void navigate({ to: SIDEBAR_ROUTES.allBooks.path, search: {} });
 				} else void navigate({ to: SIDEBAR_ROUTES[command.go].path });
 			} else void switchTo(command.switchLibrary);
@@ -152,11 +160,9 @@ export const useMenuCommands = (): { addLibrary: AddLibraryFlow } => {
 				toBooks();
 				useLibraryView.getState().setView("list");
 				return;
-			case "toggle-unread-only": {
-				const view = useLibraryView.getState();
-				view.setHideRead(!view.hideRead);
+			case "toggle-unread-only":
+				filters.setHideRead(!filters.hideRead);
 				return;
-			}
 			case "go-back":
 				router.history.back();
 				return;
@@ -178,7 +184,7 @@ export const useMenuCommands = (): { addLibrary: AddLibraryFlow } => {
 				return;
 			case "select-all":
 				if (selectingContent()) selectAllWithinContent();
-				else if (selectAllOwner(keyboardBusy(), pathname) === "books")
+				else if (selectAllOwner(keyboardBusy(), bookPageShowing) === "books")
 					updateBookSelection(selectAll);
 				else if (allowsNativeSelectAll(document.activeElement))
 					document.execCommand("selectAll");
@@ -212,9 +218,7 @@ export const useMenuCommands = (): { addLibrary: AddLibraryFlow } => {
 				// A browser keeps its own Find on pages without a search field.
 				return {
 					allowInEditable: true,
-					when: () =>
-						!overlayOpen() &&
-						(env.desktop || pathname === SIDEBAR_ROUTES.allBooks.path),
+					when: () => !overlayOpen() && (env.desktop || bookPageShowing),
 				};
 			case "go-back":
 			case "go-forward":

@@ -5,6 +5,12 @@ interface MenuRequestsState {
 	findPending: boolean;
 	/** New Shelf…: the Save as Shelf sheet is open. */
 	shelfSheetOpen: boolean;
+	/**
+	 * Counts All Books being chosen. A book page drops text still being
+	 * typed in its search field each time, as the URL may have nothing to
+	 * change that would tell it.
+	 */
+	searchResets: number;
 }
 
 /**
@@ -14,6 +20,7 @@ interface MenuRequestsState {
 export const useMenuRequests = create<MenuRequestsState>(() => ({
 	findPending: false,
 	shelfSheetOpen: false,
+	searchResets: 0,
 }));
 
 export const requestFind = () =>
@@ -21,3 +28,8 @@ export const requestFind = () =>
 
 export const setShelfSheetOpen = (shelfSheetOpen: boolean) =>
 	useMenuRequests.setState({ shelfSheetOpen });
+
+export const requestSearchReset = () =>
+	useMenuRequests.setState((state) => ({
+		searchResets: state.searchResets + 1,
+	}));

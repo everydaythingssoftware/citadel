@@ -1,4 +1,5 @@
 import type { GoDestination } from "@/bindings";
+import { type BookPageMatch, bookPageSidebarItem } from "@/lib/book-page";
 import { type EditableTargetLike, isEditableTarget } from "@/lib/keymap";
 
 /**
@@ -43,23 +44,29 @@ export const shelfPosition = (index: number): number =>
 
 /**
  * The item showing now, by display position, or -1 when none is (Settings).
- * A book opened from the grid still belongs to All Books, unless a shelf is
- * open; then neither is highlighted.
+ * A book page lights its own item: a subject's page its list, a shelf's
+ * page that shelf (none, if the sidebar doesn't list it). A book opened
+ * for editing still belongs to All Books.
  */
 export const activeSidebarPosition = ({
 	pathname,
-	openShelfIndex,
+	bookPage,
+	shelfIds,
 }: {
 	pathname: string;
-	/** The open shelf's index; -1 if it isn't showing, null if none is open. */
-	openShelfIndex: number | null;
+	/** The book page showing, if the page is one. */
+	bookPage: BookPageMatch;
+	/** The sidebar's shelves, in its order. */
+	shelfIds: readonly string[];
 }): number => {
-	if (pathname === "/" || pathname.startsWith("/books/")) {
-		if (openShelfIndex === null) return 0;
-		return pathname === "/" && openShelfIndex >= 0
-			? shelfPosition(openShelfIndex)
-			: -1;
+	const item = bookPageSidebarItem(bookPage);
+	if (item.isSome) {
+		if (item.value.kind === "route")
+			return SIDEBAR_ROUTE_IDS.indexOf(item.value.id);
+		const index = shelfIds.indexOf(item.value.id);
+		return index < 0 ? -1 : shelfPosition(index);
 	}
+	if (pathname.startsWith("/books/")) return 0;
 	return SIDEBAR_ROUTE_IDS.findIndex(
 		(id) => SIDEBAR_ROUTES[id].path === pathname,
 	);

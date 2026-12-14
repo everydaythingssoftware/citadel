@@ -91,16 +91,6 @@
 	box-shadow: inset 0 0 0 2px var(--ctd-focus-ring);
 }
 
-/* Shelf rows are <button>s sharing the .navLink look. */
-.shelfNavLink {
-	width: 100%;
-	border: none;
-	background: transparent;
-	font: inherit;
-	font-size: var(--ctd-text-body);
-	text-align: left;
-}
-
 .renameInput {
 	/* The row's footprint, so renaming doesn't shift the list. */
 	min-height: 28px;
@@ -159,7 +149,6 @@
 
 @media (pointer: coarse) {
 	.navLink,
-	.shelfNavLink,
 	.signOut {
 		min-height: 40px;
 	}

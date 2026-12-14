@@ -9,37 +9,22 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
-import { Route as TagsRouteImport } from './routes/tags'
 import { Route as SettingsRouteImport } from './routes/settings'
-import { Route as SeriesRouteImport } from './routes/series'
-import { Route as PublishersRouteImport } from './routes/publishers'
-import { Route as AuthorsRouteImport } from './routes/authors'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as TagsIndexRouteImport } from './routes/tags.index'
+import { Route as SeriesIndexRouteImport } from './routes/series.index'
+import { Route as PublishersIndexRouteImport } from './routes/publishers.index'
+import { Route as AuthorsIndexRouteImport } from './routes/authors.index'
+import { Route as TagsTagIdRouteImport } from './routes/tags.$tagId'
+import { Route as ShelvesShelfIdRouteImport } from './routes/shelves.$shelfId'
+import { Route as SeriesSeriesIdRouteImport } from './routes/series.$seriesId'
+import { Route as PublishersPublisherIdRouteImport } from './routes/publishers.$publisherId'
 import { Route as BooksBookIdRouteImport } from './routes/books.$bookId'
+import { Route as AuthorsAuthorIdRouteImport } from './routes/authors.$authorId'
 
-const TagsRoute = TagsRouteImport.update({
-  id: '/tags',
-  path: '/tags',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const SettingsRoute = SettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const SeriesRoute = SeriesRouteImport.update({
-  id: '/series',
-  path: '/series',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const PublishersRoute = PublishersRouteImport.update({
-  id: '/publishers',
-  path: '/publishers',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const AuthorsRoute = AuthorsRouteImport.update({
-  id: '/authors',
-  path: '/authors',
   getParentRoute: () => rootRouteImport,
 } as any)
 const IndexRoute = IndexRouteImport.update({
@@ -47,115 +32,167 @@ const IndexRoute = IndexRouteImport.update({
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const TagsIndexRoute = TagsIndexRouteImport.update({
+  id: '/tags/',
+  path: '/tags/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SeriesIndexRoute = SeriesIndexRouteImport.update({
+  id: '/series/',
+  path: '/series/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PublishersIndexRoute = PublishersIndexRouteImport.update({
+  id: '/publishers/',
+  path: '/publishers/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AuthorsIndexRoute = AuthorsIndexRouteImport.update({
+  id: '/authors/',
+  path: '/authors/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TagsTagIdRoute = TagsTagIdRouteImport.update({
+  id: '/tags/$tagId',
+  path: '/tags/$tagId',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ShelvesShelfIdRoute = ShelvesShelfIdRouteImport.update({
+  id: '/shelves/$shelfId',
+  path: '/shelves/$shelfId',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SeriesSeriesIdRoute = SeriesSeriesIdRouteImport.update({
+  id: '/series/$seriesId',
+  path: '/series/$seriesId',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PublishersPublisherIdRoute = PublishersPublisherIdRouteImport.update({
+  id: '/publishers/$publisherId',
+  path: '/publishers/$publisherId',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const BooksBookIdRoute = BooksBookIdRouteImport.update({
   id: '/books/$bookId',
   path: '/books/$bookId',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AuthorsAuthorIdRoute = AuthorsAuthorIdRouteImport.update({
+  id: '/authors/$authorId',
+  path: '/authors/$authorId',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
-  '/authors': typeof AuthorsRoute
-  '/publishers': typeof PublishersRoute
-  '/series': typeof SeriesRoute
   '/settings': typeof SettingsRoute
-  '/tags': typeof TagsRoute
+  '/authors/$authorId': typeof AuthorsAuthorIdRoute
   '/books/$bookId': typeof BooksBookIdRoute
+  '/publishers/$publisherId': typeof PublishersPublisherIdRoute
+  '/series/$seriesId': typeof SeriesSeriesIdRoute
+  '/shelves/$shelfId': typeof ShelvesShelfIdRoute
+  '/tags/$tagId': typeof TagsTagIdRoute
+  '/authors/': typeof AuthorsIndexRoute
+  '/publishers/': typeof PublishersIndexRoute
+  '/series/': typeof SeriesIndexRoute
+  '/tags/': typeof TagsIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
-  '/authors': typeof AuthorsRoute
-  '/publishers': typeof PublishersRoute
-  '/series': typeof SeriesRoute
   '/settings': typeof SettingsRoute
-  '/tags': typeof TagsRoute
+  '/authors/$authorId': typeof AuthorsAuthorIdRoute
   '/books/$bookId': typeof BooksBookIdRoute
+  '/publishers/$publisherId': typeof PublishersPublisherIdRoute
+  '/series/$seriesId': typeof SeriesSeriesIdRoute
+  '/shelves/$shelfId': typeof ShelvesShelfIdRoute
+  '/tags/$tagId': typeof TagsTagIdRoute
+  '/authors': typeof AuthorsIndexRoute
+  '/publishers': typeof PublishersIndexRoute
+  '/series': typeof SeriesIndexRoute
+  '/tags': typeof TagsIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
-  '/authors': typeof AuthorsRoute
-  '/publishers': typeof PublishersRoute
-  '/series': typeof SeriesRoute
   '/settings': typeof SettingsRoute
-  '/tags': typeof TagsRoute
+  '/authors/$authorId': typeof AuthorsAuthorIdRoute
   '/books/$bookId': typeof BooksBookIdRoute
+  '/publishers/$publisherId': typeof PublishersPublisherIdRoute
+  '/series/$seriesId': typeof SeriesSeriesIdRoute
+  '/shelves/$shelfId': typeof ShelvesShelfIdRoute
+  '/tags/$tagId': typeof TagsTagIdRoute
+  '/authors/': typeof AuthorsIndexRoute
+  '/publishers/': typeof PublishersIndexRoute
+  '/series/': typeof SeriesIndexRoute
+  '/tags/': typeof TagsIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
-    | '/authors'
-    | '/publishers'
-    | '/series'
     | '/settings'
-    | '/tags'
+    | '/authors/$authorId'
     | '/books/$bookId'
+    | '/publishers/$publisherId'
+    | '/series/$seriesId'
+    | '/shelves/$shelfId'
+    | '/tags/$tagId'
+    | '/authors/'
+    | '/publishers/'
+    | '/series/'
+    | '/tags/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/settings'
+    | '/authors/$authorId'
+    | '/books/$bookId'
+    | '/publishers/$publisherId'
+    | '/series/$seriesId'
+    | '/shelves/$shelfId'
+    | '/tags/$tagId'
     | '/authors'
     | '/publishers'
     | '/series'
-    | '/settings'
     | '/tags'
-    | '/books/$bookId'
   id:
     | '__root__'
     | '/'
-    | '/authors'
-    | '/publishers'
-    | '/series'
     | '/settings'
-    | '/tags'
+    | '/authors/$authorId'
     | '/books/$bookId'
+    | '/publishers/$publisherId'
+    | '/series/$seriesId'
+    | '/shelves/$shelfId'
+    | '/tags/$tagId'
+    | '/authors/'
+    | '/publishers/'
+    | '/series/'
+    | '/tags/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
-  AuthorsRoute: typeof AuthorsRoute
-  PublishersRoute: typeof PublishersRoute
-  SeriesRoute: typeof SeriesRoute
   SettingsRoute: typeof SettingsRoute
-  TagsRoute: typeof TagsRoute
+  AuthorsAuthorIdRoute: typeof AuthorsAuthorIdRoute
   BooksBookIdRoute: typeof BooksBookIdRoute
+  PublishersPublisherIdRoute: typeof PublishersPublisherIdRoute
+  SeriesSeriesIdRoute: typeof SeriesSeriesIdRoute
+  ShelvesShelfIdRoute: typeof ShelvesShelfIdRoute
+  TagsTagIdRoute: typeof TagsTagIdRoute
+  AuthorsIndexRoute: typeof AuthorsIndexRoute
+  PublishersIndexRoute: typeof PublishersIndexRoute
+  SeriesIndexRoute: typeof SeriesIndexRoute
+  TagsIndexRoute: typeof TagsIndexRoute
 }
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
-    '/tags': {
-      id: '/tags'
-      path: '/tags'
-      fullPath: '/tags'
-      preLoaderRoute: typeof TagsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/settings': {
       id: '/settings'
       path: '/settings'
       fullPath: '/settings'
       preLoaderRoute: typeof SettingsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/series': {
-      id: '/series'
-      path: '/series'
-      fullPath: '/series'
-      preLoaderRoute: typeof SeriesRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/publishers': {
-      id: '/publishers'
-      path: '/publishers'
-      fullPath: '/publishers'
-      preLoaderRoute: typeof PublishersRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/authors': {
-      id: '/authors'
-      path: '/authors'
-      fullPath: '/authors'
-      preLoaderRoute: typeof AuthorsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/': {
@@ -165,6 +202,62 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/tags/': {
+      id: '/tags/'
+      path: '/tags'
+      fullPath: '/tags/'
+      preLoaderRoute: typeof TagsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/series/': {
+      id: '/series/'
+      path: '/series'
+      fullPath: '/series/'
+      preLoaderRoute: typeof SeriesIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/publishers/': {
+      id: '/publishers/'
+      path: '/publishers'
+      fullPath: '/publishers/'
+      preLoaderRoute: typeof PublishersIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/authors/': {
+      id: '/authors/'
+      path: '/authors'
+      fullPath: '/authors/'
+      preLoaderRoute: typeof AuthorsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/tags/$tagId': {
+      id: '/tags/$tagId'
+      path: '/tags/$tagId'
+      fullPath: '/tags/$tagId'
+      preLoaderRoute: typeof TagsTagIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/shelves/$shelfId': {
+      id: '/shelves/$shelfId'
+      path: '/shelves/$shelfId'
+      fullPath: '/shelves/$shelfId'
+      preLoaderRoute: typeof ShelvesShelfIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/series/$seriesId': {
+      id: '/series/$seriesId'
+      path: '/series/$seriesId'
+      fullPath: '/series/$seriesId'
+      preLoaderRoute: typeof SeriesSeriesIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/publishers/$publisherId': {
+      id: '/publishers/$publisherId'
+      path: '/publishers/$publisherId'
+      fullPath: '/publishers/$publisherId'
+      preLoaderRoute: typeof PublishersPublisherIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/books/$bookId': {
       id: '/books/$bookId'
       path: '/books/$bookId'
@@ -172,17 +265,29 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof BooksBookIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/authors/$authorId': {
+      id: '/authors/$authorId'
+      path: '/authors/$authorId'
+      fullPath: '/authors/$authorId'
+      preLoaderRoute: typeof AuthorsAuthorIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
-  AuthorsRoute: AuthorsRoute,
-  PublishersRoute: PublishersRoute,
-  SeriesRoute: SeriesRoute,
   SettingsRoute: SettingsRoute,
-  TagsRoute: TagsRoute,
+  AuthorsAuthorIdRoute: AuthorsAuthorIdRoute,
   BooksBookIdRoute: BooksBookIdRoute,
+  PublishersPublisherIdRoute: PublishersPublisherIdRoute,
+  SeriesSeriesIdRoute: SeriesSeriesIdRoute,
+  ShelvesShelfIdRoute: ShelvesShelfIdRoute,
+  TagsTagIdRoute: TagsTagIdRoute,
+  AuthorsIndexRoute: AuthorsIndexRoute,
+  PublishersIndexRoute: PublishersIndexRoute,
+  SeriesIndexRoute: SeriesIndexRoute,
+  TagsIndexRoute: TagsIndexRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

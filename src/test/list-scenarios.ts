@@ -4,6 +4,7 @@ import type {
 	LibrarySeries,
 	LibraryTag,
 } from "@/bindings";
+import type { SubjectKind } from "@/lib/book-page";
 import { useLibraryStore } from "@/stores/library/store";
 
 interface ExpectedListItem {
@@ -15,7 +16,12 @@ interface ExpectedListItem {
 interface ListScenario {
 	label: string;
 	route: string;
-	queryKey: string;
+	/**
+	 * What a row is. Its links lead to the page of its books, whose path
+	 * is `route` followed by the row's id (`/series/12`); the runner reads
+	 * the id back out of each href.
+	 */
+	subject: SubjectKind;
 	search: string;
 	rows: string;
 	name: string;
@@ -78,7 +84,7 @@ export const listScenarios = {
 		...shared,
 		label: "series",
 		route: "/series",
-		queryKey: "series_id",
+		subject: "series",
 		search: 'input[placeholder="Search series"]',
 		createItem: createSeries,
 		install: (count, longName) => {
@@ -96,7 +102,7 @@ export const listScenarios = {
 		...shared,
 		label: "tags",
 		route: "/tags",
-		queryKey: "tag_id",
+		subject: "tag",
 		search: 'input[placeholder="Search tags"]',
 		createItem: createTag,
 		install: (count, longName) => {
@@ -114,7 +120,7 @@ export const listScenarios = {
 		...shared,
 		label: "publishers",
 		route: "/publishers",
-		queryKey: "publisher_id",
+		subject: "publisher",
 		search: 'input[placeholder="Search publishers"]',
 		createItem: createPublisher,
 		install: (count, longName) => {
@@ -133,7 +139,7 @@ export const listScenarios = {
 		label: "authors",
 		emptyResultsHideChrome: true,
 		route: "/authors",
-		queryKey: "author_id",
+		subject: "author",
 		search: 'input[placeholder="Search authors"]',
 		createItem: createAuthor,
 		install: (count, longName) => {

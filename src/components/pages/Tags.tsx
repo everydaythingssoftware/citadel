@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 
 import { NamedCountList } from "@/components/organisms/NamedCountList";
+import { placeLink } from "@/lib/book-page";
 import {
 	useLibraryActions,
 	useLibraryReady,
@@ -33,7 +34,7 @@ export const Tags = () => {
 			items={tags}
 			kind="tags"
 			noun={TAG_NOUN}
-			toSearch={(tag) => ({ tag_id: tag.id })}
+			toLink={(tag) => placeLink({ kind: "tag", id: tag.id })}
 		/>
 	);
 };

@@ -43,9 +43,10 @@ describe("appUndo", () => {
 });
 
 describe("selectAllOwner", () => {
-	it("gives Select All to the books only on the Books page, outside fields and sheets", () => {
-		expect(selectAllOwner(false, "/")).toBe("books");
-		expect(selectAllOwner(true, "/")).toBe("native");
-		expect(selectAllOwner(false, "/authors")).toBe("native");
+	it("gives Select All to the books on a book page, outside fields and sheets", () => {
+		expect(selectAllOwner(false, true)).toBe("books");
+		expect(selectAllOwner(true, true)).toBe("native");
+		expect(selectAllOwner(false, false)).toBe("native");
+		expect(selectAllOwner(true, false)).toBe("native");
 	});
 });

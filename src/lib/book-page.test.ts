@@ -6,16 +6,21 @@ import type {
 } from "@/lib/platform/settings/types";
 import { type SubjectIdLists, shelfFilterOf } from "@/lib/shelves";
 import {
+	afterLibrarySwitch,
 	BOOK_PAGE_ROUTE_ID,
 	type BookPageBase,
 	type BookPagePrefs,
 	type BookPageSearch,
 	bookPageBase,
+	bookPageEmpty,
+	bookPageEmptyCopy,
 	bookPageMatch,
 	bookPageSidebarItem,
 	bookPageTitle,
 	bookPageTokens,
 	bookPageView,
+	hasSubjectIds,
+	hideReadChange,
 	mergedShelfFilter,
 	type Place,
 	parseBookPageSearch,
@@ -23,8 +28,14 @@ import {
 	placePathname,
 	placeSidebarItem,
 	type SubjectNames,
+	sameSearch,
 	shelfForPlace,
+	showingPageOf,
+	showsShelf,
+	sortOrderChange,
 	subjectListLink,
+	unavailablePageCopy,
+	unavailablePageExit,
 	withCustomId,
 	withHideRead,
 	withoutCustomId,
@@ -1587,6 +1598,18 @@ describe("saving a shelf", () => {
 			expect(Object.keys(merged)).not.toContain("tagId");
 		});
 
+		it("keeps fields another version of the app stored on the shelf", () => {
+			const fromElsewhere = {
+				...saved,
+				formats: ["EPUB"],
+				includedBookIds: ["148"],
+			} as SmartShelfFilter;
+			expect(mergedShelfFilter(fromElsewhere, { tags: [3] }, "lib-a")).toEqual({
+				...fromElsewhere,
+				tagIds: [7, 3],
+			});
+		});
+
 		it("saves what the shelf's customised page shows", () => {
 			const shelf = shelfOf(saved);
 			const search: BookPageSearch = {
@@ -1618,5 +1641,316 @@ describe("saving a shelf", () => {
 			mergedShelfFilter(saved, { tags: [3], q: "x" }, "lib-a");
 			expect(saved).toEqual(before);
 		});
+	});
+});
+
+describe("sameSearch", () => {
+	it("tells equal searches from different ones", () => {
+		expect(sameSearch({}, {})).toBe(true);
+		expect(sameSearch({ tags: [3], q: "x" }, { q: "x", tags: [3] })).toBe(true);
+		expect(sameSearch({ tags: [3] }, { tags: [3, 4] })).toBe(false);
+		expect(sameSearch({ q: "" }, {})).toBe(false);
+		expect(sameSearch({ unread: false }, {})).toBe(false);
+	});
+
+	it("reads both through the parser", () => {
+		expect(
+			sameSearch({ authors: ["12"] }, parseBookPageSearch({ authors: 12 })),
+		).toBe(true);
+	});
+});
+
+describe("sort and unread-only changes", () => {
+	const prefsBase: BookPageBase = {
+		query: "",
+		sortOrder: "authorAz",
+		hideRead: false,
+	};
+	const shelfBase: BookPageBase = {
+		query: "dragon",
+		sortOrder: "nameAz",
+		hideRead: true,
+	};
+
+	it("stores the preference off a shelf's page and leaves the search alone", () => {
+		expect(
+			sortOrderChange({ tags: [3], q: "x" }, "addedNewest", prefsBase, false),
+		).toEqual({
+			search: { tags: [3], q: "x" },
+			preference: some("addedNewest"),
+		});
+		expect(hideReadChange({ q: "x" }, true, prefsBase, false)).toEqual({
+			search: { q: "x" },
+			preference: some(true),
+		});
+	});
+
+	it("drops an override the URL brought, off a shelf's page", () => {
+		expect(
+			sortOrderChange(
+				{ sort: "nameZa", q: "x" },
+				"addedNewest",
+				prefsBase,
+				false,
+			),
+		).toEqual({ search: { q: "x" }, preference: some("addedNewest") });
+		expect(hideReadChange({ unread: true }, false, prefsBase, false)).toEqual({
+			search: {},
+			preference: some(false),
+		});
+	});
+
+	it("writes the search on a shelf's page and stores no preference", () => {
+		expect(sortOrderChange({}, "addedNewest", shelfBase, true)).toEqual({
+			search: { sort: "addedNewest" },
+			preference: none(),
+		});
+		expect(hideReadChange({ tags: [3] }, false, shelfBase, true)).toEqual({
+			search: { tags: [3], unread: false },
+			preference: none(),
+		});
+	});
+
+	it("removes the param when the choice is the shelf's saved one", () => {
+		expect(
+			sortOrderChange(
+				{ sort: "addedNewest", q: "x" },
+				"nameAz",
+				shelfBase,
+				true,
+			),
+		).toEqual({ search: { q: "x" }, preference: none() });
+		expect(hideReadChange({ unread: false }, true, shelfBase, true)).toEqual({
+			search: {},
+			preference: none(),
+		});
+	});
+});
+
+describe("afterLibrarySwitch", () => {
+	const scoped = shelfOf({ tagIds: [7], libraryId: "lib-a" });
+	const global = shelfOf();
+
+	it("sends every subject page to its list, whatever its search", () => {
+		expect(afterLibrarySwitch(AUTHOR, undefined, {})).toEqual({
+			kind: "subjectList",
+			subject: "author",
+		});
+		expect(afterLibrarySwitch(TAG, undefined, { q: "x", tags: [3] })).toEqual({
+			kind: "subjectList",
+			subject: "tag",
+		});
+		expect(afterLibrarySwitch(SERIES, undefined, {})).toEqual({
+			kind: "subjectList",
+			subject: "series",
+		});
+		expect(afterLibrarySwitch(PUBLISHER, undefined, {})).toEqual({
+			kind: "subjectList",
+			subject: "publisher",
+		});
+	});
+
+	it("sends the page of a shelf scoped to a library to All Books", () => {
+		expect(afterLibrarySwitch(SHELF, scoped, { q: "x" })).toEqual({
+			kind: "allBooks",
+		});
+	});
+
+	it("keeps a global shelf's page, and All Books, when the search has no ids", () => {
+		expect(afterLibrarySwitch(SHELF, global, {})).toEqual({ kind: "stay" });
+		expect(
+			afterLibrarySwitch(SHELF, global, { q: "x", unread: false }),
+		).toEqual({ kind: "stay" });
+		expect(afterLibrarySwitch(ALL_BOOKS, undefined, { q: "x" })).toEqual({
+			kind: "stay",
+		});
+	});
+
+	it("drops the ids a search held, and keeps its text, sort and unread-only", () => {
+		expect(
+			afterLibrarySwitch(ALL_BOOKS, undefined, {
+				authors: ["12"],
+				tags: [3],
+				q: "x",
+				sort: "nameZa",
+			}),
+		).toEqual({ kind: "search", search: { q: "x", sort: "nameZa" } });
+		expect(afterLibrarySwitch(SHELF, global, { tags: [3] })).toEqual({
+			kind: "search",
+			search: {},
+		});
+	});
+
+	it("leaves the page of a shelf that isn't there to show that", () => {
+		expect(afterLibrarySwitch(SHELF, undefined, {})).toEqual({ kind: "stay" });
+	});
+});
+
+describe("an empty page", () => {
+	const emptyOf = (
+		place: Place,
+		search: BookPageSearch,
+		shelf: Option<SmartShelf> = noShelf,
+		prefs: BookPagePrefs = PREFS,
+	) => bookPageEmpty(bookPageView({ place, search, shelf, prefs }));
+
+	it("blames the text first", () => {
+		expect(
+			emptyOf(ALL_BOOKS, { q: " dragon ", tags: [3], unread: true }),
+		).toEqual({ kind: "search", text: "dragon" });
+	});
+
+	it("does not blame text that is only spaces", () => {
+		expect(emptyOf(ALL_BOOKS, { q: "  ", tags: [3] })).toEqual({
+			kind: "customFilters",
+		});
+	});
+
+	it("blames a shelf's saved text on its page", () => {
+		expect(emptyOf(SHELF, {}, some(shelfOf({ query: "dragon" })))).toEqual({
+			kind: "search",
+			text: "dragon",
+		});
+	});
+
+	it("blames the added filters next, and not the page's own", () => {
+		expect(emptyOf(AUTHOR, { tags: [3], unread: true })).toEqual({
+			kind: "customFilters",
+		});
+		expect(emptyOf(AUTHOR, { authors: ["12"] })).toEqual({ kind: "place" });
+		expect(
+			emptyOf(SHELF, {}, some(shelfOf({ tagIds: [7], hideRead: false }))),
+		).toEqual({ kind: "place" });
+	});
+
+	it("blames unread-only next, from the search, the shelf or the preference", () => {
+		expect(emptyOf(TAG, { unread: true })).toEqual({ kind: "unreadOnly" });
+		expect(emptyOf(SHELF, {}, some(shelfOf({ hideRead: true })))).toEqual({
+			kind: "unreadOnly",
+		});
+		expect(
+			emptyOf(ALL_BOOKS, {}, noShelf, { ...PREFS, hideRead: true }),
+		).toEqual({ kind: "unreadOnly" });
+	});
+
+	it("is the place's own when nothing was added", () => {
+		expect(emptyOf(PUBLISHER, {})).toEqual({ kind: "place" });
+	});
+
+	it("offers to clear the search, in the page's own words", () => {
+		const empty = { kind: "search", text: "dragon" } as const;
+		expect(bookPageEmptyCopy(ALL_BOOKS, empty)).toMatchObject({
+			title: "No books match “dragon”",
+			action: some("Clear search"),
+		});
+		expect(bookPageEmptyCopy(AUTHOR, empty).title).toBe(
+			"No books here match “dragon”",
+		);
+	});
+
+	it("never offers all books off All Books", () => {
+		const places = [AUTHOR, SERIES, TAG, PUBLISHER, SHELF];
+		const empties = [
+			{ kind: "search", text: "x" },
+			{ kind: "customFilters" },
+			{ kind: "unreadOnly" },
+			{ kind: "place" },
+		] as const;
+		for (const place of places)
+			for (const empty of empties) {
+				const { action } = bookPageEmptyCopy(place, empty);
+				expect(action.isSome ? action.value : "").not.toMatch(/all books/i);
+			}
+		expect(bookPageEmptyCopy(ALL_BOOKS, { kind: "unreadOnly" }).action).toEqual(
+			some("Show all books"),
+		);
+		expect(bookPageEmptyCopy(TAG, { kind: "unreadOnly" }).action).toEqual(
+			some("Show finished books"),
+		);
+	});
+
+	it("has no button when the place itself has no books", () => {
+		for (const place of [ALL_BOOKS, AUTHOR, SERIES, TAG, PUBLISHER, SHELF])
+			expect(bookPageEmptyCopy(place, { kind: "place" }).action).toEqual(
+				none(),
+			);
+		expect(bookPageEmptyCopy(TAG, { kind: "place" }).title).toBe(
+			"No books with this tag",
+		);
+	});
+});
+
+describe("hasSubjectIds", () => {
+	it("is true with any id in any list", () => {
+		expect(hasSubjectIds(NO_IDS)).toBe(false);
+		expect(hasSubjectIds({ ...NO_IDS, publisherIds: [3] })).toBe(true);
+		expect(hasSubjectIds({ ...NO_IDS, authorIds: ["12"] })).toBe(true);
+	});
+});
+
+describe("showsShelf", () => {
+	it("is true only on that shelf's page", () => {
+		const onShelf = bookPageMatch("/shelves/$shelfId", { shelfId: "shelf-1" });
+		expect(showsShelf(onShelf, "shelf-1")).toBe(true);
+		expect(showsShelf(onShelf, "shelf-2")).toBe(false);
+		expect(showsShelf(bookPageMatch("/", {}), "shelf-1")).toBe(false);
+		expect(showsShelf(bookPageMatch("/settings", {}), "shelf-1")).toBe(false);
+	});
+});
+
+describe("showingPageOf", () => {
+	it("reads a book page and its search from the router's match", () => {
+		expect(
+			showingPageOf({
+				routeId: "/tags/$tagId",
+				params: { tagId: "7" },
+				search: { authors: [12], q: "x", page: 2 },
+			}),
+		).toEqual({
+			bookPage: { kind: "page", place: TAG },
+			search: { authors: ["12"], q: "x" },
+		});
+	});
+
+	it("keeps the search of a subject page whose id is bad", () => {
+		expect(
+			showingPageOf({
+				routeId: "/tags/$tagId",
+				params: { tagId: "abc" },
+				search: { q: "x" },
+			}),
+		).toEqual({
+			bookPage: { kind: "invalid", subject: "tag" },
+			search: { q: "x" },
+		});
+	});
+
+	it("is no book page, with no search, on other pages and with no match", () => {
+		const none_ = { bookPage: { kind: "none" }, search: {} };
+		expect(
+			showingPageOf({ routeId: "/authors/", params: {}, search: { q: "x" } }),
+		).toEqual(none_);
+		expect(showingPageOf(undefined)).toEqual(none_);
+	});
+});
+
+describe("unavailable pages", () => {
+	it("names what is missing and where the button leads", () => {
+		expect(unavailablePageCopy("author")).toMatchObject({
+			title: "Author not found",
+			action: "Show all authors",
+		});
+		expect(unavailablePageExit("author")).toEqual({ to: "/authors" });
+		expect(unavailablePageExit("series")).toEqual({ to: "/series" });
+		expect(unavailablePageExit("tag")).toEqual({ to: "/tags" });
+		expect(unavailablePageExit("publisher")).toEqual({ to: "/publishers" });
+	});
+
+	it("sends an unavailable shelf's page to All Books", () => {
+		expect(unavailablePageCopy("shelf")).toMatchObject({
+			title: "This shelf isn’t available",
+			action: "Show all books",
+		});
+		expect(unavailablePageExit("shelf")).toEqual({ to: "/" });
 	});
 });

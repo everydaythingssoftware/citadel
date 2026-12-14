@@ -172,8 +172,8 @@ const Byline = ({ book, onClose }: BookDrawerProps) => {
 						<Fragment key={author.id}>
 							{joinNames(book.author_list.length, index)}
 							<Link
-								to="/"
-								search={{ author_id: author.id }}
+								to="/authors/$authorId"
+								params={{ authorId: author.id }}
 								onClick={onClose}
 								className={styles.link}
 							>
@@ -334,8 +334,8 @@ const Tags = ({ book, onClose }: BookDrawerProps) => {
 						<li key={name}>
 							{id !== undefined ? (
 								<Link
-									to="/"
-									search={{ tag_id: id }}
+									to="/tags/$tagId"
+									params={{ tagId: String(id) }}
 									onClick={onClose}
 									className={styles.tag}
 								>

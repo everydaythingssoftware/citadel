@@ -40,7 +40,6 @@ import {
 } from "@/stores/book-selection/store";
 import { requestBooksDeletion } from "@/stores/delete-books/store";
 import { useLibraryStore } from "@/stores/library/store";
-import { useLibraryView } from "@/stores/library-view/store";
 import { registerUndo } from "@/stores/undo/store";
 
 /** The books the grid shows, which the selection's indices refer to. */
@@ -186,11 +185,17 @@ const summarize = (
 	};
 };
 
+/**
+ * Whether the grid that is showing hides finished books: its own filter,
+ * which a shelf's page or the URL may set apart from the preference.
+ */
+const gridHidesRead = () => useLibraryStore.getState().bookFilter.hideRead;
+
 const currentSummary = () =>
 	summarize(
 		useBookSelectionStore.getState().selection,
 		currentShownBooks(),
-		useLibraryView.getState().hideRead,
+		gridHidesRead(),
 	);
 
 const withBooks = (action: (books: LibraryBook[]) => unknown) =>
@@ -220,8 +225,7 @@ const toggleFinished = async (books: LibraryBook[]) => {
 		if (ids.length > 0)
 			registerUndo(finishedEntry(ids, finished, setBooksRead));
 	}
-	if (finished && useLibraryView.getState().hideRead)
-		updateBookSelection(clearSelection);
+	if (finished && gridHidesRead()) updateBookSelection(clearSelection);
 };
 
 interface BookCommandDeps {
@@ -305,7 +309,7 @@ export const useBookSelectionActions = (): BookSelectionActions => {
 	const selection = useBookSelectionStore((state) => state.selection);
 	const cache = useLibraryStore((state) => state.bookCache);
 	const snapshot = useLibraryStore((state) => state.staleBookSnapshot);
-	const hideRead = useLibraryView((state) => state.hideRead);
+	const hideRead = useLibraryStore((state) => state.bookFilter.hideRead);
 
 	const commands = useMemo(() => {
 		const deps: BookCommandDeps = {

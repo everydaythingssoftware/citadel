@@ -6,7 +6,7 @@ import math
 import sys
 import time
 from pathlib import Path
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import unquote, urlparse
 
 from driver import Driver
 
@@ -37,6 +37,19 @@ def expected(index):
 def footer_text(count):
     label = scenario["label"]
     return f"{args.count} {label}" if count == args.count else f"{count} of {args.count} {label}"
+
+
+def item_path(item_id):
+    """The path of an item's book page: the list's route, then the id."""
+    return f"{scenario['route']}/{item_id}"
+
+
+def item_id_of(href):
+    """The id in a row's link, which leads to the item's book page."""
+    path = unquote(urlparse(href).path)
+    prefix = scenario["route"] + "/"
+    assert path.startswith(prefix), ("row link is not a book page of this list", href)
+    return path[len(prefix):]
 
 
 def layout_assert(condition, message):
@@ -82,8 +95,7 @@ def check(name, count=None, first=None, last=None):
         assert abs(previous["bottom"] - current["top"]) <= 1, (name, "row gap/overlap")
         assert abs(previous["countRight"] - current["countRight"]) <= 1, (name, "count alignment")
     for row in rows:
-        item_id = parse_qs(urlparse(row["href"]).query)[scenario["queryKey"]][0]
-        item = expected(int(json.loads(item_id)) - 1)
+        item = expected(int(item_id_of(row["href"])) - 1)
         assert row["name"] == item["name"] and row["count"] == item["book_count"], (name, "stale name/count/link", row)
     if state["scrollTop"] > 100 and state["header"]:
         layout_assert(abs(state["header"]["top"] - state["viewport"]["top"]) <= 2, f"{name}: header not sticky")
@@ -147,7 +159,7 @@ node.scrollTop = 0;
         scroll(1)
         check("narrow-end", last=last)
         driver.execute("[...document.querySelectorAll(window.__listCheck.scenario.rows)].at(-1).querySelector(window.__listCheck.scenario.link).click()")
-        driver.wait("return JSON.parse(new URLSearchParams(location.search).get(" + json.dumps(scenario["queryKey"]) + ")) === " + json.dumps(last["id"]))
+        driver.wait("return location.pathname === " + json.dumps(item_path(last["id"])) + " && location.search === ''")
     print(json.dumps({"scenario":args.scenario, "stages":{name:len(state["rows"]) for name,state in reports.items()}, "layoutWarnings":warnings}, indent=2))
 finally:
     primary_error = sys.exc_info()[1]

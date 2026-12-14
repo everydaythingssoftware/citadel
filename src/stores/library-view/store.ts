@@ -1,8 +1,5 @@
 import { create } from "zustand";
-import type {
-	LibraryBookSortOrderKey,
-	SmartShelf,
-} from "@/lib/platform/settings/types";
+import type { LibraryBookSortOrderKey } from "@/lib/platform/settings/types";
 
 const PREFS_KEY = "book-form-prefs";
 
@@ -18,41 +15,39 @@ export const LibraryBookSortOrder = {
 export type { LibraryBookSortOrderKey };
 export type LibraryBookView = "grid" | "list";
 
+/**
+ * How the book pages look by default, remembered across launches. A
+ * shelf's page shows its own saved sort and unread-only instead, and every
+ * page's search text and added filters live in its URL.
+ */
 export interface LibraryViewState {
-	query: string;
 	sortOrder: LibraryBookSortOrderKey;
 	hideRead: boolean;
 	view: LibraryBookView;
-	activeShelfId: string | null;
 
-	setQuery: (query: string) => void;
 	setSortOrder: (sortOrder: LibraryBookSortOrderKey) => void;
 	setHideRead: (hideRead: boolean) => void;
 	setView: (view: LibraryBookView) => void;
-	applyShelf: (shelf: SmartShelf) => void;
-	detachShelf: () => void;
+	/** All Books shows every book: unread-only is turned off. */
 	resetToAllBooks: () => void;
-	clearMissingActiveShelf: (existingShelfIds: string[]) => void;
 }
 
-const loadInitial = (): Pick<
-	LibraryViewState,
-	"query" | "sortOrder" | "hideRead" | "view" | "activeShelfId"
-> => {
-	const defaults = {
-		query: "",
-		sortOrder: "authorAz" as LibraryBookSortOrderKey,
+type StoredPrefs = Pick<LibraryViewState, "sortOrder" | "hideRead" | "view">;
+
+// Prefs saved by earlier versions also hold `query` and `activeShelfId`;
+// they are read past and dropped at the next save.
+const loadInitial = (): StoredPrefs => {
+	const defaults: StoredPrefs = {
+		sortOrder: "authorAz",
 		hideRead: false,
-		view: "grid" as LibraryBookView,
-		activeShelfId: null as string | null,
+		view: "grid",
 	};
 
 	try {
 		const stored = window.localStorage.getItem(PREFS_KEY);
 		if (!stored) return defaults;
-		const parsed = JSON.parse(stored) as Partial<typeof defaults>;
+		const parsed = JSON.parse(stored) as Partial<StoredPrefs>;
 		return {
-			query: typeof parsed.query === "string" ? parsed.query : defaults.query,
 			sortOrder:
 				parsed.sortOrder && parsed.sortOrder in LibraryBookSortOrder
 					? parsed.sortOrder
@@ -62,11 +57,6 @@ const loadInitial = (): Pick<
 					? parsed.hideRead
 					: defaults.hideRead,
 			view: parsed.view === "list" ? "list" : defaults.view,
-			activeShelfId:
-				typeof parsed.activeShelfId === "string" ||
-				parsed.activeShelfId === null
-					? parsed.activeShelfId
-					: defaults.activeShelfId,
 		};
 	} catch (_e) {
 		return defaults;
@@ -74,68 +64,31 @@ const loadInitial = (): Pick<
 };
 
 const persist = (state: LibraryViewState) => {
-	window.localStorage.setItem(
-		PREFS_KEY,
-		JSON.stringify({
-			query: state.query,
-			sortOrder: state.sortOrder,
-			hideRead: state.hideRead,
-			view: state.view,
-			activeShelfId: state.activeShelfId,
-		}),
-	);
+	const prefs: StoredPrefs = {
+		sortOrder: state.sortOrder,
+		hideRead: state.hideRead,
+		view: state.view,
+	};
+	window.localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
 };
 
 export const useLibraryView = create<LibraryViewState>((set, get) => ({
 	...loadInitial(),
 
-	setQuery: (query) => {
-		set({ query, activeShelfId: null });
-		persist(get());
-	},
 	setSortOrder: (sortOrder) => {
-		set({ sortOrder, activeShelfId: null });
+		set({ sortOrder });
 		persist(get());
 	},
 	setHideRead: (hideRead) => {
-		set({ hideRead, activeShelfId: null });
+		set({ hideRead });
 		persist(get());
 	},
 	setView: (view) => {
 		set({ view });
 		persist(get());
 	},
-	// Selecting a shelf applies its filter here and navigates to "/". Shelf
-	// identity intentionally stays out of the URL: the route remains clean and
-	// activeShelfId is restored from localStorage on relaunch instead.
-	applyShelf: (shelf) => {
-		set({
-			query: shelf.filter.query,
-			sortOrder: shelf.filter.sortOrder,
-			hideRead: shelf.filter.hideRead,
-			activeShelfId: shelf.id,
-		});
-		persist(get());
-	},
-	// Keeps the filters but stops claiming a shelf: used when the route no
-	// longer shows the shelf's deep-link filters.
-	detachShelf: () => {
-		if (get().activeShelfId === null) return;
-		set({ activeShelfId: null });
-		persist(get());
-	},
 	resetToAllBooks: () => {
-		set({ query: "", hideRead: false, activeShelfId: null });
+		set({ hideRead: false });
 		persist(get());
-	},
-	// activeShelfId persists in localStorage while shelves live in settings.json;
-	// if they desync (settings reset, sync, crash), detach the stale shelf id but
-	// keep the filters — they stay visible in the toolbar, so nothing is hidden.
-	clearMissingActiveShelf: (existingShelfIds) => {
-		const { activeShelfId } = get();
-		if (activeShelfId !== null && !existingShelfIds.includes(activeShelfId)) {
-			set({ activeShelfId: null });
-			persist(get());
-		}
 	},
 }));

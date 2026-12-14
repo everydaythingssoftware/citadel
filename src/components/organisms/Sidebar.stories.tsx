@@ -51,7 +51,6 @@ const BASE: SidebarViewProps = {
 	libraryHeader: <h2 className={styles.sectionLabel}>Library</h2>,
 	routes: routeRows("/authors"),
 	shelves: [],
-	onOpenShelf: noop,
 	rename: {
 		editing: none(),
 		startRename: noop,

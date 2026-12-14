@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 
 import { NamedCountList } from "@/components/organisms/NamedCountList";
+import { placeLink } from "@/lib/book-page";
 import {
 	useLibraryActions,
 	useLibraryReady,
@@ -33,7 +34,7 @@ export const Publishers = () => {
 			items={publishers}
 			kind="publishers"
 			noun={PUBLISHER_NOUN}
-			toSearch={(publisher) => ({ publisher_id: publisher.id })}
+			toLink={(publisher) => placeLink({ kind: "publisher", id: publisher.id })}
 		/>
 	);
 };

@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { SmartShelf } from "@/lib/platform/settings/types";
 
 const PREFS_KEY = "book-form-prefs";
 
@@ -29,39 +28,35 @@ const importStore = async (storage: FakeLocalStorage) => {
 	return await import("./store");
 };
 
-const shelf: SmartShelf = {
-	id: "shelf-1",
-	name: "Unread Sci-Fi",
-	filter: { query: "sci-fi", sortOrder: "nameZa", hideRead: true },
-};
-
 afterEach(() => {
 	vi.unstubAllGlobals();
 });
+
+const stored = (storage: FakeLocalStorage): Record<string, unknown> =>
+	JSON.parse(storage.getItem(PREFS_KEY) ?? "{}");
 
 describe("useLibraryView", () => {
 	it("uses defaults when storage is empty", async () => {
 		const { useLibraryView } = await importStore(createFakeLocalStorage());
 
 		const state = useLibraryView.getState();
-		expect(state.query).toBe("");
 		expect(state.sortOrder).toBe("authorAz");
 		expect(state.hideRead).toBe(false);
 		expect(state.view).toBe("grid");
-		expect(state.activeShelfId).toBe(null);
 	});
 
-	it("remembers the layout without changing the active shelf or its filters", async () => {
+	it("remembers the layout without changing sort or unread-only", async () => {
 		const storage = createFakeLocalStorage();
 		const { useLibraryView } = await importStore(storage);
-		useLibraryView.getState().applyShelf(shelf);
+		useLibraryView.getState().setSortOrder("nameZa");
+		useLibraryView.getState().setHideRead(true);
 		useLibraryView.getState().setView("list");
 
 		const restarted = await importStore(storage);
 		expect(restarted.useLibraryView.getState()).toMatchObject({
 			view: "list",
-			activeShelfId: shelf.id,
-			...shelf.filter,
+			sortOrder: "nameZa",
+			hideRead: true,
 		});
 		restarted.useLibraryView.getState().resetToAllBooks();
 		expect(restarted.useLibraryView.getState().view).toBe("list");
@@ -82,130 +77,104 @@ describe("useLibraryView", () => {
 		const storage = createFakeLocalStorage();
 		storage.setItem(
 			PREFS_KEY,
-			JSON.stringify({ view: "table", query: "dune" }),
+			JSON.stringify({ view: "table", sortOrder: "nameAz" }),
 		);
 		const { useLibraryView } = await importStore(storage);
 		expect(useLibraryView.getState()).toMatchObject({
 			view: "grid",
-			query: "dune",
+			sortOrder: "nameAz",
 		});
 	});
 
-	it("detachShelf drops the active shelf but keeps the filters", async () => {
+	it("falls back to the defaults for values it does not know", async () => {
 		const storage = createFakeLocalStorage();
-		const { useLibraryView } = await importStore(storage);
-		useLibraryView.getState().applyShelf(shelf);
-
-		useLibraryView.getState().detachShelf();
-
-		const state = useLibraryView.getState();
-		expect(state.activeShelfId).toBe(null);
-		expect(state.query).toBe("sci-fi");
-		expect(state.sortOrder).toBe("nameZa");
-		expect(JSON.parse(storage.getItem(PREFS_KEY) ?? "{}").activeShelfId).toBe(
-			null,
+		storage.setItem(
+			PREFS_KEY,
+			JSON.stringify({ sortOrder: "byColour", hideRead: "yes" }),
 		);
+		const { useLibraryView } = await importStore(storage);
+		expect(useLibraryView.getState()).toMatchObject({
+			sortOrder: "authorAz",
+			hideRead: false,
+		});
 	});
 
-	it("applyShelf sets the filter fields and activeShelfId, and persists", async () => {
+	it("loads prefs saved when the search text and open shelf were stored here", async () => {
 		const storage = createFakeLocalStorage();
+		storage.setItem(
+			PREFS_KEY,
+			JSON.stringify({
+				query: "sci-fi",
+				sortOrder: "nameZa",
+				hideRead: true,
+				view: "list",
+				activeShelfId: "shelf-1",
+			}),
+		);
 		const { useLibraryView } = await importStore(storage);
 
-		useLibraryView.getState().applyShelf(shelf);
-
 		const state = useLibraryView.getState();
-		expect(state.query).toBe("sci-fi");
-		expect(state.sortOrder).toBe("nameZa");
-		expect(state.hideRead).toBe(true);
-		expect(state.activeShelfId).toBe("shelf-1");
-
-		const persisted = JSON.parse(storage.getItem(PREFS_KEY) ?? "{}");
-		expect(persisted).toMatchObject({
-			query: "sci-fi",
+		expect(state).toMatchObject({
 			sortOrder: "nameZa",
 			hideRead: true,
-			activeShelfId: "shelf-1",
+			view: "list",
+		});
+		expect(state).not.toHaveProperty("query");
+		expect(state).not.toHaveProperty("activeShelfId");
+	});
+
+	it("drops the old keys the next time it saves", async () => {
+		const storage = createFakeLocalStorage();
+		storage.setItem(
+			PREFS_KEY,
+			JSON.stringify({ query: "sci-fi", activeShelfId: "shelf-1" }),
+		);
+		const { useLibraryView } = await importStore(storage);
+
+		useLibraryView.getState().setView("list");
+
+		expect(stored(storage)).toEqual({
+			sortOrder: "authorAz",
+			hideRead: false,
+			view: "list",
 		});
 	});
 
-	it("setQuery clears the active shelf", async () => {
-		const { useLibraryView } = await importStore(createFakeLocalStorage());
-
-		useLibraryView.getState().applyShelf(shelf);
-		useLibraryView.getState().setQuery("dune");
-
-		expect(useLibraryView.getState().query).toBe("dune");
-		expect(useLibraryView.getState().activeShelfId).toBe(null);
-	});
-
-	it("setSortOrder clears the active shelf", async () => {
-		const { useLibraryView } = await importStore(createFakeLocalStorage());
-
-		useLibraryView.getState().applyShelf(shelf);
-		useLibraryView.getState().setSortOrder("authorZa");
-
-		expect(useLibraryView.getState().sortOrder).toBe("authorZa");
-		expect(useLibraryView.getState().activeShelfId).toBe(null);
-	});
-
-	it("setHideRead clears the active shelf", async () => {
-		const { useLibraryView } = await importStore(createFakeLocalStorage());
-
-		useLibraryView.getState().applyShelf(shelf);
-		useLibraryView.getState().setHideRead(false);
-
-		expect(useLibraryView.getState().hideRead).toBe(false);
-		expect(useLibraryView.getState().activeShelfId).toBe(null);
-	});
-
-	it("resetToAllBooks clears query, hideRead, and activeShelfId but keeps sort", async () => {
-		const { useLibraryView } = await importStore(createFakeLocalStorage());
-
-		useLibraryView.getState().applyShelf(shelf);
-		useLibraryView.getState().resetToAllBooks();
-
-		const state = useLibraryView.getState();
-		expect(state.query).toBe("");
-		expect(state.hideRead).toBe(false);
-		expect(state.activeShelfId).toBe(null);
-		expect(state.sortOrder).toBe("nameZa");
-	});
-
-	it("clearMissingActiveShelf detaches a shelf id that no longer exists but keeps filters", async () => {
+	it("setSortOrder and setHideRead store the preference", async () => {
 		const storage = createFakeLocalStorage();
 		const { useLibraryView } = await importStore(storage);
 
-		useLibraryView.getState().applyShelf(shelf);
-		useLibraryView.getState().clearMissingActiveShelf(["some-other-shelf"]);
+		useLibraryView.getState().setSortOrder("authorZa");
+		useLibraryView.getState().setHideRead(true);
 
-		const state = useLibraryView.getState();
-		expect(state.activeShelfId).toBe(null);
-		expect(state.query).toBe("sci-fi");
-		expect(state.hideRead).toBe(true);
-
-		const persisted = JSON.parse(storage.getItem(PREFS_KEY) ?? "{}");
-		expect(persisted.activeShelfId).toBe(null);
+		expect(useLibraryView.getState()).toMatchObject({
+			sortOrder: "authorZa",
+			hideRead: true,
+		});
+		expect(stored(storage)).toMatchObject({
+			sortOrder: "authorZa",
+			hideRead: true,
+		});
 	});
 
-	it("clearMissingActiveShelf keeps an activeShelfId that still exists", async () => {
-		const { useLibraryView } = await importStore(createFakeLocalStorage());
-
-		useLibraryView.getState().applyShelf(shelf);
-		useLibraryView.getState().clearMissingActiveShelf([shelf.id, "another"]);
-
-		expect(useLibraryView.getState().activeShelfId).toBe(shelf.id);
-	});
-
-	it("restores persisted state, including activeShelfId, on restart", async () => {
+	it("resetToAllBooks turns unread-only off and keeps sort and layout", async () => {
 		const storage = createFakeLocalStorage();
-		const first = await importStore(storage);
-		first.useLibraryView.getState().applyShelf(shelf);
+		const { useLibraryView } = await importStore(storage);
+		useLibraryView.getState().setSortOrder("nameZa");
+		useLibraryView.getState().setHideRead(true);
+		useLibraryView.getState().setView("list");
 
-		const second = await importStore(storage);
-		const state = second.useLibraryView.getState();
-		expect(state.query).toBe("sci-fi");
-		expect(state.sortOrder).toBe("nameZa");
-		expect(state.hideRead).toBe(true);
-		expect(state.activeShelfId).toBe("shelf-1");
+		useLibraryView.getState().resetToAllBooks();
+
+		expect(useLibraryView.getState()).toMatchObject({
+			sortOrder: "nameZa",
+			hideRead: false,
+			view: "list",
+		});
+		expect(stored(storage)).toEqual({
+			sortOrder: "nameZa",
+			hideRead: false,
+			view: "list",
+		});
 	});
 });

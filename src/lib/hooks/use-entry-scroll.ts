@@ -9,7 +9,7 @@ import {
 	useRef,
 	useState,
 } from "react";
-import type { TScrollRegion } from "@/lib/navigation";
+import { arrivalScrollOffset, type TScrollRegion } from "@/lib/navigation";
 
 interface EntryScrollOptions {
 	region: TScrollRegion;
@@ -32,6 +32,7 @@ interface EntryScroll {
  * entry — opening the page, or going Back to another view of it — returns
  * the region to its recorded offset (or the top of a new entry) once that
  * entry's content is in; a new view within the same entry starts at the top.
+ * A new entry that shows the view already on screen leaves the region alone.
  */
 export const useEntryScroll = ({
 	region,
@@ -50,10 +51,13 @@ export const useEntryScroll = ({
 	const arrivedAtRef = useRef(entryKey);
 	const viewKeyRef = useRef(viewKey);
 
+	const viewReadyRef = useRef(viewReady);
+	viewReadyRef.current = viewReady;
+
 	useLayoutEffect(() => {
 		if (arrivedAtRef.current === entryKey) return;
 		arrivedAtRef.current = entryKey;
-		pendingRef.current = recorded ?? 0;
+		pendingRef.current = arrivalScrollOffset(recorded, viewReadyRef.current);
 	}, [entryKey, recorded]);
 
 	// biome-ignore lint/correctness/useExhaustiveDependencies: content is a trigger — the region's height follows it.

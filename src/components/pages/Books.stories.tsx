@@ -3,6 +3,7 @@ import {
 	createMemoryHistory,
 	createRootRoute,
 	createRouter,
+	Outlet,
 	RouterProvider,
 } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
@@ -11,6 +12,7 @@ import { emptySelection } from "@/lib/book-selection";
 import { none, some } from "@/lib/option";
 import { PlatformProvider } from "@/lib/platform/context";
 import type { OperatingSystem } from "@/lib/platform/os";
+import type { SmartShelf } from "@/lib/platform/settings/types";
 import type {
 	MenuAdapter,
 	MenuCommand,
@@ -19,11 +21,14 @@ import type {
 import { useBookSelectionStore } from "@/stores/book-selection/store";
 import { LibraryState, useLibraryStore } from "@/stores/library/store";
 import { useLibraryView } from "@/stores/library-view/store";
-import { Books } from "./Books";
+import { useSettings } from "@/stores/settings/store";
+import { bookPageStoryRoutes } from "./book-page-story-routes";
 import {
 	desktopStoryPlatform,
 	fakeStoryLibrary,
 	makeStoryBooks,
+	STORY_AUTHORS,
+	STORY_TAGS,
 	storyLog,
 	webStoryPlatform as webPlatform,
 } from "./books-story-fixtures";
@@ -47,13 +52,33 @@ const desktopPlatform = (os: OperatingSystem): PlatformAdapter => ({
 	menu: os === "macos" ? some(fakeMenuBar) : none(),
 });
 
+/** A shelf of Kazuo Ishiguro's books, for the shelf page's story. */
+const STORY_SHELF: SmartShelf = {
+	id: "ishiguro",
+	name: "Ishiguro",
+	filter: {
+		query: "",
+		sortOrder: "nameAz",
+		hideRead: false,
+		authorIds: ["5"],
+		libraryId: "lib-1",
+	},
+};
+
 interface FrameProps {
 	platform: PlatformAdapter;
 	count: number;
 	readOnly?: boolean;
+	/** The page the story opens on, as a URL; All Books when left out. */
+	url?: string;
 }
 
-const Frame = ({ platform, count, readOnly = false }: FrameProps) => {
+const Frame = ({
+	platform,
+	count,
+	readOnly = false,
+	url = "/",
+}: FrameProps) => {
 	const [ready, setReady] = useState(false);
 	useEffect(() => {
 		const desktop = platform.capabilities.supportsNativeWindows;
@@ -70,34 +95,43 @@ const Frame = ({ platform, count, readOnly = false }: FrameProps) => {
 		useLibraryView.setState({
 			view: "grid",
 			sortOrder: "authorAz",
-			query: "",
 			hideRead: false,
-			activeShelfId: null,
+		});
+		useSettings.setState({
+			libraryPaths: [
+				{
+					id: "lib-1",
+					displayName: "Calibre Library",
+					absolutePath: "/Users/reader/Calibre Library",
+				},
+			],
+			activeLibraryId: "lib-1",
+			smartShelves: [STORY_SHELF],
 		});
 		useLibraryStore.setState({
 			library,
 			libraryState: LibraryState.ready,
 			libraryTotal: count,
 			series: [],
-			authors: [],
+			authors: STORY_AUTHORS,
+			tags: STORY_TAGS,
 		});
 		setReady(true);
 	}, [platform, count, readOnly]);
-	const router = useMemo(
-		() =>
-			createRouter({
-				routeTree: createRootRoute({
-					component: () => (
-						<>
-							<Books />
-							<MenuCommandHost />
-						</>
-					),
-				}),
-				history: createMemoryHistory(),
-			}),
-		[],
-	);
+	const router = useMemo(() => {
+		const root = createRootRoute({
+			component: () => (
+				<>
+					<Outlet />
+					<MenuCommandHost />
+				</>
+			),
+		});
+		return createRouter({
+			routeTree: root.addChildren(bookPageStoryRoutes(root)),
+			history: createMemoryHistory({ initialEntries: [url] }),
+		});
+	}, [url]);
 	if (!ready) return null;
 	return (
 		<PlatformProvider value={platform}>
@@ -142,4 +176,47 @@ export const Web: Story = {
 
 export const OneBook: Story = {
 	args: { platform: desktopPlatform("macos"), count: 1 },
+};
+
+/**
+ * One author's page: the name is the heading, and a tag the viewer added
+ * (it came by URL) sits in the search field as a token that can be removed.
+ */
+export const AuthorWithTagFilter: Story = {
+	args: {
+		platform: desktopPlatform("macos"),
+		count: 240,
+		url: "/authors/2?tags=%5B2%5D",
+	},
+};
+
+/**
+ * A shelf's page changed for the moment: its saved author is a fixed
+ * token, the added tag a removable one, and a different sort order makes
+ * three changes. Update shelf, Revert and Save as new shelf… are offered.
+ */
+export const CustomisedShelf: Story = {
+	args: {
+		platform: desktopPlatform("macos"),
+		count: 240,
+		url: "/shelves/ishiguro?tags=%5B1%5D&sort=addedNewest&q=the",
+	},
+};
+
+/** The same shelf as saved: nothing to update, so no shelf buttons. */
+export const Shelf: Story = {
+	args: {
+		platform: desktopPlatform("macos"),
+		count: 240,
+		url: "/shelves/ishiguro",
+	},
+};
+
+/** An author id the library doesn't have. */
+export const UnknownAuthor: Story = {
+	args: {
+		platform: desktopPlatform("macos"),
+		count: 240,
+		url: "/authors/999",
+	},
 };

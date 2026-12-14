@@ -24,7 +24,25 @@ vi.mock("@/stores/library/store", () => ({
 	},
 }));
 
-import { getListScenario } from "./list-scenarios";
+import { placePathname, type Subject } from "@/lib/book-page";
+import { getListScenario, listScenarios } from "./list-scenarios";
+
+describe("list rows' links", () => {
+	it("lead to each row's book page, which the runner finds as route/id", () => {
+		for (const scenario of Object.values(listScenarios)) {
+			const item = scenario.createItem(41, false);
+			const subject = { kind: scenario.subject, id: item.id } as Subject;
+			expect(placePathname(subject)).toBe(`${scenario.route}/${item.id}`);
+		}
+	});
+
+	it("gives authors string ids and the others numbers, as their pages take", () => {
+		expect(listScenarios.authors.createItem(0, false).id).toBe("1");
+		expect(listScenarios.series.createItem(0, false).id).toBe(1);
+		expect(listScenarios.tags.createItem(0, false).id).toBe(1);
+		expect(listScenarios.publishers.createItem(0, false).id).toBe(1);
+	});
+});
 
 describe("list fixture lifecycle", () => {
 	beforeEach(() => {

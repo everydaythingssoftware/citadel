@@ -434,7 +434,7 @@ const AuthorRow = ({
 }) => {
 	const canEdit = useLibraryStore((state) => state.library?.readOnly === false);
 	return (
-		// The whole row links to the library filtered by this author. The hover
+		// The whole row links to the page of this author's books. The hover
 		// background, 40px min-height, and the overlay-link positioning live in
 		// styles.css (.ctd-author-row / .ctd-author-row-link).
 		<div
@@ -446,8 +446,8 @@ const AuthorRow = ({
 			    it (position: relative + zIndex), so they keep working on their
 			    own without stopPropagation. */}
 			<Link
-				to="/"
-				search={{ author_id: author.id }}
+				to="/authors/$authorId"
+				params={{ authorId: author.id }}
 				className="ctd-author-row-link"
 				aria-label={`Show books by ${author.name}`}
 			/>
@@ -467,8 +467,8 @@ const AuthorRow = ({
 			)}
 
 			<Link
-				to="/"
-				search={{ author_id: author.id }}
+				to="/authors/$authorId"
+				params={{ authorId: author.id }}
 				className={styles.countLink}
 			>
 				{author.book_count}

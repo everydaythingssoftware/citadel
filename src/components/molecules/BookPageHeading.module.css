@@ -1,0 +1,19 @@
+/* Shares the scope bar's 24px insets, so the name lines up with the search
+ * field and the first column of covers below. */
+.root {
+	flex-shrink: 0;
+	padding: 12px 24px 0;
+	background-color: var(--ctd-content-bg);
+}
+
+.name {
+	margin: 0;
+	overflow: hidden;
+	font-family: var(--ctd-font-ui);
+	font-size: var(--ctd-text-title-2);
+	font-weight: 600;
+	line-height: var(--ctd-leading-title-2);
+	color: var(--ctd-ink);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
