@@ -89,7 +89,7 @@ Pass `-- --fresh` to skip seeding/admin; override defaults via uncommitted
 Main checkout keeps 1420/8081/8080. Commands: `bun run dev [-- --fresh]`,
 `bun run dev:server [-- --fresh --host]`, `bun run dev:web`, `bun run dev:ports`,
 `bun run dev:prune [-- --dry-run]`, `bun run fixtures:library [-- --size small|large|xl]`,
-`bun run fixtures:books`.
+`bun run fixtures:books`, `bun run fixtures:fetch` (optional Gutenberg EPUB/cover cache).
 
 ## Testing the web app against a running server
 

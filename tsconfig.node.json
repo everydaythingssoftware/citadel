@@ -10,6 +10,9 @@
   "include": [
     "vite.config.ts",
     "tools/dev",
+    "tools/fixtures/cache.ts",
+    "tools/fixtures/catalog.ts",
+    "tools/fixtures/fetch.ts",
     "tools/fixtures/presets.ts",
     "tools/fixtures/files.ts",
     "tools/fixtures/fixtures.test.ts"
