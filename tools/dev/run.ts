@@ -7,6 +7,7 @@ import { type ChildProcess, spawn, spawnSync } from "node:child_process";
 import path from "node:path";
 import {
 	checkout,
+	findBusyPorts,
 	identifier,
 	markAppDataOwner,
 	ports,
@@ -115,6 +116,19 @@ if (mode === "ports") {
 		console.log(`[worktree-dev] copied the main dev settings to ${seeded}`);
 	run(bun, ["x", "tauri", "dev", "--config", config], web);
 } else if (mode === "server") {
+	if (!at.linked) {
+		const busy = await findBusyPorts(chosen);
+		if (busy.length > 0) {
+			const list = busy.map(({ name, port }) => `${name} (${port})`).join(", ");
+			console.error(
+				`[worktree-dev] cannot start dev:server on main checkout: port(s) already in use: ${list}.`,
+			);
+			console.error(
+				"[worktree-dev] stop the conflicting process (e.g. Docker/OrbStack or another dev server), or run with CITADEL_DEV_INSTANCE=<name> bun run dev:server.",
+			);
+			process.exit(1);
+		}
+	}
 	const api = `http://localhost:${chosen.api}`;
 	const state = path.join(at.stateDir, "server-state");
 	console.log(

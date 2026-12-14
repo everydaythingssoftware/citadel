@@ -14,6 +14,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
 	appDataDir,
 	checkout,
+	findBusyPorts,
 	identifier,
 	isFree,
 	pruneWorktreeAppData,
@@ -183,6 +184,19 @@ describe("isFree", () => {
 			}
 			expect(await isFree(ipv6Loopback.port)).toBe(true);
 		}
+	});
+});
+
+describe("findBusyPorts", () => {
+	it("reports only the ports that are not free", async () => {
+		const busy = await findBusyPorts(
+			{ web: 1420, api: 8081, opds: 8080 },
+			async (port) => port !== 8081 && port !== 8080,
+		);
+		expect(busy).toEqual([
+			{ name: "api", port: 8081 },
+			{ name: "opds", port: 8080 },
+		]);
 	});
 });
 

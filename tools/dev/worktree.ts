@@ -147,6 +147,20 @@ export const isFree = async (port: number): Promise<boolean> => {
 	return true;
 };
 
+/** Returns any ports from `chosen` that are already bound on this machine. */
+export const findBusyPorts = async (
+	chosen: Ports,
+	checkFree: (port: number) => Promise<boolean> = isFree,
+): Promise<Array<{ name: PortName; port: number }>> => {
+	const busy: Array<{ name: PortName; port: number }> = [];
+	for (const name of ["web", "api", "opds"] as const) {
+		if (!(await checkFree(chosen[name]))) {
+			busy.push({ name, port: chosen[name] });
+		}
+	}
+	return busy;
+};
+
 const offset = (root: string): number =>
 	createHash("sha256").update(root).digest().readUInt32BE(0) % PORT_SPAN;
 
