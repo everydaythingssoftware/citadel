@@ -38,11 +38,11 @@ import { useDeleteBooksDialog } from "@/lib/hooks/use-delete-books-dialog";
 import { useEntryScroll } from "@/lib/hooks/use-entry-scroll";
 import { useLibraryKeymap } from "@/lib/hooks/use-library-keymap";
 import { useOnLibraryFlip } from "@/lib/hooks/use-on-library-flip";
+import { useSectionLink } from "@/lib/hooks/use-list-return";
 import { useNewShelfSheet } from "@/lib/hooks/use-shelf-actions";
 import { useShownEntryKey } from "@/lib/hooks/use-shown-entry-key";
 import { useUnavailableBookPage } from "@/lib/hooks/use-unavailable-book-page";
 import { SCROLL_REGION, scrollRegionAttributes } from "@/lib/navigation";
-import { placeSection } from "@/lib/sidebar-navigation";
 import { closeBookDetails } from "@/stores/book-selection/store";
 import {
 	useBookCache,
@@ -209,6 +209,8 @@ const BooksView = ({ page }: { page: BookPageModel }) => {
 	});
 	const { selectedCount, isSelected } = useBookSelection();
 	const grid = useBookGridInteraction(books);
+	// The list above the name, and the way back to it as it was left.
+	const section = useSectionLink(place);
 
 	const searchInputRef = useRef<HTMLInputElement>(null);
 	const gridContainerRef = useRef<HTMLDivElement>(null);
@@ -295,7 +297,8 @@ const BooksView = ({ page }: { page: BookPageModel }) => {
 			{page.title.kind !== "none" && (
 				<BookPageHeading
 					name={page.title.kind === "named" ? page.title.name : null}
-					section={placeSection(place)}
+					section={section.section}
+					onSectionClick={section.onClick}
 					mark={
 						page.shelfChanges.isSome ? (
 							<ShelfChangesMenu

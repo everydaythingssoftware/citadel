@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import clsx from "clsx";
 import {
 	type FormEvent,
+	type MouseEvent,
 	useCallback,
 	useEffect,
 	useRef,
@@ -23,7 +24,9 @@ import {
 import { useAuthorFilters } from "@/lib/hooks/use-author-filters";
 import { useAuthorRowMenu } from "@/lib/hooks/use-author-row-menu";
 import type { ContextMenuTarget } from "@/lib/hooks/use-context-menu";
+import { useListRowReturn } from "@/lib/hooks/use-list-return";
 import { useVirtualListRows } from "@/lib/hooks/use-virtual-list-rows";
+import { LIST_ROW_OPENED, type LinkClick } from "@/lib/list-return";
 import {
 	useAuthors,
 	useAuthorsLoading,
@@ -40,6 +43,10 @@ import styles from "./Authors.module.css";
  * name (flexible) | sort name (fixed, hidden narrow) | count | actions.
  */
 const authorNoun = (count: number) => (count === 1 ? "author" : "authors");
+
+// A row's height, as the Authors page's styles make it: 6px of padding, a
+// line and its hairline; the sort-name column sets the line's height.
+const AUTHOR_ROW_HEIGHT = 41;
 
 const errorText = (error: unknown): string =>
 	error instanceof Error ? error.message : String(error);
@@ -105,9 +112,14 @@ export const Authors = () => {
 		[filteredAuthors],
 	);
 
+	const listRows = useListRowReturn();
+	// The row whose books are open before coming Back is marked current.
 	const rowMenu = useAuthorRowMenu({
 		onEdit: onOpenEditAuthorSheet,
 		onDelete: onOpenDeleteAuthorDialog,
+		// Show Books opens a row's page as its link does, so the list comes
+		// back to that row.
+		onShowBooks: listRows.noteRowOpened,
 	});
 
 	// The confirmation closes as soon as it's confirmed, so a delete that
@@ -235,6 +247,8 @@ export const Authors = () => {
 						onEditAuthor={onOpenEditAuthorSheet}
 						onDeleteAuthor={onOpenDeleteAuthorDialog}
 						menuTargetFor={rowMenu.targetFor}
+						currentAuthorId={listRows.currentRowId}
+						onRowOpened={listRows.noteRowOpened}
 					/>
 					<ContextMenu
 						menu={rowMenu.menu.menu}
@@ -374,15 +388,21 @@ const AuthorRows = ({
 	onEditAuthor,
 	onDeleteAuthor,
 	menuTargetFor,
+	currentAuthorId,
+	onRowOpened,
 }: {
 	authors: LibraryAuthor[];
 	resetKey: string;
 	onEditAuthor: (authorId: string) => void;
 	onDeleteAuthor: (authorId: string) => void;
 	menuTargetFor: (author: LibraryAuthor) => ContextMenuTarget;
+	/** The author whose books were open before coming Back. */
+	currentAuthorId: string | null;
+	onRowOpened: (rowId: string | number, click?: LinkClick) => void;
 }) => {
 	const { rowsRef, virtualizer, scrollMargin } = useVirtualListRows(
 		authors,
+		AUTHOR_ROW_HEIGHT,
 		resetKey,
 	);
 
@@ -413,6 +433,8 @@ const AuthorRows = ({
 							onEditAuthor={onEditAuthor}
 							onDeleteAuthor={onDeleteAuthor}
 							menuTarget={menuTargetFor(author)}
+							current={currentAuthorId === author.id}
+							onRowOpened={(click) => onRowOpened(author.id, click)}
 						/>
 					</div>
 				);
@@ -426,11 +448,16 @@ const AuthorRow = ({
 	onEditAuthor,
 	onDeleteAuthor,
 	menuTarget,
+	current,
+	onRowOpened,
 }: {
 	author: LibraryAuthor;
 	onEditAuthor: (authorId: string) => void;
 	onDeleteAuthor: (authorId: string) => void;
 	menuTarget: ContextMenuTarget;
+	/** The author whose books were open before coming Back. */
+	current: boolean;
+	onRowOpened: (click: MouseEvent) => void;
 }) => {
 	const canEdit = useLibraryStore((state) => state.library?.readOnly === false);
 	return (
@@ -439,6 +466,7 @@ const AuthorRow = ({
 		// styles.css (.ctd-author-row / .ctd-author-row-link).
 		<div
 			className={clsx("ctd-author-row", styles.row, styles.grid)}
+			data-current={current || undefined}
 			{...menuTarget}
 		>
 			{/* Real anchor overlaying the row so middle-click / cmd-click /
@@ -448,8 +476,11 @@ const AuthorRow = ({
 			<Link
 				to="/authors/$authorId"
 				params={{ authorId: author.id }}
+				state={LIST_ROW_OPENED}
 				className="ctd-author-row-link"
 				aria-label={`Show books by ${author.name}`}
+				aria-current={current ? "true" : undefined}
+				onClick={onRowOpened}
 			/>
 
 			<span className={styles.cellText}>{author.name}</span>
@@ -469,7 +500,9 @@ const AuthorRow = ({
 			<Link
 				to="/authors/$authorId"
 				params={{ authorId: author.id }}
+				state={LIST_ROW_OPENED}
 				className={styles.countLink}
+				onClick={onRowOpened}
 			>
 				{author.book_count}
 			</Link>

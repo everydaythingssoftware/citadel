@@ -14,6 +14,7 @@ import {
 	showingPageOf,
 	withQuery,
 } from "./book-page";
+import { listBehindCarried, listBehindOf } from "./list-return";
 
 // What the book pages rely on the router for, checked against the real
 // router: no DOM and no React, with the app's paths and search parsing.
@@ -207,5 +208,121 @@ describe("history, as the search field listens to it", () => {
 		write(router, { q: "d" }, true);
 		await settle(router);
 		expect(router.state.location.state.__TSR_key).not.toBe(first);
+	});
+});
+
+describe("the way back from a list row", () => {
+	const AUTHOR = {
+		to: BOOK_PAGE_ROUTE_ID.author,
+		params: { authorId: "73" },
+	} as const;
+
+	const listBehind = (router: AnyRouter) =>
+		listBehindOf(router.state.location.state);
+
+	/** A page's own navigation: it carries what its entry says. */
+	const carry = (router: AnyRouter, replaces: boolean) =>
+		listBehindCarried(listBehind(router), replaces);
+
+	/** A list row: its page starts one entry from the list. */
+	const openRow = async (router: AnyRouter, listBehindNumber = 1) => {
+		void router.navigate({
+			...AUTHOR,
+			state: { listBehind: listBehindNumber },
+		});
+		await settle(router);
+	};
+
+	it("keeps the number through a replace and adds one for a new entry", async () => {
+		const router = makeRouter("/authors/");
+		await settle(router);
+		await openRow(router);
+		expect(router.history.length).toBe(2);
+		expect(listBehind(router)).toBe(1);
+
+		// Typing replaces the entry it was typed on.
+		void router.navigate({
+			...AUTHOR,
+			search: { q: "d" },
+			replace: true,
+			state: { listBehind: carry(router, true) },
+		});
+		await settle(router);
+		expect(router.history.length).toBe(2);
+		expect(listBehind(router)).toBe(1);
+
+		// Removing a filter adds an entry; the list is one further back.
+		void router.navigate({
+			...AUTHOR,
+			search: { q: "d", tags: [3] },
+			state: { listBehind: carry(router, false) },
+		});
+		await settle(router);
+		expect(router.history.length).toBe(3);
+		expect(listBehind(router)).toBe(2);
+	});
+
+	it("goes back that many entries to the list, past pushes and replaces", async () => {
+		const router = makeRouter("/authors/");
+		await settle(router);
+		await openRow(router);
+		void router.navigate({
+			...AUTHOR,
+			search: { q: "d" },
+			replace: true,
+			state: { listBehind: carry(router, true) },
+		});
+		await settle(router);
+		void router.navigate({
+			...AUTHOR,
+			search: { q: "d", tags: [3] },
+			state: { listBehind: carry(router, false) },
+		});
+		await settle(router);
+
+		const behind = listBehind(router);
+		expect(behind).toBe(2);
+		router.history.go(-(behind ?? 1));
+		await settle(router);
+		expect(router.state.location.pathname).toBe("/authors/");
+		expect(listBehind(router)).toBeUndefined();
+
+		// Forward is each entry as it was, its own number kept: the replaced
+		// one first, then the one a filter added.
+		router.history.forward();
+		await settle(router);
+		expect(router.state.location.pathname).toBe("/authors/73");
+		expect(listBehind(router)).toBe(1);
+		router.history.forward();
+		await settle(router);
+		expect(listBehind(router)).toBe(2);
+	});
+
+	it("has no number on an entry reached another way", async () => {
+		const router = makeRouter("/authors/");
+		await settle(router);
+		void router.navigate(AUTHOR);
+		await settle(router);
+		expect(listBehind(router)).toBeUndefined();
+	});
+
+	it("drops the number on a navigation that doesn't carry it", async () => {
+		const router = makeRouter("/authors/");
+		await settle(router);
+		await openRow(router);
+		// A link, the sidebar or a typed URL starts an entry with no state.
+		void router.navigate({ ...AUTHOR, search: { q: "d" } });
+		await settle(router);
+		expect(listBehind(router)).toBeUndefined();
+	});
+
+	it("lands on the list with go(-1) as Back does", async () => {
+		const router = makeRouter("/authors/");
+		await settle(router);
+		await openRow(router);
+		router.history.go(-1);
+		await settle(router);
+		expect(router.state.location.pathname).toBe("/authors/");
+		expect(listBehind(router)).toBeUndefined();
 	});
 });

@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import type { ReactNode } from "react";
+import type { MouseEventHandler, ReactNode } from "react";
 import type { PlaceSection } from "@/lib/sidebar-navigation";
 import styles from "./BookPageHeading.module.css";
 
@@ -12,6 +12,11 @@ interface BookPageHeadingProps {
 	 * its name sits that much higher.
 	 */
 	section: PlaceSection | null;
+	/**
+	 * The section link's click: going back to the list's history entry when
+	 * the list is behind the page, so it returns where it was left.
+	 */
+	onSectionClick?: MouseEventHandler<HTMLAnchorElement>;
 	/** Right after the name and kept with it: a changed shelf's "Edited". */
 	mark?: ReactNode;
 }
@@ -25,12 +30,17 @@ interface BookPageHeadingProps {
 export const BookPageHeading = ({
 	name,
 	section,
+	onSectionClick,
 	mark,
 }: BookPageHeadingProps) => (
 	<div className={styles.root}>
 		{section !== null && (
 			<div className={styles.section}>
-				<Link {...section.link} className={styles.sectionLink}>
+				<Link
+					{...section.link}
+					className={styles.sectionLink}
+					onClick={onSectionClick}
+				>
 					<span className={styles.sectionLabel}>{section.label}</span>
 					<svg
 						width="9"

@@ -4,7 +4,9 @@ import { useMemo, useState } from "react";
 
 import { SearchField } from "@/components/ui";
 import type { PlaceLink } from "@/lib/book-page";
+import { useListRowReturn } from "@/lib/hooks/use-list-return";
 import { useVirtualListRows } from "@/lib/hooks/use-virtual-list-rows";
+import { LIST_ROW_OPENED, type LinkClick } from "@/lib/list-return";
 import styles from "./NamedCountList.module.css";
 
 /** A named library entity with its linked-book count. */
@@ -13,6 +15,10 @@ export interface NamedCount {
 	name: string;
 	book_count: number;
 }
+
+// A row's height, as the shared list styles make it: 6px of padding, a line
+// and its hairline.
+const ROW_HEIGHT = 40;
 
 interface NamedCountListProps<T extends NamedCount> {
 	/** Rows, already sorted by name. */
@@ -93,7 +99,12 @@ const NamedCountRows = <T extends NamedCount>({
 	items,
 	toLink,
 }: NamedCountRowsProps<T>) => {
-	const { rowsRef, virtualizer, scrollMargin } = useVirtualListRows(items);
+	const { rowsRef, virtualizer, scrollMargin } = useVirtualListRows(
+		items,
+		ROW_HEIGHT,
+	);
+	// The row whose books are open before coming Back is marked current.
+	const { currentRowId, noteRowOpened } = useListRowReturn();
 
 	return (
 		<div
@@ -117,7 +128,12 @@ const NamedCountRows = <T extends NamedCount>({
 							transform: `translateY(${virtualRow.start - scrollMargin}px)`,
 						}}
 					>
-						<NamedCountRow item={item} link={toLink(item)} />
+						<NamedCountRow
+							item={item}
+							link={toLink(item)}
+							current={currentRowId === String(item.id)}
+							onRowOpened={noteRowOpened}
+						/>
 					</div>
 				);
 			})}
@@ -128,27 +144,43 @@ const NamedCountRows = <T extends NamedCount>({
 const NamedCountRow = ({
 	item,
 	link,
+	current,
+	onRowOpened,
 }: {
 	item: NamedCount;
 	link: PlaceLink;
+	/** The row whose books were open before coming Back. */
+	current: boolean;
+	onRowOpened: (rowId: string | number, click?: LinkClick) => void;
 }) => {
 	return (
 		// The whole row links to the page of this entry's books. The hover
 		// background, 40px min-height, and the overlay-link positioning live in
 		// styles.css (.ctd-author-row / .ctd-author-row-link).
-		<div className={clsx("ctd-author-row", styles.row, styles.grid)}>
+		<div
+			className={clsx("ctd-author-row", styles.row, styles.grid)}
+			data-current={current || undefined}
+		>
 			{/* Real anchor overlaying the row so middle-click / cmd-click /
 			    keyboard all work. The count link sits above it (position:
 			    relative + zIndex), so it keeps working without stopPropagation. */}
 			<Link
 				{...link}
+				state={LIST_ROW_OPENED}
 				className="ctd-author-row-link"
 				aria-label={`Show books in ${item.name}`}
+				aria-current={current ? "true" : undefined}
+				onClick={(event) => onRowOpened(item.id, event)}
 			/>
 
 			<span className={styles.cellText}>{item.name}</span>
 
-			<Link {...link} className={styles.countLink}>
+			<Link
+				{...link}
+				state={LIST_ROW_OPENED}
+				className={styles.countLink}
+				onClick={(event) => onRowOpened(item.id, event)}
+			>
 				{item.book_count}
 			</Link>
 		</div>

@@ -111,6 +111,26 @@ button, which Citadel doesn't have. A shelf has no list page, so nothing sits
 above its name. All Books has no heading. A page's own subject is no longer a
 token.
 
+**The section link goes back to the list as it was left.** A list row's link,
+and the row menu's Show Books, leaves on the page it opens, in the entry's
+own state, that the list is one history entry back; a browser keeps that
+state across a reload. The page's own navigations keep the number: one that
+replaces its entry, as typing does, keeps it, and one that adds an entry, as
+removing a filter does, adds one, so after a filter is removed the list is
+two entries back. A plain click on the section link goes back that many
+entries, and the list comes back where the reader left it with the row it was
+opened from marked current; a click that asks for another tab or window is
+the browser's. Without a number the link navigates to the list as any link
+does: a page reached from the book drawer, a shelf, a typed URL or another
+page's link has no list behind it. Opening the list at its top is the failure
+we accept; going back to the wrong page is not.
+
+**A list comes back where it was left.** The content panel is the page's
+scroll region (`SCROLL_REGION.page`), recorded per history entry as the book
+grid's is, with the Authors and the Series, Tags and Publishers lists
+virtualized over it. Back or Forward to a list's entry restores its offset;
+arriving at a list any other way starts at the top.
+
 **A page that can't show says so.** An id that isn't in the library, or a
 shelf that is gone or scoped to another library, gets a message with a way to
 the subject's list or to All Books. When the library changes, a subject page
@@ -146,6 +166,9 @@ it.
   `parseBookPageSearch`.
 - Back and Forward return to a page as it was left: place, added filters and
   text. On a shelf's page, sort and unread-only too.
+- A subject's page remembers the list it was opened from: its section link
+  returns to that list's entry, scrolled as it was left, with the opened row
+  marked current and with an `aria-current` for assistive technology.
 - Search text no longer survives quitting the desktop app, and neither does
   an open shelf: the app opens on All Books. We accepted this.
 - A list and its pages are sibling route files (`authors.index.tsx`,
@@ -171,3 +194,9 @@ Known limits:
   library id where the desktop has one, so `libraryId` is not written, and a
   shelf with ids would show in whichever library the server serves. This was
   so before this change.
+- A list's search field is not in the URL: coming Back to a list restores its
+  scroll but not the text that narrowed it, so that offset may fall in a
+  different list.
+- The row a list was opened from is kept in the session's memory, keyed by
+  the list's history entry. A reload keeps the entry's number and scroll, but
+  the list comes back with no row marked.

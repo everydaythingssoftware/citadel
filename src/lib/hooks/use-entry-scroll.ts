@@ -1,7 +1,4 @@
-import {
-	useElementScrollRestoration,
-	useRouterState,
-} from "@tanstack/react-router";
+import { useElementScrollRestoration } from "@tanstack/react-router";
 import {
 	type RefObject,
 	useEffect,
@@ -9,7 +6,12 @@ import {
 	useRef,
 	useState,
 } from "react";
-import { arrivalScrollOffset, type TScrollRegion } from "@/lib/navigation";
+import { useEntryKey } from "@/lib/hooks/use-entry-key";
+import {
+	arrivalScrollOffset,
+	mountScrollOffset,
+	type TScrollRegion,
+} from "@/lib/navigation";
 
 interface EntryScrollOptions {
 	region: TScrollRegion;
@@ -33,6 +35,12 @@ interface EntryScroll {
  * the region to its recorded offset (or the top of a new entry) once that
  * entry's content is in; a new view within the same entry starts at the top.
  * A new entry that shows the view already on screen leaves the region alone.
+ *
+ * A region that mounts at an entry with no record starts at the top even
+ * if a view is already showing: it is the page's own scroller (a list's
+ * rows share it), and the page that left it may have scrolled it. Where the
+ * region is the view's own element, as the book grid's is, it is at the top
+ * already.
  */
 export const useEntryScroll = ({
 	region,
@@ -41,13 +49,11 @@ export const useEntryScroll = ({
 	viewReady,
 	content,
 }: EntryScrollOptions): EntryScroll => {
-	const entryKey = useRouterState({
-		select: (state) => state.location.state.__TSR_key ?? state.location.href,
-	});
+	const entryKey = useEntryKey();
 	const recorded = useElementScrollRestoration({ id: region })?.scrollY;
 
 	const [startOffset] = useState(recorded);
-	const pendingRef = useRef<number | null>(recorded ?? null);
+	const pendingRef = useRef<number | null>(mountScrollOffset(recorded));
 	const arrivedAtRef = useRef(entryKey);
 	const viewKeyRef = useRef(viewKey);
 

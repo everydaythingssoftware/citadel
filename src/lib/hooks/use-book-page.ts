@@ -22,8 +22,10 @@ import {
 	withoutCustomIds,
 	withQuery,
 } from "@/lib/book-page";
+import { useListBehind } from "@/lib/hooks/use-list-return";
 import { useOnLibraryFlip } from "@/lib/hooks/use-on-library-flip";
 import { useBookPageFilters } from "@/lib/hooks/use-showing-page";
+import { listBehindCarried } from "@/lib/list-return";
 import { none, type Option, some } from "@/lib/option";
 import type {
 	LibraryBookSortOrderKey,
@@ -140,9 +142,10 @@ export const useBookPage = (
 	const navigate = useNavigate();
 	const router = useRouter();
 	const names = useSubjectNames(view);
+	const listBehind = useListBehind();
 
-	const latest = useRef({ place, search, view, shelf, libraryId });
-	latest.current = { place, search, view, shelf, libraryId };
+	const latest = useRef({ place, search, view, shelf, libraryId, listBehind });
+	latest.current = { place, search, view, shelf, libraryId, listBehind };
 
 	// The field's state is read by timers and by the history listener, which
 	// must see it as it is now, not as their render captured it.
@@ -163,12 +166,16 @@ export const useBookPage = (
 	const navigatingRef = useRef(false);
 
 	const show = (next: BookPageSearch, replace: boolean) => {
+		// The list behind this page stays that many entries away as the page
+		// replaces its entry, and one further as it adds one.
+		const carried = listBehindCarried(latest.current.listBehind, replace);
 		navigatingRef.current = true;
 		try {
 			void navigate({
 				...placeLink(latest.current.place),
 				search: next,
 				replace,
+				...(carried !== undefined ? { state: { listBehind: carried } } : {}),
 			});
 		} finally {
 			navigatingRef.current = false;
@@ -253,6 +260,8 @@ export const useBookPage = (
 
 	// Ids belong to one library: a switch leaves a subject's page for its
 	// list, a shelf of the old library for All Books, and drops added ids.
+	// None of these carry the list behind: a list of the old library is not
+	// a way back from the new one, so the section link navigates afresh.
 	useOnLibraryFlip(
 		useCallback(() => {
 			const current = latest.current;

@@ -14,6 +14,8 @@ import {
 	sortOrderChange,
 } from "@/lib/book-page";
 import { useLibrarySelection } from "@/lib/hooks/use-library-selection";
+import { useListBehind } from "@/lib/hooks/use-list-return";
+import { listBehindCarried } from "@/lib/list-return";
 import type { Option } from "@/lib/option";
 import type {
 	LibraryBookSortOrderKey,
@@ -86,10 +88,18 @@ export const useShowingBookFilters = (): ShowingBookFilters => {
 	const navigate = useNavigate();
 	const place = bookPage.kind === "page" ? bookPage.place : null;
 	const { view, shelf } = useBookPageFilters(place ?? ALL_BOOKS, search);
+	const listBehind = useListBehind();
 
 	const show = (next: BookPageSearch) => {
 		if (place === null || sameSearch(next, search)) return;
-		void navigate({ ...placeLink(place), search: next });
+		// A filter change from the menu bar adds a history entry, so the
+		// list behind stays one further back than this page's entry says.
+		const carried = listBehindCarried(listBehind, false);
+		void navigate({
+			...placeLink(place),
+			search: next,
+			...(carried !== undefined ? { state: { listBehind: carried } } : {}),
+		});
 	};
 
 	return {
