@@ -95,3 +95,28 @@ export const returnedRowId = (
 	opened.entryKey === entryKey
 		? opened.rowId
 		: null;
+
+/** Encodes a `ListRowOpened` record for sessionStorage across reloads. */
+export const serializeListRowOpened = (opened: ListRowOpened): string =>
+	JSON.stringify(opened);
+
+/** Parses a stored `ListRowOpened` record; ignores malformed data. */
+export const parseListRowOpened = (
+	raw: string | null,
+): ListRowOpened | null => {
+	if (raw === null) return null;
+	try {
+		const parsed: unknown = JSON.parse(raw);
+		if (parsed === null || typeof parsed !== "object") return null;
+		const { listPath, entryKey, rowId } = parsed as Record<string, unknown>;
+		if (
+			typeof listPath !== "string" ||
+			typeof entryKey !== "string" ||
+			typeof rowId !== "string"
+		)
+			return null;
+		return { listPath, entryKey, rowId };
+	} catch {
+		return null;
+	}
+};

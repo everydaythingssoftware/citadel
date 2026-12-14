@@ -56,6 +56,8 @@ const fakeLibrary = () => {
 		})),
 		listAuthors: vi.fn(async () => []),
 		listSeries: vi.fn(async () => []),
+		listTags: vi.fn(async () => []),
+		listPublishers: vi.fn(async () => []),
 		listCoverThumbnails: vi.fn(async () => []),
 		warmCoverThumbnails: vi.fn(async () => []),
 		ensureCoverThumbnails: vi.fn(async () => []),
@@ -357,6 +359,28 @@ describe("retained book pages", () => {
 		a.fake.queryBooks.mockClear();
 		actions.setBookFilter(textFilter("dragon"));
 		expect(useLibraryStore.getState().bookCache.pages.size).toBe(0);
+	});
+});
+
+describe("lazy tag and publisher list errors", () => {
+	it("keeps tags and publishers null on load failure instead of empty", async () => {
+		const { useLibraryStore, a } = await bootOnA();
+		a.fake.listTags.mockRejectedValueOnce(new Error("tags unavailable"));
+		a.fake.listPublishers.mockRejectedValueOnce(
+			new Error("publishers unavailable"),
+		);
+
+		const { actions } = useLibraryStore.getState();
+		await actions.loadTags();
+		await actions.loadPublishers();
+
+		const state = useLibraryStore.getState();
+		expect(state.tags).toBeNull();
+		expect(state.tagsLoading).toBe(false);
+		expect(state.tagsError).toBe("tags unavailable");
+		expect(state.publishers).toBeNull();
+		expect(state.publishersLoading).toBe(false);
+		expect(state.publishersError).toBe("publishers unavailable");
 	});
 });
 

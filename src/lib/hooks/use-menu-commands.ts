@@ -87,8 +87,11 @@ export const useMenuCommands = (): { addLibrary: AddLibraryFlow } => {
 	const router = useRouter();
 	const { bookPage, shelves, activePosition } = useSidebarNavigation();
 	const filters = useShowingBookFilters();
-	// The books grid, with its search field, is on screen.
-	const bookPageShowing = bookPage.kind === "page";
+	// The books grid, with its search field, is on screen. An unavailable
+	// shelf page renders EmptyState with no search field or books.
+	const bookPageShowing =
+		bookPage.kind === "page" &&
+		(bookPage.place.kind !== "shelf" || filters.onShelf);
 	const selectionActions = useBookSelectionActions();
 	const { activeLibrary, switchTo } = useLibrarySelection();
 	const addLibrary = useAddLibraryFlow();

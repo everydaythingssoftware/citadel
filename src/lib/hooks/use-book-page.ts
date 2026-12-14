@@ -49,11 +49,18 @@ import {
 	useLibraryActions,
 	useLibraryReady,
 	usePublishers,
+	usePublishersError,
+	usePublishersLoading,
 	useSeriesList,
 	useTags,
+	useTagsError,
+	useTagsLoading,
 } from "@/stores/library/store";
 import { useLibraryView } from "@/stores/library-view/store";
-import { useMenuRequests } from "@/stores/menu-requests/store";
+import {
+	registerBookPageFilterDelegate,
+	useMenuRequests,
+} from "@/stores/menu-requests/store";
 import { updateSmartShelf } from "@/stores/settings/actions";
 import { useSettings } from "@/stores/settings/store";
 
@@ -104,15 +111,37 @@ const useSubjectNames = (view: BookPageView): SubjectNames => {
 	const authors = useAuthors();
 	const series = useSeriesList();
 	const tags = useTags();
+	const tagsLoading = useTagsLoading();
+	const tagsError = useTagsError();
 	const publishers = usePublishers();
+	const publishersLoading = usePublishersLoading();
+	const publishersError = usePublishersError();
 	const wantsTags = view.tagIds.length > 0;
 	const wantsPublishers = view.publisherIds.length > 0;
 
 	useEffect(() => {
 		if (!libraryReady) return;
-		if (wantsTags && tags === null) void actions.loadTags();
-		if (wantsPublishers && publishers === null) void actions.loadPublishers();
-	}, [libraryReady, wantsTags, wantsPublishers, tags, publishers, actions]);
+		if (wantsTags && tags === null && !tagsLoading && tagsError === null)
+			void actions.loadTags();
+		if (
+			wantsPublishers &&
+			publishers === null &&
+			!publishersLoading &&
+			publishersError === null
+		)
+			void actions.loadPublishers();
+	}, [
+		libraryReady,
+		wantsTags,
+		wantsPublishers,
+		tags,
+		tagsLoading,
+		tagsError,
+		publishers,
+		publishersLoading,
+		publishersError,
+		actions,
+	]);
 
 	// The store holds empty author and series lists before the library has
 	// loaded, which must not read as "no such author".
@@ -323,6 +352,42 @@ export const useBookPage = (
 		show({}, false);
 	};
 
+	const setSortOrder = (sortOrder: LibraryBookSortOrderKey) => {
+		const current = latest.current;
+		const edit = (s: BookPageSearch) =>
+			sortOrderChange(s, sortOrder, current.view.base, current.shelf.isSome);
+		const { preference } = edit(current.search);
+		if (preference.isSome)
+			useLibraryView.getState().setSortOrder(preference.value);
+		change((s) => edit(s).search);
+	};
+
+	const setHideRead = (hideRead: boolean) => {
+		const current = latest.current;
+		const edit = (s: BookPageSearch) =>
+			hideReadChange(s, hideRead, current.view.base, current.shelf.isSome);
+		const { preference } = edit(current.search);
+		if (preference.isSome)
+			useLibraryView.getState().setHideRead(preference.value);
+		change((s) => edit(s).search);
+	};
+
+	const filterHandlersRef = useRef({ setSortOrder, setHideRead });
+	filterHandlersRef.current = { setSortOrder, setHideRead };
+
+	// Register this book page's sort/unread handlers so menu-bar commands
+	// carry any text still waiting in the 200 ms search debounce.
+	useEffect(
+		() =>
+			registerBookPageFilterDelegate({
+				setSortOrder: (sortOrder) =>
+					filterHandlersRef.current.setSortOrder(sortOrder),
+				setHideRead: (hideRead) =>
+					filterHandlersRef.current.setHideRead(hideRead),
+			}),
+		[],
+	);
+
 	const onShelf = shelf.isSome;
 	return {
 		place,
@@ -342,22 +407,8 @@ export const useBookPage = (
 			setField(typeQuery(""));
 			settle();
 		},
-		setSortOrder: (sortOrder) => {
-			const edit = (current: BookPageSearch) =>
-				sortOrderChange(current, sortOrder, view.base, onShelf);
-			const { preference } = edit(search);
-			if (preference.isSome)
-				useLibraryView.getState().setSortOrder(preference.value);
-			change((current) => edit(current).search);
-		},
-		setHideRead: (hideRead) => {
-			const edit = (current: BookPageSearch) =>
-				hideReadChange(current, hideRead, view.base, onShelf);
-			const { preference } = edit(search);
-			if (preference.isSome)
-				useLibraryView.getState().setHideRead(preference.value);
-			change((current) => edit(current).search);
-		},
+		setSortOrder,
+		setHideRead,
 		removeCustom: (subject) =>
 			change((current) => withoutCustomId(current, subject)),
 		clearCustom: () => change(withoutCustomIds),

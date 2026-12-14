@@ -6,6 +6,7 @@ import {
 	useLibraryActions,
 	useLibraryReady,
 	usePublishers,
+	usePublishersError,
 	usePublishersLoading,
 } from "@/stores/library/store";
 
@@ -16,14 +17,16 @@ export const Publishers = () => {
 	// book counts, and refreshed by the store after mutations.
 	const publishers = usePublishers();
 	const loading = usePublishersLoading();
+	const error = usePublishersError();
 	const { loadPublishers } = useLibraryActions();
 	const libraryReady = useLibraryReady();
 
 	// Waits for the library: on a cold start this page can mount before the
 	// library opens, and the store's loader is a no-op until then.
 	useEffect(() => {
-		if (libraryReady && publishers === null && !loading) void loadPublishers();
-	}, [libraryReady, publishers, loading, loadPublishers]);
+		if (libraryReady && publishers === null && !loading && error === null)
+			void loadPublishers();
+	}, [libraryReady, publishers, loading, error, loadPublishers]);
 
 	if (publishers === null) {
 		return null;

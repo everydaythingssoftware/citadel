@@ -39,6 +39,8 @@ import {
 	useLibraryActions,
 	useLibraryStore,
 	useTags,
+	useTagsError,
+	useTagsLoading,
 } from "@/stores/library/store";
 import styles from "./BookDrawer.module.css";
 
@@ -319,10 +321,18 @@ const DescriptionText = ({ html }: { html: string }) => {
 
 const Tags = ({ book, onClose }: BookDrawerProps) => {
 	const tags = useTags();
+	const tagsLoading = useTagsLoading();
+	const tagsError = useTagsError();
 	const actions = useLibraryActions();
 	useEffect(() => {
-		if (tags === null && book.tag_list.length > 0) void actions.loadTags();
-	}, [tags, book.tag_list.length, actions]);
+		if (
+			tags === null &&
+			!tagsLoading &&
+			tagsError === null &&
+			book.tag_list.length > 0
+		)
+			void actions.loadTags();
+	}, [tags, tagsLoading, tagsError, book.tag_list.length, actions]);
 	if (book.tag_list.length === 0) return null;
 	return (
 		<section className={styles.section}>

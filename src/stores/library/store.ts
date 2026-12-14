@@ -188,8 +188,10 @@ interface LibraryStoreState {
 	// loaded on demand by their pages rather than at library open.
 	tags: LibraryTag[] | null;
 	tagsLoading: boolean;
+	tagsError: string | null;
 	publishers: LibraryPublisher[] | null;
 	publishersLoading: boolean;
+	publishersError: string | null;
 
 	// Stable actions object containing ALL actions
 	actions: LibraryActions;
@@ -227,8 +229,10 @@ const initialState = {
 	seriesError: null,
 	tags: null as LibraryTag[] | null,
 	tagsLoading: false,
+	tagsError: null,
 	publishers: null as LibraryPublisher[] | null,
 	publishersLoading: false,
+	publishersError: null,
 };
 
 const localLibraryFromPath = (path: string): Options => ({
@@ -621,7 +625,7 @@ export const useLibraryStore = create<LibraryStoreState>((set, get) => {
 				if (isBackendDiverted()) return;
 				const generation = get().bookCache.generation;
 
-				set({ tagsLoading: true });
+				set({ tagsLoading: true, tagsError: null });
 				try {
 					const tags = await library.listTags();
 					if (!canCommitActive(generation)) return;
@@ -629,8 +633,14 @@ export const useLibraryStore = create<LibraryStoreState>((set, get) => {
 				} catch (error) {
 					console.error("Failed to load tags", error);
 					if (!canCommitActive(generation)) return;
-					// An empty list (not null) so the page does not retry in a loop.
-					set({ tags: [], tagsLoading: false });
+					// Leave `tags` as null (not []) so a tag page does not
+					// falsely read as "not found"; callers check `tagsError`
+					// so they do not retry in a loop.
+					set({
+						tagsError:
+							error instanceof Error ? error.message : "Failed to load tags",
+						tagsLoading: false,
+					});
 				}
 			},
 
@@ -640,7 +650,7 @@ export const useLibraryStore = create<LibraryStoreState>((set, get) => {
 				if (isBackendDiverted()) return;
 				const generation = get().bookCache.generation;
 
-				set({ publishersLoading: true });
+				set({ publishersLoading: true, publishersError: null });
 				try {
 					const publishers = await library.listPublishers();
 					if (!canCommitActive(generation)) return;
@@ -648,8 +658,16 @@ export const useLibraryStore = create<LibraryStoreState>((set, get) => {
 				} catch (error) {
 					console.error("Failed to load publishers", error);
 					if (!canCommitActive(generation)) return;
-					// An empty list (not null) so the page does not retry in a loop.
-					set({ publishers: [], publishersLoading: false });
+					// Leave `publishers` as null (not []) so a publisher page
+					// does not falsely read as "not found"; callers check
+					// `publishersError` so they do not retry in a loop.
+					set({
+						publishersError:
+							error instanceof Error
+								? error.message
+								: "Failed to load publishers",
+						publishersLoading: false,
+					});
 				}
 			},
 
@@ -909,8 +927,10 @@ export const useLibraryStore = create<LibraryStoreState>((set, get) => {
 						// Lazy lists belong to the old library; their pages reload.
 						tags: null,
 						tagsLoading: false,
+						tagsError: null,
 						publishers: null,
 						publishersLoading: false,
+						publishersError: null,
 						bookPagesError: firstPage.error,
 					});
 					pendingSwitch = null;
@@ -1119,9 +1139,12 @@ export const useSeriesLoading = () =>
 export const useTags = () => useLibraryStore((state) => state.tags);
 export const useTagsLoading = () =>
 	useLibraryStore((state) => state.tagsLoading);
+export const useTagsError = () => useLibraryStore((state) => state.tagsError);
 export const usePublishers = () => useLibraryStore((state) => state.publishers);
 export const usePublishersLoading = () =>
 	useLibraryStore((state) => state.publishersLoading);
+export const usePublishersError = () =>
+	useLibraryStore((state) => state.publishersError);
 
 // Selector for stable actions object
 export const useLibraryActions = () =>

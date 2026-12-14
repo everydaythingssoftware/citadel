@@ -22,6 +22,7 @@ import type {
 	SmartShelf,
 } from "@/lib/platform/settings/types";
 import { useLibraryView } from "@/stores/library-view/store";
+import { getBookPageFilterDelegate } from "@/stores/menu-requests/store";
 import { useSettings } from "@/stores/settings/store";
 
 const ALL_BOOKS: Place = { kind: "allBooks" };
@@ -74,6 +75,8 @@ export const useBookPageFilters = (
 export interface ShowingBookFilters {
 	sortOrder: LibraryBookSortOrderKey;
 	hideRead: boolean;
+	/** True when showing a shelf page whose shelf exists in this library. */
+	onShelf: boolean;
 	setSortOrder: (sortOrder: LibraryBookSortOrderKey) => void;
 	setHideRead: (hideRead: boolean) => void;
 }
@@ -105,7 +108,13 @@ export const useShowingBookFilters = (): ShowingBookFilters => {
 	return {
 		sortOrder: view.sortOrder,
 		hideRead: view.hideRead,
+		onShelf: shelf.isSome,
 		setSortOrder: (sortOrder) => {
+			const delegate = getBookPageFilterDelegate();
+			if (delegate !== null) {
+				delegate.setSortOrder(sortOrder);
+				return;
+			}
 			const change = sortOrderChange(
 				search,
 				sortOrder,
@@ -117,6 +126,11 @@ export const useShowingBookFilters = (): ShowingBookFilters => {
 			show(change.search);
 		},
 		setHideRead: (hideRead) => {
+			const delegate = getBookPageFilterDelegate();
+			if (delegate !== null) {
+				delegate.setHideRead(hideRead);
+				return;
+			}
 			const change = hideReadChange(search, hideRead, view.base, shelf.isSome);
 			if (change.preference.isSome)
 				useLibraryView.getState().setHideRead(change.preference.value);

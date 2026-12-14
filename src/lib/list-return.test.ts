@@ -4,7 +4,9 @@ import {
 	listBehindCarried,
 	listBehindOf,
 	opensInThisTab,
+	parseListRowOpened,
 	returnedRowId,
+	serializeListRowOpened,
 } from "./list-return";
 
 describe("listBehindOf", () => {
@@ -84,5 +86,26 @@ describe("returnedRowId", () => {
 describe("LIST_ROW_OPENED", () => {
 	it("leaves the list one entry behind the page it opens", () => {
 		expect(listBehindOf(LIST_ROW_OPENED)).toBe(1);
+	});
+});
+
+describe("parseListRowOpened / serializeListRowOpened", () => {
+	it("round-trips a valid record for sessionStorage across reloads", () => {
+		const opened = { listPath: "/series", entryKey: "k-42", rowId: "12" };
+		expect(parseListRowOpened(serializeListRowOpened(opened))).toEqual(opened);
+	});
+
+	it("ignores null, malformed JSON, and incomplete objects", () => {
+		for (const raw of [
+			null,
+			"",
+			"{not json",
+			"null",
+			"{}",
+			JSON.stringify({ listPath: "/series", entryKey: "k" }),
+			JSON.stringify({ listPath: "/series", entryKey: "k", rowId: 12 }),
+		]) {
+			expect(parseListRowOpened(raw)).toBeNull();
+		}
 	});
 });

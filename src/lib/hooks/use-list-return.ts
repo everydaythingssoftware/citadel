@@ -7,7 +7,9 @@ import {
 	type ListRowOpened,
 	listBehindOf,
 	opensInThisTab,
+	parseListRowOpened,
 	returnedRowId,
+	serializeListRowOpened,
 } from "@/lib/list-return";
 import { type PlaceSection, placeSection } from "@/lib/sidebar-navigation";
 
@@ -66,10 +68,36 @@ export const useSectionLink = (place: Place): SectionLink => {
 	return { section, onClick: behind === undefined ? undefined : onClick };
 };
 
-// Which list entry a row was opened from, and which row. Module state is
-// enough: it only decides a highlight, and it is read as the list mounts
-// again on the way back.
+const LIST_ROW_OPENED_KEY = "citadel:list-row-opened";
+
+// Which list entry a row was opened from, and which row. Mirrored to
+// sessionStorage so a reload keeps the marked row alongside the scroll and
+// history state.
 let rowOpened: ListRowOpened | null = null;
+
+const readRowOpened = (): ListRowOpened | null => {
+	if (rowOpened !== null) return rowOpened;
+	try {
+		rowOpened = parseListRowOpened(
+			window.sessionStorage.getItem(LIST_ROW_OPENED_KEY),
+		);
+	} catch {
+		return null;
+	}
+	return rowOpened;
+};
+
+const writeRowOpened = (next: ListRowOpened) => {
+	rowOpened = next;
+	try {
+		window.sessionStorage.setItem(
+			LIST_ROW_OPENED_KEY,
+			serializeListRowOpened(next),
+		);
+	} catch {
+		// Private/restricted storage; module state still handles in-session return.
+	}
+};
 
 export interface ListRowReturn {
 	/** The row whose page was open before coming back, if any. */
@@ -93,13 +121,13 @@ export const useListRowReturn = (): ListRowReturn => {
 	});
 	const entryKey = useEntryKey();
 	const [currentRowId] = useState(() =>
-		returnedRowId(rowOpened, pathname, entryKey),
+		returnedRowId(readRowOpened(), pathname, entryKey),
 	);
 
 	const noteRowOpened = useCallback(
 		(rowId: string | number, click?: LinkClick) => {
 			if (click !== undefined && !opensInThisTab(click)) return;
-			rowOpened = { listPath: pathname, entryKey, rowId: String(rowId) };
+			writeRowOpened({ listPath: pathname, entryKey, rowId: String(rowId) });
 		},
 		[pathname, entryKey],
 	);

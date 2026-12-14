@@ -1,4 +1,30 @@
 import { create } from "zustand";
+import type { LibraryBookSortOrderKey } from "@/lib/platform/settings/types";
+
+/**
+ * The mounted book page's own sort/unread handlers, which carry text still
+ * being typed in its search field (before the 200 ms debounce settles).
+ */
+export interface BookPageFilterDelegate {
+	setSortOrder: (sortOrder: LibraryBookSortOrderKey) => void;
+	setHideRead: (hideRead: boolean) => void;
+}
+
+let activeBookPageFilterDelegate: BookPageFilterDelegate | null = null;
+
+export const registerBookPageFilterDelegate = (
+	delegate: BookPageFilterDelegate,
+): (() => void) => {
+	activeBookPageFilterDelegate = delegate;
+	return () => {
+		if (activeBookPageFilterDelegate === delegate) {
+			activeBookPageFilterDelegate = null;
+		}
+	};
+};
+
+export const getBookPageFilterDelegate = (): BookPageFilterDelegate | null =>
+	activeBookPageFilterDelegate;
 
 interface MenuRequestsState {
 	/** Find was chosen; the Books page focuses its search once it shows. */
