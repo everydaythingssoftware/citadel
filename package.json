@@ -14,6 +14,7 @@
     "dev:web": "vite dev",
     "fixtures:library": "bun tools/fixtures/library.ts",
     "fixtures:books": "bun tools/fixtures/books.ts",
+    "fixtures:fetch": "bun tools/fixtures/fetch.ts",
     "format": "bun format:web; bun format:backend",
     "format:backend": "cargo fmt --all",
     "format:web": "biome format --write src/ tools/testing/ tools/api/ tools/dev/ tools/fixtures/",

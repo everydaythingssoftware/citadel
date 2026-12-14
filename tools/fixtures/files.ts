@@ -217,8 +217,9 @@ export const buildCoverSvg = (variant: number, text?: CoverText): string => {
 	const series = text?.series ?? "";
 
 	const serif =
-		"Georgia, 'Iowan Old Style', 'Palatino Linotype', 'DejaVu Serif', serif";
-	const sans = "'Helvetica Neue', Arial, 'DejaVu Sans', sans-serif";
+		"Georgia, 'Songti SC', 'Songti TC', 'Noto Serif CJK SC', 'DejaVu Serif', serif";
+	const sans =
+		"Arial, 'Helvetica Neue', 'Hiragino Sans GB', 'Apple SD Gothic Neo', 'Noto Sans CJK SC', 'DejaVu Sans', sans-serif";
 
 	const spine = `<rect x="0" y="0" width="14" height="450" fill="#000000" fill-opacity="0.18"/>
   <rect x="14" y="0" width="2" height="450" fill="#ffffff" fill-opacity="0.12"/>`;
@@ -259,8 +260,8 @@ export const buildCoverSvg = (variant: number, text?: CoverText): string => {
 	}
 
 	if (style === 2) {
-		const titleLines = wrapText(title, 13, 5);
-		const titleSize = titleLines.length >= 4 ? 28 : 34;
+		const titleLines = wrapText(title, 12, 5);
+		const titleSize = titleLines.length >= 4 ? 25 : 29;
 		const lineH = titleSize + 8;
 		const titleSvg = titleLines
 			.map(
@@ -342,18 +343,45 @@ const FONT_CANDIDATES = [
 	"C:\\Windows\\Fonts\\arialbd.ttf",
 ];
 
-let cachedFontFiles: string[] | null = null;
-const resolveFontFiles = (): string[] => {
-	if (cachedFontFiles === null) {
-		cachedFontFiles = FONT_CANDIDATES.filter((file) => existsSync(file));
+const CJK_FONT_CANDIDATES = [
+	// macOS
+	"/System/Library/Fonts/Supplemental/Songti.ttc",
+	"/System/Library/Fonts/Hiragino Sans GB.ttc",
+	"/System/Library/Fonts/AppleSDGothicNeo.ttc",
+	// Linux
+	"/usr/share/fonts/opentype/noto/NotoSerifCJK-Regular.ttc",
+	"/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+	"/usr/share/fonts/noto-cjk/NotoSerifCJK-Regular.ttc",
+	"/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc",
+	// Windows
+	"C:\\Windows\\Fonts\\msyh.ttc",
+	"C:\\Windows\\Fonts\\YuGothR.ttc",
+	"C:\\Windows\\Fonts\\malgun.ttf",
+];
+
+const HAS_CJK = /[\u3000-\u9fff\uac00-\ud7af]/;
+
+let cachedBaseFonts: string[] | null = null;
+let cachedCjkFonts: string[] | null = null;
+const resolveFontFiles = (needsCjk: boolean): string[] => {
+	if (cachedBaseFonts === null) {
+		cachedBaseFonts = FONT_CANDIDATES.filter((file) => existsSync(file));
 	}
-	return cachedFontFiles;
+	if (!needsCjk) return cachedBaseFonts;
+	if (cachedCjkFonts === null) {
+		cachedCjkFonts = CJK_FONT_CANDIDATES.filter((file) => existsSync(file));
+	}
+	return [...cachedBaseFonts, ...cachedCjkFonts];
 };
 
 /** Renders a 300×450 (2:3) antialiased PNG book cover from SVG via resvg. */
 export const buildCoverPng = (variant: number, text?: CoverText): Buffer => {
 	const svg = buildCoverSvg(variant, text);
-	const fontFiles = resolveFontFiles();
+	const needsCjk =
+		HAS_CJK.test(text?.title ?? "") ||
+		HAS_CJK.test(text?.author ?? "") ||
+		HAS_CJK.test(text?.series ?? "");
+	const fontFiles = resolveFontFiles(needsCjk);
 	const resvg = new Resvg(svg, {
 		font:
 			fontFiles.length > 0
