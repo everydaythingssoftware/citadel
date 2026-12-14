@@ -133,7 +133,7 @@ fn main() -> Result<(), CalibreError> {
 
 Titles, author sorts, tags, series, publishers and custom column values sort in the root order of the Unicode Collation Algorithm, thus "Éloge" sorts between "Bel-Ami" and "Zadig".
 
-`author_id`, `series_id`, `tag_id` and `publisher_id` take ids from `authors()`, `list_series()`, `list_tags()` and `list_publishers()`, which also carry book counts. `author_book_counts` returns a map keyed by author id.
+`author_ids`, `series_ids`, `tag_ids` and `publisher_ids` take ids from `authors()`, `list_series()`, `list_tags()` and `list_publishers()`, which also carry book counts. Each list keeps the books that have all of its values, so two tags find the books carrying both; an empty list doesn't filter. `author_book_counts` returns a map keyed by author id.
 
 ```rust,no_run
 use libcalibre::{BookQuery, BookSortOrder, CalibreError, Library};
@@ -147,7 +147,7 @@ fn main() -> Result<(), CalibreError> {
         return Ok(());
     };
     let in_order = library.query_books(BookQuery {
-        series_id: Some(discworld.id),
+        series_ids: vec![discworld.id],
         sort: BookSortOrder::SeriesIndexAsc,
         ..BookQuery::default()
     })?;

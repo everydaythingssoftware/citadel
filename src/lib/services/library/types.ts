@@ -201,14 +201,14 @@ export interface Library {
 	 */
 	warmCoverThumbnails(): Promise<CoverThumbnail[]>;
 	listAuthors(): Promise<LibraryAuthor[]>;
-	/** Every series with its book count; ids feed `LibraryBookQuery.series_id`. */
+	/** Every series with its book count; ids feed `LibraryBookQuery.series_ids`. */
 	listSeries(): Promise<LibrarySeries[]>;
 	/**
 	 * The library's full tag vocabulary with book counts (feeds tag
-	 * autocomplete and the Tags page); ids feed `LibraryBookQuery.tag_id`.
+	 * autocomplete and the Tags page); ids feed `LibraryBookQuery.tag_ids`.
 	 */
 	listTags(): Promise<LibraryTag[]>;
-	/** Every publisher with its book count; ids feed `LibraryBookQuery.publisher_id`. */
+	/** Every publisher with its book count; ids feed `LibraryBookQuery.publisher_ids`. */
 	listPublishers(): Promise<LibraryPublisher[]>;
 	sendToDevice(
 		book: LibraryBook,

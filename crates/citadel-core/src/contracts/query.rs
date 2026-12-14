@@ -31,10 +31,20 @@ pub struct LibraryBookQuery {
     /// Substring match across title, author names, and series names.
     /// `None` or empty text matches all books.
     pub text: Option<String>,
-    pub author_id: Option<String>,
-    pub series_id: Option<i32>,
-    pub tag_id: Option<i32>,
-    pub publisher_id: Option<i32>,
+    /// Only books by every one of these authors. As with the other id lists,
+    /// an empty or omitted list doesn't filter.
+    #[serde(default)]
+    pub author_ids: Vec<String>,
+    /// Only books in every one of these series.
+    #[serde(default)]
+    pub series_ids: Vec<i32>,
+    /// Only books carrying every one of these tags: two tags means books
+    /// with both.
+    #[serde(default)]
+    pub tag_ids: Vec<i32>,
+    /// Only books from every one of these publishers.
+    #[serde(default)]
+    pub publisher_ids: Vec<i32>,
     pub hide_read: bool,
     pub sort: BookSortOrder,
     /// Page size. `None` returns all matches.

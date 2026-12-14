@@ -457,7 +457,7 @@ export const useLibraryStore = create<LibraryStoreState>((set, get) => {
 				// title/author, so the (single, unbounded) series page is
 				// sorted by series_index here.
 				const items =
-					filter.seriesId !== null
+					filter.seriesIds.length > 0
 						? [...page.items].sort(compareBySeriesIndex)
 						: page.items;
 				set((state) => {
@@ -685,7 +685,7 @@ export const useLibraryStore = create<LibraryStoreState>((set, get) => {
 				// that resolved to no books still wants page 0: once a book is
 				// added it is stale, and nothing else would fetch it again.
 				const wantedPages =
-					bookFilter.seriesId !== null || bookCache.total === 0
+					bookFilter.seriesIds.length > 0 || bookCache.total === 0
 						? [0]
 						: pagesCoveringRange(start, end, BOOK_PAGE_SIZE, bookCache.total);
 				const missing = pagesToFetch(bookCache, wantedPages);
@@ -834,7 +834,7 @@ export const useLibraryStore = create<LibraryStoreState>((set, get) => {
 					const shadowPages = new Map<number, LibraryBook[]>();
 					if (firstPage.value !== null) {
 						const items =
-							filterAtStart.seriesId !== null
+							filterAtStart.seriesIds.length > 0
 								? [...firstPage.value.items].sort(compareBySeriesIndex)
 								: firstPage.value.items;
 						shadowPages.set(0, items);

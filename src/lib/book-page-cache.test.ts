@@ -37,10 +37,10 @@ const book = (id: string, extra: Partial<LibraryBook> = {}): LibraryBook => ({
 
 const filter = (overrides: Partial<BookGridFilter> = {}): BookGridFilter => ({
 	text: "",
-	authorId: null,
-	seriesId: null,
-	tagId: null,
-	publisherId: null,
+	authorIds: [],
+	seriesIds: [],
+	tagIds: [],
+	publisherIds: [],
 	hideRead: false,
 	sortOrder: "authorAz",
 	...overrides,
@@ -62,12 +62,45 @@ describe("serializeBookFilter", () => {
 	it("changes when any filter dimension changes", () => {
 		const base = serializeBookFilter(filter());
 		expect(serializeBookFilter(filter({ text: "dune" }))).not.toBe(base);
-		expect(serializeBookFilter(filter({ authorId: "7" }))).not.toBe(base);
-		expect(serializeBookFilter(filter({ seriesId: 3 }))).not.toBe(base);
-		expect(serializeBookFilter(filter({ tagId: 4 }))).not.toBe(base);
-		expect(serializeBookFilter(filter({ publisherId: 5 }))).not.toBe(base);
+		expect(serializeBookFilter(filter({ authorIds: ["7"] }))).not.toBe(base);
+		expect(serializeBookFilter(filter({ seriesIds: [3] }))).not.toBe(base);
+		expect(serializeBookFilter(filter({ tagIds: [4] }))).not.toBe(base);
+		expect(serializeBookFilter(filter({ publisherIds: [5] }))).not.toBe(base);
 		expect(serializeBookFilter(filter({ hideRead: true }))).not.toBe(base);
 		expect(serializeBookFilter(filter({ sortOrder: "nameZa" }))).not.toBe(base);
+	});
+
+	it("changes when a list gains a value, and tells the lists apart", () => {
+		const oneTag = serializeBookFilter(filter({ tagIds: [4] }));
+		expect(serializeBookFilter(filter({ tagIds: [4, 5] }))).not.toBe(oneTag);
+		expect(serializeBookFilter(filter({ seriesIds: [4] }))).not.toBe(oneTag);
+		expect(serializeBookFilter(filter({ publisherIds: [4] }))).not.toBe(oneTag);
+	});
+
+	it("ignores the order of a list's values", () => {
+		const tagIds = [10, 9, 2];
+		const authorIds = ["12", "3"];
+		expect(
+			serializeBookFilter(
+				filter({
+					authorIds,
+					seriesIds: [8, 1],
+					tagIds,
+					publisherIds: [6, 5],
+				}),
+			),
+		).toBe(
+			serializeBookFilter(
+				filter({
+					authorIds: ["3", "12"],
+					seriesIds: [1, 8],
+					tagIds: [2, 9, 10],
+					publisherIds: [5, 6],
+				}),
+			),
+		);
+		expect(tagIds).toEqual([10, 9, 2]);
+		expect(authorIds).toEqual(["12", "3"]);
 	});
 });
 
@@ -109,16 +142,20 @@ describe("toBookQuery", () => {
 	});
 
 	it("passes tag and publisher filters through, paged as usual", () => {
-		const query = toBookQuery(filter({ tagId: 4, publisherId: 5 }), 2, 50);
-		expect(query.tag_id).toBe(4);
-		expect(query.publisher_id).toBe(5);
+		const query = toBookQuery(
+			filter({ tagIds: [4, 7], publisherIds: [5] }),
+			2,
+			50,
+		);
+		expect(query.tag_ids).toEqual([4, 7]);
+		expect(query.publisher_ids).toEqual([5]);
 		expect(query.limit).toBe(50);
 		expect(query.offset).toBe(100);
 	});
 
 	it("fetches a whole series as one unbounded page", () => {
-		const query = toBookQuery(filter({ seriesId: 9 }), 2, 50);
-		expect(query.series_id).toBe(9);
+		const query = toBookQuery(filter({ seriesIds: [9] }), 2, 50);
+		expect(query.series_ids).toEqual([9]);
 		expect(query.limit).toBeNull();
 		expect(query.offset).toBe(0);
 	});

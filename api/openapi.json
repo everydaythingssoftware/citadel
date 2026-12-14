@@ -5185,11 +5185,12 @@
           "offset"
         ],
         "properties": {
-          "author_id": {
-            "type": [
-              "string",
-              "null"
-            ]
+          "author_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Only books by every one of these authors. As with the other id lists,\nan empty or omitted list doesn't filter."
           },
           "hide_read": {
             "type": "boolean"
@@ -5208,29 +5209,32 @@
             "format": "int32",
             "minimum": 0
           },
-          "publisher_id": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int32"
+          "publisher_ids": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "description": "Only books from every one of these publishers."
           },
-          "series_id": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int32"
+          "series_ids": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "description": "Only books in every one of these series."
           },
           "sort": {
             "$ref": "#/components/schemas/BookSortOrder"
           },
-          "tag_id": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int32"
+          "tag_ids": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "description": "Only books carrying every one of these tags: two tags means books\nwith both."
           },
           "text": {
             "type": [

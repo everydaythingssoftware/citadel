@@ -5,10 +5,10 @@ import { CoverExpiredError, DeviceType } from "./types";
 
 const query: LibraryBookQuery = {
 	text: "search",
-	author_id: "1",
-	series_id: null,
-	tag_id: 2,
-	publisher_id: null,
+	author_ids: ["1"],
+	series_ids: [],
+	tag_ids: [2, 5],
+	publisher_ids: [],
 	hide_read: false,
 	sort: "AuthorAsc",
 	limit: 100,
@@ -119,7 +119,7 @@ describe("HTTP Library", () => {
 		});
 		const result = await library.queryBooks({
 			...query,
-			series_id: 8,
+			series_ids: [8],
 			limit,
 			offset: 1,
 		});
@@ -142,7 +142,7 @@ describe("HTTP Library", () => {
 		for (const body of bodies)
 			expect(body).toMatchObject({
 				...query,
-				series_id: 8,
+				series_ids: [8],
 				limit: expect.any(Number),
 				offset: expect.any(Number),
 			});

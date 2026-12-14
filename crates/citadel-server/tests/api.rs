@@ -273,7 +273,7 @@ async fn request(
 }
 
 fn query(limit: Value) -> Value {
-    json!({"text":null,"author_id":null,"series_id":null,"tag_id":null,"publisher_id":null,"hide_read":false,"sort":"TitleAsc","limit":limit,"offset":0})
+    json!({"text":null,"hide_read":false,"sort":"TitleAsc","limit":limit,"offset":0})
 }
 
 #[tokio::test]
@@ -315,6 +315,87 @@ async fn http_reads_match_shared_operations_without_changing_database() {
         .to_string()
         .contains(directory.path().to_str().unwrap()));
     assert_eq!(std::fs::read(database_path).unwrap(), before);
+    service.stop().await;
+}
+
+#[tokio::test]
+async fn book_queries_take_lists_of_ids_and_an_omitted_list_does_not_filter() {
+    let (_directory, service, router, id, cookie) = fixture().await;
+    let mut ids = Vec::new();
+    for path in ["/api/authors", "/api/series", "/api/tags"] {
+        let (_, _, listed) = request(&router, "GET", path, String::new(), Some(&cookie)).await;
+        ids.push(listed[0]["id"].clone());
+    }
+    let (author, series, tag) = (&ids[0], &ids[1], &ids[2]);
+    let found = |body: Value| {
+        let (router, cookie) = (router.clone(), cookie.clone());
+        async move {
+            let (status, _, page) = request(
+                &router,
+                "POST",
+                "/api/books/query",
+                body.to_string(),
+                Some(&cookie),
+            )
+            .await;
+            assert_eq!(status, StatusCode::OK, "{page}");
+            assert_eq!(page["total"], page["items"].as_array().unwrap().len());
+            page["items"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|book| book["id"].as_str().unwrap().to_owned())
+                .collect::<Vec<_>>()
+        }
+    };
+    let with = |lists: Value| {
+        let mut body = query(json!(50));
+        for (name, list) in lists.as_object().unwrap() {
+            body[name] = list.clone();
+        }
+        body
+    };
+
+    assert_eq!(found(query(json!(50))).await, [id.as_str()]);
+    assert_eq!(
+        found(with(json!({
+            "author_ids": [], "series_ids": [], "tag_ids": [], "publisher_ids": []
+        })))
+        .await,
+        [id.as_str()]
+    );
+    assert_eq!(
+        found(with(json!({
+            "author_ids": [author], "series_ids": [series], "tag_ids": [tag]
+        })))
+        .await,
+        [id.as_str()]
+    );
+    for none in [
+        json!({"tag_ids": [tag, 99999]}),
+        json!({"series_ids": [series, 99999]}),
+        json!({"author_ids": [author, "99999"]}),
+        json!({"publisher_ids": [99999]}),
+    ] {
+        assert!(found(with(none.clone())).await.is_empty(), "{none}");
+    }
+
+    for refused in [
+        json!({"author_ids": [author, "not-an-author"]}),
+        json!({"tag_ids": 1}),
+        json!({"tag_ids": null}),
+    ] {
+        let (status, _, error) = request(
+            &router,
+            "POST",
+            "/api/books/query",
+            with(refused.clone()).to_string(),
+            Some(&cookie),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{refused}: {error}");
+        assert_eq!(error["code"], "invalidArgument", "{refused}");
+    }
     service.stop().await;
 }
 

@@ -21,20 +21,24 @@ export const BOOK_PAGE_SIZE = 100;
 export interface BookGridFilter {
 	/** Raw search text (debounced upstream); trimmed for the query/key. */
 	text: string;
-	authorId: string | null;
-	seriesId: number | null;
-	tagId: number | null;
-	publisherId: number | null;
+	/**
+	 * Each list keeps only the books that have all of its values; an empty
+	 * list doesn't filter.
+	 */
+	authorIds: string[];
+	seriesIds: number[];
+	tagIds: number[];
+	publisherIds: number[];
 	hideRead: boolean;
 	sortOrder: LibraryBookSortOrderKey;
 }
 
 export const ALL_BOOKS_FILTER: BookGridFilter = {
 	text: "",
-	authorId: null,
-	seriesId: null,
-	tagId: null,
-	publisherId: null,
+	authorIds: [],
+	seriesIds: [],
+	tagIds: [],
+	publisherIds: [],
 	hideRead: false,
 	sortOrder: "authorAz",
 };
@@ -53,17 +57,21 @@ const normalizedText = (filter: BookGridFilter): string | null => {
 	return trimmed.length > 0 ? trimmed : null;
 };
 
+const sortedIds = (ids: number[]): number[] => [...ids].sort((a, b) => a - b);
+
 /**
  * Cache key for a filter combination. Sorting is part of the key: a page
- * fetched under one sort order holds different indices under another.
+ * fetched under one sort order holds different indices under another. The
+ * order of the values within a list is left out of it, since a book has to
+ * match them all whatever their order.
  */
 export const serializeBookFilter = (filter: BookGridFilter): string =>
 	JSON.stringify([
 		normalizedText(filter),
-		filter.authorId,
-		filter.seriesId,
-		filter.tagId,
-		filter.publisherId,
+		[...filter.authorIds].sort(),
+		sortedIds(filter.seriesIds),
+		sortedIds(filter.tagIds),
+		sortedIds(filter.publisherIds),
 		filter.hideRead,
 		filter.sortOrder,
 	]);
@@ -83,14 +91,14 @@ export const toBookQuery = (
 	pageSize: number = BOOK_PAGE_SIZE,
 ): LibraryBookQuery => ({
 	text: normalizedText(filter),
-	author_id: filter.authorId,
-	series_id: filter.seriesId,
-	tag_id: filter.tagId,
-	publisher_id: filter.publisherId,
+	author_ids: filter.authorIds,
+	series_ids: filter.seriesIds,
+	tag_ids: filter.tagIds,
+	publisher_ids: filter.publisherIds,
 	hide_read: filter.hideRead,
 	sort: SORT_ORDER_TO_BACKEND[filter.sortOrder],
-	limit: filter.seriesId !== null ? null : pageSize,
-	offset: filter.seriesId !== null ? 0 : pageIndex * pageSize,
+	limit: filter.seriesIds.length > 0 ? null : pageSize,
+	offset: filter.seriesIds.length > 0 ? 0 : pageIndex * pageSize,
 });
 
 /**

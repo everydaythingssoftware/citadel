@@ -288,14 +288,15 @@ pub struct BookQuery {
     /// "толстой" matches "Толстой". Accents stay significant, except that
     /// "ё" matches "е".
     pub text: Option<String>,
-    /// Only books linked to this author.
-    pub author_id: Option<AuthorId>,
-    /// Only books linked to this series.
-    pub series_id: Option<i32>,
-    /// Only books linked to this tag.
-    pub tag_id: Option<i32>,
-    /// Only books linked to this publisher.
-    pub publisher_id: Option<i32>,
+    /// Only books linked to every one of these authors. Like the other id
+    /// lists, an empty one doesn't filter.
+    pub author_ids: Vec<AuthorId>,
+    /// Only books linked to every one of these series.
+    pub series_ids: Vec<i32>,
+    /// Only books linked to every one of these tags.
+    pub tag_ids: Vec<i32>,
+    /// Only books linked to every one of these publishers.
+    pub publisher_ids: Vec<i32>,
     /// Only books linked to one value of a text, series or enumeration
     /// custom column. A column that doesn't exist matches no books.
     pub custom_value: Option<CustomValueFilter>,
@@ -322,7 +323,7 @@ pub struct BookPage {
 }
 
 /// One series in the library, with its linked-book count. Returned by
-/// [`Library::list_series`]; series ids are what [`BookQuery::series_id`]
+/// [`Library::list_series`]; series ids are what [`BookQuery::series_ids`]
 /// filters on.
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
@@ -340,7 +341,7 @@ pub struct SeriesSummary {
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct TagSummary {
-    /// The tag's id, as taken by [`BookQuery::tag_id`].
+    /// The tag's id, as taken by [`BookQuery::tag_ids`].
     pub id: i32,
     /// The tag's name.
     pub name: String,
@@ -350,7 +351,7 @@ pub struct TagSummary {
 
 /// One publisher in the library, with its linked-book count. Returned by
 /// [`Library::list_publishers`]; publisher ids are what
-/// [`BookQuery::publisher_id`] filters on.
+/// [`BookQuery::publisher_ids`] filters on.
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct PublisherSummary {
@@ -1409,7 +1410,7 @@ impl Library {
     }
 
     /// List every series in the library with its linked-book count, sorted
-    /// by name. The returned ids feed [`BookQuery::series_id`].
+    /// by name. The returned ids feed [`BookQuery::series_ids`].
     pub fn list_series(&mut self) -> Result<Vec<SeriesSummary>, CalibreError> {
         crate::queries::series::list_with_book_counts(&mut self.conn)
     }
@@ -1421,7 +1422,7 @@ impl Library {
     }
 
     /// List every publisher with its linked-book count, sorted by name. The
-    /// returned ids feed [`BookQuery::publisher_id`].
+    /// returned ids feed [`BookQuery::publisher_ids`].
     pub fn list_publishers(&mut self) -> Result<Vec<PublisherSummary>, CalibreError> {
         crate::queries::publishers::list_with_book_counts(&mut self.conn)
     }
@@ -1491,10 +1492,10 @@ impl Library {
                 .as_deref()
                 .map(str::trim)
                 .filter(|text| !text.is_empty()),
-            author_id: query.author_id,
-            series_id: query.series_id,
-            tag_id: query.tag_id,
-            publisher_id: query.publisher_id,
+            author_ids: &query.author_ids,
+            series_ids: &query.series_ids,
+            tag_ids: &query.tag_ids,
+            publisher_ids: &query.publisher_ids,
             custom_value,
             hide_read_column,
         }))
@@ -1522,7 +1523,7 @@ impl Library {
     /// author has no books or doesn't exist.
     pub fn find_by_author(&mut self, author_id: AuthorId) -> Result<Vec<Book>, CalibreError> {
         self.query_books(BookQuery {
-            author_id: Some(author_id),
+            author_ids: vec![author_id],
             ..BookQuery::default()
         })
         .map(|page| page.items)
@@ -1654,10 +1655,10 @@ impl Library {
         let rows: Vec<Link> = sql_query(format!("SELECT f.id AS id, f.{name} AS name, l.book AS book FROM {table} f JOIN {links} l ON l.{value} = f.id ORDER BY collation_key(f.{name}), f.{name}, f.id")).load(&mut self.conn)?;
         let filters = book_queries::BookPageFilters {
             text: None,
-            author_id: None,
-            series_id: None,
-            tag_id: None,
-            publisher_id: None,
+            author_ids: &[],
+            series_ids: &[],
+            tag_ids: &[],
+            publisher_ids: &[],
             custom_value: None,
             hide_read_column: None,
         };

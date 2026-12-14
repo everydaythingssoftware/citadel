@@ -30,21 +30,21 @@ impl<'a> LibraryService<'a> {
     }
 
     pub fn query_books(&mut self, query: LibraryBookQuery) -> Result<LibraryBookPage> {
-        let author_id = query
-            .author_id
-            .as_deref()
+        let author_ids = query
+            .author_ids
+            .iter()
             .map(|raw| {
                 raw.parse::<libcalibre::AuthorId>().map_err(|error| {
                     LibraryError::invalid(format!("Invalid author id '{raw}': {error}"))
                 })
             })
-            .transpose()?;
+            .collect::<Result<Vec<_>>>()?;
         let page = self.library.query_books(libcalibre::BookQuery {
             text: query.text,
-            author_id,
-            series_id: query.series_id,
-            tag_id: query.tag_id,
-            publisher_id: query.publisher_id,
+            author_ids,
+            series_ids: query.series_ids,
+            tag_ids: query.tag_ids,
+            publisher_ids: query.publisher_ids,
             custom_value: None,
             hide_read: query.hide_read,
             sort: query.sort.into(),

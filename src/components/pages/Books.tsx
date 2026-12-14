@@ -159,10 +159,10 @@ export const Books = ({
 	const filter = useMemo<BookGridFilter>(
 		() => ({
 			text: debouncedQuery,
-			authorId: author_id ?? null,
-			seriesId: series_id ?? null,
-			tagId: tag_id ?? null,
-			publisherId: publisher_id ?? null,
+			authorIds: author_id === undefined ? [] : [author_id],
+			seriesIds: series_id === undefined ? [] : [series_id],
+			tagIds: tag_id === undefined ? [] : [tag_id],
+			publisherIds: publisher_id === undefined ? [] : [publisher_id],
 			hideRead,
 			sortOrder,
 		}),
