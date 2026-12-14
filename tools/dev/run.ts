@@ -1,10 +1,12 @@
-// `bun run dev` and `bun run dev:server`, with per-worktree ports.
-//   app     desktop app (Tauri + Vite)
-//   server  citadel-server built from this checkout, plus Vite proxying /api to it
+// `bun run dev` and `bun run dev:server`, with per-worktree ports and seeding.
+//   app     desktop app (Tauri + Vite); pass --fresh to skip auto-seeding
+//   server  citadel-server + Vite proxying /api; pass --fresh to skip seeding/admin
 //   ports   print this checkout's ports
 //   prune   remove orphaned worktree dev app-data folders (--dry-run to preview)
 import { type ChildProcess, spawn, spawnSync } from "node:child_process";
+import { existsSync } from "node:fs";
 import path from "node:path";
+import { type LocalDevConfig, loadLocalDevConfig } from "./config";
 import {
 	checkout,
 	findBusyPorts,
@@ -65,17 +67,27 @@ const terminate = (child: ChildProcess, signal: NodeJS.Signals = "SIGTERM") => {
 	child.kill(signal);
 };
 
+const childEnv = (
+	overrides: Record<string, string | undefined>,
+): NodeJS.ProcessEnv => {
+	const merged: NodeJS.ProcessEnv = { ...process.env, ...overrides };
+	for (const [key, value] of Object.entries(overrides)) {
+		if (value === undefined) delete merged[key];
+	}
+	return merged;
+};
+
 let stopping = false;
 const children: ChildProcess[] = [];
 const run = (
 	command: string,
 	args: string[],
-	env: Record<string, string>,
+	env: Record<string, string | undefined>,
 ): ChildProcess => {
 	const child = spawn(command, args, {
 		cwd: at.root,
 		stdio: "inherit",
-		env: { ...process.env, ...env },
+		env: childEnv(env),
 	});
 	children.push(child);
 	child.on("exit", (code) => {
@@ -91,8 +103,60 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) {
 	});
 }
 
+const extraArgs = process.argv.slice(3);
+const fresh =
+	extraArgs.includes("--fresh") || process.env.CITADEL_DEV_FRESH === "1";
+const passthroughArgs = extraArgs.filter((arg) => arg !== "--fresh");
+
 const web = { CITADEL_DEV_PORT: String(chosen.web) };
 const bun = process.execPath;
+
+const runChecked = (
+	command: string,
+	args: string[],
+	options: { env?: Record<string, string | undefined>; input?: string } = {},
+) => {
+	const result = spawnSync(command, args, {
+		cwd: at.root,
+		stdio:
+			options.input !== undefined ? ["pipe", "inherit", "inherit"] : "inherit",
+		input: options.input,
+		env: childEnv(options.env ?? {}),
+	});
+	if (result.status !== 0) {
+		process.exit(result.status ?? 1);
+	}
+};
+
+/** Ensures the worktree's sample library & loose sample books exist. */
+const ensureFixtures = (
+	config: LocalDevConfig,
+): { libraryPath: string; sampleBooksDir: string } => {
+	const libraryPath = config.libraryPath ?? path.join(at.stateDir, "library");
+	if (
+		!config.libraryPath &&
+		!existsSync(path.join(libraryPath, "metadata.db"))
+	) {
+		runChecked(bun, [
+			path.join(at.root, "tools", "fixtures", "library.ts"),
+			"--size",
+			config.preset,
+			"--output",
+			libraryPath,
+		]);
+	}
+	const sampleBooksDir = path.join(at.stateDir, "sample-books");
+	if (!existsSync(sampleBooksDir)) {
+		runChecked(bun, [
+			path.join(at.root, "tools", "fixtures", "books.ts"),
+			"--output",
+			sampleBooksDir,
+			"--library",
+			libraryPath,
+		]);
+	}
+	return { libraryPath, sampleBooksDir };
+};
 
 if (mode === "ports") {
 	console.log(
@@ -104,17 +168,28 @@ if (mode === "ports") {
 	);
 	process.exit(0);
 } else if (mode === "app") {
-	const config = at.linked
+	const config = loadLocalDevConfig([at.root, at.primaryRoot]);
+	const shouldSeed = at.linked && config.autoSeed && !fresh;
+	const fixtures = shouldSeed ? ensureFixtures(config) : undefined;
+	const tauriConfig = at.linked
 		? tauriOverlay(at, chosen)
 		: "src-tauri/tauri.dev.conf.json";
-	const seeded = at.linked ? seedSettings(at, chosen) : undefined;
+	const seeded =
+		at.linked && !fresh
+			? seedSettings(at, chosen, { libraryPath: fixtures?.libraryPath })
+			: undefined;
 	if (at.linked) markAppDataOwner(at);
 	console.log(
 		`[worktree-dev] ${label}: web http://localhost:${chosen.web}, app ${identifier(at)}`,
 	);
-	if (seeded)
-		console.log(`[worktree-dev] copied the main dev settings to ${seeded}`);
-	run(bun, ["x", "tauri", "dev", "--config", config], web);
+	if (fixtures) {
+		console.log(`[worktree-dev] library: ${fixtures.libraryPath}`);
+		console.log(
+			`[worktree-dev] sample books to add: ${fixtures.sampleBooksDir}`,
+		);
+	}
+	if (seeded) console.log(`[worktree-dev] seeded settings at ${seeded}`);
+	run(bun, ["x", "tauri", "dev", "--config", tauriConfig], web);
 } else if (mode === "server") {
 	if (!at.linked) {
 		const busy = await findBusyPorts(chosen);
@@ -129,17 +204,63 @@ if (mode === "ports") {
 			process.exit(1);
 		}
 	}
+	const config = loadLocalDevConfig([at.root, at.primaryRoot]);
 	const api = `http://localhost:${chosen.api}`;
 	const state = path.join(at.stateDir, "server-state");
-	console.log(
-		`[worktree-dev] ${label}: web http://localhost:${chosen.web}, api ${api}, opds ${chosen.opds}, state ${state}`,
-	);
-	run("cargo", ["run", "-p", "citadel-server"], {
+	const shouldSeed = at.linked && config.autoSeed && !fresh;
+	const fixtures = shouldSeed ? ensureFixtures(config) : undefined;
+	const serverEnv: Record<string, string | undefined> = {
 		CITADEL_LISTEN: `127.0.0.1:${chosen.api}`,
 		CITADEL_OPDS_PORT: String(chosen.opds),
 		CITADEL_STATE_DIRECTORY: state,
-	});
-	run(bun, ["x", "vite", "dev", ...process.argv.slice(3)], {
+		// citadel-server warns on unknown CITADEL_* env vars.
+		CITADEL_DEV_INSTANCE: undefined,
+		CITADEL_DEV_PORT: undefined,
+		CITADEL_DEV_FRESH: undefined,
+	};
+	if (fixtures && !existsSync(path.join(state, "citadel.db"))) {
+		runChecked(
+			"cargo",
+			[
+				"run",
+				"-p",
+				"citadel-server",
+				"--",
+				"libraries",
+				"add",
+				fixtures.libraryPath,
+			],
+			{ env: serverEnv },
+		);
+		runChecked(
+			"cargo",
+			[
+				"run",
+				"-p",
+				"citadel-server",
+				"--",
+				"users",
+				"add",
+				config.serverAdmin.username,
+				"--admin",
+				"--password-stdin",
+			],
+			{ env: serverEnv, input: `${config.serverAdmin.password}\n` },
+		);
+		console.log(
+			`[worktree-dev] dev admin ready: ${config.serverAdmin.username} / ${config.serverAdmin.password}`,
+		);
+	}
+	console.log(
+		`[worktree-dev] ${label}: web http://localhost:${chosen.web}, api ${api}, opds ${chosen.opds}, state ${state}`,
+	);
+	if (fixtures) {
+		console.log(
+			`[worktree-dev] sample books to add: ${fixtures.sampleBooksDir}`,
+		);
+	}
+	run("cargo", ["run", "-p", "citadel-server"], serverEnv);
+	run(bun, ["x", "vite", "dev", ...passthroughArgs], {
 		...web,
 		CITADEL_API_URL: api,
 	});

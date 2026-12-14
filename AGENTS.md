@@ -81,11 +81,15 @@ while `/script/execute` returns `{"value": ...}`.
 ## Running several worktrees at once
 
 Linked git worktrees, `jj` workspaces, and `CITADEL_DEV_INSTANCE=<name>` runs
-each get isolated ports, desktop bundle ID (`…dev.<slug>`), and `citadel.db`
-(`tools/dev/worktree.ts`); the main checkout keeps 1420/8081/8080. Use a
-throwaway library when two apps write at once. Commands: `bun run dev`,
-`bun run dev:server [-- --host]`, `bun run dev:web`, `bun run dev:ports`, and
-`bun run dev:prune [-- --dry-run]`.
+each get isolated ports, desktop bundle ID (`…dev.<slug>`), `citadel.db`, and
+an auto-seeded v28 sample library + loose sample books (`tools/dev/worktree.ts`,
+`tools/fixtures/`). `dev:server` also creates a dev admin (`admin` / `citadel-dev`).
+Pass `-- --fresh` to skip seeding/admin; override defaults via uncommitted
+`citadel-dev.local.json` (`autoSeed`, `preset`, `libraryPath`, `serverAdmin`).
+Main checkout keeps 1420/8081/8080. Commands: `bun run dev [-- --fresh]`,
+`bun run dev:server [-- --fresh --host]`, `bun run dev:web`, `bun run dev:ports`,
+`bun run dev:prune [-- --dry-run]`, `bun run fixtures:library [-- --size small|large|xl]`,
+`bun run fixtures:books`.
 
 ## Testing the web app against a running server
 
