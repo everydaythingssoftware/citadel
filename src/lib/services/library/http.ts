@@ -69,10 +69,11 @@ export const createHttpLibrary = (
 		uploads: writable
 			? createHttpUploads(client, options.baseUrl, rememberBook)
 			: undefined,
-		queryBooks: async (query) => {
+		queryBooks: async (query, queryOptions) => {
+			const signal = queryOptions?.signal;
 			if (query.limit !== null && query.limit <= 200) {
 				const page = await unwrap(
-					client.POST("/api/books/query", { body: query }),
+					client.POST("/api/books/query", { body: query, signal }),
 				);
 				return { ...page, items: page.items.map(rememberBook) };
 			}
@@ -89,6 +90,7 @@ export const createHttpLibrary = (
 							limit: Math.min(200, requestedLimit - items.length),
 							offset: offset + items.length,
 						},
+						signal,
 					}),
 				);
 				total = page.total;

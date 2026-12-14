@@ -45,7 +45,10 @@ const fakeLibrary = () => {
 			async (_id: string, _coverId: string) => undefined,
 		),
 		setBookCoverFromFile: vi.fn(async (_id: string, _image: Blob) => undefined),
-		queryBooks: vi.fn(async () => ({ items: [], total: 250 })),
+		queryBooks: vi.fn<Library["queryBooks"]>(async () => ({
+			items: [],
+			total: 250,
+		})),
 		listAuthors: vi.fn(async () => []),
 		listSeries: vi.fn(async () => []),
 		listCoverThumbnails: vi.fn(async () => []),
@@ -337,5 +340,58 @@ describe("initial browser thumbnails", () => {
 			url: "https://citadel.example",
 		});
 		expect(remote.fake.ensureCoverThumbnails).toHaveBeenCalledWith(["7"]);
+	});
+});
+
+describe("viewport book page scheduling", () => {
+	it("aborts superseded viewport fetches without setting bookPagesError", async () => {
+		vi.useFakeTimers();
+		try {
+			initClient.mockReset();
+			const { useLibraryStore } = await importStore();
+			const remote = fakeLibrary();
+
+			const pendingByOffset = new Map<
+				number,
+				{ signal?: AbortSignal; reject: (error: unknown) => void }
+			>();
+			remote.fake.queryBooks.mockImplementation(async (query, options) => {
+				if (query.limit === 0 || query.offset === 0) {
+					return { items: [], total: 55_000 };
+				}
+				return new Promise((_, reject) => {
+					pendingByOffset.set(query.offset, {
+						signal: options?.signal,
+						reject,
+					});
+					options?.signal?.addEventListener("abort", () => {
+						reject(new DOMException("Aborted", "AbortError"));
+					});
+				});
+			});
+
+			initClient.mockResolvedValueOnce(remote.library);
+			await useLibraryStore.getState().actions.initialize({
+				libraryType: "calibre",
+				connectionType: "remote",
+				url: "https://citadel.example",
+			});
+
+			const { actions } = useLibraryStore.getState();
+			// Start at page 0 (already loaded), then step to page 1 (immediate).
+			actions.setVisibleBookRange(0, 20);
+			actions.setVisibleBookRange(100, 120);
+			const page1Flight = pendingByOffset.get(100);
+			expect(page1Flight?.signal?.aborted).toBe(false);
+
+			// Jump to the bottom: page 1 should abort immediately and not set an error.
+			actions.setVisibleBookRange(54_950, 54_999);
+			expect(page1Flight?.signal?.aborted).toBe(true);
+			await Promise.resolve();
+			await Promise.resolve();
+			expect(useLibraryStore.getState().bookPagesError).toBeNull();
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 });

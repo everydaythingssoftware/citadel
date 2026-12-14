@@ -7,6 +7,7 @@ export type {
 	Library,
 	LocalBookImports,
 	Options,
+	QueryBooksOptions,
 	ReviewedBook,
 	StagedBook,
 	StagedUpload,

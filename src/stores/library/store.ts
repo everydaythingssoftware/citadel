@@ -32,6 +32,11 @@ import {
 	serializeBookFilter,
 	toBookQuery,
 } from "@/lib/book-page-cache";
+import {
+	createBookPageScheduler,
+	isAbortError,
+	splitViewportPages,
+} from "@/lib/book-page-scheduler";
 import { sortAuthors } from "@/lib/domain/author";
 import type { Library, Options } from "@/lib/services/library";
 import { libraryCatalog } from "@/lib/services/library-catalog";
@@ -83,6 +88,13 @@ interface LibraryActions {
 	 * generation are still current.
 	 */
 	ensureBookRange: (start: number, end: number) => Promise<void>;
+	/**
+	 * Schedules page fetches for the grid's current visible item range
+	 * [start, end] plus ±1 prefetch padding. Fast scrollbar jumps settle
+	 * briefly before hitting the network, visible pages load before padding,
+	 * concurrency is capped, and superseded HTTP fetches are aborted.
+	 */
+	setVisibleBookRange: (start: number, end: number) => void;
 	/**
 	 * After a mutation: drops all cached pages (visible ones refetch lazily),
 	 * marks the full list stale, and refreshes the series list and the
@@ -426,15 +438,21 @@ export const useLibraryStore = create<LibraryStoreState>((set, get) => {
 		key: string,
 		generation: number,
 		pageIndex: number,
-	): Promise<void> => {
+		options?: { signal?: AbortSignal; gateThumbsByViewport?: boolean },
+	): Promise<boolean> => {
 		const flightKey = `${generation}:${pageIndex}:${key}`;
 		const existing = inFlightBookPages.get(flightKey);
-		if (existing) return existing;
+		if (existing) return existing.then(() => true);
 
-		const flight = (async () => {
+		const signal = options?.signal;
+		const contextKey = `${generation}:${key}`;
+		const flight = (async (): Promise<boolean> => {
 			try {
-				const page = await library.queryBooks(toBookQuery(filter, pageIndex));
-				if (!canCommitActive(generation)) return;
+				const page = await library.queryBooks(
+					toBookQuery(filter, pageIndex),
+					signal ? { signal } : undefined,
+				);
+				if (signal?.aborted || !canCommitActive(generation)) return false;
 				// A series reads in series order; the backend only sorts by
 				// title/author, so the (single, unbounded) series page is
 				// sorted by series_index here.
@@ -459,20 +477,66 @@ export const useLibraryStore = create<LibraryStoreState>((set, get) => {
 						bookPagesError: null,
 					};
 				});
-				ensureCoverThumbs(items);
+				if (
+					!options?.gateThumbsByViewport ||
+					viewportScheduler.isRelevant(contextKey, pageIndex)
+				) {
+					ensureCoverThumbs(items);
+				}
+				return true;
 			} catch (error) {
-				if (!canCommitActive(generation)) return;
+				if (
+					signal?.aborted ||
+					isAbortError(error) ||
+					!canCommitActive(generation)
+				) {
+					return false;
+				}
 				set({
 					bookPagesError:
 						error instanceof Error ? error.message : "Failed to load books",
 				});
+				return false;
 			} finally {
-				inFlightBookPages.delete(flightKey);
+				if (!signal) {
+					inFlightBookPages.delete(flightKey);
+				}
 			}
 		})();
-		inFlightBookPages.set(flightKey, flight);
+		if (!signal) {
+			inFlightBookPages.set(
+				flightKey,
+				flight.then(() => undefined),
+			);
+		}
 		return flight;
 	};
+
+	const viewportScheduler = createBookPageScheduler({
+		isPageLoaded: (contextKey, pageIndex) => {
+			const { bookCache } = get();
+			if (`${bookCache.generation}:${bookCache.key}` !== contextKey) {
+				return true;
+			}
+			return bookCache.pages.has(pageIndex) && !bookCache.stale.has(pageIndex);
+		},
+		fetchPage: (contextKey, pageIndex, signal) => {
+			if (isBackendDiverted()) return Promise.resolve(false);
+			const { library, bookFilter, bookCache } = get();
+			if (!library) return Promise.resolve(false);
+			if (`${bookCache.generation}:${bookCache.key}` !== contextKey) {
+				return Promise.resolve(false);
+			}
+			return fetchBookPage(
+				library,
+				bookFilter,
+				bookCache.key,
+				bookCache.generation,
+				pageIndex,
+				{ signal, gateThumbsByViewport: true },
+			);
+		},
+	});
 
 	const refreshLibraryTotal = async (): Promise<void> => {
 		const { library } = get();
@@ -578,8 +642,31 @@ export const useLibraryStore = create<LibraryStoreState>((set, get) => {
 
 			setBookFilter: (filter: BookGridFilter) => {
 				const key = serializeBookFilter(filter);
-				const cache = cacheForKey(get().bookCache, key);
+				const prev = get().bookCache;
+				const cache = cacheForKey(prev, key);
+				if (cache !== prev) viewportScheduler.cancelAll();
 				set({ bookFilter: filter, bookCache: cache });
+			},
+
+			setVisibleBookRange: (start: number, end: number) => {
+				if (isBackendDiverted()) return;
+				const { library, bookFilter, bookCache } = get();
+				if (!library) return;
+				if (bookCache.key !== serializeBookFilter(bookFilter)) return;
+
+				const { visible, padding } =
+					bookFilter.seriesId !== null || bookCache.total === 0
+						? { visible: [0], padding: [] }
+						: splitViewportPages(start, end, BOOK_PAGE_SIZE, bookCache.total);
+
+				for (const pageIndex of visible) {
+					if (bookCache.stale.has(pageIndex)) continue;
+					const cachedItems = bookCache.pages.get(pageIndex);
+					if (cachedItems) ensureCoverThumbs(cachedItems);
+				}
+
+				const contextKey = `${bookCache.generation}:${bookCache.key}`;
+				viewportScheduler.setViewport(contextKey, visible, padding);
 			},
 
 			ensureBookRange: async (start: number, end: number) => {
@@ -618,6 +705,7 @@ export const useLibraryStore = create<LibraryStoreState>((set, get) => {
 			},
 
 			invalidateBooks: () => {
+				viewportScheduler.cancelAll();
 				// Re-request thumbnails as pages refetch: unchanged covers answer
 				// from the backend's mtime-keyed cache, replaced covers regenerate.
 				// Existing map entries stay so covers don't flash placeholders.
@@ -794,7 +882,8 @@ export const useLibraryStore = create<LibraryStoreState>((set, get) => {
 
 					// GC the old generation: in-flight page fetches stamped with
 					// a superseded generation can never land, so drop their
-					// de-dupe entries.
+					// de-dupe entries and cancel any viewport fetches.
+					viewportScheduler.cancelAll();
 					for (const flightKey of inFlightBookPages.keys()) {
 						if (!flightKey.startsWith(`${cache.generation}:`)) {
 							inFlightBookPages.delete(flightKey);
@@ -834,6 +923,7 @@ export const useLibraryStore = create<LibraryStoreState>((set, get) => {
 			},
 
 			reset: () => {
+				viewportScheduler.cancelAll();
 				pendingSwitch = null;
 				pendingRestore = null;
 				requestedThumbIds.clear();
