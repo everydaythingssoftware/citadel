@@ -80,6 +80,22 @@ describe("HTTP Library", () => {
 		expect(library.getCoverUrlForBook("7")).toBeUndefined();
 	});
 
+	it("forwards AbortSignal to queryBooks requests", async () => {
+		const controller = new AbortController();
+		let receivedSignal: AbortSignal | undefined;
+		const library = createHttpLibrary({
+			baseUrl: "https://citadel.test",
+			fetch: async (request) => {
+				receivedSignal = request.signal;
+				return json({ items: [], total: 0 });
+			},
+		});
+		await library.queryBooks(query, { signal: controller.signal });
+		expect(receivedSignal).toBeDefined();
+		controller.abort();
+		expect(receivedSignal?.aborted).toBe(true);
+	});
+
 	it.each([
 		null,
 		250,

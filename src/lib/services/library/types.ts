@@ -137,6 +137,10 @@ export const isLocalImports = (
 	intake: BookIntake,
 ): intake is LocalBookImports => "stage" in intake;
 
+export interface QueryBooksOptions {
+	signal?: AbortSignal;
+}
+
 export interface Library {
 	readonly readOnly: boolean;
 	readonly bookDeletion: TBookDeletion;
@@ -167,7 +171,10 @@ export interface Library {
 	 * source). `query.text = null` matches all books; `total` counts the
 	 * filtered set ignoring paging.
 	 */
-	queryBooks(query: LibraryBookQuery): Promise<LibraryBookPage>;
+	queryBooks(
+		query: LibraryBookQuery,
+		options?: QueryBooksOptions,
+	): Promise<LibraryBookPage>;
 	/**
 	 * One book, hydrated exactly like a `queryBooks` page item. Rejects when
 	 * no book has the given id.

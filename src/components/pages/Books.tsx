@@ -17,7 +17,6 @@ import {
 } from "@/components/ui";
 import { bookCountStatus } from "@/lib/book-count";
 import {
-	BOOK_PAGE_SIZE,
 	type BookGridFilter,
 	serializeBookFilter,
 	shownBookItems,
@@ -183,35 +182,29 @@ export const Books = ({
 		actions.setBookFilter(filter);
 	}, [libraryReady, filter, actions]);
 
-	// Fetch one page beyond each edge of the rendered window so fast scrolling
-	// lands on loaded rows instead of placeholder covers. pagesCoveringRange
-	// clamps to the real bounds, so over-asking at the edges is free.
-	const ensureRangePadded = useCallback(
-		(start: number, end: number) => {
-			void actions.ensureBookRange(
-				start - BOOK_PAGE_SIZE,
-				end + BOOK_PAGE_SIZE,
-			);
-		},
-		[actions],
-	);
-
-	// The grid's last reported viewport; pages covering it are (re)fetched
-	// whenever the cache key or generation moves (filter change, mutation).
+	// The grid's last reported viewport; pages covering it (plus ±1 padding)
+	// are scheduled whenever the cache key or generation moves (filter change,
+	// mutation). A filter change resets to the top, so don't ask the new query
+	// for the old scroll offset before the grid resets scrollTop.
 	const lastRangeRef = useRef({ start: 0, end: 0 });
+	const lastCacheKeyRef = useRef(cache.key);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: cache.key/cache.generation are triggers — a new filter or an invalidation must refetch the pages behind the current viewport.
 	useEffect(() => {
 		if (!libraryReady) return;
+		if (lastCacheKeyRef.current !== cache.key) {
+			lastCacheKeyRef.current = cache.key;
+			lastRangeRef.current = { start: 0, end: 0 };
+		}
 		const { start, end } = lastRangeRef.current;
-		ensureRangePadded(start, end);
-	}, [libraryReady, cache.key, cache.generation, ensureRangePadded]);
+		actions.setVisibleBookRange(start, end);
+	}, [libraryReady, cache.key, cache.generation, actions]);
 
 	const onVisibleRangeChange = useCallback(
 		(start: number, end: number) => {
 			lastRangeRef.current = { start, end };
-			ensureRangePadded(start, end);
+			actions.setVisibleBookRange(start, end);
 		},
-		[ensureRangePadded],
+		[actions],
 	);
 
 	// Stale-while-revalidate: while the new query's first page is in flight
