@@ -56,7 +56,8 @@ The HIG says not to ask before an action people can undo.
 - Do: ask first only when an action truly can't be undone.
   Ask once, and say what will and won't be affected.
 - Don't: confirm something that could be undone.
-- Ignore: only Mark as Finished can be undone today, and deleting a book to the Trash asks every time.
+- Ignore: only Mark as Finished and Edit N Books… can be undone today, and deleting a book to the Trash asks every time.
+- Ignore: the Undo of Edit N Books… is a second create (ADR 0014): a series, a tag or a publisher that the edit deleted comes back with a new id.
 
 ### Accept code complexity if it makes the experience better
 
