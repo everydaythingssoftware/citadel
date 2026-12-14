@@ -1,11 +1,24 @@
 import { forwardRef } from "react";
 import { MenuButton } from "@/components/ui";
-import {
-	SHELF_CHANGES_LABEL,
-	type ShelfChangeActions,
-	shelfChangeEntries,
-} from "@/lib/shelf-changes-menu";
+import type { ContextMenuEntry } from "@/lib/context-menu";
 import styles from "./ShelfChangesMenu.module.css";
+
+interface ShelfChangeActions {
+	update: () => void;
+	revert: () => void;
+	saveAsNew: () => void;
+}
+
+const shelfChangeEntries = ({
+	update,
+	revert,
+	saveAsNew,
+}: ShelfChangeActions): ContextMenuEntry[] => [
+	{ id: "update", label: "Update Shelf", onSelect: update },
+	{ id: "revert", label: "Revert", onSelect: revert },
+	{ type: "separator", id: "save-group" },
+	{ id: "save-as-new", label: "Save as New Shelf…", onSelect: saveAsNew },
+];
 
 /**
  * "Edited", right after the name of a shelf whose page differs from the
@@ -23,7 +36,7 @@ export const ShelfChangesMenu = forwardRef<
 		menuLabel="Shelf changes"
 		title="This page differs from the saved shelf"
 	>
-		{SHELF_CHANGES_LABEL}
+		Edited
 	</MenuButton>
 ));
 

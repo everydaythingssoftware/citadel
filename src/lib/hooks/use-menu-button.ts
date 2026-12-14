@@ -1,10 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ContextMenuEntry, ContextMenuState } from "@/lib/context-menu";
-import {
-	clickOpensMenu,
-	keyOpensMenu,
-	menuAnchorBelow,
-} from "@/lib/menu-button";
+
+const MENU_GAP = 4;
 
 export interface MenuButtonController {
 	/** The open menu, for `<ContextMenu menu>`; null while closed. */
@@ -59,11 +56,8 @@ export const useMenuButton = (
 
 	const openFrom = (button: HTMLElement) => {
 		returnFocusRef.current = button;
-		setMenu({
-			...menuAnchorBelow(button.getBoundingClientRect()),
-			items,
-			label,
-		});
+		const rect = button.getBoundingClientRect();
+		setMenu({ x: rect.left, y: rect.bottom + MENU_GAP, items, label });
 	};
 
 	return {
@@ -79,12 +73,19 @@ export const useMenuButton = (
 					closingPressRef.current = null;
 			},
 			onClick: (event) => {
-				const opens = clickOpensMenu(closingPressRef.current !== null);
+				const opens = closingPressRef.current === null;
 				closingPressRef.current = null;
 				if (opens) openFrom(event.currentTarget);
 			},
 			onKeyDown: (event) => {
-				if (!keyOpensMenu(event)) return;
+				if (
+					event.key !== "ArrowDown" ||
+					event.altKey ||
+					event.ctrlKey ||
+					event.metaKey ||
+					event.shiftKey
+				)
+					return;
 				event.preventDefault();
 				openFrom(event.currentTarget);
 			},

@@ -1,6 +1,5 @@
 import clsx from "clsx";
 import { forwardRef } from "react";
-import { lastRemovableToken } from "@/lib/search-field-tokens";
 import styles from "./SearchField.module.css";
 
 /**
@@ -99,7 +98,10 @@ export const SearchField = forwardRef<HTMLInputElement, SearchFieldProps>(
 					// Backspace in an empty input removes the last token that can
 					// be removed, like a native NSTokenField.
 					if (event.key === "Backspace" && event.currentTarget.value === "") {
-						lastRemovableToken(tokens ?? [])?.onRemove();
+						[...(tokens ?? [])]
+							.reverse()
+							.find((token) => token.onRemove !== undefined)
+							?.onRemove?.();
 					}
 					onKeyDown?.(event);
 				}}

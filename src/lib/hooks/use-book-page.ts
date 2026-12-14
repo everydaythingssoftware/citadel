@@ -1,5 +1,5 @@
-import { useNavigate, useRouter } from "@tanstack/react-router";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useNavigate } from "@tanstack/react-router";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import { toast } from "@/components/ui";
 import {
 	afterLibrarySwitch,
@@ -24,6 +24,7 @@ import {
 } from "@/lib/book-page";
 import { useListBehind } from "@/lib/hooks/use-list-return";
 import { useOnLibraryFlip } from "@/lib/hooks/use-on-library-flip";
+import { useQueryField } from "@/lib/hooks/use-query-field";
 import { useBookPageFilters } from "@/lib/hooks/use-showing-page";
 import { listBehindCarried } from "@/lib/list-return";
 import { none, type Option, some } from "@/lib/option";
@@ -31,18 +32,6 @@ import type {
 	LibraryBookSortOrderKey,
 	SmartShelfFilter,
 } from "@/lib/platform/settings/types";
-import {
-	CLEAN_QUERY_FIELD,
-	carryQuery,
-	leaveQuery,
-	QUERY_DEBOUNCE_MS,
-	type QueryField,
-	queryArrived,
-	queryFieldText,
-	settleQuery,
-	typeQuery,
-	unwrittenQuery,
-} from "@/lib/query-field";
 import { shelfFilterOf } from "@/lib/shelves";
 import {
 	useAuthors,
@@ -169,34 +158,24 @@ export const useBookPage = (
 ): BookPageModel => {
 	const { view, shelf, libraryId } = useBookPageFilters(place, search);
 	const navigate = useNavigate();
-	const router = useRouter();
 	const names = useSubjectNames(view);
 	const listBehind = useListBehind();
+	const searchResets = useMenuRequests((state) => state.searchResets);
 
 	const latest = useRef({ place, search, view, shelf, libraryId, listBehind });
 	latest.current = { place, search, view, shelf, libraryId, listBehind };
 
-	// The field's state is read by timers and by the history listener, which
-	// must see it as it is now, not as their render captured it.
-	const [field, setFieldState] = useState<QueryField>(CLEAN_QUERY_FIELD);
-	const fieldRef = useRef(field);
-	const setField = (next: QueryField) => {
-		fieldRef.current = next;
-		setFieldState(next);
-	};
-	const timerRef = useRef<number | undefined>(undefined);
-	const stopTimer = () => {
-		window.clearTimeout(timerRef.current);
-		timerRef.current = undefined;
-	};
 	const mountedRef = useRef(true);
-	// True while this page itself navigates, so the history listener can
-	// tell that from Back, Forward and links.
 	const navigatingRef = useRef(false);
 
+	useEffect(() => {
+		mountedRef.current = true;
+		return () => {
+			mountedRef.current = false;
+		};
+	}, []);
+
 	const show = (next: BookPageSearch, replace: boolean) => {
-		// The list behind this page stays that many entries away as the page
-		// replaces its entry, and one further as it adds one.
 		const carried = listBehindCarried(latest.current.listBehind, replace);
 		navigatingRef.current = true;
 		try {
@@ -211,23 +190,20 @@ export const useBookPage = (
 		}
 	};
 
-	/** Writes typed text to the URL, in place of the entry it was typed on. */
-	const settle = () => {
-		stopTimer();
-		const current = latest.current;
-		const settled = settleQuery(fieldRef.current, current.view.query);
-		setField(settled.field);
-		if (settled.write.isSome)
-			show(
-				withQuery(current.search, settled.write.value, current.view.base),
-				true,
-			);
-	};
+	const queryField = useQueryField({
+		urlQuery: view.query,
+		onSettle: (text) => {
+			const current = latest.current;
+			show(withQuery(current.search, text, current.view.base), true);
+		},
+		isSelfNavigating: () => navigatingRef.current,
+		resetToken: searchResets,
+	});
 
 	/** The search as the field shows it, text not yet written included. */
 	const shownSearch = (): BookPageSearch => {
 		const current = latest.current;
-		const unwritten = unwrittenQuery(fieldRef.current);
+		const unwritten = queryField.unwritten();
 		return unwritten.isSome
 			? withQuery(current.search, unwritten.value, current.view.base)
 			: current.search;
@@ -238,54 +214,9 @@ export const useBookPage = (
 		const current = latest.current;
 		if (sameSearch(edit(current.search), current.search)) return;
 		const next = edit(shownSearch());
-		stopTimer();
-		setField(carryQuery(fieldRef.current, current.view.query));
+		queryField.carry();
 		show(next, false);
 	};
-
-	// biome-ignore lint/correctness/useExhaustiveDependencies: view.query is the trigger — written text has arrived in the URL, or something else replaced it.
-	useEffect(() => {
-		const next = queryArrived(fieldRef.current);
-		fieldRef.current = next;
-		setFieldState(next);
-	}, [view.query]);
-
-	// Back, Forward or a link took the window elsewhere: text not yet written
-	// must not land on the entry that shows now.
-	useEffect(
-		() =>
-			router.history.subscribe(() => {
-				if (navigatingRef.current) return;
-				window.clearTimeout(timerRef.current);
-				timerRef.current = undefined;
-				const next = leaveQuery();
-				fieldRef.current = next;
-				setFieldState(next);
-			}),
-		[router],
-	);
-
-	// All Books was chosen: on All Books itself that may change nothing in
-	// the URL, and the text being typed still has to go.
-	const searchResets = useMenuRequests((state) => state.searchResets);
-	const seenResetsRef = useRef(searchResets);
-	useEffect(() => {
-		if (seenResetsRef.current === searchResets) return;
-		seenResetsRef.current = searchResets;
-		window.clearTimeout(timerRef.current);
-		timerRef.current = undefined;
-		const next = leaveQuery();
-		fieldRef.current = next;
-		setFieldState(next);
-	}, [searchResets]);
-
-	useEffect(() => {
-		mountedRef.current = true;
-		return () => {
-			mountedRef.current = false;
-			window.clearTimeout(timerRef.current);
-		};
-	}, []);
 
 	// Ids belong to one library: a switch leaves a subject's page for its
 	// list, a shelf of the old library for All Books, and drops added ids.
@@ -341,14 +272,12 @@ export const useBookPage = (
 			return;
 		}
 		if (!mountedRef.current) return;
-		stopTimer();
-		setField(leaveQuery());
+		queryField.drop();
 		show({}, true);
 	};
 
 	const revert = () => {
-		stopTimer();
-		setField(leaveQuery());
+		queryField.drop();
 		show({}, false);
 	};
 
@@ -397,16 +326,9 @@ export const useBookPage = (
 			() => bookPageTokens(place, view, names),
 			[place, view, names],
 		),
-		text: queryFieldText(field, view.query),
-		setText: (text) => {
-			setField(typeQuery(text));
-			stopTimer();
-			timerRef.current = window.setTimeout(settle, QUERY_DEBOUNCE_MS);
-		},
-		clearText: () => {
-			setField(typeQuery(""));
-			settle();
-		},
+		text: queryField.text,
+		setText: queryField.setText,
+		clearText: queryField.clear,
 		setSortOrder,
 		setHideRead,
 		removeCustom: (subject) =>
