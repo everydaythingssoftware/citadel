@@ -298,19 +298,19 @@ impl CatalogSource for CalibreCatalogSource {
         })
     }
 
-    fn authors(&self) -> Result<Vec<CatalogFacet>, CalibreError> {
+    fn authors(&self) -> Result<(String, Vec<CatalogFacet>), CalibreError> {
         self.facets(libcalibre::CatalogFacetKind::Authors)
     }
 
-    fn series(&self) -> Result<Vec<CatalogFacet>, CalibreError> {
+    fn series(&self) -> Result<(String, Vec<CatalogFacet>), CalibreError> {
         self.facets(libcalibre::CatalogFacetKind::Series)
     }
 
-    fn tags(&self) -> Result<Vec<CatalogFacet>, CalibreError> {
+    fn tags(&self) -> Result<(String, Vec<CatalogFacet>), CalibreError> {
         self.facets(libcalibre::CatalogFacetKind::Tags)
     }
 
-    fn genres(&self) -> Result<Vec<CatalogFacet>, CalibreError> {
+    fn genres(&self) -> Result<(String, Vec<CatalogFacet>), CalibreError> {
         self.facets(citadel_core::genres::facet())
     }
 
@@ -327,18 +327,19 @@ impl CalibreCatalogSource {
     fn facets(
         &self,
         kind: libcalibre::CatalogFacetKind,
-    ) -> Result<Vec<CatalogFacet>, CalibreError> {
+    ) -> Result<(String, Vec<CatalogFacet>), CalibreError> {
         self.with(|library| {
-            library.catalog_facets(kind).map(|items| {
-                items
-                    .into_iter()
-                    .map(|item| CatalogFacet {
-                        id: item.id,
-                        title: item.name,
-                        book_count: Some(item.book_count),
-                    })
-                    .collect()
-            })
+            let library_id = library.library_uuid()?;
+            let facets = library
+                .catalog_facets(kind)?
+                .into_iter()
+                .map(|item| CatalogFacet {
+                    id: item.id,
+                    title: item.name,
+                    book_count: Some(item.book_count),
+                })
+                .collect();
+            Ok((library_id, facets))
         })
     }
 }

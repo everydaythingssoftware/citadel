@@ -104,17 +104,17 @@ pub trait CatalogSource: Send + Sync + 'static {
         &self,
         query: CatalogBookQuery,
     ) -> Result<(String, Option<NaiveDateTime>, BookPage), CalibreError>;
-    fn authors(&self) -> Result<Vec<CatalogFacet>, CalibreError> {
-        Ok(Vec::new())
+    fn authors(&self) -> Result<(String, Vec<CatalogFacet>), CalibreError> {
+        Ok((self.active_library_id()?, Vec::new()))
     }
-    fn series(&self) -> Result<Vec<CatalogFacet>, CalibreError> {
-        Ok(Vec::new())
+    fn series(&self) -> Result<(String, Vec<CatalogFacet>), CalibreError> {
+        Ok((self.active_library_id()?, Vec::new()))
     }
-    fn tags(&self) -> Result<Vec<CatalogFacet>, CalibreError> {
-        Ok(Vec::new())
+    fn tags(&self) -> Result<(String, Vec<CatalogFacet>), CalibreError> {
+        Ok((self.active_library_id()?, Vec::new()))
     }
-    fn genres(&self) -> Result<Vec<CatalogFacet>, CalibreError> {
-        Ok(Vec::new())
+    fn genres(&self) -> Result<(String, Vec<CatalogFacet>), CalibreError> {
+        Ok((self.active_library_id()?, Vec::new()))
     }
     fn book_file(&self, book_id: BookId, format: &str) -> Result<ResolvedBookAsset, CalibreError>;
     fn book_cover(&self, book_id: BookId) -> Result<ResolvedBookAsset, CalibreError>;
@@ -492,15 +492,11 @@ async fn facet_handler(
         return public_error(StatusCode::BAD_REQUEST, "Invalid page");
     }
     let source = state.source.clone();
-    let result = run_work(&state.limits, move || {
-        let library_uuid = source.active_library_id()?;
-        let facets = match kind {
-            CatalogFacetKind::Authors => source.authors()?,
-            CatalogFacetKind::Series => source.series()?,
-            CatalogFacetKind::Tags => source.tags()?,
-            CatalogFacetKind::Genres => source.genres()?,
-        };
-        Ok::<_, CalibreError>((library_uuid, facets))
+    let result = run_work(&state.limits, move || match kind {
+        CatalogFacetKind::Authors => source.authors(),
+        CatalogFacetKind::Series => source.series(),
+        CatalogFacetKind::Tags => source.tags(),
+        CatalogFacetKind::Genres => source.genres(),
     })
     .await;
     let (library_uuid, facets) = match result {
@@ -1145,20 +1141,20 @@ mod tests {
             ))
         }
 
-        fn authors(&self) -> Result<Vec<CatalogFacet>, CalibreError> {
-            Ok(self.facets.clone())
+        fn authors(&self) -> Result<(String, Vec<CatalogFacet>), CalibreError> {
+            Ok((self.active_library_id()?, self.facets.clone()))
         }
 
-        fn series(&self) -> Result<Vec<CatalogFacet>, CalibreError> {
-            Ok(self.facets.clone())
+        fn series(&self) -> Result<(String, Vec<CatalogFacet>), CalibreError> {
+            Ok((self.active_library_id()?, self.facets.clone()))
         }
 
-        fn tags(&self) -> Result<Vec<CatalogFacet>, CalibreError> {
-            Ok(self.facets.clone())
+        fn tags(&self) -> Result<(String, Vec<CatalogFacet>), CalibreError> {
+            Ok((self.active_library_id()?, self.facets.clone()))
         }
 
-        fn genres(&self) -> Result<Vec<CatalogFacet>, CalibreError> {
-            Ok(self.facets.clone())
+        fn genres(&self) -> Result<(String, Vec<CatalogFacet>), CalibreError> {
+            Ok((self.active_library_id()?, self.facets.clone()))
         }
 
         fn book_file(
@@ -1248,68 +1244,64 @@ mod tests {
             Ok((uuid, updated, page))
         }
 
-        fn authors(&self) -> Result<Vec<CatalogFacet>, CalibreError> {
+        fn authors(&self) -> Result<(String, Vec<CatalogFacet>), CalibreError> {
             let mut library = self.library.lock().unwrap();
-            library
-                .catalog_facets(libcalibre::CatalogFacetKind::Authors)
-                .map(|items| {
-                    items
-                        .into_iter()
-                        .map(|item| CatalogFacet {
-                            id: item.id,
-                            title: item.name,
-                            book_count: Some(item.book_count),
-                        })
-                        .collect()
+            let uuid = library.library_uuid()?;
+            let facets = library
+                .catalog_facets(libcalibre::CatalogFacetKind::Authors)?
+                .into_iter()
+                .map(|item| CatalogFacet {
+                    id: item.id,
+                    title: item.name,
+                    book_count: Some(item.book_count),
                 })
+                .collect();
+            Ok((uuid, facets))
         }
 
-        fn series(&self) -> Result<Vec<CatalogFacet>, CalibreError> {
+        fn series(&self) -> Result<(String, Vec<CatalogFacet>), CalibreError> {
             let mut library = self.library.lock().unwrap();
-            library
-                .catalog_facets(libcalibre::CatalogFacetKind::Series)
-                .map(|items| {
-                    items
-                        .into_iter()
-                        .map(|item| CatalogFacet {
-                            id: item.id,
-                            title: item.name,
-                            book_count: Some(item.book_count),
-                        })
-                        .collect()
+            let uuid = library.library_uuid()?;
+            let facets = library
+                .catalog_facets(libcalibre::CatalogFacetKind::Series)?
+                .into_iter()
+                .map(|item| CatalogFacet {
+                    id: item.id,
+                    title: item.name,
+                    book_count: Some(item.book_count),
                 })
+                .collect();
+            Ok((uuid, facets))
         }
 
-        fn tags(&self) -> Result<Vec<CatalogFacet>, CalibreError> {
+        fn tags(&self) -> Result<(String, Vec<CatalogFacet>), CalibreError> {
             let mut library = self.library.lock().unwrap();
-            library
-                .catalog_facets(libcalibre::CatalogFacetKind::Tags)
-                .map(|items| {
-                    items
-                        .into_iter()
-                        .map(|item| CatalogFacet {
-                            id: item.id,
-                            title: item.name,
-                            book_count: Some(item.book_count),
-                        })
-                        .collect()
+            let uuid = library.library_uuid()?;
+            let facets = library
+                .catalog_facets(libcalibre::CatalogFacetKind::Tags)?
+                .into_iter()
+                .map(|item| CatalogFacet {
+                    id: item.id,
+                    title: item.name,
+                    book_count: Some(item.book_count),
                 })
+                .collect();
+            Ok((uuid, facets))
         }
 
-        fn genres(&self) -> Result<Vec<CatalogFacet>, CalibreError> {
+        fn genres(&self) -> Result<(String, Vec<CatalogFacet>), CalibreError> {
             let mut library = self.library.lock().unwrap();
-            library
-                .catalog_facets(citadel_core::genres::facet())
-                .map(|items| {
-                    items
-                        .into_iter()
-                        .map(|item| CatalogFacet {
-                            id: item.id,
-                            title: item.name,
-                            book_count: Some(item.book_count),
-                        })
-                        .collect()
+            let uuid = library.library_uuid()?;
+            let facets = library
+                .catalog_facets(citadel_core::genres::facet())?
+                .into_iter()
+                .map(|item| CatalogFacet {
+                    id: item.id,
+                    title: item.name,
+                    book_count: Some(item.book_count),
                 })
+                .collect();
+            Ok((uuid, facets))
         }
 
         fn book_file(
@@ -2320,5 +2312,139 @@ mod tests {
             assert_eq!(response.text().await.unwrap(), "Invalid asset request");
         }
         drop(directory);
+    }
+
+    #[tokio::test]
+    async fn facet_feeds_keep_identity_and_contents_in_one_snapshot() {
+        use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+
+        const LIB_A: &str = "11111111-1111-4111-8111-111111111111";
+        const LIB_B: &str = "22222222-2222-4222-8222-222222222222";
+
+        struct SwitchingFacetSource {
+            active: AtomicUsize,
+            transitioning: AtomicBool,
+        }
+
+        impl SwitchingFacetSource {
+            fn snapshot(&self) -> Result<(String, Vec<CatalogFacet>), CalibreError> {
+                if self.transitioning.load(Ordering::Acquire) {
+                    return Err(CalibreError::LibraryNotInitialized);
+                }
+                if self.active.load(Ordering::Acquire) == 0 {
+                    Ok((
+                        LIB_A.to_string(),
+                        vec![CatalogFacet {
+                            id: 1,
+                            title: "Library A Facet".to_string(),
+                            book_count: Some(1),
+                        }],
+                    ))
+                } else {
+                    Ok((
+                        LIB_B.to_string(),
+                        vec![CatalogFacet {
+                            id: 1,
+                            title: "Library B Facet".to_string(),
+                            book_count: Some(1),
+                        }],
+                    ))
+                }
+            }
+        }
+
+        impl CatalogSource for SwitchingFacetSource {
+            fn active_library_id(&self) -> Result<String, CalibreError> {
+                // If facet_handler called active_library_id() separately, this
+                // would switch the library mid-request and mix LIB_A with LIB_B.
+                self.active.store(1, Ordering::Release);
+                Ok(LIB_A.to_string())
+            }
+
+            fn book_page(
+                &self,
+                _query: CatalogBookQuery,
+            ) -> Result<(String, Option<NaiveDateTime>, BookPage), CalibreError> {
+                Err(CalibreError::LibraryNotInitialized)
+            }
+
+            fn authors(&self) -> Result<(String, Vec<CatalogFacet>), CalibreError> {
+                self.snapshot()
+            }
+
+            fn series(&self) -> Result<(String, Vec<CatalogFacet>), CalibreError> {
+                self.snapshot()
+            }
+
+            fn tags(&self) -> Result<(String, Vec<CatalogFacet>), CalibreError> {
+                self.snapshot()
+            }
+
+            fn genres(&self) -> Result<(String, Vec<CatalogFacet>), CalibreError> {
+                self.snapshot()
+            }
+
+            fn book_file(
+                &self,
+                book_id: BookId,
+                format: &str,
+            ) -> Result<ResolvedBookAsset, CalibreError> {
+                Err(CalibreError::BookFileNotFound(book_id, format.to_string()))
+            }
+
+            fn book_cover(&self, book_id: BookId) -> Result<ResolvedBookAsset, CalibreError> {
+                Err(CalibreError::BookCoverNotFound(book_id))
+            }
+        }
+
+        let source = Arc::new(SwitchingFacetSource {
+            active: AtomicUsize::new(0),
+            transitioning: AtomicBool::new(false),
+        });
+        let (base, client) = loopback(source.clone()).await;
+
+        for route in [
+            "/opds/authors",
+            "/opds/series",
+            "/opds/tags",
+            "/opds/genres",
+        ] {
+            source.active.store(0, Ordering::Release);
+            source.transitioning.store(false, Ordering::Release);
+
+            let response = client.get(format!("{base}{route}")).send().await.unwrap();
+            assert_eq!(response.status(), StatusCode::OK);
+            let xml = response.text().await.unwrap();
+            let expected_a = navigation_identity(LIB_A, route);
+            let expected_b = navigation_identity(LIB_B, route);
+            assert!(xml.contains(&expected_a), "{route} must carry LIB_A id");
+            assert!(
+                xml.contains("Library A Facet"),
+                "{route} must carry LIB_A facet"
+            );
+            assert!(
+                !xml.contains(&expected_b) && !xml.contains("Library B Facet"),
+                "{route} must not mix LIB_A and LIB_B"
+            );
+
+            source.transitioning.store(true, Ordering::Release);
+            let transition = client.get(format!("{base}{route}")).send().await.unwrap();
+            assert_eq!(transition.status(), StatusCode::SERVICE_UNAVAILABLE);
+
+            source.active.store(1, Ordering::Release);
+            source.transitioning.store(false, Ordering::Release);
+            let switched = client.get(format!("{base}{route}")).send().await.unwrap();
+            assert_eq!(switched.status(), StatusCode::OK);
+            let xml = switched.text().await.unwrap();
+            assert!(xml.contains(&expected_b), "{route} must carry LIB_B id");
+            assert!(
+                xml.contains("Library B Facet"),
+                "{route} must carry LIB_B facet"
+            );
+            assert!(
+                !xml.contains(&expected_a) && !xml.contains("Library A Facet"),
+                "{route} must not mix LIB_B and LIB_A"
+            );
+        }
     }
 }

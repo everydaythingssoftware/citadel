@@ -182,6 +182,24 @@ impl CitadelState {
                 .ok_or(CalibreError::LibraryNotInitialized)?,
         )
     }
+    fn opds_facets(
+        &self,
+        kind: libcalibre::CatalogFacetKind,
+    ) -> Result<(String, Vec<CatalogFacet>), CalibreError> {
+        self.with_opds_library(|library| {
+            let library_uuid = library.library_uuid()?;
+            let facets = library
+                .catalog_facets(kind)?
+                .into_iter()
+                .map(|item| CatalogFacet {
+                    id: item.id,
+                    title: item.name,
+                    book_count: Some(item.book_count),
+                })
+                .collect();
+            Ok((library_uuid, facets))
+        })
+    }
 }
 
 impl CatalogSource for CitadelState {
@@ -196,72 +214,20 @@ impl CatalogSource for CitadelState {
         self.opds_book_page(query)
     }
 
-    fn authors(&self) -> Result<Vec<CatalogFacet>, CalibreError> {
-        self.with_opds_library(|library| {
-            library
-                .catalog_facets(libcalibre::CatalogFacetKind::Authors)
-                .map(|items| {
-                    items
-                        .into_iter()
-                        .map(|item| CatalogFacet {
-                            id: item.id,
-                            title: item.name,
-                            book_count: Some(item.book_count),
-                        })
-                        .collect()
-                })
-        })
+    fn authors(&self) -> Result<(String, Vec<CatalogFacet>), CalibreError> {
+        self.opds_facets(libcalibre::CatalogFacetKind::Authors)
     }
 
-    fn series(&self) -> Result<Vec<CatalogFacet>, CalibreError> {
-        self.with_opds_library(|library| {
-            library
-                .catalog_facets(libcalibre::CatalogFacetKind::Series)
-                .map(|items| {
-                    items
-                        .into_iter()
-                        .map(|item| CatalogFacet {
-                            id: item.id,
-                            title: item.name,
-                            book_count: Some(item.book_count),
-                        })
-                        .collect()
-                })
-        })
+    fn series(&self) -> Result<(String, Vec<CatalogFacet>), CalibreError> {
+        self.opds_facets(libcalibre::CatalogFacetKind::Series)
     }
 
-    fn tags(&self) -> Result<Vec<CatalogFacet>, CalibreError> {
-        self.with_opds_library(|library| {
-            library
-                .catalog_facets(libcalibre::CatalogFacetKind::Tags)
-                .map(|items| {
-                    items
-                        .into_iter()
-                        .map(|item| CatalogFacet {
-                            id: item.id,
-                            title: item.name,
-                            book_count: Some(item.book_count),
-                        })
-                        .collect()
-                })
-        })
+    fn tags(&self) -> Result<(String, Vec<CatalogFacet>), CalibreError> {
+        self.opds_facets(libcalibre::CatalogFacetKind::Tags)
     }
 
-    fn genres(&self) -> Result<Vec<CatalogFacet>, CalibreError> {
-        self.with_opds_library(|library| {
-            library
-                .catalog_facets(citadel_core::genres::facet())
-                .map(|items| {
-                    items
-                        .into_iter()
-                        .map(|item| CatalogFacet {
-                            id: item.id,
-                            title: item.name,
-                            book_count: Some(item.book_count),
-                        })
-                        .collect()
-                })
-        })
+    fn genres(&self) -> Result<(String, Vec<CatalogFacet>), CalibreError> {
+        self.opds_facets(citadel_core::genres::facet())
     }
 
     fn book_file(&self, book_id: BookId, format: &str) -> Result<ResolvedBookAsset, CalibreError> {
@@ -458,5 +424,147 @@ mod tests {
         let old_bytes = read(old_download).await;
         assert_eq!(old_bytes.len(), 2 * 1024 * 1024);
         assert!(old_bytes.iter().all(|byte| *byte == b'A'));
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn facet_feeds_stay_consistent_across_library_switch_and_transition() {
+        let first = extract_empty_library();
+        let second = extract_empty_library();
+        for (dir, label) in [(first.path(), "Alpha"), (second.path(), "Beta")] {
+            let mut library = libcalibre::Library::open(dir).unwrap();
+            let source = dir.join(format!("{label}.epub"));
+            std::fs::write(&source, b"epub").unwrap();
+            library
+                .add_book(libcalibre::BookAdd {
+                    title: format!("{label} Book"),
+                    author_names: vec![format!("{label} Author")],
+                    tags: Some(vec![format!("{label} Tag")]),
+                    series: Some(format!("{label} Series")),
+                    series_index: Some(1.0),
+                    publisher: None,
+                    publication_date: None,
+                    rating: None,
+                    description: None,
+                    identifiers: HashMap::new(),
+                    language: Some("eng".to_string()),
+                    file_paths: vec![source],
+                })
+                .unwrap();
+        }
+        let first_path = first.path().to_string_lossy().into_owned();
+        let second_path = second.path().to_string_lossy().into_owned();
+        libcalibre::Library::open(&second_path)
+            .unwrap()
+            .randomize_library_uuid()
+            .unwrap();
+
+        let state = CitadelState::new();
+        state.init_library(first_path.clone()).unwrap();
+        let app = citadel_opds::router(
+            Arc::new(state.clone()),
+            citadel_opds::auth::OpdsBasicAuth::new(),
+        );
+        let get = |path: &str| {
+            let app = app.clone();
+            let path = path.to_string();
+            async move {
+                use tower::ServiceExt;
+                app.oneshot(
+                    axum::http::Request::get(path)
+                        .body(axum::body::Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap()
+            }
+        };
+
+        let routes = [
+            ("/opds/authors", "Alpha Author", "Beta Author"),
+            ("/opds/series", "Alpha Series", "Beta Series"),
+            ("/opds/tags", "Alpha Tag", "Beta Tag"),
+        ];
+
+        let mut alpha_ids = HashMap::new();
+        let mut beta_ids = HashMap::new();
+
+        for (route, alpha_name, beta_name) in routes {
+            let resp = get(route).await;
+            assert_eq!(resp.status(), StatusCode::OK);
+            let body = axum::body::to_bytes(resp.into_body(), usize::MAX)
+                .await
+                .unwrap();
+            let xml = std::str::from_utf8(&body).unwrap();
+            assert!(xml.contains(alpha_name) && !xml.contains(beta_name));
+            alpha_ids.insert(route, feed_id(xml));
+        }
+
+        state
+            .inner
+            .library_transitioning
+            .store(true, Ordering::Release);
+        for (route, _, _) in routes {
+            assert_eq!(get(route).await.status(), StatusCode::SERVICE_UNAVAILABLE);
+        }
+        state
+            .inner
+            .library_transitioning
+            .store(false, Ordering::Release);
+
+        state.init_library(second_path.clone()).unwrap();
+        for (route, alpha_name, beta_name) in routes {
+            let resp = get(route).await;
+            assert_eq!(resp.status(), StatusCode::OK);
+            let body = axum::body::to_bytes(resp.into_body(), usize::MAX)
+                .await
+                .unwrap();
+            let xml = std::str::from_utf8(&body).unwrap();
+            assert!(xml.contains(beta_name) && !xml.contains(alpha_name));
+            let id = feed_id(xml);
+            assert_ne!(id, alpha_ids[route]);
+            beta_ids.insert(route, id);
+        }
+
+        let switcher_state = state.clone();
+        let switcher = tokio::spawn(async move {
+            for round in 0..8 {
+                let target = if round % 2 == 0 {
+                    first_path.clone()
+                } else {
+                    second_path.clone()
+                };
+                switcher_state.init_library(target).unwrap();
+                tokio::task::yield_now().await;
+            }
+        });
+
+        for _ in 0..16 {
+            for (route, alpha_name, beta_name) in routes {
+                let resp = get(route).await;
+                if resp.status() == StatusCode::SERVICE_UNAVAILABLE {
+                    continue;
+                }
+                assert_eq!(resp.status(), StatusCode::OK);
+                let body = axum::body::to_bytes(resp.into_body(), usize::MAX)
+                    .await
+                    .unwrap();
+                let xml = std::str::from_utf8(&body).unwrap();
+                let id = feed_id(xml);
+                if id == alpha_ids[route] {
+                    assert!(
+                        xml.contains(alpha_name) && !xml.contains(beta_name),
+                        "{route} mixed Alpha feed id with non-Alpha entries"
+                    );
+                } else if id == beta_ids[route] {
+                    assert!(
+                        xml.contains(beta_name) && !xml.contains(alpha_name),
+                        "{route} mixed Beta feed id with non-Beta entries"
+                    );
+                } else {
+                    panic!("unexpected feed id {id} for {route}");
+                }
+            }
+        }
+        switcher.await.unwrap();
     }
 }
