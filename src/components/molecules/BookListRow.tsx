@@ -114,13 +114,20 @@ export const BookListRow = memo(function BookListRow({
 
 interface BookListRowPlaceholderProps {
 	size: ListSize;
+	/** Keeps the space of the row and draws nothing. */
+	invisible?: boolean;
 }
 
 /** A list row whose book's page hasn't been fetched yet. */
 export const BookListRowPlaceholder = ({
 	size,
+	invisible = false,
 }: BookListRowPlaceholderProps) => (
-	<div className={classes.listRow} aria-hidden="true">
+	<div
+		className={classes.listRow}
+		aria-hidden="true"
+		style={invisible ? { visibility: "hidden" } : undefined}
+	>
 		<div className={classes.listBook}>
 			<div className={classes.listCover}>
 				<BookCover loading maxHeight={size.coverHeight} />
