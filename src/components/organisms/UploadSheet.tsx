@@ -8,7 +8,6 @@ import {
 	AlertDialog,
 	Button,
 	DialogCloseButton,
-	HoldButton,
 	IconButton,
 	Tooltip,
 } from "@/components/ui";
@@ -107,8 +106,8 @@ const Rows = ({
  * full-screen page on phones. A ready book is one target that opens its
  * review; possible duplicates wait in their own section, after the rest, for
  * Review Books, while Add New Books adds the others as their files describe
- * them. Closing leaves the books waiting (uploads carry on); Cancel All, or
- * Discard Books on a phone, throws them away.
+ * them. Closing with books waiting asks whether to discard them or review
+ * them later (uploads carry on); Cancel All throws them away.
  */
 export const UploadSheet = ({
 	local = false,
@@ -155,9 +154,6 @@ export const UploadSheet = ({
 	const count = sections.books.length + possibleDuplicates.length;
 	const ready = summary.ready > 0;
 	const canAddNew = books.some((row) => row.lead.phase === "ready");
-	const cancelHint = local
-		? "Hold to stop adding these books"
-		: "Hold to cancel all uploads";
 	const edges = useScrollEdges(bodyRef);
 	useFollowNewest(bodyRef, reviewing ? 0 : count);
 	useSheetHeight({
@@ -177,7 +173,14 @@ export const UploadSheet = ({
 		if (page) window.scrollTo(0, 0);
 	}, [page, reviewing]);
 	return (
-		<Dialog.Root open={open} onOpenChange={onOpenChange} modal={!page}>
+		<Dialog.Root
+			open={open}
+			onOpenChange={(next) => {
+				if (!next && count > 0) setConfirming(true);
+				else onOpenChange(next);
+			}}
+			modal={!page}
+		>
 			<Dialog.Portal>
 				<Dialog.Overlay className={styles.overlay} />
 				<Dialog.Content
@@ -330,13 +333,13 @@ export const UploadSheet = ({
 					{/* Outside the scrolling list, so the list can bounce without it. */}
 					{!reviewing && count > 0 && (
 						<div className={clsx(styles.footer, edges.below && styles.lifted)}>
-							{/* Held, not clicked: it throws away everything uploaded. */}
-							<HoldButton
+							<Button
+								variant="danger"
 								className={styles.cancelAll}
-								label="Cancel All"
-								hint={cancelHint}
-								onConfirm={onDiscardAll}
-							/>
+								onClick={onDiscardAll}
+							>
+								Cancel All
+							</Button>
 							<span className={styles.spacer} />
 							{canAddNew && (
 								<Button onClick={onAddNewBooks}>Add New Books</Button>
