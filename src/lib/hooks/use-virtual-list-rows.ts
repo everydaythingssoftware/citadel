@@ -81,6 +81,7 @@ export const useVirtualListRows = <T extends { id: number | string }>(
 		region: SCROLL_REGION.page,
 		elementRef: scrollElementRef,
 		viewKey: pathname,
+		placeKey: pathname,
 		viewReady: scrollElement !== null && items.length > 0,
 		content: items,
 	});

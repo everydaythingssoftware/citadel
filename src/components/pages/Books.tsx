@@ -1,5 +1,12 @@
 import clsx from "clsx";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+	useCallback,
+	useEffect,
+	useLayoutEffect,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 import { GridViewGlyph, ListViewGlyph } from "@/components/icons/ViewGlyphs";
 import {
 	AlertDialog,
@@ -98,8 +105,9 @@ interface BooksProps {
 /**
  * A book page: All Books, one author's, series', tag's or publisher's
  * books, or a shelf's. The same grid on each; the place decides the
- * heading and what is built in. Mount one per place (`BookPage` keys it):
- * a different page starts with its own field, scroll and selection.
+ * heading and what is built in. There is one instance for the whole app
+ * (BookPageHost): another page is a change of props — its own field text,
+ * books, scroll and selection — not a new grid.
  */
 export const Books = ({ place, search }: BooksProps) => {
 	const page = useBookPage(place, search);
@@ -149,11 +157,9 @@ const BooksView = ({ page }: { page: BookPageModel }) => {
 		}),
 		[filters],
 	);
-
-	useEffect(() => {
-		if (!libraryReady) return;
-		actions.setBookFilter(filter);
-	}, [libraryReady, filter, actions]);
+	// The page being shown, as distinct from another page whose filters
+	// happen to name the same view.
+	const placeKey = placePathname(place);
 
 	// The grid's last reported viewport; pages covering it (plus ±1 padding)
 	// are scheduled whenever the cache key or generation moves (filter change,
@@ -161,6 +167,12 @@ const BooksView = ({ page }: { page: BookPageModel }) => {
 	// for the old scroll offset before the grid resets scrollTop.
 	const lastRangeRef = useRef({ start: 0, end: 0 });
 	const lastCacheKeyRef = useRef(cache.key);
+	// A new page fetches from its top; a page coming back has its kept pages
+	// already, and the grid reports its restored range once it paints.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: placeKey is the trigger — another page's last visible range must not fetch for this one.
+	useLayoutEffect(() => {
+		lastRangeRef.current = { start: 0, end: 0 };
+	}, [placeKey]);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: cache.key/cache.generation are triggers — a new filter or an invalidation must refetch the pages behind the current viewport.
 	useEffect(() => {
 		if (!libraryReady) return;
@@ -194,6 +206,14 @@ const BooksView = ({ page }: { page: BookPageModel }) => {
 	useEffect(() => {
 		if (gridReady) setShowsOwnBooks(true);
 	}, [gridReady]);
+	// Arriving at another page is not a filter change on this one: the stale
+	// snapshot would put the page left behind's books under this page's
+	// heading and scroll. Only this place's own changes may reuse it.
+	const [shownPlaceKey, setShownPlaceKey] = useState(placeKey);
+	if (shownPlaceKey !== placeKey) {
+		setShownPlaceKey(placeKey);
+		setShowsOwnBooks(false);
+	}
 	const snapshot = showsOwnBooks ? staleSnapshot : null;
 	const books = useMemo(
 		() => shownBookItems(cache, snapshot),
@@ -216,6 +236,7 @@ const BooksView = ({ page }: { page: BookPageModel }) => {
 		books,
 		resetKey: cache.key,
 		viewKey: serializeBookFilter(filter),
+		placeKey,
 		entryKey,
 	});
 	const { selectedCount, isSelected } = useBookSelection();
@@ -231,13 +252,25 @@ const BooksView = ({ page }: { page: BookPageModel }) => {
 	// Back returns the grid to where it was left; a new search, filter or
 	// sort starts at the top. Generation bumps from same-key invalidations
 	// (a mutation) share the key, so they keep the scroll.
-	const { startOffset: gridStartOffset } = useEntryScroll({
-		region: scrollRegion,
-		elementRef: gridContainerRef,
-		viewKey: cache.key,
-		viewReady: gridReady,
-		content: books,
-	});
+	const { startOffset: gridStartOffset, restore: gridRestore } = useEntryScroll(
+		{
+			region: scrollRegion,
+			elementRef: gridContainerRef,
+			viewKey: cache.key,
+			placeKey,
+			viewReady: gridReady,
+			content: books,
+		},
+	);
+
+	// Point the store at this page's cache before paint, so a page visited
+	// before paints its own books in its arriving frame, and a new page
+	// paints loading rather than the page it was left from. This runs after
+	// the entry-scroll effects above, whose arrival it depends on.
+	useLayoutEffect(() => {
+		if (!libraryReady) return;
+		actions.setBookFilter(filter);
+	}, [libraryReady, filter, actions]);
 
 	// Reset scroll to top on a library flip: the flip swaps in a new
 	// generation under the SAME filter key, so the reset above never fires
@@ -427,6 +460,8 @@ const BooksView = ({ page }: { page: BookPageModel }) => {
 						isSelected={isSelected}
 						scrollElementRef={gridContainerRef}
 						initialScrollOffset={gridReady ? gridStartOffset : undefined}
+						restoreOffset={gridRestore?.offset}
+						restoreToken={gridRestore?.token}
 						resultKey={`${cache.key}:${queryResolved}`}
 						handleRef={gridHandleRef}
 						onVisibleRangeChange={onVisibleRangeChange}

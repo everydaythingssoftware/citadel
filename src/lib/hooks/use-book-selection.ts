@@ -24,7 +24,6 @@ import {
 	type GridPlace,
 	isBookSelected,
 	materializePending,
-	restorableSelection,
 	selectedBookCount,
 	selectedBooks,
 	unresolvedRange,
@@ -35,6 +34,8 @@ import type { PlatformAdapter } from "@/lib/platform/types";
 import { finishedEntry } from "@/lib/undo-history";
 import {
 	openBookDetails,
+	parkSelection,
+	takeParkedSelection,
 	updateBookSelection,
 	useBookSelectionStore,
 } from "@/stores/book-selection/store";
@@ -77,6 +78,7 @@ export const useBookSelectionSync = ({
 	books,
 	resetKey,
 	viewKey,
+	placeKey,
 	entryKey,
 }: {
 	books: readonly (LibraryBook | undefined)[];
@@ -84,6 +86,8 @@ export const useBookSelectionSync = ({
 	resetKey: string;
 	/** The result set the page asks for, which a parked selection must match. */
 	viewKey: string;
+	/** The page being shown; another page starts with nothing selected. */
+	placeKey: string;
 	/** The history entry the page is showing. */
 	entryKey: string;
 }) => {
@@ -96,18 +100,44 @@ export const useBookSelectionSync = ({
 		null,
 	);
 	const mountedRef = useRef(false);
+	const shownPlaceRef = useRef<{ key: string; place: GridPlace } | null>(null);
+
+	// The grid is one instance across book pages now, so leaving one for
+	// another is not an unmount: what was left on the page is parked for its
+	// way back, and the arriving page takes its own or starts empty, drawer
+	// closed, exactly as the unmount of the old grid left things. Declared
+	// before the effect below, which sees the arriving page's restored
+	// selection through `restoredRef`.
+	useLayoutEffect(() => {
+		const place = placeRef.current;
+		const previous = shownPlaceRef.current;
+		shownPlaceRef.current = { key: placeKey, place };
+		if (previous === null || previous.key === placeKey) return;
+		const { selection, detailsBook, detailsOpen } =
+			useBookSelectionStore.getState();
+		parkSelection({ ...previous.place, selection, detailsBook, detailsOpen });
+		const restored = takeParkedSelection(place);
+		restoredRef.current = restored ?? null;
+		useBookSelectionStore.setState(
+			restored === undefined
+				? { selection: emptySelection, detailsOpen: false }
+				: {
+						selection: restored.selection,
+						detailsBook: restored.detailsBook,
+						detailsOpen: restored.detailsOpen,
+					},
+		);
+	}, [placeKey]);
 
 	useLayoutEffect(() => {
 		if (!mountedRef.current) {
 			mountedRef.current = true;
-			const { parked } = useBookSelectionStore.getState();
-			const restored = restorableSelection(parked, placeRef.current);
-			restoredRef.current = restored;
+			const restored = takeParkedSelection(placeRef.current);
+			restoredRef.current = restored ?? null;
 			useBookSelectionStore.setState(
-				restored === null
-					? { parked: null, selection: emptySelection }
+				restored === undefined
+					? { selection: emptySelection }
 					: {
-							parked: null,
 							selection: restored.selection,
 							detailsBook: restored.detailsBook,
 							detailsOpen: restored.detailsOpen,
@@ -135,8 +165,13 @@ export const useBookSelectionSync = ({
 			mountedRef.current = false;
 			const { selection, detailsBook, detailsOpen } =
 				useBookSelectionStore.getState();
+			parkSelection({
+				...placeRef.current,
+				selection,
+				detailsBook,
+				detailsOpen,
+			});
 			useBookSelectionStore.setState({
-				parked: { ...placeRef.current, selection, detailsBook, detailsOpen },
 				selection: emptySelection,
 				detailsOpen: false,
 			});

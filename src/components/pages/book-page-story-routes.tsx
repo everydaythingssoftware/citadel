@@ -1,5 +1,9 @@
 import { type AnyRoute, createRoute } from "@tanstack/react-router";
-import { BOOK_PAGE_ROUTE_ID, parseBookPageSearch } from "@/lib/book-page";
+import {
+	BOOK_PAGE_ROUTE_ID,
+	bookPageMatch,
+	parseBookPageSearch,
+} from "@/lib/book-page";
 import { BookPage } from "./BookPage";
 
 /**
@@ -18,8 +22,7 @@ export const bookPageStoryRoutes = (root: AnyRoute): AnyRoute[] =>
 			component: function StoryBookPage() {
 				return (
 					<BookPage
-						routeId={path}
-						params={route.useParams()}
+						match={bookPageMatch(path, route.useParams())}
 						search={route.useSearch()}
 					/>
 				);

@@ -165,7 +165,11 @@ it.
   code asks `useShowingPage` and reads search params through
   `parseBookPageSearch`.
 - Back and Forward return to a page as it was left: place, added filters and
-  text. On a shelf's page, sort and unread-only too.
+  text. On a shelf's page, sort and unread-only too. The six book pages share
+  one grid above the routes, and a page's books are kept for its way back, so
+  a page visited before returns in its arriving frame: its own books at the
+  offset it was left at, with no loading state and no scroll correction after
+  it. A page never visited still shows loading while its query runs.
 - A subject's page remembers the list it was opened from: its section link
   returns to that list's entry, scrolled as it was left, with the opened row
   marked current and with an `aria-current` for assistive technology.

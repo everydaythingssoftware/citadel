@@ -164,13 +164,16 @@ export const cacheForKey = (
 	cache.key === key ? cache : emptyBookCache(key, cache.generation + 1);
 
 /**
- * Marks every fetched page stale and bumps the generation (cancelling
- * in-flight fetches). Stale pages stay on screen until their refetch lands,
- * so the grid neither blanks nor changes height after a mutation.
+ * Marks every fetched page stale under `generation` (cancelling in-flight
+ * fetches). Stale pages stay on screen until their refetch lands, so the
+ * grid neither blanks nor changes height after a mutation.
  */
-export const invalidateBookCache = (cache: PagedBookCache): PagedBookCache => ({
+export const invalidateBookCache = (
+	cache: PagedBookCache,
+	generation: number = cache.generation + 1,
+): PagedBookCache => ({
 	key: cache.key,
-	generation: cache.generation + 1,
+	generation,
 	total: cache.total,
 	pages: cache.pages,
 	stale: new Set(cache.pages.keys()),
