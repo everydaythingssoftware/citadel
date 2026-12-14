@@ -89,9 +89,9 @@
 	min-width: 0;
 }
 
-/* A customised shelf adds buttons the row may have no room for: the bar
- * wraps, and they take a row of their own. */
-.scopeControlsWrap {
+/* With several tokens the field would rather keep its width than be
+ * squeezed into a tall column: the bar's last controls take a second row. */
+.scopeControlsRoomy {
 	flex-wrap: wrap;
 }
 

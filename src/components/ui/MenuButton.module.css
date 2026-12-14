@@ -1,0 +1,37 @@
+/* Quiet until pointed at or open: soft text on no fill, at a control's
+   height so it lines up with buttons and fields beside it. */
+.button {
+	appearance: none;
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	gap: 5px;
+	height: var(--ctd-control-height);
+	padding: 0 7px 0 8px;
+	border: none;
+	border-radius: var(--ctd-radius-control);
+	background: none;
+	font-family: inherit;
+	font-size: var(--ctd-text-body);
+	line-height: var(--ctd-leading-body);
+	color: var(--ctd-ink-soft);
+	white-space: nowrap;
+	transition:
+		background-color 140ms ease,
+		color 140ms ease;
+}
+
+.button:hover,
+.button[aria-expanded="true"] {
+	background-color: var(--ctd-nav-hover-bg);
+	color: var(--ctd-ink);
+}
+
+.button:focus-visible {
+	outline: none;
+	box-shadow: var(--ctd-focus-shadow);
+}
+
+.chevron {
+	flex: none;
+}

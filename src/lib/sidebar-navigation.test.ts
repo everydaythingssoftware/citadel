@@ -4,6 +4,7 @@ import {
 	activeSidebarPosition,
 	continuesHintHold,
 	endsHintHold,
+	placeSection,
 	SIDEBAR_ROUTES,
 	startsHintHold,
 	stepSidebarPosition,
@@ -63,6 +64,32 @@ describe("activeSidebarPosition", () => {
 		expect(at("/shelves/gone", "/shelves/$shelfId", { shelfId: "gone" })).toBe(
 			-1,
 		);
+	});
+});
+
+describe("placeSection", () => {
+	it("names the list a subject's page sits under, and links to it", () => {
+		expect(placeSection({ kind: "author", id: "12" })).toEqual({
+			label: "Authors",
+			link: { to: "/authors" },
+		});
+		expect(placeSection({ kind: "series", id: 4 })).toEqual({
+			label: "Series",
+			link: { to: "/series" },
+		});
+		expect(placeSection({ kind: "tag", id: 7 })).toEqual({
+			label: "Tags",
+			link: { to: "/tags" },
+		});
+		expect(placeSection({ kind: "publisher", id: 3 })).toEqual({
+			label: "Publishers",
+			link: { to: "/publishers" },
+		});
+	});
+
+	it("puts nothing above All Books or a shelf", () => {
+		expect(placeSection({ kind: "allBooks" })).toBeNull();
+		expect(placeSection({ kind: "shelf", id: "shelf-1" })).toBeNull();
 	});
 });
 

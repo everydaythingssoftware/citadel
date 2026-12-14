@@ -42,6 +42,7 @@ import { useNewShelfSheet } from "@/lib/hooks/use-shelf-actions";
 import { useShownEntryKey } from "@/lib/hooks/use-shown-entry-key";
 import { useUnavailableBookPage } from "@/lib/hooks/use-unavailable-book-page";
 import { SCROLL_REGION, scrollRegionAttributes } from "@/lib/navigation";
+import { placeSection } from "@/lib/sidebar-navigation";
 import { closeBookDetails } from "@/stores/book-selection/store";
 import {
 	useBookCache,
@@ -60,6 +61,7 @@ import { useMenuRequests } from "@/stores/menu-requests/store";
 import { BookGrid, type BookGridHandle } from "../molecules/BookGrid";
 import { BookPageHeading } from "../molecules/BookPageHeading";
 import { EmptyLibrary, EmptyState } from "../molecules/EmptyState";
+import { ShelfChangesMenu } from "../molecules/ShelfChangesMenu";
 import { BookDetailsDrawer } from "../organisms/BookDrawer";
 import { BookShelfControls } from "../organisms/BookShelfControls";
 import styles from "./Books.module.css";
@@ -259,6 +261,7 @@ const BooksView = ({ page }: { page: BookPageModel }) => {
 	});
 
 	const shelfSheet = useNewShelfSheet(page.filterToSave);
+	const shelfMenuRef = useRef<HTMLButtonElement>(null);
 
 	// A genuinely empty library (including first-run with the bundled library)
 	// teaches the two ways to populate it; an empty result against a non-empty
@@ -292,6 +295,25 @@ const BooksView = ({ page }: { page: BookPageModel }) => {
 			{page.title.kind !== "none" && (
 				<BookPageHeading
 					name={page.title.kind === "named" ? page.title.name : null}
+					section={placeSection(place)}
+					mark={
+						page.shelfChanges.isSome ? (
+							<ShelfChangesMenu
+								ref={shelfMenuRef}
+								// The menu leaves with the changes, so the keyboard goes
+								// on to the books.
+								update={() => {
+									page.shelfChanges.value?.update();
+									gridContainerRef.current?.focus();
+								}}
+								revert={() => {
+									page.shelfChanges.value?.revert();
+									gridContainerRef.current?.focus();
+								}}
+								saveAsNew={shelfSheet.show}
+							/>
+						) : undefined
+					}
 				/>
 			)}
 			{/*
@@ -303,7 +325,7 @@ const BooksView = ({ page }: { page: BookPageModel }) => {
 				<div
 					className={clsx(
 						styles.scopeControls,
-						page.shelfChanges.isSome && styles.scopeControlsWrap,
+						searchTokens.length > 1 && styles.scopeControlsRoomy,
 					)}
 				>
 					<span
@@ -356,9 +378,9 @@ const BooksView = ({ page }: { page: BookPageModel }) => {
 					</span>
 					<BookShelfControls
 						onShelf={page.onShelf}
-						changes={page.shelfChanges}
 						sheet={shelfSheet}
 						summary={shelfSummary(page)}
+						returnFocusRef={shelfMenuRef}
 					/>
 				</div>
 			</div>

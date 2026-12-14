@@ -131,9 +131,14 @@
 	text-overflow: ellipsis;
 }
 
-/* A fixed token has no remove button: its label takes even padding. */
+/* A fixed token is part of the page, not something the viewer added: a
+ * fainter fill, softer text, and no remove button, so its label takes even
+ * padding. */
 .tokenFixed {
 	padding-inline: 8px;
+	background-color: var(--ctd-group-bg);
+	color: var(--ctd-ink-soft);
+	font-weight: 500;
 }
 
 .tokenRemove {

@@ -65,12 +65,20 @@ const STORY_SHELF: SmartShelf = {
 	},
 };
 
+const LONG_NAMED_SHELF: SmartShelf = {
+	id: "long",
+	name: "Novels of memory and regret I mean to read again before the winter is over",
+	filter: { query: "", sortOrder: "authorAz", hideRead: false },
+};
+
 interface FrameProps {
 	platform: PlatformAdapter;
 	count: number;
 	readOnly?: boolean;
 	/** The page the story opens on, as a URL; All Books when left out. */
 	url?: string;
+	/** Opens the changed shelf's "Edited" menu once the page is up. */
+	openShelfMenu?: boolean;
 }
 
 const Frame = ({
@@ -78,6 +86,7 @@ const Frame = ({
 	count,
 	readOnly = false,
 	url = "/",
+	openShelfMenu = false,
 }: FrameProps) => {
 	const [ready, setReady] = useState(false);
 	useEffect(() => {
@@ -106,7 +115,7 @@ const Frame = ({
 				},
 			],
 			activeLibraryId: "lib-1",
-			smartShelves: [STORY_SHELF],
+			smartShelves: [STORY_SHELF, LONG_NAMED_SHELF],
 		});
 		useLibraryStore.setState({
 			library,
@@ -132,6 +141,15 @@ const Frame = ({
 			history: createMemoryHistory({ initialEntries: [url] }),
 		});
 	}, [url]);
+	useEffect(() => {
+		if (!ready || !openShelfMenu) return;
+		const timer = setTimeout(() => {
+			document
+				.querySelector<HTMLElement>('h1 ~ [aria-haspopup="menu"]')
+				?.click();
+		}, 300);
+		return () => clearTimeout(timer);
+	}, [ready, openShelfMenu]);
 	if (!ready) return null;
 	return (
 		<PlatformProvider value={platform}>
@@ -179,8 +197,9 @@ export const OneBook: Story = {
 };
 
 /**
- * One author's page: the name is the heading, and a tag the viewer added
- * (it came by URL) sits in the search field as a token that can be removed.
+ * One author's page: "Authors ›" links up to the list, the name is the
+ * heading, and a tag the viewer added (it came by URL) sits in the search
+ * field as a token that can be removed.
  */
 export const AuthorWithTagFilter: Story = {
 	args: {
@@ -191,9 +210,9 @@ export const AuthorWithTagFilter: Story = {
 };
 
 /**
- * A shelf's page changed for the moment: its saved author is a fixed
- * token, the added tag a removable one, and a different sort order makes
- * three changes. Update shelf, Revert and Save as new shelf… are offered.
+ * A shelf's page changed for the moment: its saved author is a quiet,
+ * fixed token, the added tag a removable one, and "Edited" follows the
+ * shelf's name. It is a menu: Update Shelf, Revert, Save as New Shelf….
  */
 export const CustomisedShelf: Story = {
 	args: {
@@ -203,12 +222,26 @@ export const CustomisedShelf: Story = {
 	},
 };
 
-/** The same shelf as saved: nothing to update, so no shelf buttons. */
+/** The same, with the "Edited" menu open. */
+export const CustomisedShelfMenu: Story = {
+	args: { ...CustomisedShelf.args, openShelfMenu: true },
+};
+
+/** The same shelf as saved: nothing to update, so no "Edited". */
 export const Shelf: Story = {
 	args: {
 		platform: desktopPlatform("macos"),
 		count: 240,
 		url: "/shelves/ishiguro",
+	},
+};
+
+/** A long shelf name wraps to two lines; "Edited" stays with it. */
+export const LongShelfName: Story = {
+	args: {
+		platform: desktopPlatform("macos"),
+		count: 240,
+		url: "/shelves/long?q=the",
 	},
 };
 

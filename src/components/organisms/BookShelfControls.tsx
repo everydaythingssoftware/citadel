@@ -1,71 +1,53 @@
 import { useRef } from "react";
 import { F7Bookmark } from "@/components/icons/F7Bookmark";
 import { Button, Sheet, TextInput, Tooltip } from "@/components/ui";
-import type { ShelfChanges } from "@/lib/hooks/use-book-page";
 import type { NewShelfSheet } from "@/lib/hooks/use-shelf-actions";
-import type { Option } from "@/lib/option";
 import styles from "./BookShelfControls.module.css";
 
 interface BookShelfControlsProps {
 	/** The page is a shelf's. */
 	onShelf: boolean;
-	/** Update and Revert, when the shelf's page differs from the shelf. */
-	changes: Option<ShelfChanges>;
 	sheet: NewShelfSheet;
 	/** What a new shelf would save, in words. */
 	summary: string;
+	/**
+	 * Where focus goes when the sheet closes on a shelf's page, which has
+	 * no "Save as shelf…" button to go back to.
+	 */
+	returnFocusRef: React.RefObject<HTMLElement | null>;
 }
 
 /**
- * A book page's shelf buttons and the sheet that names a new shelf. Off a
- * shelf's page: "Save as shelf…". On a shelf's page that differs from the
- * shelf: "Update shelf", "Revert" and "Save as new shelf…"; on one that
- * doesn't, nothing, as there is nothing to save. Library > New Shelf…
- * opens the sheet on any of them.
+ * A book page's "Save as shelf…" button and the sheet that names a new
+ * shelf. A shelf's page has no button: its heading offers "Save as New
+ * Shelf…" once the page differs from the shelf (`ShelfChangesMenu`).
+ * Library > New Shelf… opens the sheet on any of them.
  */
 export const BookShelfControls = ({
 	onShelf,
-	changes,
 	sheet,
 	summary,
+	returnFocusRef,
 }: BookShelfControlsProps) => {
 	const saveButtonRef = useRef<HTMLButtonElement>(null);
-	const offersSave = !onShelf || changes.isSome;
-	const saveLabel = onShelf ? "Save as new shelf…" : "Save as shelf…";
 
 	return (
 		<>
-			{offersSave && (
-				<div className={styles.root}>
-					{changes.isSome && (
-						<>
-							<Tooltip label="Save these changes to the shelf">
-								<Button variant="default" onClick={changes.value.update}>
-									Update shelf
-								</Button>
-							</Tooltip>
-							<Tooltip label="Show the shelf as it was saved">
-								<Button variant="subtle" onClick={changes.value.revert}>
-									Revert
-								</Button>
-							</Tooltip>
-						</>
-					)}
-					<Tooltip label="Keep these filters as a shelf in the sidebar">
-						<Button
-							ref={saveButtonRef}
-							variant="subtle"
-							className={styles.shelfButton}
-							onClick={sheet.show}
-						>
-							<F7Bookmark
-								aria-hidden="true"
-								style={{ fontSize: "var(--ctd-text-body)" }}
-							/>
-							<span className={styles.shelfLabel}>{saveLabel}</span>
-						</Button>
-					</Tooltip>
-				</div>
+			{!onShelf && (
+				<Tooltip label="Keep these filters as a shelf in the sidebar">
+					<Button
+						ref={saveButtonRef}
+						variant="subtle"
+						className={styles.shelfButton}
+						onClick={sheet.show}
+					>
+						<F7Bookmark
+							aria-hidden="true"
+							style={{ fontSize: "var(--ctd-text-body)" }}
+						/>
+						<span className={styles.shelfLabel}>Save as shelf…</span>
+					</Button>
+				</Tooltip>
 			)}
 			<Sheet
 				open={sheet.open}
@@ -75,11 +57,11 @@ export const BookShelfControls = ({
 				title={onShelf ? "Save as new shelf" : "Save as shelf"}
 				width={420}
 				onCloseAutoFocus={(event) => {
-					// The sheet has no Dialog.Trigger; return focus to the save
-					// button ourselves, where there is one.
-					if (saveButtonRef.current === null) return;
+					// The sheet has no Dialog.Trigger; return focus ourselves.
+					const target = saveButtonRef.current ?? returnFocusRef.current;
+					if (target === null) return;
 					event.preventDefault();
-					saveButtonRef.current.focus();
+					target.focus();
 				}}
 			>
 				<div className={styles.shelfForm}>

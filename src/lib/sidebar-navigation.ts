@@ -1,5 +1,11 @@
 import type { GoDestination } from "@/bindings";
-import { type BookPageMatch, bookPageSidebarItem } from "@/lib/book-page";
+import {
+	type BookPageMatch,
+	bookPageSidebarItem,
+	type Place,
+	type SubjectListLink,
+	subjectListLink,
+} from "@/lib/book-page";
 import { type EditableTargetLike, isEditableTarget } from "@/lib/keymap";
 
 /**
@@ -70,6 +76,25 @@ export const activeSidebarPosition = ({
 	return SIDEBAR_ROUTE_IDS.findIndex(
 		(id) => SIDEBAR_ROUTES[id].path === pathname,
 	);
+};
+
+/** The list a page sits under: its sidebar item's name, and the way there. */
+export interface PlaceSection {
+	label: string;
+	link: SubjectListLink;
+}
+
+/**
+ * The list above a subject's page, which its heading links up to: Authors
+ * for an author. All Books and a shelf's page sit under no list.
+ */
+export const placeSection = (place: Place): PlaceSection | null => {
+	if (place.kind === "allBooks" || place.kind === "shelf") return null;
+	const link = subjectListLink(place.kind);
+	const id = SIDEBAR_ROUTE_IDS.find(
+		(candidate) => SIDEBAR_ROUTES[candidate].path === link.to,
+	);
+	return id === undefined ? null : { label: SIDEBAR_ROUTES[id].label, link };
 };
 
 /**

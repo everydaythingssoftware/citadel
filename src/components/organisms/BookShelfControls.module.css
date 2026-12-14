@@ -1,22 +1,9 @@
-/* The scope bar's shelf buttons keep together as one item of the bar. */
-.root {
-	display: flex;
-	flex: none;
-	align-items: center;
-	gap: 4px;
-}
-
 /* A quiet labelled button: the bookmark alone didn't say what it saved.
  * Its own padding stands in for part of the bar's 12px gap. */
 .shelfButton {
 	flex: none;
 	white-space: nowrap;
 	margin-inline-start: -6px;
-}
-
-/* After Update and Revert it keeps the group's own gap. */
-.root > :not(:first-child).shelfButton {
-	margin-inline-start: 0;
 }
 
 /* Fold the shelf label before the search field reaches its minimum width. */
