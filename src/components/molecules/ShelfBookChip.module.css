@@ -1,0 +1,290 @@
+/* A shelf's book chip, kept on one line as the chips wrap. */
+.clause {
+	display: inline-flex;
+	align-items: center;
+	max-width: 100%;
+	min-height: 30px;
+}
+
+/* Narrow rows: the chip gives way, not the line. */
+.clause > .chip,
+.clause > .placeholder {
+	flex: 0 1 auto;
+	min-width: 0;
+}
+
+.chip > :not([data-part="value"]) {
+	flex: none;
+}
+
+.chip > [data-part="value"] {
+	min-width: 0;
+}
+
+/* A drop target: brass, as anywhere books can land. */
+.clause > .chip[data-over],
+.clause > .placeholder[data-over] {
+	background: oklch(from var(--ctd-brass) l c h / 0.14);
+	box-shadow:
+		inset 0 0 0 1.5px var(--ctd-brass),
+		0 0 0 3px oklch(from var(--ctd-brass) l c h / 0.18);
+}
+
+.clause > .chip[data-acknowledged] {
+	animation: member-chip-took 1.2s ease-out;
+}
+
+@keyframes member-chip-took {
+	0%,
+	35% {
+		background: oklch(from var(--ctd-brass) l c h / 0.2);
+		box-shadow: inset 0 0 0 1.5px var(--ctd-brass);
+	}
+}
+
+/* Ready for the first book while covers are dragged: dashed, waiting. */
+.clause > .placeholder {
+	background: transparent;
+	box-shadow: none;
+	outline: 1.5px dashed oklch(from var(--ctd-ink) l c h / 0.32);
+	outline-offset: -1.5px;
+}
+
+.clause > .placeholder[data-over] {
+	outline-color: var(--ctd-brass);
+}
+
+.placeholder > [data-part="field"] {
+	padding-left: 12px;
+}
+
+.placeholder > :last-child {
+	padding-right: 12px;
+}
+
+/* The first covers, fanned: each 12×18, tilted round its foot. */
+.stack {
+	position: relative;
+	flex: none;
+	height: 20px;
+	margin-right: 6px;
+}
+
+.stackCover {
+	position: absolute;
+	bottom: 1px;
+	display: flex;
+	align-items: flex-end;
+	width: 12px;
+	height: 18px;
+	transform-origin: 50% 100%;
+	border-radius: 2px;
+	--ctd-cover-radius: 1.5px;
+	--ctd-cover-shadow:
+		0 0 0 1px oklch(100% 0 0 / 0.78), -1.5px 1.5px 3px oklch(0% 0 0 / 0.58),
+		0 1px 1.5px oklch(0% 0 0 / 0.36);
+}
+
+/* ---- The popover: one row per book, scrolling past six. ---- */
+
+.popover {
+	width: min(372px, calc(100vw - 24px));
+	max-height: none;
+	padding: 6px;
+	border-radius: 10px;
+	overflow: hidden;
+}
+
+:global([data-frame="windows"]) .popover {
+	border-radius: 8px;
+}
+
+.rows {
+	display: flex;
+	flex-direction: column;
+	max-height: 232px;
+	margin: 0;
+	padding: 0;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	list-style: none;
+}
+
+.row {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	flex: none;
+	box-sizing: border-box;
+	min-height: 54px;
+	padding: 6px 8px;
+	border-radius: 6px;
+}
+
+.rowCover {
+	--ctd-cover-shadow: var(--ctd-cover-shadow-small);
+	display: flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	width: 28px;
+	height: 42px;
+}
+
+.rowText {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	min-width: 0;
+}
+
+.rowTitle {
+	display: -webkit-box;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+	overflow: hidden;
+	font-size: var(--ctd-text-body);
+	line-height: var(--ctd-leading-body);
+	font-weight: 500;
+	color: var(--ctd-ink);
+}
+
+.rowAuthor {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: var(--ctd-text-callout);
+	line-height: var(--ctd-leading-callout);
+	color: var(--ctd-ink-soft);
+}
+
+/* ×: always there, a small round button. */
+.remove {
+	appearance: none;
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	width: 24px;
+	height: 24px;
+	margin: 0;
+	padding: 0;
+	border: 1px solid var(--ctd-border-strong);
+	border-radius: 50%;
+	background: var(--ctd-control-bg-strong);
+	box-shadow: var(--ctd-control-shadow);
+	color: var(--ctd-ink);
+	cursor: default;
+}
+
+.remove:hover {
+	background: color-mix(
+		in oklch,
+		var(--ctd-control-bg-strong),
+		var(--ctd-ink) 6%
+	);
+}
+
+.remove:active {
+	background: color-mix(
+		in oklch,
+		var(--ctd-control-bg-strong),
+		var(--ctd-ink) 12%
+	);
+}
+
+.remove > svg {
+	width: 10px;
+	height: 10px;
+	stroke-width: 2;
+}
+
+.remove > svg path {
+	stroke-width: 2;
+}
+
+.putBack {
+	appearance: none;
+	flex: none;
+	height: 22px;
+	margin: 0;
+	padding: 0 9px;
+	border: 1px solid var(--ctd-border-strong);
+	border-radius: 999px;
+	background: var(--ctd-control-bg-strong);
+	box-shadow: var(--ctd-control-shadow);
+	font: inherit;
+	font-size: var(--ctd-text-callout);
+	line-height: 1;
+	font-weight: 500;
+	color: var(--ctd-ink);
+	white-space: nowrap;
+	cursor: default;
+}
+
+.putBack:hover {
+	background: color-mix(
+		in oklch,
+		var(--ctd-control-bg-strong),
+		var(--ctd-ink) 6%
+	);
+}
+
+.remove:focus-visible,
+.putBack:focus-visible,
+.undo:focus-visible {
+	outline: 2px solid var(--ctd-focus-ring);
+	outline-offset: 1px;
+}
+
+/* Where a book was taken off: what left, and Undo, the row's height. */
+.row[data-removed] {
+	background: oklch(from var(--ctd-ink) l c h / 0.05);
+}
+
+.removedText {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: var(--ctd-text-body);
+	line-height: var(--ctd-leading-body);
+	color: var(--ctd-ink-soft);
+}
+
+.undo {
+	appearance: none;
+	flex: none;
+	margin: 0;
+	padding: 2px 4px;
+	border: 0;
+	border-radius: 4px;
+	background: transparent;
+	font: inherit;
+	font-size: var(--ctd-text-body);
+	line-height: var(--ctd-leading-body);
+	font-weight: 600;
+	color: var(--ctd-ink);
+	cursor: default;
+}
+
+.undo:hover {
+	background: oklch(from var(--ctd-ink) l c h / 0.07);
+}
+
+@media (pointer: coarse) {
+	.clause {
+		height: 36px;
+	}
+
+	.remove {
+		width: 32px;
+		height: 32px;
+	}
+
+	.putBack {
+		height: 32px;
+		padding: 0 12px;
+	}
+}

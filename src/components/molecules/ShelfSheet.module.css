@@ -1,0 +1,12 @@
+/* Save-as-shelf sheet body. */
+.shelfForm {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+}
+
+.shelfFormActions {
+	display: flex;
+	justify-content: flex-end;
+	gap: 8px;
+}

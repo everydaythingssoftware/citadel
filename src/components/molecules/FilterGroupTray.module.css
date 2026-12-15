@@ -1,0 +1,344 @@
+/* A filter group: an outlined tray holding ordinary chips, joined by
+   "and" / "or" words, with subtle group actions. Outer radius (18px) is
+   concentric with the 30px pill chips inside (15px + 3px padding). */
+.tray {
+	box-sizing: border-box;
+	flex: none;
+	display: inline-flex;
+	flex-wrap: nowrap;
+	align-items: center;
+	gap: 3px;
+	max-width: 100%;
+	min-height: 36px;
+	padding: 3px 4px 3px 3px;
+	border-radius: 18px;
+	background: oklch(from var(--ctd-ink) l c h / 0.02);
+	box-shadow: inset 0 0 0 1px oklch(from var(--ctd-ink) l c h / 0.14);
+	transition:
+		background 120ms ease-out,
+		border-color 120ms ease-out,
+		box-shadow 120ms ease-out;
+}
+
+/* Empty group on desktop: matches a FilterChip's 30px pill height with a
+   subtle dashed outline so it sits flush beside Filter without bulk. */
+.tray[data-empty]:not([data-card]) {
+	min-height: 30px;
+	height: 30px;
+	padding: 0 3px 0 4px;
+	border: 1px dashed oklch(from var(--ctd-ink) l c h / 0.22);
+	border-radius: 999px;
+	background: transparent;
+	box-shadow: none;
+}
+
+.tray[data-empty]:not([data-card]):hover {
+	border-color: oklch(from var(--ctd-ink) l c h / 0.34);
+	background: oklch(from var(--ctd-ink) l c h / 0.025);
+}
+
+.tray[data-card] {
+	display: flex;
+	flex-direction: column;
+	align-items: stretch;
+	width: 100%;
+	min-height: 0;
+	padding: 8px 10px 4px;
+	border-radius: 12px;
+	background: var(--ctd-control-bg);
+	box-shadow: inset 0 0 0 0.5px oklch(from var(--ctd-ink) l c h / 0.14);
+}
+
+.tray[data-card][data-empty] {
+	padding: 2px 6px;
+}
+
+.tray[data-over] {
+	background: oklch(from var(--ctd-accent) l c h / 0.07);
+	border-color: oklch(from var(--ctd-accent) l c h / 0.55);
+	box-shadow: inset 0 0 0 1.5px oklch(from var(--ctd-accent) l c h / 0.55);
+}
+
+:global([data-frame="windows"]) .tray {
+	border-radius: 9px;
+}
+
+:global([data-frame="windows"]) .tray[data-empty]:not([data-card]) {
+	border-radius: 6px;
+}
+
+:global([data-frame="windows"]) .tray[data-card] {
+	border-radius: 8px;
+}
+
+.body {
+	flex: 1 1 auto;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 4px 5px;
+	min-width: 0;
+	max-width: 100%;
+	overflow: hidden;
+}
+
+.tray[data-empty]:not([data-card]) .body {
+	gap: 2px;
+}
+
+.tray[data-card] .body {
+	gap: 6px;
+	padding: 0 0 8px;
+}
+
+/* A joining word stays attached to the front of the chip it introduces. */
+.joinedChip {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+	max-width: 100%;
+}
+
+.joinedChip > :last-child {
+	flex: 0 1 auto;
+	min-width: 0;
+}
+
+.plusGlyph {
+	flex: none;
+	opacity: 0.78;
+}
+
+.joinWord {
+	appearance: none;
+	flex: none;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	height: 24px;
+	margin: 0;
+	padding: 0 6px;
+	border: 0;
+	border-radius: 999px;
+	background: transparent;
+	font: inherit;
+	font-size: var(--ctd-text-footnote);
+	line-height: var(--ctd-leading-footnote);
+	font-weight: 500;
+	color: var(--ctd-ink-soft);
+	cursor: default;
+	transition:
+		background 100ms ease-out,
+		color 100ms ease-out;
+}
+
+:global([data-frame="windows"]) .joinWord {
+	border-radius: 5px;
+}
+
+.joinWord:hover,
+.joinWord[data-open] {
+	background: oklch(from var(--ctd-ink) l c h / 0.07);
+	color: var(--ctd-ink);
+}
+
+.joinWord:focus-visible {
+	outline: 2px solid var(--ctd-focus-ring);
+	outline-offset: 2px;
+}
+
+.actionsButton {
+	appearance: none;
+	flex: none;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 24px;
+	height: 24px;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	border-radius: 999px;
+	background: transparent;
+	font: inherit;
+	line-height: 0;
+	color: var(--ctd-ink-soft);
+	cursor: default;
+	transition:
+		background 100ms ease-out,
+		color 100ms ease-out;
+}
+
+.actionsButton > span {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	line-height: 0;
+}
+
+.actionsButton svg {
+	display: block;
+}
+
+:global([data-frame="windows"]) .actionsButton {
+	border-radius: 5px;
+}
+
+.actionsButton:hover,
+.actionsButton[data-open] {
+	background: oklch(from var(--ctd-ink) l c h / 0.08);
+	color: var(--ctd-ink);
+}
+
+.actionsButton:focus-visible {
+	outline: 2px solid var(--ctd-focus-ring);
+	outline-offset: 2px;
+}
+
+.emptyAdd {
+	appearance: none;
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	height: 22px;
+	margin: 0;
+	padding: 0 7px 0 6px;
+	border: 0;
+	border-radius: 999px;
+	background: transparent;
+	font: inherit;
+	font-size: var(--ctd-text-body);
+	line-height: var(--ctd-leading-body);
+	font-weight: 500;
+	color: var(--ctd-ink-soft);
+	cursor: default;
+	transition:
+		background 100ms ease-out,
+		color 100ms ease-out;
+}
+
+:global([data-frame="windows"]) .emptyAdd {
+	border-radius: 4px;
+}
+
+.emptyAdd:hover {
+	background: oklch(from var(--ctd-ink) l c h / 0.06);
+	color: var(--ctd-ink);
+}
+
+.emptyAdd[data-active] {
+	background: oklch(from var(--ctd-accent) l c h / 0.12);
+	color: var(--ctd-accent);
+}
+
+.emptyAdd[data-active]:hover {
+	background: oklch(from var(--ctd-accent) l c h / 0.18);
+	color: var(--ctd-accent);
+}
+
+.emptyAdd:focus-visible {
+	outline: 2px solid var(--ctd-focus-ring);
+	outline-offset: 1px;
+}
+
+.cardActions {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 4px;
+	min-height: 34px;
+	padding-top: 2px;
+	border-top: 0.5px solid oklch(from var(--ctd-ink) l c h / 0.12);
+}
+
+.cardActions[data-empty] {
+	padding-top: 0;
+	border-top: 0;
+}
+
+.addRow {
+	appearance: none;
+	flex: 1;
+	min-width: 0;
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	height: 34px;
+	margin: 0;
+	padding: 0 6px;
+	border: 0;
+	border-radius: 7px;
+	background: transparent;
+	font: inherit;
+	font-size: var(--ctd-text-callout);
+	line-height: var(--ctd-leading-callout);
+	font-weight: 500;
+	color: var(--ctd-ink-soft);
+	text-align: left;
+	cursor: default;
+}
+
+.addRow:hover {
+	background: oklch(from var(--ctd-ink) l c h / 0.07);
+	color: var(--ctd-ink);
+}
+
+.addRow[data-active] {
+	background: oklch(from var(--ctd-accent) l c h / 0.12);
+	color: var(--ctd-accent);
+}
+
+.addRow[data-active] .plusGlyph {
+	opacity: 1;
+}
+
+.addRow[data-active]:hover {
+	background: oklch(from var(--ctd-accent) l c h / 0.18);
+	color: var(--ctd-accent);
+}
+
+.addRow:focus-visible {
+	outline: 2px solid var(--ctd-focus-ring);
+	outline-offset: -2px;
+}
+
+.tray[data-card] .cardActions {
+	min-height: 44px;
+}
+
+.tray[data-card] .addRow {
+	height: 44px;
+}
+
+@media (pointer: coarse), (max-width: 36em) {
+	.tray {
+		min-height: 46px;
+	}
+
+	.tray[data-empty]:not([data-card]) {
+		height: 40px;
+		min-height: 40px;
+	}
+
+	.joinWord,
+	.actionsButton,
+	.emptyAdd {
+		height: 40px;
+		min-width: 40px;
+	}
+
+	.actionsButton {
+		width: 40px;
+	}
+}
+
+/* Top-level filter items in the chip bar: a joining word then the chip or
+   tray; flat filters never use this wrapper. */
+.topItem {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	max-width: 100%;
+	min-width: 0;
+}

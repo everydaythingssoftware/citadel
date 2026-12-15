@@ -1,0 +1,679 @@
+/* Filter, in the find row: a chip-shaped button, lit while a filter is on. */
+.button {
+	appearance: none;
+	flex: none;
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	height: 28px;
+	margin: 0;
+	padding: 0 11px 0 9px;
+	border: 0;
+	border-radius: 999px;
+	background: var(--ctd-control-bg);
+	box-shadow: inset 0 0 0 0.5px oklch(from var(--ctd-ink) l c h / 0.16);
+	font: inherit;
+	font-size: var(--ctd-text-body);
+	line-height: var(--ctd-leading-body);
+	font-weight: 500;
+	color: var(--ctd-ink);
+	white-space: nowrap;
+	cursor: default;
+}
+
+.button:hover,
+.button[data-state="open"] {
+	background: color-mix(in oklch, var(--ctd-control-bg), var(--ctd-ink) 6%);
+}
+
+/* On: tinted ink with a firmer edge, and the count in a solid capsule,
+   so a filtered page reads as one at a glance. */
+.button[data-active] {
+	padding-right: 5px;
+	background: color-mix(in oklch, var(--ctd-control-bg), var(--ctd-ink) 11%);
+	box-shadow: inset 0 0 0 1px oklch(from var(--ctd-ink) l c h / 0.24);
+}
+
+.button[data-active]:hover,
+.button[data-active][data-state="open"] {
+	background: color-mix(in oklch, var(--ctd-control-bg), var(--ctd-ink) 16%);
+}
+
+/* Its shape and figures: CountPill. Its colours: Filter's. */
+.count {
+	composes: pill from "../atoms/CountPill.module.css";
+	margin-left: 1px;
+	background: var(--ctd-ink);
+	color: var(--ctd-content-bg);
+}
+
+.button:focus-visible {
+	outline: 2px solid var(--ctd-focus-ring);
+	outline-offset: 1px;
+}
+
+.glyph {
+	display: inline-flex;
+	width: 14px;
+	height: 14px;
+}
+
+.glyph > :global(svg) {
+	width: 100%;
+	height: 100%;
+}
+
+/* On a phone with filters on: Filter and its × share one split pill, with a
+   hairline between them, each half a 40px fingertip target. */
+.splitPill {
+	display: inline-flex;
+	flex: none;
+	align-items: stretch;
+	height: 40px;
+	border-radius: 999px;
+	background: color-mix(in oklch, var(--ctd-control-bg), var(--ctd-ink) 11%);
+	box-shadow: inset 0 0 0 1px oklch(from var(--ctd-ink) l c h / 0.24);
+	overflow: hidden;
+}
+
+.splitPill .button,
+.splitPill .button[data-active] {
+	height: 100%;
+	padding: 0 13px 0 11px;
+	border-radius: 0;
+	background: transparent;
+	box-shadow: none;
+}
+
+.splitPill .button[data-active] {
+	padding-right: 5px;
+}
+
+.splitPill .button:hover,
+.splitPill .button[data-state="open"] {
+	background: oklch(from var(--ctd-ink) l c h / 0.06);
+}
+
+.splitDivider {
+	flex: none;
+	align-self: center;
+	width: 0.5px;
+	height: 60%;
+	background: oklch(from var(--ctd-ink) l c h / 0.24);
+}
+
+.splitClear {
+	appearance: none;
+	flex: none;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 40px;
+	min-width: 40px;
+	height: 100%;
+	padding: 0;
+	border: 0;
+	background: transparent;
+	color: var(--ctd-ink);
+	cursor: default;
+}
+
+.splitClear:hover {
+	background: oklch(from var(--ctd-ink) l c h / 0.06);
+}
+
+.splitClear:active {
+	background: oklch(from var(--ctd-ink) l c h / 0.1);
+}
+
+.splitClear:focus-visible {
+	outline: 2px solid var(--ctd-focus-ring);
+	outline-offset: -2px;
+}
+
+/* ---- The popover: opaque, as a macOS popover over covers is. ---- */
+
+.popover {
+	box-sizing: border-box;
+	width: min(420px, calc(100vw - 24px));
+	max-height: min(560px, calc(100vh - 120px));
+	overflow-y: auto;
+	padding: 14px 16px;
+	border: var(--ctd-control-border-width) solid var(--ctd-menu-border);
+	border-radius: 12px;
+	background: var(--ctd-surface-strong);
+	box-shadow:
+		var(--ctd-popover-shadow),
+		inset 0 1px 0 var(--ctd-menu-inner-highlight);
+	color: var(--ctd-ink);
+	z-index: 120;
+	transform-origin: var(--radix-popover-content-transform-origin);
+	animation: filter-pop-in 140ms ease-out;
+}
+
+@keyframes filter-pop-in {
+	from {
+		opacity: 0;
+		transform: scale(0.97);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.popover {
+		animation: none;
+	}
+}
+
+.popover:focus-visible {
+	outline: none;
+}
+
+/* A menu, not a panel: narrow, with rows to its edges. */
+.popover[data-narrow] {
+	width: min(280px, calc(100vw - 24px));
+	padding: 6px;
+	border-radius: 10px;
+	overflow: hidden;
+}
+
+:global([data-frame="windows"]) .popover[data-narrow] {
+	border-radius: 8px;
+}
+
+/* ---- The phone's sheet, from the bottom edge. ---- */
+
+.scrim {
+	position: fixed;
+	inset: 0;
+	z-index: 119;
+	background: oklch(0% 0 0 / 0.3);
+}
+
+.sheet {
+	position: fixed;
+	left: 0;
+	right: 0;
+	bottom: 0;
+	z-index: 120;
+	display: flex;
+	flex-direction: column;
+	max-height: 85vh;
+	border-radius: 16px 16px 0 0;
+	background: var(--ctd-surface-strong);
+	box-shadow: var(--ctd-popover-shadow);
+	color: var(--ctd-ink);
+	animation: filter-sheet-in 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@keyframes filter-sheet-in {
+	from {
+		transform: translateY(100%);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.sheet {
+		animation: none;
+	}
+}
+
+.sheetHeader {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	padding: 16px 20px 8px;
+}
+
+.title {
+	margin: 0;
+	font-size: var(--ctd-text-title-3);
+	line-height: var(--ctd-leading-title-3);
+	font-weight: 700;
+}
+
+.hidden {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+}
+
+.sheetBody {
+	flex: 1;
+	min-height: 0;
+	overflow-y: auto;
+	padding: 4px 16px 16px;
+}
+
+/* The handle at the sheet's top edge, as a sheet on iPhone has. */
+.grabber {
+	align-self: center;
+	flex: none;
+	width: 36px;
+	height: 5px;
+	margin: 8px 0 10px;
+	border-radius: 999px;
+	background: oklch(from var(--ctd-ink) l c h / 0.2);
+}
+
+/* Applied filters, then All filters: grouped as a settings list is. */
+.section {
+	margin: 10px 0 6px;
+}
+
+.section[data-phone] {
+	margin: 8px 0 4px;
+}
+
+.sectionHead {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	min-height: 32px;
+}
+
+.section[data-phone] .sectionHead {
+	min-height: 44px;
+}
+
+.sectionTitle {
+	margin: 0;
+	padding: 0 4px;
+	font-size: var(--ctd-text-footnote);
+	line-height: var(--ctd-leading-footnote);
+	font-weight: 600;
+	color: var(--ctd-ink-soft);
+}
+
+.listHead {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	margin: 14px 0 6px;
+}
+
+.sheet .listHead {
+	margin: 10px 0 6px;
+}
+
+.clearGroup {
+	appearance: none;
+	padding: 4px 8px;
+	border: 0;
+	border-radius: 999px;
+	background: transparent;
+	font: inherit;
+	font-size: var(--ctd-text-footnote);
+	line-height: var(--ctd-leading-footnote);
+	font-weight: 500;
+	color: var(--ctd-accent);
+	cursor: default;
+}
+
+.clearGroup:hover {
+	background: oklch(from var(--ctd-accent) l c h / 0.1);
+}
+
+.clearGroup:focus-visible {
+	outline: 2px solid var(--ctd-focus-ring);
+	outline-offset: 1px;
+}
+
+.appliedList {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	border-radius: 12px;
+	background: var(--ctd-control-bg);
+	box-shadow: inset 0 0 0 0.5px oklch(from var(--ctd-ink) l c h / 0.12);
+	overflow: hidden;
+}
+
+.appliedRow {
+	display: flex;
+	align-items: center;
+	min-height: 34px;
+}
+
+.section[data-phone] .appliedRow {
+	min-height: 44px;
+}
+
+.appliedRow + .appliedRow {
+	box-shadow: inset 0 0.5px 0 oklch(from var(--ctd-ink) l c h / 0.14);
+}
+
+/* A shelf's book chips stand on their own, with room between them. */
+.extraList {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 8px;
+	min-width: 0;
+	margin: 10px 0 0;
+	padding: 0 2px;
+}
+
+.extraList > * {
+	max-width: 100%;
+	min-width: 0;
+}
+
+.section[data-phone] .extraList {
+	gap: 10px;
+	margin-top: 12px;
+	padding: 0 4px;
+}
+
+.appliedGroups > .extraList,
+.section[data-phone] .appliedGroups > .extraList {
+	margin-top: 0;
+}
+
+.appliedGroups {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.section[data-phone] .appliedGroups {
+	gap: 6px;
+}
+
+.appliedGroupRow {
+	display: flex;
+	align-items: center;
+	min-width: 0;
+	border-radius: 12px;
+	background: var(--ctd-control-bg);
+	box-shadow: inset 0 0 0 0.5px oklch(from var(--ctd-ink) l c h / 0.12);
+	overflow: hidden;
+}
+
+.appliedGroupRow[data-phone] {
+	min-height: 44px;
+}
+
+.appliedJoinRow {
+	display: flex;
+	align-items: center;
+	justify-content: flex-start;
+	padding: 0 4px;
+}
+
+.sheetFooter {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	padding: 12px 20px calc(12px + env(safe-area-inset-bottom));
+	border-top: 1px solid var(--ctd-border);
+}
+
+/* A quiet way into the shelf's own rules from the Filter menu or sheet. */
+.editRules {
+	appearance: none;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	align-self: center;
+	min-height: 28px;
+	margin: 0;
+	padding: 4px 10px;
+	border: 0;
+	border-radius: 6px;
+	background: transparent;
+	font: inherit;
+	font-size: var(--ctd-text-footnote);
+	line-height: var(--ctd-leading-footnote);
+	font-weight: 500;
+	color: var(--ctd-ink-soft);
+	cursor: default;
+}
+
+.editRules:hover {
+	color: var(--ctd-ink);
+	background: oklch(from var(--ctd-ink) l c h / 0.06);
+}
+
+.editRules:focus-visible {
+	outline: 2px solid var(--ctd-focus-ring);
+	outline-offset: 1px;
+}
+
+.menuFooter {
+	flex: none;
+	margin-top: 6px;
+	padding-top: 6px;
+	border-top: 0.5px solid oklch(from var(--ctd-ink) l c h / 0.14);
+}
+
+.menuFooter .editRules {
+	justify-content: flex-start;
+	padding: 0 8px;
+	border-radius: 5px;
+}
+
+/* Done closes the sheet: the filters already apply. */
+.done {
+	appearance: none;
+	box-sizing: border-box;
+	width: 100%;
+	height: 44px;
+	border: 0;
+	border-radius: 10px;
+	background: var(--ctd-accent);
+	color: var(--ctd-accent-text);
+	font: inherit;
+	font-size: var(--ctd-text-body);
+	line-height: var(--ctd-leading-body);
+	font-weight: 600;
+}
+
+.done:focus-visible {
+	outline: 2px solid var(--ctd-focus-ring);
+	outline-offset: 2px;
+}
+
+/* ---- The menu: a find field, then fields and values as paths. ---- */
+
+.menu {
+	display: flex;
+	flex-direction: column;
+	min-height: 0;
+}
+
+.search {
+	appearance: none;
+	box-sizing: border-box;
+	width: 100%;
+	height: 30px;
+	margin: 0 0 6px;
+	padding: 0 10px;
+	border: 0;
+	border-radius: 7px;
+	background: oklch(from var(--ctd-ink) l c h / 0.07);
+	font: inherit;
+	font-size: var(--ctd-text-body);
+	line-height: var(--ctd-leading-body);
+	color: var(--ctd-ink);
+	outline: none;
+}
+
+.search:focus-visible {
+	box-shadow: 0 0 0 3px oklch(from var(--ctd-focus-ring) l c h / 0.5);
+}
+
+.search::-webkit-search-cancel-button {
+	display: none;
+}
+
+.rows {
+	display: flex;
+	flex-direction: column;
+	max-height: min(360px, 55vh);
+	overflow-y: auto;
+	overscroll-behavior: contain;
+}
+
+.menuDivider {
+	flex: none;
+	height: 1px;
+	margin: 4px 8px;
+	border: 0;
+	background: var(--ctd-border);
+}
+
+.menuRow {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	min-height: 26px;
+	padding: 2px 8px;
+	border-radius: 5px;
+	font-size: var(--ctd-text-body);
+	line-height: var(--ctd-leading-body);
+	color: var(--ctd-ink);
+	cursor: default;
+}
+
+.menuRow[data-highlighted] {
+	background: oklch(from var(--ctd-ink) l c h / 0.08);
+}
+
+.rowLabel {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.menuRow[data-group-row] {
+	align-items: center;
+}
+
+.groupRowText {
+	display: flex;
+	flex-direction: column;
+	gap: 1px;
+	min-width: 0;
+}
+
+.rowDescription {
+	font-size: var(--ctd-text-footnote);
+	line-height: var(--ctd-leading-footnote);
+	font-weight: 400;
+	color: var(--ctd-ink-soft);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.path {
+	color: var(--ctd-ink-soft);
+}
+
+.rowTick {
+	flex: none;
+	color: var(--ctd-ink);
+}
+
+.empty {
+	padding: 6px 8px;
+	font-size: var(--ctd-text-footnote);
+	line-height: var(--ctd-leading-footnote);
+	color: var(--ctd-ink-soft);
+}
+
+/* Back to every field: a whole row to hit, the menu's width and a row's
+   height, as a menu's own items are. */
+.back {
+	appearance: none;
+	align-self: stretch;
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	min-height: max(32px, var(--ctd-menu-item-height));
+	margin: 0 0 6px;
+	padding: 0 var(--ctd-menu-item-pad-x);
+	border: 0;
+	border-radius: var(--ctd-menu-item-radius);
+	background: transparent;
+	font: inherit;
+	font-size: var(--ctd-text-body);
+	line-height: var(--ctd-leading-body);
+	font-weight: 600;
+	color: var(--ctd-ink-soft);
+	text-align: left;
+	cursor: default;
+}
+
+.back:hover {
+	background: var(--ctd-menu-highlight-bg);
+	color: var(--ctd-menu-highlight-text);
+}
+
+.back:focus-visible {
+	outline: 2px solid var(--ctd-focus-ring);
+	outline-offset: -2px;
+}
+
+@media (pointer: coarse), (max-width: 36em) {
+	.button {
+		height: 40px;
+		min-width: 40px;
+	}
+
+	.clearGroup {
+		min-width: 40px;
+		min-height: 40px;
+		padding: 0 10px;
+	}
+
+	.menuRow,
+	.menuRow[data-group-row],
+	.back {
+		min-height: 44px;
+	}
+
+	.editRules {
+		min-height: 36px;
+	}
+
+	.search {
+		height: 40px;
+	}
+
+	.rows {
+		max-height: none;
+	}
+}
+
+/* In the phone's sheet, the fields are a group as the applied rows are. */
+.rows[data-sections] {
+	border-radius: 12px;
+	background: var(--ctd-control-bg);
+	box-shadow: inset 0 0 0 0.5px oklch(from var(--ctd-ink) l c h / 0.12);
+	overflow: hidden;
+}
+
+.rows[data-sections] > .menuDivider {
+	height: 0.5px;
+	margin: 0;
+	background: oklch(from var(--ctd-ink) l c h / 0.16);
+}
+
+.rows[data-sections] > .menuRow {
+	padding: 2px 16px 2px 14px;
+	border-radius: 0;
+}
+
+.rows[data-sections] > .menuRow + .menuRow {
+	box-shadow: inset 0 0.5px 0 oklch(from var(--ctd-ink) l c h / 0.14);
+}
+
+.rows[data-sections] > .menuRow:active {
+	background: oklch(from var(--ctd-ink) l c h / 0.08);
+}

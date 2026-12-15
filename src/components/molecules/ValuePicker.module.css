@@ -1,0 +1,128 @@
+/* A field's values to tick: a find field, then the rows, as a menu lists
+   them. Lives in a popover on the desktop and a sheet on a phone. */
+.picker {
+	display: flex;
+	flex-direction: column;
+	min-height: 0;
+}
+
+.field {
+	appearance: none;
+	box-sizing: border-box;
+	width: 100%;
+	height: 30px;
+	margin: 0 0 6px;
+	padding: 0 10px;
+	border: 0;
+	border-radius: 7px;
+	background: oklch(from var(--ctd-ink) l c h / 0.07);
+	font: inherit;
+	font-size: var(--ctd-text-body);
+	line-height: var(--ctd-leading-body);
+	color: var(--ctd-ink);
+	outline: none;
+}
+
+.field:focus-visible {
+	box-shadow: 0 0 0 3px oklch(from var(--ctd-focus-ring) l c h / 0.5);
+}
+
+.field::-webkit-search-cancel-button {
+	display: none;
+}
+
+.list {
+	display: flex;
+	flex-direction: column;
+	min-height: 0;
+	max-height: min(340px, 50vh);
+	overflow-y: auto;
+	overscroll-behavior: contain;
+}
+
+.row {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-height: 26px;
+	padding: 2px 8px;
+	border-radius: 5px;
+	font-size: var(--ctd-text-body);
+	line-height: var(--ctd-leading-body);
+	color: var(--ctd-ink);
+	cursor: default;
+}
+
+.row[data-highlighted] {
+	background: oklch(from var(--ctd-ink) l c h / 0.08);
+}
+
+.label {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* A tick box: filled with ink when on; round for one-choice fields. */
+.tick {
+	flex: none;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 14px;
+	height: 14px;
+	border-radius: 4px;
+	box-shadow: inset 0 0 0 1px oklch(from var(--ctd-ink) l c h / 0.3);
+	color: var(--ctd-accent-text);
+}
+
+.tick[data-single] {
+	border-radius: 999px;
+}
+
+.tick[data-on] {
+	background: var(--ctd-accent);
+	box-shadow: none;
+}
+
+.divider {
+	flex: none;
+	height: 1px;
+	border: 0;
+	padding: 0;
+	margin: 4px 8px;
+	background: oklch(from var(--ctd-ink) l c h / 0.12);
+}
+
+.empty {
+	padding: 6px 8px;
+	font-size: var(--ctd-text-footnote);
+	line-height: var(--ctd-leading-footnote);
+	color: var(--ctd-ink-soft);
+}
+
+/* While values load: a calm area holding the sheet's height, never "No
+   matches" for a frame. */
+.loading {
+	min-height: 140px;
+}
+
+/* A phone's rows and field are touch targets. */
+@media (pointer: coarse), (max-width: 36em) {
+	.row {
+		min-height: 44px;
+	}
+
+	.field {
+		height: 40px;
+	}
+
+	.list {
+		max-height: none;
+	}
+
+	.loading {
+		min-height: min(320px, 42vh);
+	}
+}

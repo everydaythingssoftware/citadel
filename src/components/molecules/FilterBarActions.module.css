@@ -1,0 +1,28 @@
+/* Filter-bar actions sit beside Filter and Clear on the find row. */
+.actions {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: 4px;
+}
+
+.action {
+	height: 28px;
+}
+
+@media (pointer: coarse), (max-width: 36em) {
+	.actions {
+		margin-left: auto;
+		gap: 6px;
+	}
+
+	.action {
+		height: 40px;
+		min-width: 40px;
+	}
+
+	/* SplitButton's narrow chevron stays a full target too. */
+	.actions > div[role="group"] > button {
+		min-width: 40px;
+	}
+}
