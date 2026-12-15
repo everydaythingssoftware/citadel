@@ -40,6 +40,38 @@ describe("book interactions on touch", () => {
 		expect(actions.onPress).not.toHaveBeenCalled();
 	});
 
+	it("hands a held touch to onLongPress when one is given, without the menu", () => {
+		const onLongPress = vi.fn();
+		const actions = {
+			onPress: vi.fn(),
+			onContextMenu: vi.fn(),
+			onLongPress,
+			onDragStart: vi.fn(),
+		} satisfies BookActions;
+		const book = { id: "2" } as LibraryBook;
+		const props = bookInteractionBindings(actions, { current: null })(book, 3);
+		const target = {
+			setAttribute: vi.fn(),
+			removeAttribute: vi.fn(),
+		};
+		const pointer = (pointerType: string) =>
+			({
+				pointerType,
+				clientX: 12,
+				clientY: 18,
+				currentTarget: target,
+			}) as never;
+		props.onPointerDown?.(pointer("touch"));
+		vi.advanceTimersByTime(500);
+		expect(onLongPress).toHaveBeenCalledTimes(1);
+		expect(actions.onContextMenu).not.toHaveBeenCalled();
+		expect(onLongPress.mock.calls[0]?.[1]).toBe(3);
+		expect(onLongPress.mock.calls[0]?.[2]).toBe(book);
+		props.onPointerUp?.(pointer("touch"));
+		props.onClick?.({ clientX: 12, clientY: 18 } as never);
+		expect(actions.onPress).not.toHaveBeenCalled();
+	});
+
 	it("marks the book while the hold runs, until the menu opens", () => {
 		const { props, pointer, target } = setup();
 		props.onPointerDown?.(pointer("touch"));

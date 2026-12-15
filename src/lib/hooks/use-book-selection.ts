@@ -24,6 +24,7 @@ import {
 	type GridPlace,
 	isBookSelected,
 	materializePending,
+	restorableSelection,
 	selectedBookCount,
 	selectedBooks,
 	unresolvedRange,
@@ -34,13 +35,12 @@ import type { PlatformAdapter } from "@/lib/platform/types";
 import { finishedEntry } from "@/lib/undo-history";
 import {
 	openBookDetails,
-	parkSelection,
-	takeParkedSelection,
 	updateBookSelection,
 	useBookSelectionStore,
 } from "@/stores/book-selection/store";
 import { requestBooksDeletion } from "@/stores/delete-books/store";
 import { useLibraryStore } from "@/stores/library/store";
+import { useLibraryView } from "@/stores/library-view/store";
 import { registerUndo } from "@/stores/undo/store";
 
 /** The books the grid shows, which the selection's indices refer to. */
@@ -78,7 +78,6 @@ export const useBookSelectionSync = ({
 	books,
 	resetKey,
 	viewKey,
-	placeKey,
 	entryKey,
 }: {
 	books: readonly (LibraryBook | undefined)[];
@@ -86,8 +85,6 @@ export const useBookSelectionSync = ({
 	resetKey: string;
 	/** The result set the page asks for, which a parked selection must match. */
 	viewKey: string;
-	/** The page being shown; another page starts with nothing selected. */
-	placeKey: string;
 	/** The history entry the page is showing. */
 	entryKey: string;
 }) => {
@@ -100,44 +97,18 @@ export const useBookSelectionSync = ({
 		null,
 	);
 	const mountedRef = useRef(false);
-	const shownPlaceRef = useRef<{ key: string; place: GridPlace } | null>(null);
-
-	// The grid is one instance across book pages now, so leaving one for
-	// another is not an unmount: what was left on the page is parked for its
-	// way back, and the arriving page takes its own or starts empty, drawer
-	// closed, exactly as the unmount of the old grid left things. Declared
-	// before the effect below, which sees the arriving page's restored
-	// selection through `restoredRef`.
-	useLayoutEffect(() => {
-		const place = placeRef.current;
-		const previous = shownPlaceRef.current;
-		shownPlaceRef.current = { key: placeKey, place };
-		if (previous === null || previous.key === placeKey) return;
-		const { selection, detailsBook, detailsOpen } =
-			useBookSelectionStore.getState();
-		parkSelection({ ...previous.place, selection, detailsBook, detailsOpen });
-		const restored = takeParkedSelection(place);
-		restoredRef.current = restored ?? null;
-		useBookSelectionStore.setState(
-			restored === undefined
-				? { selection: emptySelection, detailsOpen: false }
-				: {
-						selection: restored.selection,
-						detailsBook: restored.detailsBook,
-						detailsOpen: restored.detailsOpen,
-					},
-		);
-	}, [placeKey]);
 
 	useLayoutEffect(() => {
 		if (!mountedRef.current) {
 			mountedRef.current = true;
-			const restored = takeParkedSelection(placeRef.current);
-			restoredRef.current = restored ?? null;
+			const { parked } = useBookSelectionStore.getState();
+			const restored = restorableSelection(parked, placeRef.current);
+			restoredRef.current = restored;
 			useBookSelectionStore.setState(
-				restored === undefined
-					? { selection: emptySelection }
+				restored === null
+					? { parked: null, selection: emptySelection }
 					: {
+							parked: null,
 							selection: restored.selection,
 							detailsBook: restored.detailsBook,
 							detailsOpen: restored.detailsOpen,
@@ -153,7 +124,10 @@ export const useBookSelectionSync = ({
 		)
 			return;
 		restoredRef.current = null;
-		useBookSelectionStore.setState({ selection: emptySelection });
+		useBookSelectionStore.setState({
+			selection: emptySelection,
+			detailsOpen: false,
+		});
 	}, [resetKey, libraryPath]);
 
 	useEffect(() => {
@@ -165,13 +139,8 @@ export const useBookSelectionSync = ({
 			mountedRef.current = false;
 			const { selection, detailsBook, detailsOpen } =
 				useBookSelectionStore.getState();
-			parkSelection({
-				...placeRef.current,
-				selection,
-				detailsBook,
-				detailsOpen,
-			});
 			useBookSelectionStore.setState({
+				parked: { ...placeRef.current, selection, detailsBook, detailsOpen },
 				selection: emptySelection,
 				detailsOpen: false,
 			});
@@ -220,17 +189,11 @@ const summarize = (
 	};
 };
 
-/**
- * Whether the grid that is showing hides finished books: its own filter,
- * which a shelf's page or the URL may set apart from the preference.
- */
-const gridHidesRead = () => useLibraryStore.getState().bookFilter.hideRead;
-
 const currentSummary = () =>
 	summarize(
 		useBookSelectionStore.getState().selection,
 		currentShownBooks(),
-		gridHidesRead(),
+		useLibraryView.getState().hideRead,
 	);
 
 const withBooks = (action: (books: LibraryBook[]) => unknown) =>
@@ -248,7 +211,10 @@ const withLocalPath = (action: (path: string) => Promise<void>) =>
 		return path !== null ? action(path) : undefined;
 	});
 
-const toggleFinished = async (books: LibraryBook[]) => {
+const toggleFinished = async (
+	books: LibraryBook[],
+	onFinished?: () => void,
+) => {
 	const finished = !books.every((book) => book.is_read);
 	const ids = books
 		.filter((book) => book.is_read !== finished)
@@ -260,12 +226,16 @@ const toggleFinished = async (books: LibraryBook[]) => {
 		if (ids.length > 0)
 			registerUndo(finishedEntry(ids, finished, setBooksRead));
 	}
-	if (finished && gridHidesRead()) updateBookSelection(clearSelection);
+	if (finished && useLibraryView.getState().hideRead)
+		updateBookSelection(clearSelection);
+	onFinished?.();
 };
 
 interface BookCommandDeps {
 	platform: PlatformAdapter;
 	editBook: (book: LibraryBook) => void;
+	/** A touch bulk action finished: leaves Select mode after it. */
+	onFinished?: () => void;
 }
 
 /**
@@ -274,13 +244,13 @@ interface BookCommandDeps {
  * pages were never fetched.
  */
 const bookCommands = (
-	{ platform, editBook }: BookCommandDeps,
+	{ platform, editBook, onFinished }: BookCommandDeps,
 	count: number,
 ): BookCommands => {
 	if (count === 0) return {};
 	const single = count === 1;
 	const canEdit = useLibraryStore.getState().library?.readOnly === false;
-	const { capabilities, fileOpener, clipboard } = platform;
+	const { capabilities, fileOpener } = platform;
 	const desktop = capabilities.canOpenLocalPaths;
 	const { quickLook } = fileOpener;
 	return {
@@ -300,19 +270,16 @@ const bookCommands = (
 			? { [BOOK_COMMAND.quickLook]: withLocalPath(quickLook.value) }
 			: {}),
 		...(canEdit
-			? { [BOOK_COMMAND.toggleFinished]: withBooks(toggleFinished) }
+			? {
+					[BOOK_COMMAND.toggleFinished]: withBooks((books) =>
+						toggleFinished(books, onFinished),
+					),
+				}
 			: {}),
 		...(single && capabilities.canRevealInFileManager
 			? {
 					[BOOK_COMMAND.showInFileManager]: withLocalPath((path) =>
 						fileOpener.revealInFileManager(path),
-					),
-				}
-			: {}),
-		...(capabilities.canCopyToClipboard
-			? {
-					[BOOK_COMMAND.copyTitle]: withBooks((books) =>
-						clipboard.writeText(books.map((book) => book.title).join("\n")),
 					),
 				}
 			: {}),
@@ -338,19 +305,22 @@ export interface BookSelectionActions extends SelectionSummary {
 }
 
 /** What can be done with the selected books, for the menus and the grid. */
-export const useBookSelectionActions = (): BookSelectionActions => {
+export const useBookSelectionActions = (
+	onFinished?: () => void,
+): BookSelectionActions => {
 	const platform = usePlatform();
 	const navigate = useNavigate();
 	const selection = useBookSelectionStore((state) => state.selection);
 	const cache = useLibraryStore((state) => state.bookCache);
 	const snapshot = useLibraryStore((state) => state.staleBookSnapshot);
-	const hideRead = useLibraryStore((state) => state.bookFilter.hideRead);
+	const hideRead = useLibraryView((state) => state.hideRead);
 
 	const commands = useMemo(() => {
 		const deps: BookCommandDeps = {
 			platform,
 			editBook: (book) =>
 				void navigate({ to: "/books/$bookId", params: { bookId: book.id } }),
+			onFinished,
 		};
 		return {
 			run: (command: TBookCommand) =>
@@ -364,7 +334,7 @@ export const useBookSelectionActions = (): BookSelectionActions => {
 				});
 			},
 		};
-	}, [platform, navigate]);
+	}, [platform, navigate, onFinished]);
 	const summary = useMemo(
 		() => summarize(selection, shownBookItems(cache, snapshot), hideRead),
 		[selection, cache, snapshot, hideRead],

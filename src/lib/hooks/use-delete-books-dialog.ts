@@ -13,7 +13,7 @@ import { useLibraryStore } from "@/stores/library/store";
 
 const IDLE = { step: "idle" } as const;
 
-const confirmDelete = async () => {
+const confirmDelete = async (onDeleted?: () => void) => {
 	const state = useDeleteBooksStore.getState();
 	if (state.step !== "confirm") return;
 	const ids = state.books.map((book) => book.id);
@@ -28,6 +28,7 @@ const confirmDelete = async () => {
 				count,
 				problem: { kind: "files", paths: outcome.folder_failures },
 			});
+		onDeleted?.();
 	} catch (cause) {
 		setDeleteBooksState({
 			step: "problem",
@@ -45,7 +46,7 @@ const closeStep = (step: "confirm" | "problem") => () => {
 };
 
 /** The one confirmation a delete from the grid asks for (ADR 0014). */
-export const useDeleteBooksDialog = () => {
+export const useDeleteBooksDialog = (onDeleted?: () => void) => {
 	const platform = usePlatform();
 	const state = useDeleteBooksStore();
 	const deletion = useLibraryStore(
@@ -69,7 +70,7 @@ export const useDeleteBooksDialog = () => {
 			problem?.kind === "error"
 				? problem.message
 				: `${copy.failureDescription} ${problem?.paths.join(", ") ?? ""}`,
-		confirm: () => void confirmDelete(),
+		confirm: () => void confirmDelete(onDeleted),
 		cancel: closeStep("confirm"),
 		dismissProblem: closeStep("problem"),
 	};

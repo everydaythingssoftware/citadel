@@ -1,0 +1,14 @@
+/* A series' authors under its name, as links that read as text. */
+.byline {
+	color: var(--ctd-ink-soft);
+}
+
+.byline a {
+	text-decoration: underline;
+	text-decoration-color: oklch(from var(--ctd-ink) l c h / 0.14);
+	text-underline-offset: 3px;
+	cursor: default;
+	&:any-link {
+		color: var(--ctd-ink);
+	}
+}

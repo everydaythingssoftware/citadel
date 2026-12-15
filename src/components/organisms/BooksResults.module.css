@@ -1,0 +1,38 @@
+.gridArea {
+	flex: 1;
+	min-height: 0;
+	overflow-y: auto;
+	/* Nothing to scroll sideways: no sideways rubber band on a trackpad. */
+	overflow-x: hidden;
+	outline: none;
+	/* As the header's title folds away with the scroll, the region rises
+	   into its room; this gives the room back on top, so the books move
+	   with the scroll rather than twice as fast. */
+	padding-top: calc(
+		var(--ctd-title-fold, 0) *
+		(var(--ctd-title-height, 0px) + 14px)
+	);
+}
+
+/* A short shelf scrolls far enough to fold its title all the way. */
+.gridArea::after {
+	content: "";
+	display: block;
+	height: var(--ctd-title-slack, 0px);
+}
+
+/*
+ * Stale-while-revalidate: the previous results stay, whole, until the new
+ * ones are in. Only a slow query dims them, after the pending grace
+ * (SHOW_PENDING_AFTER_MS), so adding a filter never flashes the grid; the
+ * new books replace the old in one frame, at full strength.
+ */
+.gridAreaSearching {
+	opacity: 0.5;
+	transition: opacity 150ms ease-out 300ms;
+}
+
+/* Room under the last row while the selection bar floats over it. */
+.barRoom {
+	height: 68px;
+}

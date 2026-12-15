@@ -1,0 +1,312 @@
+/* Floats over the bottom of the books, centred in the content panel. Its
+   material is the --ctd-bar-* group (styles.css): acrylic where the
+   engine can blur what is behind it, else the raised surface menus use.
+   The surface is a layer under the words, and the rim and shadow a layer
+   of their own drawn over it, so the blur never covers the rim. The
+   surface is clipped by its corner radius, not a clip-path: Chromium
+   leaves a clip-path's rounding off a backdrop. A capsule; on Windows the
+   flyout's corner. */
+.bar {
+	--bar-radius: var(--ctd-radius-capsule);
+	--bar-control-radius: var(--ctd-radius-capsule);
+	--bar-bottom: 24px;
+	--bar-travel: calc(100% + var(--bar-bottom) + 16px);
+
+	position: absolute;
+	/* Centred in what the details drawer leaves of the panel. */
+	left: calc((100% - var(--bar-right-inset, 0px)) / 2);
+	bottom: calc(var(--bar-bottom) + env(safe-area-inset-bottom));
+	z-index: 3;
+	display: flex;
+	align-items: center;
+	max-width: calc(100% - var(--bar-right-inset, 0px) - 16px);
+	box-sizing: border-box;
+	height: 44px;
+	padding: 0 8px 0 16px;
+	border-radius: var(--bar-radius);
+	transform: translateX(-50%);
+	--ctd-danger-ink: var(--ctd-bar-danger);
+	--ctd-ink-soft: var(--ctd-bar-ink-soft);
+	color: var(--ctd-ink);
+	font-size: var(--ctd-text-body);
+	line-height: var(--ctd-leading-body);
+	font-weight: 500;
+	white-space: nowrap;
+	animation-fill-mode: both;
+}
+
+.bar::before,
+.bar::after {
+	content: "";
+	position: absolute;
+	inset: 0;
+	z-index: -1;
+	border-radius: inherit;
+	pointer-events: none;
+}
+
+.bar::before {
+	background: var(--ctd-bar-surface);
+	-webkit-backdrop-filter: var(--ctd-bar-backdrop);
+	backdrop-filter: var(--ctd-bar-backdrop);
+}
+
+.bar::after {
+	box-shadow:
+		inset 0 0.5px 0 var(--ctd-bar-highlight),
+		0 0 0 0.5px var(--ctd-bar-rim),
+		var(--ctd-bar-shadow);
+}
+
+/* In from below the window's edge with a slight overshoot, as a spring
+   settles; out the same way, quicker. A new count doesn't replay it. */
+.bar[data-state="in"] {
+	animation-name: bulk-bar-in;
+	animation-duration: 220ms;
+	animation-timing-function: cubic-bezier(0.34, 1.36, 0.64, 1);
+}
+
+.bar[data-state="out"] {
+	pointer-events: none;
+	animation-name: bulk-bar-out;
+	animation-duration: 180ms;
+	animation-timing-function: cubic-bezier(0.4, 0, 1, 1);
+}
+
+@keyframes bulk-bar-in {
+	from {
+		transform: translate(-50%, var(--bar-travel));
+	}
+	to {
+		transform: translate(-50%, 0);
+	}
+}
+
+@keyframes bulk-bar-out {
+	from {
+		transform: translate(-50%, 0);
+	}
+	to {
+		transform: translate(-50%, var(--bar-travel));
+	}
+}
+
+@keyframes bulk-bar-fade-in {
+	from {
+		opacity: 0;
+	}
+}
+
+@keyframes bulk-bar-fade-out {
+	to {
+		opacity: 0;
+	}
+}
+
+/* Reduce Motion: it fades where it stands. Outranks the global guard,
+   which would make the fade instant too. */
+@media (prefers-reduced-motion: reduce) {
+	.bar[data-state="in"] {
+		/* biome-ignore lint/complexity/noImportantStyles: beats the global reduced-motion guard */
+		animation: bulk-bar-fade-in 150ms ease-out both !important;
+	}
+
+	.bar[data-state="out"] {
+		/* biome-ignore lint/complexity/noImportantStyles: beats the global reduced-motion guard */
+		animation: bulk-bar-fade-out 150ms ease-in both !important;
+	}
+}
+
+:global([data-frame="windows"]) .bar {
+	--bar-radius: 8px;
+	--bar-control-radius: 4px;
+}
+
+/* Everything in the bar sits on one centre line: the count, the words,
+   the chevron and the ×, each a flex box the bar's height. */
+.count {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	padding-right: 6px;
+	font-weight: 600;
+	font-variant-numeric: tabular-nums;
+}
+
+.divider {
+	flex: none;
+	width: 1px;
+	height: 18px;
+	margin: 0 6px;
+	background: var(--ctd-bar-rule);
+}
+
+.actions {
+	display: flex;
+	align-items: center;
+	gap: 2px;
+	min-width: 0;
+}
+
+/* The actions as they would be drawn, to measure: out of sight, and out
+   of the bar's flow. */
+.measure {
+	position: absolute;
+	top: 0;
+	left: 0;
+	display: flex;
+	gap: 2px;
+	visibility: hidden;
+	pointer-events: none;
+}
+
+.measure > * {
+	flex: none;
+}
+
+.bar .action {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	height: 30px;
+	padding: 0 12px;
+	border: none;
+	border-radius: var(--bar-control-radius);
+	background: transparent;
+	box-shadow: none;
+	color: var(--ctd-ink);
+	font: inherit;
+	font-weight: 500;
+	cursor: default;
+}
+
+.bar .action:hover:not(:disabled),
+.bar .action[data-open] {
+	background: var(--ctd-bar-hover);
+}
+
+.bar .action:active:not(:disabled) {
+	background: var(--ctd-bar-press);
+}
+
+.bar .action:disabled,
+.bar .iconAction:disabled {
+	background: transparent;
+	color: var(--ctd-control-disabled-text);
+}
+
+.bar .action:focus-visible,
+.bar .iconAction:focus-visible,
+.bar .close:focus-visible {
+	outline: 2px solid var(--ctd-focus-border);
+	outline-offset: -2px;
+	box-shadow: none;
+}
+
+/* Delete… is red among the others, never a default. */
+.bar .action[data-destructive],
+.bar .iconAction[data-destructive] {
+	color: var(--ctd-danger-ink);
+}
+
+/* A phone's More: square, centred. */
+.bar .iconAction,
+.bar .close {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	padding: 0;
+	border: none;
+	background: transparent;
+	color: var(--ctd-ink-soft);
+	font: inherit;
+	line-height: 0;
+	cursor: default;
+}
+
+.bar .iconAction {
+	width: 32px;
+	height: 32px;
+	border-radius: var(--bar-control-radius);
+}
+
+.bar .iconAction svg {
+	display: block;
+	flex: none;
+}
+
+/* ×: a 28px circle at the end. */
+.bar .close {
+	width: 28px;
+	height: 28px;
+	border-radius: 50%;
+	background: transparent;
+}
+
+.bar .iconAction:hover,
+.bar .iconAction[data-open] {
+	background: var(--ctd-bar-hover);
+	color: var(--ctd-ink);
+}
+
+.bar .close:hover {
+	background: var(--ctd-bar-hover);
+	color: var(--ctd-ink);
+}
+
+.bar .close:active {
+	background: var(--ctd-bar-press);
+	color: var(--ctd-ink);
+}
+
+:global([data-frame="windows"]) .bar .close {
+	border-radius: 4px;
+}
+
+/* A phone: the pill hugs its count, compact icon actions and × rather
+   than stretching across the width; centred above the home indicator. */
+.bar[data-phone] {
+	--bar-bottom: 34px;
+	width: auto;
+	max-width: calc(100vw - 24px);
+	height: 52px;
+	bottom: max(var(--bar-bottom), env(safe-area-inset-bottom));
+	padding: 0 6px 0 14px;
+}
+
+.bar[data-phone] .count {
+	padding-right: 4px;
+}
+
+.bar[data-phone] .divider {
+	margin: 0 4px;
+}
+
+.bar[data-phone] .iconAction,
+.bar[data-phone] .close {
+	width: 40px;
+	height: 40px;
+}
+
+.bar[data-phone] .iconAction {
+	color: var(--ctd-ink);
+}
+
+/* Touch screens and phones: every control is at least a 40px target. */
+@media (pointer: coarse), (max-width: 36em) {
+	.bar {
+		height: 48px;
+	}
+
+	.bar .action {
+		min-height: 40px;
+		min-width: 40px;
+	}
+
+	.bar .iconAction,
+	.bar .close {
+		width: 40px;
+		height: 40px;
+	}
+}

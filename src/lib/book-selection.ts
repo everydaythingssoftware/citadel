@@ -1,4 +1,6 @@
 import type { LibraryBook } from "@/bindings";
+import { usesCommandKey } from "@/lib/keymap";
+import type { OperatingSystem } from "@/lib/platform/os";
 
 type BookId = LibraryBook["id"];
 
@@ -255,18 +257,52 @@ export interface BookClickModifiers {
 export type BookClickIntent = "show" | "toggle" | "extend" | "open" | "none";
 
 /**
+ * On a phone or touch screen, tapping toggles a book instead of opening
+ * it when Select mode is on, or when a selection is already active. A
+ * long press on touch toggles its book too rather than opening the menu.
+ */
+export const touchSelectsBooks = ({
+	touch,
+	selectMode,
+	selectedCount,
+}: {
+	touch: boolean;
+	selectMode: boolean;
+	selectedCount: number;
+}): boolean => touch && (selectMode || selectedCount > 0);
+
+export interface BookClickEnvironment {
+	/** The platform whose command-key convention toggles a book. */
+	os: OperatingSystem;
+	/** A touch selection is active: a tap toggles instead of opening. */
+	selecting?: boolean;
+}
+
+/** Whether a click holds the platform's selection-toggle modifier. */
+const togglesSelection = (
+	modifiers: BookClickModifiers,
+	os: OperatingSystem,
+): boolean => {
+	if (os === "other") return modifiers.metaKey || modifiers.ctrlKey;
+	return usesCommandKey(os) ? modifiers.metaKey : modifiers.ctrlKey;
+};
+
+/**
  * What a click on a cover does, the same on every platform: a click (or
  * tap) selects the book and shows its details; ⌘-click (Ctrl-click off the
  * Mac) toggles it in the selection and ⇧-click extends it, both without the
  * details; the second click of a double-click opens the book's file. Later
- * clicks of a triple-click do nothing, so the file opens once.
+ * clicks of a triple-click do nothing, so the file opens once. While a
+ * touch selection is active, a plain tap toggles; the extra click of a
+ * double-tap does nothing, so the book toggles once.
  */
 export const bookClickIntent = (
 	modifiers: BookClickModifiers,
-	{ isMac }: { isMac: boolean },
+	{ os, selecting = false }: BookClickEnvironment,
 ): BookClickIntent => {
 	if (modifiers.shiftKey) return "extend";
-	if (isMac ? modifiers.metaKey : modifiers.ctrlKey) return "toggle";
+	if (togglesSelection(modifiers, os)) return "toggle";
+	if (selecting) return modifiers.detail > 1 ? "none" : "toggle";
 	if (modifiers.detail === 2) return "open";
 	return modifiers.detail > 2 ? "none" : "show";
 };

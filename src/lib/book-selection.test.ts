@@ -17,6 +17,7 @@ import {
 	selectForContextMenu,
 	selectOnly,
 	toggleBook,
+	touchSelectsBooks,
 	unresolvedRange,
 	withoutBooks,
 } from "./book-selection";
@@ -236,11 +237,16 @@ describe("selectForContextMenu", () => {
 
 describe("bookClickIntent", () => {
 	const plain = { metaKey: false, ctrlKey: false, shiftKey: false, detail: 1 };
-	const mac = { isMac: true };
-	const windows = { isMac: false };
+	const mac = { os: "macos" as const };
+	const windows = { os: "windows" as const };
 
 	it("shows the details on a click and opens the file on a double-click", () => {
-		for (const env of [mac, windows]) {
+		for (const env of [
+			mac,
+			windows,
+			{ os: "linux" as const },
+			{ os: "ios" as const },
+		]) {
 			expect(bookClickIntent(plain, env)).toBe("show");
 			expect(bookClickIntent({ ...plain, detail: 2 }, env)).toBe("open");
 		}
@@ -255,10 +261,14 @@ describe("bookClickIntent", () => {
 		expect(bookClickIntent({ ...plain, detail: 0 }, mac)).toBe("show");
 	});
 
-	it("toggles with ⌘ on the Mac and Ctrl elsewhere, without the details", () => {
+	it("toggles with the command key on Apple systems and Ctrl elsewhere, without the details", () => {
 		expect(bookClickIntent({ ...plain, metaKey: true }, mac)).toBe("toggle");
 		expect(bookClickIntent({ ...plain, ctrlKey: true }, mac)).toBe("show");
-		expect(bookClickIntent({ ...plain, ctrlKey: true }, windows)).toBe(
+		expect(bookClickIntent({ ...plain, metaKey: true }, windows)).toBe("show");
+		expect(
+			bookClickIntent({ ...plain, ctrlKey: true }, { os: "windows" }),
+		).toBe("toggle");
+		expect(bookClickIntent({ ...plain, ctrlKey: true }, { os: "linux" })).toBe(
 			"toggle",
 		);
 		expect(bookClickIntent({ ...plain, metaKey: true, detail: 2 }, mac)).toBe(
@@ -266,11 +276,59 @@ describe("bookClickIntent", () => {
 		);
 	});
 
+	it("toggles with the command key in the iOS web app too, without the details", () => {
+		const ios = { os: "ios" as const };
+		expect(bookClickIntent({ ...plain, metaKey: true }, ios)).toBe("toggle");
+		expect(bookClickIntent({ ...plain, ctrlKey: true }, ios)).toBe("show");
+	});
+
+	it("toggles with either modifier when the web platform is unknown", () => {
+		const other = { os: "other" as const };
+		expect(bookClickIntent({ ...plain, metaKey: true }, other)).toBe("toggle");
+		expect(bookClickIntent({ ...plain, ctrlKey: true }, other)).toBe("toggle");
+	});
+
 	it("extends with ⇧, even on the second click", () => {
 		expect(bookClickIntent({ ...plain, shiftKey: true }, mac)).toBe("extend");
 		expect(
 			bookClickIntent({ ...plain, shiftKey: true, detail: 2 }, windows),
 		).toBe("extend");
+	});
+
+	it("toggles a plain tap while a touch selection is active", () => {
+		const selecting = { os: "macos" as const, selecting: true };
+		expect(bookClickIntent(plain, selecting)).toBe("toggle");
+		expect(bookClickIntent({ ...plain, detail: 0 }, selecting)).toBe("toggle");
+		expect(bookClickIntent({ ...plain, detail: 2 }, selecting)).toBe("none");
+		expect(bookClickIntent({ ...plain, shiftKey: true }, selecting)).toBe(
+			"extend",
+		);
+		expect(bookClickIntent({ ...plain, metaKey: true }, selecting)).toBe(
+			"toggle",
+		);
+	});
+});
+
+describe("touchSelectsBooks", () => {
+	it("toggles on touch when Select mode is on, even with nothing selected", () => {
+		expect(
+			touchSelectsBooks({ touch: true, selectMode: true, selectedCount: 0 }),
+		).toBe(true);
+	});
+
+	it("toggles on touch whenever at least one book is selected", () => {
+		expect(
+			touchSelectsBooks({ touch: true, selectMode: false, selectedCount: 1 }),
+		).toBe(true);
+	});
+
+	it("does not use touch selection on desktop or with no selection", () => {
+		expect(
+			touchSelectsBooks({ touch: true, selectMode: false, selectedCount: 0 }),
+		).toBe(false);
+		expect(
+			touchSelectsBooks({ touch: false, selectMode: true, selectedCount: 1 }),
+		).toBe(false);
 	});
 });
 

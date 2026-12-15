@@ -9,9 +9,11 @@ import {
 	useMemo,
 	useReducer,
 	useRef,
+	useState,
 } from "react";
 import type { LibraryBook } from "@/bindings";
 import { LoadingOverlay } from "@/components/ui";
+import { formatAuthorList } from "@/lib/authors";
 import { bookCoverProps } from "@/lib/covers/book-cover";
 import {
 	anchoredScrollOffset,
@@ -25,8 +27,12 @@ import {
 	topRowAnchor,
 	visibleBookAnchor,
 } from "@/lib/grid-virtual";
-import { bookOptionProps } from "@/lib/hooks/use-book-grid-interaction";
+import {
+	bookDomId,
+	bookOptionProps,
+} from "@/lib/hooks/use-book-grid-interaction";
 import { useBookGridLayout } from "@/lib/hooks/use-book-grid-layout";
+import { useContentInset } from "@/lib/hooks/use-content-inset";
 import {
 	type BookActions,
 	LONG_PRESS_MS,
@@ -37,9 +43,11 @@ import {
 	useMediaQuery,
 } from "@/lib/hooks/use-breakpoint";
 import { useCoverThumbsMap } from "@/stores/library/store";
+import { useBookDisplay } from "@/stores/library-view/book-display";
 import type { LibraryBookView } from "@/stores/library-view/store";
 import { BookCover, COVER_SHELF_HEIGHT } from "../atoms/BookCover";
 import classes from "./BookGrid.module.css";
+import tile from "./BookTile.module.css";
 import {
 	BookListRow,
 	BookListRowPlaceholder,
@@ -84,6 +92,9 @@ interface CellContext {
 	showAddedDate: boolean;
 	list: ListSize;
 	compactList: boolean;
+	showCaptions: boolean;
+	/** The keyboard's cursor: its book's DOM id. */
+	cursorId: string | undefined;
 }
 
 interface CellProps {
@@ -148,9 +159,6 @@ interface BookGridProps {
 	scrollElementRef: RefObject<HTMLElement | null>;
 	/** Where the scroll region starts when the grid mounts. */
 	initialScrollOffset?: number;
-	/** Moves the region here before the frame paints, once per token. */
-	restoreOffset?: number;
-	restoreToken?: number;
 	/**
 	 * Changes when a different result set is shown. Row heights measured for
 	 * the previous set no longer apply, so they are dropped and re-estimated.
@@ -166,6 +174,10 @@ interface BookGridProps {
 	 * so the owner can page the covered books in (ensureBookRange).
 	 */
 	onVisibleRangeChange?: VisibleRangeChange;
+	/** The keyboard's cursor: its book's DOM id (aria-activedescendant). */
+	cursorId?: string;
+	/** Under the last row, inside the scroll region. */
+	footer?: ReactNode;
 }
 
 export const BookGrid = ({
@@ -179,14 +191,22 @@ export const BookGrid = ({
 	isSelected,
 	scrollElementRef,
 	initialScrollOffset,
-	restoreOffset,
-	restoreToken,
 	resultKey,
 	handleRef,
 	onVisibleRangeChange,
+	cursorId,
+	footer,
 }: BookGridProps) => {
 	const listView = view === "list";
 	const interactionProps = useBookInteractions(bookActions);
+	const showCaptions = useBookDisplay((state) => state.showCaptions);
+	// Every caption is the same height (one line of title, one of author);
+	// measured once from a hidden one, so row estimates stay exact.
+	const [captionHeight, setCaptionHeight] = useState(0);
+	const measureCaption = useCallback((element: HTMLElement | null) => {
+		if (element) setCaptionHeight(element.offsetHeight);
+	}, []);
+	const captionRoom = showCaptions ? captionHeight : 0;
 	const wrapperRef = useRef<HTMLDivElement>(null);
 	// The top row's first book, noted just before the columns change, so the
 	// new layout can put its row back where it was (see the effect below).
@@ -207,6 +227,7 @@ export const BookGrid = ({
 			if (rows.followsWidth) noteAnchorRef.current?.();
 		},
 	});
+	useContentInset(wrapperRef, layout.blockWidth);
 
 	const coverThumbs = useCoverThumbsMap();
 	const compactList = useMediaQuery(PHONE_EITHER_WAY_QUERY);
@@ -221,8 +242,9 @@ export const BookGrid = ({
 						blockWidth: layout.blockWidth,
 						books,
 						coverThumbs,
+						captionRoom,
 					}),
-		[listView, list, layout, books, coverThumbs],
+		[listView, list, layout, books, coverThumbs, captionRoom],
 	);
 	const { columns } = rows;
 
@@ -303,26 +325,6 @@ export const BookGrid = ({
 		renderAgain();
 	}, [rows.sizeKey]);
 
-	// Arriving at another page: move the region and the virtualizer's window
-	// together before the frame paints, so the first painted frame is the
-	// arriving page's books at the offset its entry was left at — not the
-	// previous page's rows waiting for a scroll event to correct them.
-	const appliedRestoreRef = useRef<number | null>(null);
-	// biome-ignore lint/correctness/useExhaustiveDependencies: the token is the trigger; the offset belongs to it.
-	useLayoutEffect(() => {
-		if (
-			restoreToken === undefined ||
-			appliedRestoreRef.current === restoreToken
-		)
-			return;
-		appliedRestoreRef.current = restoreToken;
-		const element = scrollElementRef.current;
-		if (!element || restoreOffset === undefined) return;
-		element.scrollTop = restoreOffset;
-		virtualizer.scrollOffset = element.scrollTop;
-		renderAgain();
-	}, [restoreToken]);
-
 	// Once a row scrolls in, the selected card mounts and renders its
 	// selection ring from props.
 	useEffect(() => {
@@ -370,6 +372,8 @@ export const BookGrid = ({
 		showAddedDate,
 		list,
 		compactList,
+		showCaptions,
+		cursorId,
 	};
 
 	return (
@@ -383,6 +387,15 @@ export const BookGrid = ({
 			}}
 		>
 			<LoadingOverlay visible={loading} />
+			<div
+				ref={measureCaption}
+				className={classes.caption}
+				aria-hidden="true"
+				style={{ position: "absolute", visibility: "hidden" }}
+			>
+				<span className={classes.captionTitle}>&nbsp;</span>
+				<span className={classes.captionAuthor}>&nbsp;</span>
+			</div>
 			<div
 				role="presentation"
 				style={
@@ -428,6 +441,7 @@ export const BookGrid = ({
 					);
 				})}
 			</div>
+			{footer}
 		</div>
 	);
 };
@@ -439,17 +453,21 @@ const gridRows = ({
 	blockWidth,
 	books,
 	coverThumbs,
+	captionRoom,
 }: {
 	columns: number;
 	cellWidth: number;
 	blockWidth: number;
 	books: readonly (LibraryBook | undefined)[];
 	coverThumbs: CoverThumbs;
+	/** Under every cover, when captions show. */
+	captionRoom: number;
 }): RowModel => ({
 	columns,
 	gap: ROW_GAP,
-	sizeKey: `${columns}x${cellWidth}`,
+	sizeKey: `${columns}x${cellWidth}+${captionRoom}`,
 	estimateRowHeight: (row) =>
+		captionRoom +
 		shelfRowHeight({
 			row,
 			columns,
@@ -498,6 +516,7 @@ const GridCell = ({ book, index, cells }: CellProps) => {
 		return (
 			<div className={classes.cell} aria-hidden="true">
 				<BookCover loading />
+				{cells.showCaptions && <div className={classes.caption} />}
 			</div>
 		);
 	const selected = cells.isSelected(book.id, index);
@@ -506,11 +525,24 @@ const GridCell = ({ book, index, cells }: CellProps) => {
 			className={classes.cell}
 			{...bookOptionProps(book, index, cells.setSize, selected)}
 		>
-			<BookCover
-				{...bookCoverProps(book, cells.coverThumbs.get(book.id))}
-				{...cells.interactionProps(book, index)}
-				selected={selected}
-			/>
+			<div
+				className={tile.tile}
+				data-selected={selected || undefined}
+				data-cursor={bookDomId(book.id) === cells.cursorId || undefined}
+			>
+				<BookCover
+					{...bookCoverProps(book, cells.coverThumbs.get(book.id))}
+					{...cells.interactionProps(book, index)}
+				/>
+				{cells.showCaptions && (
+					<div className={classes.caption} aria-hidden="true">
+						<span className={classes.captionTitle}>{book.title}</span>
+						<span className={classes.captionAuthor}>
+							{formatAuthorList(book.author_list)}
+						</span>
+					</div>
+				)}
+			</div>
 		</div>
 	);
 };
