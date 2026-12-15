@@ -1,4 +1,4 @@
-import { booksTitle, formatCount } from "@/lib/book-count";
+import { booksTitle } from "@/lib/book-count";
 import { revealLabel } from "@/lib/book-file-actions";
 import type {
 	ContextMenuItemEntry,
@@ -12,7 +12,6 @@ export const BOOK_COMMAND = {
 	quickLook: "book-quick-look",
 	toggleFinished: "book-mark-finished",
 	showInFileManager: "book-show-in-file-manager",
-	copyTitle: "book-copy-title",
 	download: "book-download",
 	delete: "book-delete",
 } as const;
@@ -51,8 +50,6 @@ const labelFor = (
 			return allFinished ? "Mark as Unfinished" : "Mark as Finished";
 		case BOOK_COMMAND.showInFileManager:
 			return revealLabel(fileManagerName);
-		case BOOK_COMMAND.copyTitle:
-			return single ? "Copy Title" : `Copy ${formatCount(count)} Titles`;
 		case BOOK_COMMAND.download:
 			return "Download";
 		case BOOK_COMMAND.delete:
@@ -68,11 +65,7 @@ const GROUPS: readonly (readonly TBookCommand[])[] = [
 		BOOK_COMMAND.quickLook,
 	],
 	[BOOK_COMMAND.toggleFinished],
-	[
-		BOOK_COMMAND.showInFileManager,
-		BOOK_COMMAND.copyTitle,
-		BOOK_COMMAND.download,
-	],
+	[BOOK_COMMAND.showInFileManager, BOOK_COMMAND.download],
 	[BOOK_COMMAND.delete],
 ];
 

@@ -8,7 +8,6 @@ import {
 	keyboardMenuEvent,
 	useContextMenu,
 } from "@/lib/hooks/use-context-menu";
-import { LIST_ROW_OPENED } from "@/lib/list-return";
 import { useLibraryStore } from "@/stores/library/store";
 
 export interface AuthorRowMenu {
@@ -24,12 +23,9 @@ export interface AuthorRowMenu {
 export const useAuthorRowMenu = ({
 	onEdit,
 	onDelete,
-	onShowBooks,
 }: {
 	onEdit: (authorId: LibraryAuthor["id"]) => void;
 	onDelete: (authorId: LibraryAuthor["id"]) => void;
-	/** Show Books is about to open the author's page, as the row's link does. */
-	onShowBooks?: (authorId: LibraryAuthor["id"]) => void;
 }): AuthorRowMenu => {
 	const navigate = useNavigate();
 	const menu = useContextMenu();
@@ -44,14 +40,11 @@ export const useAuthorRowMenu = ({
 			{
 				id: "show-books",
 				label: "Show Books",
-				onSelect: () => {
-					onShowBooks?.(author.id);
+				onSelect: () =>
 					void navigate({
 						to: "/authors/$authorId",
 						params: { authorId: author.id },
-						state: LIST_ROW_OPENED,
-					});
-				},
+					}),
 			},
 			...(canEdit
 				? [

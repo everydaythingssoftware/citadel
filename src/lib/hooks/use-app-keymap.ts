@@ -1,12 +1,11 @@
-import { useRouterState } from "@tanstack/react-router";
-import { useGoBack } from "@/lib/hooks/use-go-back";
+import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { useKeymap } from "@/lib/hooks/use-keymap";
 import { overlayOpen } from "@/lib/keyboard-owner";
 import type { KeyBinding } from "@/lib/keymap";
 import { usePlatform } from "@/lib/platform/context";
 
 export const useAppKeymap = () => {
-	const goBack = useGoBack();
+	const navigate = useNavigate();
 	const platform = usePlatform();
 	const pathname = useRouterState({
 		select: (state) => state.location.pathname,
@@ -23,7 +22,7 @@ export const useAppKeymap = () => {
 		bindings.push({
 			chord: "escape",
 			when: () => !overlayOpen(),
-			onMatch: goBack,
+			onMatch: () => void navigate({ to: "/" }),
 		});
 	}
 

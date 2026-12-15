@@ -26,7 +26,7 @@ export const deleteBookCopy = (
 		: {
 				description:
 					"This book and its files will be deleted from the library. This can't be undone.",
-				confirmLabel: "Delete Permanently",
+				confirmLabel: "Delete permanently",
 				failureTitle: "Book removed, files not deleted",
 				failureDescription:
 					"The book was removed from the library, but some of its files could not be deleted. They remain in the library folder at the locations below.",
@@ -56,7 +56,7 @@ export const deleteBooksCopy = (
 			}
 		: {
 				description: `These ${books} and their files will be deleted from the library. Other books are not affected. This can't be undone.`,
-				confirmLabel: "Delete Permanently",
+				confirmLabel: "Delete permanently",
 				failureTitle: "Books removed, some files not deleted",
 				failureDescription:
 					"The books were removed from the library, but some of their files could not be deleted. They remain in the library folder at the locations below.",

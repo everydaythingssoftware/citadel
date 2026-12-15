@@ -1,5 +1,5 @@
-import { useRouterState } from "@tanstack/react-router";
-import { useMemo } from "react";
+import { useNavigate, useRouterState } from "@tanstack/react-router";
+import { useEffect, useMemo } from "react";
 import type { GoDestination } from "@/bindings";
 import { shortcutEnvironment } from "@/lib/app-shortcuts";
 import type { ContextMenuEntry } from "@/lib/context-menu";
@@ -22,15 +22,21 @@ import {
 	useShelfDelete,
 	useShelfRename,
 } from "@/lib/hooks/use-shelf-actions";
+import {
+	type ShelfDropTarget,
+	useShelfDropTargets,
+} from "@/lib/hooks/use-shelf-drop";
 import { useShortcutHints } from "@/lib/hooks/use-shortcut-hints";
-import { useShowingPage } from "@/lib/hooks/use-showing-page";
 import { useUpdateNotice } from "@/lib/hooks/use-update-notice";
 import { usesCommandKey } from "@/lib/keymap";
 import { none, type Option, some } from "@/lib/option";
 import { usePlatform } from "@/lib/platform/context";
+import { setShelfSheetOpen } from "@/stores/menu-requests/store";
 import type { OperatingSystem } from "@/lib/platform/os";
 import type { SmartShelf } from "@/lib/platform/settings/types";
-import { shelfInLibrary } from "@/lib/shelves";
+import { isBooksPath, routeAtLocation } from "@/lib/navigation/place-routes";
+import { shelfIdAtPath, shelfNavigation } from "@/lib/navigation/shelf-routes";
+import { libraryShelves } from "@/lib/shelves";
 import {
 	activeSidebarPosition,
 	SIDEBAR_ROUTE_IDS,
@@ -39,7 +45,6 @@ import {
 } from "@/lib/sidebar-navigation";
 import { LibraryState, useLibraryState } from "@/stores/library/store";
 import { useLibraryView } from "@/stores/library-view/store";
-import { requestSearchReset } from "@/stores/menu-requests/store";
 import { useSettings } from "@/stores/settings/store";
 
 export interface SidebarRouteRow {
@@ -47,7 +52,7 @@ export interface SidebarRouteRow {
 	path: string;
 	label: string;
 	active: boolean;
-	/** Clicking All Books also shows every book: unread-only goes off. */
+	/** Clicking All Books also clears the search and the shelf. */
 	onSelect?: () => void;
 }
 
@@ -56,6 +61,8 @@ export interface SidebarShelf {
 	active: boolean;
 	/** Its right-click menu, plus F2 to rename, as on Windows and in Finder. */
 	keys: ContextMenuTarget;
+	/** Books dragged from the grid go on the shelf. */
+	drop: ShelfDropTarget;
 }
 
 export interface SidebarUpdateNotice {
@@ -68,6 +75,9 @@ export interface SidebarUpdateNotice {
 export interface SidebarViewModel {
 	routes: SidebarRouteRow[];
 	shelves: SidebarShelf[];
+	onOpenShelf: (shelf: SmartShelf) => void;
+	/** Saves the books page's current view as a new shelf. */
+	onNewShelf: () => void;
 	rename: ShelfRenameActions;
 	updateNotice: Option<SidebarUpdateNotice>;
 	showSettingsButton: boolean;
@@ -93,31 +103,37 @@ export interface SidebarModel {
 }
 
 /**
- * The sidebar's items and which one is showing, from the page on screen:
- * what the sidebar draws and the keys that walk it both read.
+ * The sidebar's items and which one is showing, from the route and the open
+ * shelf: what the sidebar draws and the keys that walk it both read.
  */
 export const useSidebarNavigation = () => {
-	const pathname = useRouterState({
-		select: (state) => state.location.pathname,
+	const { pathname, search } = useRouterState({
+		select: (state) => state.location,
 	});
-	const { bookPage } = useShowingPage();
 	const allShelves = useSettings((s) => s.smartShelves);
 	const libraryId = useLibrarySelection().activeLibrary?.id;
 	const shelves = useMemo(
-		() => allShelves.filter((shelf) => shelfInLibrary(shelf.filter, libraryId)),
+		() => libraryShelves(allShelves, libraryId),
 		[allShelves, libraryId],
 	);
+	const pathShelfId = shelfIdAtPath(pathname);
+	const shelfId = pathShelfId.isSome ? pathShelfId.value : null;
+	const openShelfIndex =
+		shelfId === null
+			? null
+			: shelves.findIndex((shelf) => shelf.id === shelfId);
+	const shown = routeAtLocation(pathname, search);
+	const routeFilters = shown.isSome ? shown.value : {};
+	const setActiveShelfId = useLibraryView((s) => s.setActiveShelfId);
+	useEffect(() => {
+		setActiveShelfId(shelfId);
+	}, [shelfId, setActiveShelfId]);
 	return {
 		pathname,
-		/** The book page showing, if the page is one. */
-		bookPage,
+		routeFilters,
 		shelves,
 		/** The item showing, by display position, or -1; ⌃Tab steps from it. */
-		activePosition: activeSidebarPosition({
-			pathname,
-			bookPage,
-			shelfIds: shelves.map((shelf) => shelf.id),
-		}),
+		activePosition: activeSidebarPosition({ pathname, openShelfIndex }),
 	};
 };
 
@@ -129,6 +145,7 @@ export const useSidebarModel = (): Option<SidebarModel> => {
 		shelves: smartShelves,
 		activePosition,
 	} = useSidebarNavigation();
+	const navigate = useNavigate();
 	const platform = usePlatform();
 	const onOpenSettings = useOpenSettings();
 	const session = useBrowserSessionControls();
@@ -137,6 +154,9 @@ export const useSidebarModel = (): Option<SidebarModel> => {
 	const rename = useShelfRename();
 	const shelfDelete = useShelfDelete();
 	const libraryActions = useLibraryActionsMenu();
+	const shelfDrop = useShelfDropTargets(
+		useLibrarySelection().activeLibrary?.id,
+	);
 	const env = shortcutEnvironment(platform);
 	// Ctrl/⌘+digit is bound only in the desktop app (a browser keeps it).
 	const shortcutHints = useShortcutHints(
@@ -145,7 +165,20 @@ export const useSidebarModel = (): Option<SidebarModel> => {
 	);
 
 	const libraryCount = useSettings((s) => s.libraryPaths.length);
+	const hydrated = useSettings((s) => s.hydrated);
 	const resetToAllBooks = useLibraryView((s) => s.resetToAllBooks);
+	const setActiveShelfId = useLibraryView((s) => s.setActiveShelfId);
+	const clearMissingActiveShelf = useLibraryView(
+		(s) => s.clearMissingActiveShelf,
+	);
+
+	// activeShelfId comes from localStorage, shelves from settings.json; drop a
+	// shelf id that no longer exists once settings have hydrated.
+	useEffect(() => {
+		if (hydrated) {
+			clearMissingActiveShelf(smartShelves.map((shelf) => shelf.id));
+		}
+	}, [hydrated, smartShelves, clearMissingActiveShelf]);
 
 	if (state !== LibraryState.ready) return none();
 
@@ -181,18 +214,24 @@ export const useSidebarModel = (): Option<SidebarModel> => {
 				id,
 				...SIDEBAR_ROUTES[id],
 				active: activePosition === position,
-				...(id === "allBooks" && {
-					onSelect: () => {
-						resetToAllBooks();
-						requestSearchReset();
-					},
-				}),
+				...(id === "allBooks" && { onSelect: resetToAllBooks }),
 			})),
 			shelves: smartShelves.map((shelf, index) => ({
 				shelf,
 				active: activePosition === shelfPosition(index),
 				keys: shelfKeys(shelf),
+				drop: shelfDrop(shelf.id),
 			})),
+			onOpenShelf: (shelf) => {
+				setActiveShelfId(shelf.id);
+				void navigate(shelfNavigation(shelf.id));
+			},
+			onNewShelf: () => {
+				if (!isBooksPath(currentPathname)) {
+					void navigate({ to: SIDEBAR_ROUTES.allBooks.path });
+				}
+				setShelfSheetOpen(true);
+			},
 			rename,
 			shortcutHints,
 			shortcutOs: env.os,

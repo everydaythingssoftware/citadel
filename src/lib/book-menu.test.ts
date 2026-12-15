@@ -29,7 +29,6 @@ describe("bookMenuEntries", () => {
 			"Mark as Finished",
 			"---",
 			"Show in Finder",
-			"Copy Title",
 			"Download",
 			"---",
 			"Delete…",
@@ -48,7 +47,6 @@ describe("bookMenuEntries", () => {
 				commandsOf(
 					BOOK_COMMAND.open,
 					BOOK_COMMAND.toggleFinished,
-					BOOK_COMMAND.copyTitle,
 					BOOK_COMMAND.delete,
 				),
 				{ count: 2, allFinished: true, fileManagerName: "Finder" },
@@ -57,8 +55,6 @@ describe("bookMenuEntries", () => {
 			"Open 2 Books",
 			"---",
 			"Mark as Unfinished",
-			"---",
-			"Copy 2 Titles",
 			"---",
 			"Delete 2 Books…",
 		]);
@@ -75,14 +71,8 @@ describe("bookMenuEntries", () => {
 
 	it("drops separators around missing groups", () => {
 		expect(
-			labels(
-				commandsOf(
-					BOOK_COMMAND.showDetails,
-					BOOK_COMMAND.copyTitle,
-					BOOK_COMMAND.download,
-				),
-			),
-		).toEqual(["Show Details", "---", "Copy Title", "Download"]);
+			labels(commandsOf(BOOK_COMMAND.showDetails, BOOK_COMMAND.download)),
+		).toEqual(["Show Details", "---", "Download"]);
 	});
 
 	it("is empty with no commands", () => {

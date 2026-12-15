@@ -17,6 +17,8 @@ export interface EmptyStateProps {
 	children?: ReactNode;
 	/** The drawing above the title: a shelf, or a search that found a gap. */
 	art?: "shelf" | "search";
+	/** The title in the page's serif, as the page's own title is. */
+	serif?: boolean;
 }
 
 /* Line drawings in the ink colour, so they sit quietly in either theme. */
@@ -70,6 +72,7 @@ export const EmptyState = ({
 	description,
 	children,
 	art = "shelf",
+	serif = false,
 }: EmptyStateProps) => {
 	return (
 		<div className={styles.root}>
@@ -77,7 +80,9 @@ export const EmptyState = ({
 				<span className={styles.mark}>
 					{art === "search" ? <SearchArt /> : <ShelfArt />}
 				</span>
-				<h2 className={styles.title}>{title}</h2>
+				<h2 className={styles.title} data-serif={serif || undefined}>
+					{title}
+				</h2>
 				{description !== undefined && (
 					<p className={styles.description}>{description}</p>
 				)}
@@ -116,7 +121,7 @@ export const EmptyLibrary = () => {
 		>
 			{canAddBook && (
 				<Button variant="primary" onClick={startAddBook}>
-					Add Book…
+					Add book…
 				</Button>
 			)}
 			{path !== null && platform.capabilities.canRevealInFileManager && (

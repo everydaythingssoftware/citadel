@@ -2,11 +2,13 @@ import { describe, expect, it } from "vitest";
 import type { LibraryBook } from "@/bindings";
 import {
 	downloadUrlDragData,
+	dragCoverPaths,
 	dragIconPath,
 	localPathFromAssetUrl,
 	primaryLocalPath,
 	primaryRemoteFile,
 } from "./book-files";
+import { placeholderArtworkIndex } from "./cover-placeholder";
 
 const book = (overrides: Partial<LibraryBook>): LibraryBook => ({
 	id: "b1",
@@ -142,5 +144,51 @@ describe("dragIconPath", () => {
 		).toBe("/t/1.jpg");
 		expect(dragIconPath(withCover, undefined)).toBe("/l/cover.jpg");
 		expect(dragIconPath(book({}), undefined)).toBeNull();
+	});
+});
+
+describe("dragCoverPaths", () => {
+	const covers: Record<string, string> = {
+		a: "/a.jpg",
+		b: "/b.jpg",
+		d: "/d.jpg",
+		e: "/e.jpg",
+	};
+	const coverOf = (candidate: LibraryBook) => covers[candidate.id] ?? null;
+	const [a, b, c, d, e] = ["a", "b", "c", "d", "e"].map((id) => book({ id }));
+
+	it("puts the book the drag started on in front, then the others", () => {
+		if (!a || !b || !c || !d || !e) throw new Error("books");
+		expect(dragCoverPaths(d, [a, b, c, d, e], coverOf)).toEqual([
+			"/d.jpg",
+			"/a.jpg",
+			"/b.jpg",
+		]);
+	});
+
+	it("keeps the grid's placeholder painting slot for books without a cover", () => {
+		if (!b || !c) throw new Error("books");
+		const slot = `placeholder:${placeholderArtworkIndex(c)}`;
+		expect(dragCoverPaths(c, [b, c], coverOf)).toEqual([slot, "/b.jpg"]);
+		expect(dragCoverPaths(c, [c], coverOf)).toEqual([slot]);
+		const alpha = book({ id: "x", title: "Alpha" });
+		expect(dragCoverPaths(alpha, [alpha], coverOf)).toEqual([
+			`placeholder:${placeholderArtworkIndex(alpha)}`,
+		]);
+		expect(dragCoverPaths(alpha, [alpha], coverOf)).toEqual(["placeholder:1"]);
+	});
+
+	it("fans at most three books, placeholders included", () => {
+		if (!a || !b || !c || !d) throw new Error("books");
+		expect(dragCoverPaths(d, [a, b, c, d], coverOf)).toEqual([
+			"/d.jpg",
+			"/a.jpg",
+			"/b.jpg",
+		]);
+		expect(dragCoverPaths(c, [a, b, c, d], coverOf)).toEqual([
+			`placeholder:${placeholderArtworkIndex(c)}`,
+			"/a.jpg",
+			"/b.jpg",
+		]);
 	});
 });

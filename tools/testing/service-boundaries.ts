@@ -3,6 +3,9 @@ import ts from "typescript";
 export const commandsByAdapter: Record<string, readonly string[]> = {
 	"src/lib/services/library/tauri.ts": [
 		"clbCmdCreateAuthors",
+		"clbQueryBookFacets",
+		"clbQueryFilterValues",
+		"clbQueryFilterFields",
 		"clbQueryBooks",
 		"clbQuerySearchBooks",
 		"clbCmdEnsureCoverThumbnails",
@@ -66,6 +69,7 @@ export const commandsByAdapter: Record<string, readonly string[]> = {
 	"src/lib/platform/window/tauri.ts": [
 		"clbCmdOpenSettings",
 		"clbQueryFileIcon",
+		"clbQueryDragImage",
 	],
 	"src/lib/platform/menu/tauri.ts": ["clbCmdSetMenuState"],
 	"src/lib/platform/file-opener/tauri.ts": [

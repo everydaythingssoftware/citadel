@@ -1,10 +1,7 @@
-import { useRouterState } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { formatDocumentTitle, routeDocumentTitle } from "@/lib/document-title";
-import {
-	useBookPageFilters,
-	useShowingPage,
-} from "@/lib/hooks/use-showing-page";
+import { useSidebarNavigation } from "@/lib/hooks/use-sidebar-model";
+import { SIDEBAR_ROUTE_IDS } from "@/lib/sidebar-navigation";
 import {
 	useAuthors,
 	usePublishers,
@@ -28,24 +25,22 @@ export const useDocumentTitle = (
 
 /** Keeps `document.title` in sync with the active library route or shelf. */
 export const useRouteDocumentTitle = (): void => {
-	const pathname = useRouterState({
-		select: (state) => state.location.pathname,
-	});
-	const { bookPage, search } = useShowingPage();
-	const { shelf } = useBookPageFilters(
-		bookPage.kind === "page" ? bookPage.place : { kind: "allBooks" },
-		search,
-	);
+	const { pathname, routeFilters, shelves, activePosition } =
+		useSidebarNavigation();
 	const authors = useAuthors();
 	const series = useSeriesList();
 	const tags = useTags();
 	const publishers = usePublishers();
+	const shelfIndex = activePosition - SIDEBAR_ROUTE_IDS.length;
+	const openShelfName =
+		shelfIndex >= 0 ? (shelves[shelfIndex]?.name ?? null) : null;
 	useDocumentTitle(
-		routeDocumentTitle(
-			pathname,
-			bookPage,
-			{ authors, series, tags, publishers },
-			shelf,
-		),
+		routeDocumentTitle(pathname, routeFilters, {
+			authors,
+			series,
+			tags,
+			publishers,
+			openShelfName,
+		}),
 	);
 };
