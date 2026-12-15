@@ -9,6 +9,7 @@ import {
 import {
 	BookDeletion,
 	CoverExpiredError,
+	filterValuesRequest,
 	type Library,
 	type LocalBookImports,
 	type StagedUpload,
@@ -137,6 +138,29 @@ export const createTauriLibrary = (): Library => {
 			const results = await commands.clbCmdCreateAuthors(authorList);
 			if (results.status === "error") {
 				throw new Error(results.error);
+			}
+			return results.data;
+		},
+		queryBookFacets: async (query: LibraryBookQuery) => {
+			const results = await commands.clbQueryBookFacets(query);
+			if (results.status === "error") {
+				throw new Error(results.error.message);
+			}
+			return results.data;
+		},
+		listFilterValues: async (query, field, search, limit, at) => {
+			const results = await commands.clbQueryFilterValues(
+				filterValuesRequest(query, field, search, limit, at),
+			);
+			if (results.status === "error") {
+				throw new Error(results.error.message);
+			}
+			return results.data;
+		},
+		listFilterFields: async (query) => {
+			const results = await commands.clbQueryFilterFields(query);
+			if (results.status === "error") {
+				throw new Error(results.error.message);
 			}
 			return results.data;
 		},

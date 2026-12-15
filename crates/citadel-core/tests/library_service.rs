@@ -1,5 +1,8 @@
 use citadel_core::{
-    contracts::{BookCandidate, BookSortOrder, BookUpdate, LibraryBookQuery, MatchReason},
+    contracts::{
+        BookCandidate, BookListField, BookSequence, BookSortOrder, BookUpdate, FacetValue,
+        LibraryBookQuery, MatchReason, ReadState,
+    },
     error::LibraryErrorCode,
     library::LibraryService,
     staging::{AddTo, CommitUpload},
@@ -42,16 +45,183 @@ fn fixture() -> (tempfile::TempDir, Library, String) {
 }
 fn query(limit: Option<u32>) -> LibraryBookQuery {
     LibraryBookQuery {
-        text: None,
-        author_ids: Vec::new(),
-        series_ids: Vec::new(),
-        tag_ids: Vec::new(),
-        publisher_ids: Vec::new(),
-        hide_read: false,
         sort: BookSortOrder::TitleAsc,
         limit,
-        offset: 0,
+        ..LibraryBookQuery::default()
     }
+}
+
+#[test]
+fn book_queries_without_the_filter_lists_still_parse() {
+    let query: LibraryBookQuery = serde_json::from_value(serde_json::json!({
+        "text": null, "hide_read": true, "sort": "TitleAsc",
+        "limit": 10, "offset": 0
+    }))
+    .unwrap();
+    assert!(query.author_ids.is_empty() && query.tag_ids.is_empty());
+    assert!(query.languages.is_empty());
+    assert!(query.formats.is_empty());
+    assert!(query.sequence.is_none());
+    assert!(query.read_state.is_none());
+}
+
+#[test]
+fn book_queries_read_exclusions_and_any_of() {
+    let query: LibraryBookQuery = serde_json::from_value(serde_json::json!({
+        "text": null, "hide_read": false, "sort": "TitleAsc", "limit": null, "offset": 0,
+        "tag_ids": [1, 2], "excluded_author_ids": ["7"], "excluded_formats": ["PDF"],
+        "match_any": ["Tags", "Formats"]
+    }))
+    .unwrap();
+    assert_eq!(query.excluded_author_ids, ["7"]);
+    assert_eq!(query.excluded_formats, ["PDF"]);
+    assert_eq!(
+        query.match_any,
+        [BookListField::Tags, BookListField::Formats]
+    );
+    assert!(query.include_book_ids.is_empty());
+    assert!(query.exclude_book_ids.is_empty());
+}
+
+#[test]
+fn included_and_excluded_books_reach_the_library() {
+    let (_directory, mut library, _id) = fixture();
+    let mut service = LibraryService::new(&mut library, &AssetUrlBuilder);
+    let all = service.query_books(query(None)).unwrap();
+    let first = all.items.first().unwrap().id.clone();
+
+    let left_out = service
+        .query_books(LibraryBookQuery {
+            exclude_book_ids: vec![first.clone()],
+            ..query(None)
+        })
+        .unwrap();
+    assert_eq!(left_out.total, all.total - 1);
+
+    let nothing_but = service
+        .query_books(LibraryBookQuery {
+            text: Some("no book is called this".to_string()),
+            include_book_ids: vec![first.clone()],
+            ..query(None)
+        })
+        .unwrap();
+    assert_eq!(nothing_but.total, 1);
+    assert_eq!(nothing_but.items[0].id, first);
+
+    assert!(service
+        .query_books(LibraryBookQuery {
+            include_book_ids: vec!["not a number".to_string()],
+            ..query(None)
+        })
+        .is_err());
+}
+
+#[test]
+fn exclusions_and_any_of_reach_the_library() {
+    let (_directory, mut library, _id) = fixture();
+    let mut service = LibraryService::new(&mut library, &AssetUrlBuilder);
+    let tags = service.list_tags().unwrap();
+    let contract = tags.iter().find(|tag| tag.name == "contract").unwrap().id;
+
+    let excluded = service
+        .query_books(LibraryBookQuery {
+            excluded_tag_ids: vec![contract],
+            ..query(None)
+        })
+        .unwrap();
+    assert_eq!(excluded.total, 0);
+
+    let either = service
+        .query_books(LibraryBookQuery {
+            tag_ids: vec![contract, contract + 1000],
+            match_any: vec![BookListField::Tags],
+            ..query(None)
+        })
+        .unwrap();
+    assert_eq!(either.total, 1);
+    let both = service
+        .query_books(LibraryBookQuery {
+            tag_ids: vec![contract, contract + 1000],
+            ..query(None)
+        })
+        .unwrap();
+    assert_eq!(both.total, 0);
+
+    let not_pdf = service
+        .query_book_facets(LibraryBookQuery {
+            excluded_formats: vec!["pdf".into()],
+            excluded_languages: vec!["fra".into()],
+            ..query(None)
+        })
+        .unwrap();
+    assert_eq!(not_pdf.total, 1);
+
+    let author = &service.query_book_facets(query(None)).unwrap().authors[0];
+    let without_author = service
+        .query_books(LibraryBookQuery {
+            excluded_author_ids: vec![author.id.clone()],
+            ..query(None)
+        })
+        .unwrap();
+    assert_eq!(without_author.total, 0);
+
+    let bad = service.query_books(LibraryBookQuery {
+        excluded_author_ids: vec!["nope".into()],
+        ..query(None)
+    });
+    assert!(bad.is_err());
+}
+
+#[test]
+fn facets_count_books_by_dimension_as_filters_combine() {
+    let (_directory, mut library, _id) = fixture();
+    let mut service = LibraryService::new(&mut library, &AssetUrlBuilder);
+    let english = service
+        .query_books(LibraryBookQuery {
+            languages: vec!["eng".into()],
+            formats: vec!["txt".into()],
+            sequence: Some(BookSequence::InSeries),
+            read_state: Some(ReadState::Unread),
+            ..query(None)
+        })
+        .unwrap();
+    assert_eq!(english.total, 1);
+
+    let facets = service
+        .query_book_facets(LibraryBookQuery {
+            languages: vec!["fra".into()],
+            ..query(Some(0))
+        })
+        .unwrap();
+    assert_eq!(facets.total, 0);
+    // French and anything else together match nothing here.
+    assert!(facets.languages.is_empty());
+    assert!(facets.formats.is_empty());
+    assert_eq!((facets.in_series, facets.first_in_series), (0, 0));
+
+    let facets = service.query_book_facets(query(None)).unwrap();
+    assert_eq!(facets.total, 1);
+    assert_eq!(
+        facets.formats,
+        [FacetValue {
+            value: "TXT".into(),
+            count: 1
+        }]
+    );
+    assert_eq!(
+        (facets.first_in_series, facets.in_series, facets.standalone),
+        (0, 1, 0)
+    );
+    assert_eq!(facets.tags[0].name, "contract");
+    let author = &facets.authors[0];
+    assert_eq!((author.name.as_str(), author.count), ("Contract Author", 1));
+    let by_author = service
+        .query_books(LibraryBookQuery {
+            author_ids: vec![author.id.clone()],
+            ..query(None)
+        })
+        .unwrap();
+    assert_eq!(by_author.total, 1);
 }
 
 #[test]
@@ -230,47 +400,6 @@ fn staged_files_make_one_book_or_join_an_existing_one() {
         .err()
         .unwrap();
     assert_eq!(error.code, LibraryErrorCode::InvalidArgument);
-}
-
-#[test]
-fn book_queries_take_id_lists_and_omitted_lists_do_not_filter() {
-    let (_directory, mut library, id) = fixture();
-    let mut service = LibraryService::new(&mut library, &AssetUrlBuilder);
-    let body = serde_json::json!({
-        "text": null, "hide_read": false, "sort": "TitleAsc", "limit": 10, "offset": 0
-    });
-    let omitted: LibraryBookQuery = serde_json::from_value(body.clone()).unwrap();
-    assert!(omitted.author_ids.is_empty() && omitted.series_ids.is_empty());
-    assert!(omitted.tag_ids.is_empty() && omitted.publisher_ids.is_empty());
-    let all = service.query_books(omitted).unwrap();
-    assert_eq!((all.total, all.items[0].id.as_str()), (1, id.as_str()));
-
-    let author = service.list_authors().unwrap().remove(0).id;
-    let series = service.list_series().unwrap().remove(0).id;
-    let tag = service.list_tags().unwrap().remove(0).id;
-    let publisher = service.list_publishers().unwrap().remove(0).id;
-    let mut listed = body.clone();
-    listed["author_ids"] = serde_json::json!([author]);
-    listed["series_ids"] = serde_json::json!([series]);
-    listed["tag_ids"] = serde_json::json!([tag]);
-    listed["publisher_ids"] = serde_json::json!([publisher]);
-    let query: LibraryBookQuery = serde_json::from_value(listed.clone()).unwrap();
-    assert_eq!(query.author_ids, [author]);
-    assert_eq!(
-        (query.series_ids, query.tag_ids, query.publisher_ids),
-        (vec![series], vec![tag], vec![publisher])
-    );
-    let matching = service
-        .query_books(serde_json::from_value(listed.clone()).unwrap())
-        .unwrap();
-    assert_eq!(matching.total, 1);
-
-    // Every value of a list has to match.
-    listed["tag_ids"] = serde_json::json!([tag, tag + 1]);
-    let none = service
-        .query_books(serde_json::from_value(listed).unwrap())
-        .unwrap();
-    assert_eq!((none.total, none.items.len()), (0, 0));
 }
 
 #[test]

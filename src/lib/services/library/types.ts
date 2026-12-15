@@ -1,13 +1,18 @@
 import type {
 	AuthorUpdate,
 	BookCustomValue,
+	BookListField,
 	BookUpdate,
 	CoverThumbnail,
 	CustomColumnDef,
 	CustomValueDto,
 	DeleteBooksOutcome,
+	FilterPath,
+	FilterValuePage,
+	FilterValuesQuery,
 	LibraryAuthor,
 	LibraryBook,
+	LibraryBookFacets,
 	LibraryBookPage,
 	LibraryBookQuery,
 	LibraryPublisher,
@@ -16,6 +21,29 @@ import type {
 	NewAuthor,
 } from "@/bindings";
 import type { components } from "@/lib/api/schema.generated";
+
+/** How many values a filter field lists unless told otherwise. */
+export const FILTER_VALUES_LIMIT = 200;
+/** The most values one request lists: the server refuses more. */
+const MAX_FILTER_VALUES = 1000;
+
+/**
+ * The request for {@link Library.listFilterValues}: a blank search is no
+ * search, and the limit is kept between 1 and the most one request lists.
+ */
+export const filterValuesRequest = (
+	query: LibraryBookQuery,
+	field: BookListField,
+	search: string | null = null,
+	limit: number = FILTER_VALUES_LIMIT,
+	at: FilterPath | null = null,
+): FilterValuesQuery => ({
+	query,
+	field,
+	search: search !== null && search.trim().length > 0 ? search : null,
+	limit: Math.min(Math.max(Math.trunc(limit), 1), MAX_FILTER_VALUES),
+	...(at !== null ? { at } : {}),
+});
 
 export const DeviceType = {
 	externalDrive: "EXTERNAL_DRIVE",
@@ -176,6 +204,54 @@ export interface Library {
 		options?: QueryBooksOptions,
 	): Promise<LibraryBookPage>;
 	/**
+	 * Book counts for a query by read state, series, language, format, tag
+	 * and author. Each dimension leaves out the query's own filter on it, so
+	 * a chosen language still shows the others' counts. Paging and sort are
+	 * ignored.
+	 */
+	queryBookFacets(query: LibraryBookQuery): Promise<LibraryBookFacets>;
+	/**
+	 * The values of one filter field that occur among the books `query`
+	 * keeps, for the Filter menu: on an author's page only their books'
+	 * tags, series and co-authors. Pass the page's own query, shelf books
+	 * and search included.
+	 *
+	 * A field combining by any of (in `query.match_any`) leaves its own
+	 * included values out of the scope, so its other values can widen the
+	 * choice; one combining by all of keeps them, so only values that occur
+	 * with them are listed. Left-out values stay left out.
+	 *
+	 * `search` keeps the values whose name contains it, ignoring case,
+	 * starts of names first, then starts of words; a language matches by
+	 * its English name or its code. At most `limit` values
+	 * ({@link FILTER_VALUES_LIMIT} by default, 1000 at most); `more` says
+	 * whether others matched. Authors, series and publishers come by sort
+	 * name, tags by name, languages by name and formats by format. Each
+	 * value is what the query's list for the field takes: an author's id as
+	 * a string, a series', tag's or publisher's id as a number, a language
+	 * code or an upper-case format. A language's `name` is its English name
+	 * (`languageNameForCode`).
+	 *
+	 * `has_empty` says whether a book in the field's scope has no value in
+	 * it, so "None" (the field in `query.empty_fields`) would keep books.
+	 * "None" is one more value of the field: a field in `match_any` keeps
+	 * books with no value or any listed value; `excluded_empty_fields`
+	 * leaves books with no value out.
+	 */
+	listFilterValues(
+		query: LibraryBookQuery,
+		field: BookListField,
+		search?: string | null,
+		limit?: number,
+		at?: FilterPath | null,
+	): Promise<FilterValuePage>;
+	/**
+	 * The value fields with at least one value for `query`, each scoped as
+	 * {@link Library.listFilterValues} scopes it, in the Filter menu's
+	 * order: to leave out the fields with nothing to choose.
+	 */
+	listFilterFields(query: LibraryBookQuery): Promise<BookListField[]>;
+	/**
 	 * One book, hydrated exactly like a `queryBooks` page item. Rejects when
 	 * no book has the given id.
 	 */
@@ -201,14 +277,14 @@ export interface Library {
 	 */
 	warmCoverThumbnails(): Promise<CoverThumbnail[]>;
 	listAuthors(): Promise<LibraryAuthor[]>;
-	/** Every series with its book count; ids feed `LibraryBookQuery.series_ids`. */
+	/** Every series with its book count; ids feed `LibraryBookQuery.series_id`. */
 	listSeries(): Promise<LibrarySeries[]>;
 	/**
 	 * The library's full tag vocabulary with book counts (feeds tag
-	 * autocomplete and the Tags page); ids feed `LibraryBookQuery.tag_ids`.
+	 * autocomplete and the Tags page); ids feed `LibraryBookQuery.tag_id`.
 	 */
 	listTags(): Promise<LibraryTag[]>;
-	/** Every publisher with its book count; ids feed `LibraryBookQuery.publisher_ids`. */
+	/** Every publisher with its book count; ids feed `LibraryBookQuery.publisher_id`. */
 	listPublishers(): Promise<LibraryPublisher[]>;
 	sendToDevice(
 		book: LibraryBook,

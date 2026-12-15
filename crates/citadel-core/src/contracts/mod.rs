@@ -8,5 +8,9 @@ pub use author::NewAuthor;
 pub use matching::{BookCandidate, BookMatch, MatchReason};
 pub use mutations::{AuthorUpdate, BookUpdate, DeleteBooksOutcome};
 pub use query::{
-    BookSortOrder, LibraryBookPage, LibraryBookQuery, LibraryPublisher, LibrarySeries, LibraryTag,
+    BookListField, BookSequence, BookSortOrder, FacetAuthor, FacetEntity, FacetValue,
+    FilterCondition, FilterExpression, FilterGroup, FilterItem, FilterMatch, FilterPath,
+    FilterValue, FilterValueId, FilterValuePage, FilterValuesQuery, LibraryBookFacets,
+    LibraryBookFilter, LibraryBookPage, LibraryBookQuery, LibraryPublisher, LibrarySeries,
+    LibraryTag, ListOperator, ReadState,
 };
