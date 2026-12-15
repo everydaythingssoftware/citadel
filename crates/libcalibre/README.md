@@ -133,7 +133,7 @@ fn main() -> Result<(), CalibreError> {
 
 Titles, author sorts, tags, series, publishers and custom column values sort in the root order of the Unicode Collation Algorithm, thus "Éloge" sorts between "Bel-Ami" and "Zadig".
 
-`author_ids`, `series_ids`, `tag_ids` and `publisher_ids` take ids from `authors()`, `list_series()`, `list_tags()` and `list_publishers()`, which also carry book counts. Each list keeps the books that have all of its values, so two tags find the books carrying both; an empty list doesn't filter. `author_book_counts` returns a map keyed by author id.
+`author_ids`, `series_ids`, `tag_ids` and `publisher_ids` take ids from `authors()`, `list_series()`, `list_tags()` and `list_publishers()`, which also carry book counts. `author_book_counts` returns a map keyed by author id.
 
 ```rust,no_run
 use libcalibre::{BookQuery, BookSortOrder, CalibreError, Library};
@@ -153,6 +153,93 @@ fn main() -> Result<(), CalibreError> {
     })?;
     for book in in_order.items {
         println!("{:?} {}", book.series_index, book.title);
+    }
+    Ok(())
+}
+```
+
+`languages` take language codes as Calibre stores them (`fra`), `formats` file formats in any case (`epub`), `sequence` whether a book opens a series (index 1 or lower), is in one, or stands alone, and `read_state` read or unread.
+
+Each list keeps the books that have every one of its values. Name a list in `match_any` to keep the books that have any of them, and put values in its `excluded_` twin to keep the books that have none of them. Name a field in `empty_fields` for the books with no value in it (no series, no tags, no file): that counts as one more value of the list, so with `match_any` a book with no series or one of the listed series matches. `excluded_empty_fields` keeps only books with some value.
+
+`include_book_ids` adds books whatever the filters say and `exclude_book_ids` takes books out whatever they say. `narrow` takes a second query and keeps only the books it matches too, books added by id included: a hand-picked list plus a rule, narrowed for now by a search, is `BookQuery { tag_ids, include_book_ids, narrow: Some(Box::new(BookQuery { text, ..BookQuery::default() })), ..BookQuery::default() }`. The narrowing query's sort, limit and offset are ignored.
+
+```rust,no_run
+use libcalibre::{BookListField, BookQuery, CalibreError, Library};
+
+fn main() -> Result<(), CalibreError> {
+    let mut library = Library::open_read_only("/Users/me/Calibre Library")?;
+    let page = library.query_books(BookQuery {
+        languages: vec!["fra".into(), "deu".into()],
+        match_any: vec![BookListField::Languages],
+        excluded_formats: vec!["pdf".into()],
+        ..BookQuery::default()
+    })?;
+    println!("{} books in French or German, none as PDF", page.total);
+    Ok(())
+}
+```
+
+`query_book_facets` counts the books a query matches by read state, series, language, format, tag and author, in a handful of SQL queries. Each breakdown leaves out the query's own filter on that dimension, so a query for French books still counts the English ones. Tags and authors list the eight with the most books.
+
+```rust,no_run
+use libcalibre::{BookQuery, CalibreError, Library};
+
+fn main() -> Result<(), CalibreError> {
+    let mut library = Library::open_read_only("/Users/me/Calibre Library")?;
+    let facets = library.query_book_facets(BookQuery {
+        languages: vec!["fra".into()],
+        ..BookQuery::default()
+    })?;
+    println!("{} French books", facets.total);
+    for language in &facets.languages {
+        println!("{}: {}", language.value, language.book_count);
+    }
+    Ok(())
+}
+```
+
+`query_field_values` lists the authors, series, tags, publishers, languages or formats of the books a query matches, optionally searched (starts of names first) and limited. For a client that answers such questions many times a second, `book_links` reads every book and link in one transaction to build an in-memory index from, and `change_token` says when that index went stale: it moves on any write through this handle or by another connection, Calibre included, and costs a few pragmas.
+
+```rust,no_run
+use libcalibre::{BookListField, BookQuery, CalibreError, Library};
+
+fn main() -> Result<(), CalibreError> {
+    let mut library = Library::open_read_only("/Users/me/Calibre Library")?;
+    let french = BookQuery {
+        languages: vec!["fra".into()],
+        ..BookQuery::default()
+    };
+    for tag in library.query_field_values(&french, BookListField::Tags, Some("fan"), Some(20))? {
+        println!("{}", tag.name);
+    }
+    let token = library.change_token()?;
+    let links = library.book_links()?;
+    println!("{} books, {} tag links", links.books.len(), links.tags.links.len());
+    assert_eq!(library.change_token()?, token);
+    Ok(())
+}
+```
+
+Rather than rebuild such an index after each of its own writes, a client can patch it. `track_changes` journals, with `TEMP` triggers that only this connection has, every book and value the handle's writes touch, by whatever path. `changes_since(&token)` then lists the books (added, removed, relinked, retitled, files or read state changed) and the author, series, tag, publisher and language rows changed since a token; `book_links_for` and `field_values_by_id` re-read just those. It answers `None` when the journal can't account for everything: another connection committed, the schema or the custom column definitions changed, or the journal started after the token. `FieldValue::order_key` places a new or renamed value in its field's order without asking SQLite.
+
+```rust,no_run
+use libcalibre::{BookId, BookUpdate, CalibreError, Library};
+
+fn main() -> Result<(), CalibreError> {
+    let mut library = Library::open("/Users/me/Calibre Library")?;
+    library.track_changes()?;
+    let token = library.change_token()?;
+    library.update_book(BookId::from(1), BookUpdate {
+        tags: Some(vec!["fantasy".into()]),
+        ..BookUpdate::default()
+    })?;
+    match library.changes_since(&token)? {
+        Some(changes) => {
+            let links = library.book_links_for(&changes.books)?;
+            println!("re-read {} books", links.books.len());
+        }
+        None => println!("rebuild from book_links"),
     }
     Ok(())
 }
@@ -198,7 +285,7 @@ fn main() -> Result<(), CalibreError> {
 }
 ```
 
-Text, series and enumeration columns store values in their own table. Only those support `list_custom_column_values` and the `custom_value` filter.
+Text, series and enumeration columns store values in their own table. Only those support `list_custom_column_values` and the `custom_values` filter.
 
 ```rust,no_run
 use libcalibre::{BookQuery, CalibreError, CustomValueFilter, Library};
@@ -211,10 +298,10 @@ fn main() -> Result<(), CalibreError> {
     let fantasy = library.list_custom_column_values("genre")?.into_iter().find(|v| v.name == "Fantasy");
     if let Some(fantasy) = fantasy {
         let page = library.query_books(BookQuery {
-            custom_value: Some(CustomValueFilter {
+            custom_values: vec![CustomValueFilter {
                 column_label: "genre".into(),
                 value_id: fantasy.id,
-            }),
+            }],
             ..BookQuery::default()
         })?;
         println!("{} fantasy books", page.total);

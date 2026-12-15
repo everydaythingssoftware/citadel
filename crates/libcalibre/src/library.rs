@@ -12,6 +12,8 @@ pub const MAX_DUPLICATES: usize = 5;
 
 use crate::{
     book_file::cover_image_data,
+    book_links::{self, BookLinks, ChangeToken, FieldValue},
+    changes::{self, LibraryChanges},
     custom_columns::{self, CustomColumn, CustomColumnKind, CustomColumnSpec, CustomValue},
     entities::book_file::NewBookFile,
     matching::{Candidate, DuplicateMatch, MatchProfile},
@@ -33,6 +35,10 @@ pub struct Library {
     conn: SqliteConnection,
     read_only: bool,
     read_column: Option<String>,
+    /// Sets this handle's [`ChangeToken`]s apart from every other's.
+    serial: u64,
+    /// Set once [`Library::track_changes`] installed the journal.
+    journal: Option<changes::Journal>,
 }
 
 /// The label of the bool custom column that read state uses unless
@@ -277,7 +283,22 @@ pub enum BookSortOrder {
     SeriesIndexAsc,
 }
 
-/// A paged, sorted, filtered book query. All filters compose (AND).
+/// Rules a book must meet: all of them, or any one.
+#[derive(Clone, Debug)]
+pub enum BookRules {
+    /// The books this query's filters match (its text, lists, None fields,
+    /// sequence, read state, custom values, books included and excluded).
+    /// Its sort, limit and offset are ignored, as for `narrow`.
+    Query(Box<BookQuery>),
+    /// Every child rule must hold.
+    All(Vec<BookRules>),
+    /// At least one child rule must hold.
+    Any(Vec<BookRules>),
+}
+
+/// A paged, sorted, filtered book query. All filters compose (AND). Each
+/// value list keeps the books linked to every one of its values, unless the
+/// list is in [`BookQuery::match_any`], when any one of them will do.
 #[derive(Clone, Debug, Default)]
 pub struct BookQuery {
     /// Case-insensitive substring match across the book title, linked author
@@ -288,8 +309,7 @@ pub struct BookQuery {
     /// "толстой" matches "Толстой". Accents stay significant, except that
     /// "ё" matches "е".
     pub text: Option<String>,
-    /// Only books linked to every one of these authors. Like the other id
-    /// lists, an empty one doesn't filter.
+    /// Only books linked to every one of these authors.
     pub author_ids: Vec<AuthorId>,
     /// Only books linked to every one of these series.
     pub series_ids: Vec<i32>,
@@ -297,12 +317,70 @@ pub struct BookQuery {
     pub tag_ids: Vec<i32>,
     /// Only books linked to every one of these publishers.
     pub publisher_ids: Vec<i32>,
-    /// Only books linked to one value of a text, series or enumeration
-    /// custom column. A column that doesn't exist matches no books.
-    pub custom_value: Option<CustomValueFilter>,
+    /// Only books linked to every one of these values of text, series or
+    /// enumeration custom columns. A column that doesn't exist matches no
+    /// books.
+    pub custom_values: Vec<CustomValueFilter>,
+    /// Only books linked to every one of these languages, by code as stored
+    /// in the `languages` table (e.g. `fra`). Blank codes are ignored.
+    pub languages: Vec<String>,
+    /// Only books with a file in every one of these formats (e.g. `EPUB`),
+    /// compared case-insensitively. Blank formats are ignored.
+    pub formats: Vec<String>,
+    /// Only books linked to none of these authors.
+    pub excluded_author_ids: Vec<AuthorId>,
+    /// Only books linked to none of these series.
+    pub excluded_series_ids: Vec<i32>,
+    /// Only books linked to none of these tags.
+    pub excluded_tag_ids: Vec<i32>,
+    /// Only books linked to none of these publishers.
+    pub excluded_publisher_ids: Vec<i32>,
+    /// Only books in none of these languages. Blank codes are ignored.
+    pub excluded_languages: Vec<String>,
+    /// Only books with no file in any of these formats, compared
+    /// case-insensitively. Blank formats are ignored.
+    pub excluded_formats: Vec<String>,
+    /// Books matched whatever the other filters say, as long as they are
+    /// not in [`BookQuery::exclude_book_ids`].
+    pub include_book_ids: Vec<BookId>,
+    /// Books never matched, whatever the other filters say.
+    pub exclude_book_ids: Vec<BookId>,
+    /// Only the books in [`BookQuery::include_book_ids`], and none when
+    /// that list is empty, still narrowed by the other filters. Unlike the
+    /// usual include, included books are not matched alongside the filters.
+    pub only_included: bool,
+    /// The lists whose values combine by ANY rather than ALL: with
+    /// [`BookListField::Tags`] here, two tags keep the books that have
+    /// either. Exclusions are not affected.
+    pub match_any: Vec<BookListField>,
+    /// Fields in which a book has no value: no series, no tags, no file. An
+    /// empty field counts as one more value of the field's list: with the
+    /// field in [`BookQuery::match_any`], a book with no value or with any
+    /// of the listed values matches; otherwise a book needs no value and
+    /// every listed value, which no book has once values are listed. A link
+    /// to a value that doesn't exist is no value.
+    pub empty_fields: Vec<BookListField>,
+    /// Fields in which a book has at least one value: the books
+    /// [`BookQuery::empty_fields`] would match are left out.
+    pub excluded_empty_fields: Vec<BookListField>,
+    /// Only the books this query also matches: its filters, text and own
+    /// [`BookQuery::include_book_ids`] and [`BookQuery::exclude_book_ids`]
+    /// apply after this query's, so books this query includes whatever its
+    /// filters say must still match it. Its sort, limit and offset are
+    /// ignored. With `None`, nothing narrows.
+    pub narrow: Option<Box<BookQuery>>,
+    /// Books must also meet these rules, alongside the filters above.
+    /// `None` adds nothing.
+    pub rules: Option<BookRules>,
+    /// Only books in, or not in, a series.
+    pub sequence: Option<BookSequence>,
+    /// Only read or only unread books, by the library's read column. Without
+    /// a read column no book is read: `Unread` matches every book and `Read`
+    /// matches none.
+    pub read_state: Option<ReadState>,
     /// Exclude books marked read in the library's read column (filtered in
     /// SQL, so paging and totals stay correct). Ignored when there is no read
-    /// column.
+    /// column. The same as `read_state: Some(ReadState::Unread)`.
     pub hide_read: bool,
     /// The order of the results.
     pub sort: BookSortOrder,
@@ -310,6 +388,114 @@ pub struct BookQuery {
     pub limit: Option<i64>,
     /// Number of matching books to skip before the page starts.
     pub offset: i64,
+}
+
+/// One of [`BookQuery`]'s value lists, for [`BookQuery::match_any`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum BookListField {
+    /// [`BookQuery::author_ids`].
+    Authors,
+    /// [`BookQuery::series_ids`].
+    Series,
+    /// [`BookQuery::tag_ids`].
+    Tags,
+    /// [`BookQuery::publisher_ids`].
+    Publishers,
+    /// [`BookQuery::languages`].
+    Languages,
+    /// [`BookQuery::formats`].
+    Formats,
+}
+
+/// Where a book stands in a series, for [`BookQuery::sequence`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BookSequence {
+    /// Book one of a series: series index 1. Prequels numbered below it
+    /// are not the start.
+    FirstInSeries,
+    /// Linked to any series.
+    InSeries,
+    /// Linked to no series.
+    Standalone,
+}
+
+/// Read or unread, by the library's read column, for
+/// [`BookQuery::read_state`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ReadState {
+    /// Marked read.
+    Read,
+    /// Not marked read.
+    Unread,
+}
+
+/// How many books a [`BookQuery`] matches, broken down by language, format,
+/// series, read state, tag and author. Returned by
+/// [`Library::query_book_facets`].
+///
+/// Each breakdown leaves out the query's own filter on that dimension, so a
+/// query for French books still counts the English ones, and applies every
+/// other filter.
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct BookFacets {
+    /// Books matching the whole query, ignoring limit and offset.
+    pub total: u64,
+    /// Whether the library's read column exists. Without one, every book
+    /// counts as unread.
+    pub has_read_column: bool,
+    /// Books marked read.
+    pub read: u64,
+    /// Books not marked read.
+    pub unread: u64,
+    /// Books in a series at index 1 or lower.
+    pub first_in_series: u64,
+    /// Books in any series.
+    pub in_series: u64,
+    /// Books in no series.
+    pub standalone: u64,
+    /// Every language code, most books first, then by code.
+    pub languages: Vec<ValueFacet>,
+    /// Every file format, upper-cased, most books first, then by format.
+    pub formats: Vec<ValueFacet>,
+    /// The eight tags with the most books, then by name.
+    pub tags: Vec<TagFacet>,
+    /// The eight authors with the most books, then by name.
+    pub authors: Vec<AuthorFacet>,
+}
+
+/// A language code or file format and how many books have it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct ValueFacet {
+    /// The language code or format.
+    pub value: String,
+    /// Number of matching books.
+    pub book_count: u64,
+}
+
+/// A tag and how many books are linked to it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct TagFacet {
+    /// The tag's id, as taken by [`BookQuery::tag_id`].
+    pub id: i32,
+    /// The tag's name.
+    pub name: String,
+    /// Number of matching books.
+    pub book_count: u64,
+}
+
+/// An author and how many books are linked to them.
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct AuthorFacet {
+    /// The author's id, as taken by [`BookQuery::author_id`].
+    pub id: AuthorId,
+    /// The author's name.
+    pub name: String,
+    /// Number of matching books.
+    pub book_count: u64,
 }
 
 /// One page of results from [`Library::query_books`].
@@ -323,7 +509,7 @@ pub struct BookPage {
 }
 
 /// One series in the library, with its linked-book count. Returned by
-/// [`Library::list_series`]; series ids are what [`BookQuery::series_ids`]
+/// [`Library::list_series`]; series ids are what [`BookQuery::series_id`]
 /// filters on.
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
@@ -341,7 +527,7 @@ pub struct SeriesSummary {
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct TagSummary {
-    /// The tag's id, as taken by [`BookQuery::tag_ids`].
+    /// The tag's id, as taken by [`BookQuery::tag_id`].
     pub id: i32,
     /// The tag's name.
     pub name: String,
@@ -351,7 +537,7 @@ pub struct TagSummary {
 
 /// One publisher in the library, with its linked-book count. Returned by
 /// [`Library::list_publishers`]; publisher ids are what
-/// [`BookQuery::publisher_ids`] filters on.
+/// [`BookQuery::publisher_id`] filters on.
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct PublisherSummary {
@@ -403,6 +589,8 @@ impl Library {
             conn,
             read_only: false,
             read_column: Some(DEFAULT_READ_COLUMN.to_string()),
+            serial: book_links::next_connection_serial(),
+            journal: None,
         })
     }
 
@@ -419,6 +607,8 @@ impl Library {
             conn,
             read_only: true,
             read_column: Some(DEFAULT_READ_COLUMN.to_string()),
+            serial: book_links::next_connection_serial(),
+            journal: None,
         })
     }
 
@@ -426,6 +616,7 @@ impl Library {
     /// the `#`). It is created on the first [`Library::set_book_read_state`].
     pub fn with_read_column(mut self, label: impl Into<String>) -> Self {
         self.read_column = Some(label.into());
+        self.serial = book_links::next_connection_serial();
         self
     }
 
@@ -434,6 +625,7 @@ impl Library {
     /// [`Library::set_book_read_state`] fails.
     pub fn without_read_column(mut self) -> Self {
         self.read_column = None;
+        self.serial = book_links::next_connection_serial();
         self
     }
 
@@ -1332,6 +1524,129 @@ impl Library {
         Ok(BookPage { items, total })
     }
 
+    /// Count the books `query` matches by language, format, series, read
+    /// state, tag and author; see [`BookFacets`]. Ignores the query's sort,
+    /// limit and offset.
+    pub fn query_book_facets(&mut self, query: BookQuery) -> Result<BookFacets, CalibreError> {
+        let Some(filters) = self.page_filters(&query)? else {
+            return Ok(BookFacets {
+                total: 0,
+                has_read_column: self.find_read_column()?.is_some(),
+                read: 0,
+                unread: 0,
+                first_in_series: 0,
+                in_series: 0,
+                standalone: 0,
+                languages: Vec::new(),
+                formats: Vec::new(),
+                tags: Vec::new(),
+                authors: Vec::new(),
+            });
+        };
+        book_queries::query_facets(&mut self.conn, &filters)
+    }
+
+    /// The values of `field` linked to the books `query` matches, at most
+    /// `limit` of them (all with `None`). Ignores the query's sort, limit
+    /// and offset.
+    ///
+    /// A non-blank `search` keeps the values whose name contains it, folded
+    /// as [`BookQuery::text`] folds: those that start with it first, then
+    /// those with a word that starts with it, then the rest. Within each
+    /// group, and without a search, values come in the field's own order:
+    /// authors, series and publishers by sort name and tags by name, in the
+    /// Unicode order; languages by code; formats, upper-cased, by format.
+    pub fn query_field_values(
+        &mut self,
+        query: &BookQuery,
+        field: BookListField,
+        search: Option<&str>,
+        limit: Option<usize>,
+    ) -> Result<Vec<FieldValue>, CalibreError> {
+        let Some(filters) = self.page_filters(query)? else {
+            return Ok(Vec::new());
+        };
+        book_queries::field_values(
+            &mut self.conn,
+            &filters,
+            field,
+            non_blank(search),
+            limit.map(|limit| i64::try_from(limit).unwrap_or(i64::MAX)),
+        )
+    }
+
+    /// Where the database stands now; see [`ChangeToken`]. Cheap: a few
+    /// pragmas, no table reads.
+    pub fn change_token(&mut self) -> Result<ChangeToken, CalibreError> {
+        book_links::change_token(&mut self.conn, self.serial)
+    }
+
+    /// Starts journaling which books and values this handle's own writes
+    /// touch, for [`Library::changes_since`]. Idempotent and cheap once
+    /// running; call it before taking the [`ChangeToken`] an index is built
+    /// at. The journal is `TEMP` triggers on this connection: Calibre and
+    /// other connections never see them. Returns `false` for a read-only
+    /// handle, which writes nothing to journal.
+    pub fn track_changes(&mut self) -> Result<bool, CalibreError> {
+        if self.read_only {
+            return Ok(false);
+        }
+        let read_column = self.find_read_column()?.map(|column| column.id);
+        self.journal = Some(changes::track(&mut self.conn, self.journal, read_column)?);
+        Ok(true)
+    }
+
+    /// What changed since `since`, a token of this handle, when the journal
+    /// can say: every change since then was this handle's own (see
+    /// [`ChangeToken::only_own_writes_since`]) and was journaled. `None`
+    /// when anything else may have changed: another connection or process
+    /// committed, the schema or the custom column definitions changed, the
+    /// journal started after `since`, or `since` is another handle's.
+    pub fn changes_since(
+        &mut self,
+        since: &ChangeToken,
+    ) -> Result<Option<LibraryChanges>, CalibreError> {
+        let now = self.change_token()?;
+        changes::since(&mut self.conn, self.journal, since, now)
+    }
+
+    /// [`Library::book_links`] for only these books, read in one
+    /// transaction: those that exist, and the values they link to (by id,
+    /// not in the field's order).
+    pub fn book_links_for(&mut self, books: &[BookId]) -> Result<BookLinks, CalibreError> {
+        let read_column = self.find_read_column()?.map(|column| column.id);
+        book_links::book_links_for(&mut self.conn, read_column, books)
+    }
+
+    /// The values of `field` with these row ids that exist, in the field's
+    /// order: authors, series, tags and publishers by id, languages by the
+    /// row id of their code. Formats have no ids and give none.
+    pub fn field_values_by_id(
+        &mut self,
+        field: BookListField,
+        ids: &[i32],
+    ) -> Result<Vec<FieldValue>, CalibreError> {
+        book_links::field_values_by_id(&mut self.conn, field, ids)
+    }
+
+    /// Every value of `field`, linked to books or not (formats: every format
+    /// a file has), in the field's order.
+    pub fn field_value_list(
+        &mut self,
+        field: BookListField,
+    ) -> Result<Vec<FieldValue>, CalibreError> {
+        book_links::field_value_list(&mut self.conn, field)
+    }
+
+    /// Every book with its title, series position, read state and links to
+    /// authors, series, tags, publishers, languages and formats, read in one
+    /// transaction: what an in-memory index of the library is built from.
+    /// Take a [`Library::change_token`] first, to know when it goes stale.
+    pub fn book_links(&mut self) -> Result<BookLinks, CalibreError> {
+        let read_column = self.find_read_column()?.map(|column| column.id);
+        book_links::book_links(&mut self.conn, read_column)
+    }
+
     /// Query books that have at least one safely resolvable acquisition file.
     /// Candidate rows are scanned before paging so missing or escaping backing
     /// files cannot create dead-only entries or pagination holes.
@@ -1410,7 +1725,7 @@ impl Library {
     }
 
     /// List every series in the library with its linked-book count, sorted
-    /// by name. The returned ids feed [`BookQuery::series_ids`].
+    /// by name. The returned ids feed [`BookQuery::series_id`].
     pub fn list_series(&mut self) -> Result<Vec<SeriesSummary>, CalibreError> {
         crate::queries::series::list_with_book_counts(&mut self.conn)
     }
@@ -1422,7 +1737,7 @@ impl Library {
     }
 
     /// List every publisher with its linked-book count, sorted by name. The
-    /// returned ids feed [`BookQuery::publisher_ids`].
+    /// returned ids feed [`BookQuery::publisher_id`].
     pub fn list_publishers(&mut self) -> Result<Vec<PublisherSummary>, CalibreError> {
         crate::queries::publishers::list_with_book_counts(&mut self.conn)
     }
@@ -1466,39 +1781,94 @@ impl Library {
         Ok(Some(column))
     }
 
-    /// `None` when the query can match no books (its custom column is
-    /// missing).
+    /// `None` when the query can match no books (its custom column, or
+    /// its narrowing query's, is missing).
     fn page_filters<'q>(
         &mut self,
         query: &'q BookQuery,
     ) -> Result<Option<book_queries::BookPageFilters<'q>>, CalibreError> {
-        // Without a read column, no book has been marked read, so there is
-        // nothing to hide.
-        let hide_read_column = if query.hide_read {
-            self.find_read_column()?.map(|column| column.id)
-        } else {
-            None
-        };
-        let custom_value = match &query.custom_value {
-            Some(filter) => match self.value_column(&filter.column_label)? {
-                Some(column) => Some((column.id, filter.value_id)),
+        let read_column = self.find_read_column()?.map(|column| column.id);
+        let mut custom_values = Vec::with_capacity(query.custom_values.len());
+        for filter in &query.custom_values {
+            match self.value_column(&filter.column_label)? {
+                Some(column) => custom_values.push((column.id, filter.value_id)),
+                None => return Ok(None),
+            }
+        }
+        let narrow = match &query.narrow {
+            Some(narrow) => match self.page_filters(narrow)? {
+                Some(filters) => Some(Box::new(filters)),
                 None => return Ok(None),
             },
             None => None,
         };
+        let rules = match &query.rules {
+            Some(rules) => Some(self.page_rules(rules)?),
+            None => None,
+        };
+        let non_blanks = |values: &'q [String]| -> Vec<&'q str> {
+            values
+                .iter()
+                .filter_map(|value| non_blank(Some(value)))
+                .collect()
+        };
         Ok(Some(book_queries::BookPageFilters {
-            text: query
-                .text
-                .as_deref()
-                .map(str::trim)
-                .filter(|text| !text.is_empty()),
-            author_ids: &query.author_ids,
-            series_ids: &query.series_ids,
-            tag_ids: &query.tag_ids,
-            publisher_ids: &query.publisher_ids,
-            custom_value,
-            hide_read_column,
+            text: non_blank(query.text.as_deref()),
+            author_ids: query.author_ids.clone(),
+            series_ids: query.series_ids.clone(),
+            tag_ids: query.tag_ids.clone(),
+            publisher_ids: query.publisher_ids.clone(),
+            custom_values,
+            languages: non_blanks(&query.languages),
+            formats: non_blanks(&query.formats),
+            excluded_author_ids: query.excluded_author_ids.clone(),
+            excluded_series_ids: query.excluded_series_ids.clone(),
+            excluded_tag_ids: query.excluded_tag_ids.clone(),
+            excluded_publisher_ids: query.excluded_publisher_ids.clone(),
+            excluded_languages: non_blanks(&query.excluded_languages),
+            excluded_formats: non_blanks(&query.excluded_formats),
+            include_book_ids: query.include_book_ids.clone(),
+            exclude_book_ids: query.exclude_book_ids.clone(),
+            only_included: query.only_included,
+            match_any: query.match_any.clone(),
+            empty_fields: query.empty_fields.clone(),
+            excluded_empty_fields: query.excluded_empty_fields.clone(),
+            sequence: query.sequence,
+            read_column,
+            only_read: query.read_state == Some(ReadState::Read),
+            only_unread: query.hide_read || query.read_state == Some(ReadState::Unread),
+            narrow,
+            rules,
+            matches_nothing: false,
         }))
+    }
+
+    /// A rule leaf whose custom column is missing matches nothing; only that
+    /// leaf goes, not the whole query.
+    fn page_rules<'q>(
+        &mut self,
+        rules: &'q BookRules,
+    ) -> Result<book_queries::PageRules<'q>, CalibreError> {
+        Ok(match rules {
+            BookRules::Query(query) => match self.page_filters(query)? {
+                Some(filters) => book_queries::PageRules::Query(Box::new(filters)),
+                None => book_queries::PageRules::Query(Box::new(
+                    book_queries::BookPageFilters::nothing(),
+                )),
+            },
+            BookRules::All(children) => book_queries::PageRules::All(
+                children
+                    .iter()
+                    .map(|child| self.page_rules(child))
+                    .collect::<Result<Vec<_>, _>>()?,
+            ),
+            BookRules::Any(children) => book_queries::PageRules::Any(
+                children
+                    .iter()
+                    .map(|child| self.page_rules(child))
+                    .collect::<Result<Vec<_>, _>>()?,
+            ),
+        })
     }
 
     /// Every book whose title, author names or series name contains `query`
@@ -1560,6 +1930,10 @@ fn set_custom_value_and_touch(
         book_queries::touch(conn, book_id)?;
     }
     Ok(())
+}
+
+fn non_blank(value: Option<&str>) -> Option<&str> {
+    value.map(str::trim).filter(|value| !value.is_empty())
 }
 
 fn unique_tag_names(tag_names: &[String]) -> Vec<&str> {
@@ -1653,15 +2027,7 @@ impl Library {
             "name"
         };
         let rows: Vec<Link> = sql_query(format!("SELECT f.id AS id, f.{name} AS name, l.book AS book FROM {table} f JOIN {links} l ON l.{value} = f.id ORDER BY collation_key(f.{name}), f.{name}, f.id")).load(&mut self.conn)?;
-        let filters = book_queries::BookPageFilters {
-            text: None,
-            author_ids: &[],
-            series_ids: &[],
-            tag_ids: &[],
-            publisher_ids: &[],
-            custom_value: None,
-            hide_read_column: None,
-        };
+        let filters = book_queries::BookPageFilters::all();
         let mut eligible = std::collections::HashSet::new();
         for candidate in
             book_queries::acquisition_candidates(&mut self.conn, &filters, BookSortOrder::TitleAsc)?
