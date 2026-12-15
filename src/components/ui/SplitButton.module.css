@@ -1,0 +1,79 @@
+/* One bordered control, as a default button is drawn, split by a hairline
+   into the action and a narrow chevron segment. Each half lights alone on
+   hover; the chevron stays lit while its menu is open. */
+.split {
+	display: inline-flex;
+	align-items: stretch;
+	height: var(--ctd-control-height);
+	border: var(--ctd-control-border-width) solid var(--ctd-border);
+	border-radius: var(--ctd-radius-control);
+	background-color: var(--ctd-control-bg-strong);
+	box-shadow: var(--ctd-control-shadow);
+	overflow: hidden;
+}
+
+.split[data-disabled] {
+	opacity: 0.45;
+}
+
+.main,
+.chevron {
+	appearance: none;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	margin: 0;
+	border: 0;
+	background: transparent;
+	font: inherit;
+	font-size: var(--ctd-text-body);
+	line-height: var(--ctd-leading-body);
+	font-weight: var(--ctd-control-font-weight);
+	color: var(--ctd-control-text);
+	white-space: nowrap;
+	cursor: default;
+	transition: background-color 120ms ease-out;
+}
+
+.main {
+	padding: 0 var(--ctd-control-pad-x);
+}
+
+.chevron {
+	width: 22px;
+	padding: 0;
+}
+
+.chevron svg {
+	opacity: 0.75;
+}
+
+.main:hover:not(:disabled),
+.chevron:hover:not(:disabled),
+.split[data-open] .chevron {
+	background-color: oklch(from var(--ctd-ink) l c h / 0.06);
+}
+
+.main:active:not(:disabled),
+.chevron:active:not(:disabled) {
+	background-color: oklch(from var(--ctd-ink) l c h / 0.1);
+}
+
+.main:focus-visible,
+.chevron:focus-visible {
+	outline: none;
+	box-shadow: inset var(--ctd-focus-shadow);
+}
+
+.divider {
+	flex: none;
+	align-self: center;
+	width: var(--ctd-control-border-width);
+	height: 60%;
+	background-color: var(--ctd-border);
+}
+
+/* Windows draws the divider full height, as WinUI's SplitButton does. */
+:global([data-frame="windows"]) .divider {
+	height: 100%;
+}

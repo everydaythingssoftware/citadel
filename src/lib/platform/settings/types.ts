@@ -1,4 +1,4 @@
-import type { MetadataProvider } from "@/bindings";
+import type { BookSequence, MetadataProvider, ReadState } from "@/bindings";
 
 // Owned here (not in the library-view store) so the platform settings layer
 // never depends on the stores layer; the store re-exports it.
@@ -16,26 +16,114 @@ export interface LibraryPath {
 	absolutePath: string;
 }
 
+/** A shelf's value lists, as named in its `anyOf`. */
+export type ShelfListField =
+	| "authors"
+	| "series"
+	| "tags"
+	| "publishers"
+	| "languages"
+	| "formats";
+
+/** How a shelf's filter rules combine: all of them, or any one. */
+export type ShelfRuleMatch = "all" | "any";
+
+/** A condition's verb, as the filter chips read it. */
+export type ShelfFilterVerb = "is" | "isNot" | "allOf" | "anyOf" | "noneOf";
+
+export type ShelfFilterField = ShelfListField | "status" | "sequence";
+
+export type ShelfFilterValue = string | number;
+
+/** One condition of a shelf's rules. */
+export interface ShelfRuleCondition {
+	kind: "condition";
+	field: ShelfFilterField;
+	verb: ShelfFilterVerb;
+	/** Values in the field's terms; `":none"` is the None value. */
+	values: ShelfFilterValue[];
+}
+
+/** A group of conditions combining by its own match. One level today. */
+export interface ShelfRuleGroup {
+	kind: "group";
+	match: ShelfRuleMatch;
+	items: ShelfRuleItem[];
+}
+
+export type ShelfRuleItem = ShelfRuleCondition | ShelfRuleGroup;
+
+/**
+ * A shelf's filter expression, settings-owned so settings don't depend on
+ * wire shapes. It is the one canonical filter expression shape.
+ */
+export interface ShelfRules {
+	match: ShelfRuleMatch;
+	items: ShelfRuleItem[];
+}
+
 export interface SmartShelfFilter {
 	query: string;
 	sortOrder: LibraryBookSortOrderKey;
 	hideRead: boolean;
 	/**
-	 * Authors, series, tags and publishers (library ids) a book must have,
-	 * every one of them. Optional so shelves saved before these existed stay
-	 * valid and unfiltered; read them through `shelfLists`.
+	 * Optional so shelves saved before these filters existed stay valid.
+	 * Every one must match: two languages means books in both.
+	 */
+	languages?: string[];
+	formats?: string[];
+	sequence?: BookSequence | null;
+	readState?: ReadState | null;
+	/**
+	 * Authors, series, tags and publishers the shelf keeps (library ids);
+	 * each book must have all of them. Optional so older shelves stay valid.
 	 */
 	authorIds?: string[];
 	seriesIds?: number[];
 	tagIds?: number[];
 	publisherIds?: number[];
-	/** @deprecated Read only: shelves saved before lists held one of each. */
+	/**
+	 * Values the shelf leaves out: each book must have none of them.
+	 * Optional, as everything above, so older shelves stay valid.
+	 */
+	excludedAuthorIds?: string[];
+	excludedSeriesIds?: number[];
+	excludedTagIds?: number[];
+	excludedPublisherIds?: number[];
+	excludedLanguages?: string[];
+	excludedFormats?: string[];
+	/** Lists whose values combine by any rather than all. */
+	anyOf?: ShelfListField[];
+	/**
+	 * Lists where having no value counts as one more value ("Series is
+	 * None"); with other values of the list, any of them will do.
+	 */
+	emptyFields?: ShelfListField[];
+	/** Lists where a book must have some value ("Series is not None"). */
+	excludedEmptyFields?: ShelfListField[];
+	/**
+	 * The shelf's filter expression, from settings schema v5 on the source
+	 * of truth. Flat fields stay for older versions that ignore rules.
+	 */
+	rules?: ShelfRules;
+	/**
+	 * Books on the shelf whatever its rules say (library book ids), unless
+	 * left out. Optional, as everything above, so older shelves stay valid.
+	 */
+	includedBookIds?: string[];
+	/** Books never on the shelf, whatever its rules say. */
+	excludedBookIds?: string[];
+	/** @deprecated One of each, as shelves saved before lists; read only. */
+	language?: string | null;
+	/** @deprecated See `language`. */
+	format?: string | null;
+	/** @deprecated See `language`. */
 	authorId?: string;
-	/** @deprecated Read only: shelves saved before lists held one of each. */
+	/** @deprecated See `language`. */
 	seriesId?: number;
-	/** @deprecated Read only: shelves saved before lists held one of each. */
+	/** @deprecated See `language`. */
 	tagId?: number;
-	/** @deprecated Read only: shelves saved before lists held one of each. */
+	/** @deprecated See `language`. */
 	publisherId?: number;
 	/**
 	 * Calibre UUID of the library those ids belong to; set only alongside

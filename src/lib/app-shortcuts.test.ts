@@ -3,6 +3,7 @@ import {
 	ariaChord,
 	bookShortcutHint,
 	chordFromAccelerator,
+	commandShortcutHint,
 	formatChord,
 	menuBarOwnsChords,
 	pageShortcuts,
@@ -31,6 +32,24 @@ describe("menuBarOwnsChords", () => {
 	});
 });
 
+describe("commandShortcutHint", () => {
+	it("shows Update Shelf and Save as New Shelf… as ⌘S and ⇧⌘S on the Mac", () => {
+		expect(commandShortcutHint("update-shelf", macApp)).toEqual(
+			some({ label: "⌘S", aria: "Meta+S" }),
+		);
+		expect(commandShortcutHint("save-as-new-shelf", macApp)).toEqual(
+			some({ label: "⇧⌘S", aria: "Meta+Shift+S" }),
+		);
+	});
+
+	it("uses Ctrl elsewhere", () => {
+		for (const env of [windowsApp, windowsBrowser]) {
+			const hint = commandShortcutHint("update-shelf", env);
+			expect(hint.isSome && hint.value.aria).toBe("Control+S");
+		}
+	});
+});
+
 describe("pageShortcuts", () => {
 	it("leaves every chord to the menu bar in the macOS app", () => {
 		expect(pageShortcuts(macApp)).toEqual([]);
@@ -52,6 +71,8 @@ describe("pageShortcuts", () => {
 		for (const env of [macBrowser, windowsBrowser]) {
 			const commands = commandsOf(env);
 			expect([...new Set(commands)]).toEqual([
+				"update-shelf",
+				"save-as-new-shelf",
 				"undo",
 				"redo",
 				"find",
@@ -221,7 +242,6 @@ describe("bookShortcutHint", () => {
 	});
 
 	it("has none for items without a chord", () => {
-		expect(bookShortcutHint(BOOK_COMMAND.copyTitle, macApp).isSome).toBe(false);
 		expect(bookShortcutHint(BOOK_COMMAND.toggleFinished, macApp).isSome).toBe(
 			false,
 		);

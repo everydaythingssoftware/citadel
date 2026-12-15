@@ -1,12 +1,13 @@
-import { Link } from "@tanstack/react-router";
 import clsx from "clsx";
-import { useMemo, useState } from "react";
+import { useMemo, useRef } from "react";
 
-import { SearchField } from "@/components/ui";
-import type { PlaceLink } from "@/lib/book-page";
-import { useListRowReturn } from "@/lib/hooks/use-list-return";
+import { PlaceLink } from "@/components/atoms/PlaceLink";
+import { PageHeader } from "@/components/organisms/frame/PageHeader";
+import { HEADER_SCROLLER } from "@/lib/hooks/use-header-collapse";
+import { useLibraryContentEdge } from "@/lib/hooks/use-content-inset";
 import { useVirtualListRows } from "@/lib/hooks/use-virtual-list-rows";
-import { LIST_ROW_OPENED, type LinkClick } from "@/lib/list-return";
+import type { RoutePlace } from "@/lib/shelves";
+import { type ListSection, useListSearch } from "@/stores/library-view/search";
 import styles from "./NamedCountList.module.css";
 
 /** A named library entity with its linked-book count. */
@@ -16,37 +17,36 @@ export interface NamedCount {
 	book_count: number;
 }
 
-// A row's height, as the shared list styles make it: 6px of padding, a line
-// and its hairline.
-const ROW_HEIGHT = 40;
-
 interface NamedCountListProps<T extends NamedCount> {
 	/** Rows, already sorted by name. */
 	items: T[];
 	/**
-	 * Names the page's `data-{kind}-header` / `data-{kind}-footer` hooks,
-	 * which the list regression tooling (tools/testing) looks for.
+	 * Which list this is: its search term in the window's search field, and
+	 * the page's `data-{kind}-header` / `data-{kind}-footer` hooks, which
+	 * the list regression tooling (tools/testing) looks for.
 	 */
-	kind: string;
+	kind: ListSection;
 	/** Singular and plural nouns, e.g. ["tag", "tags"]. */
 	noun: readonly [one: string, many: string];
-	/** Where a row links to: the page of this entry's books (`placeLink`). */
-	toLink: (item: T) => PlaceLink;
+	/** Where a row links to: this entry's own page. */
+	placeOf: (item: T) => RoutePlace;
 }
 
 /**
  * A searchable, virtualized "name | book count" list that links each row to
- * the page of that entry's books. Backs the Series, Tags and Publishers
+ * that entry's own page. Backs the Series, Tags and Publishers
  * pages.
  */
 export const NamedCountList = <T extends NamedCount>({
 	items,
 	kind,
 	noun,
-	toLink,
+	placeOf,
 }: NamedCountListProps<T>) => {
-	const [searchTerm, setSearchTerm] = useState("");
+	const searchTerm = useListSearch((s) => s.terms[kind]);
 	const [one, many] = noun;
+	const pageRef = useRef<HTMLDivElement>(null);
+	useLibraryContentEdge(pageRef);
 
 	const filteredItems = useMemo(() => {
 		const lowerSearch = searchTerm.toLowerCase();
@@ -56,35 +56,28 @@ export const NamedCountList = <T extends NamedCount>({
 	const countNoun = (count: number) => (count === 1 ? one : many);
 
 	return (
-		<div className={styles.page}>
-			<div className={styles.filterBar}>
-				<SearchField
-					placeholder={`Search ${many}`}
-					aria-label={`Search ${many}`}
-					value={searchTerm}
-					onChange={(event) => setSearchTerm(event.currentTarget.value)}
-					className={styles.searchInput}
-				/>
-			</div>
+		<div ref={pageRef} className={styles.page} data-owns-scroll>
+			<PageHeader />
+			<div className={clsx(styles.region, "ctd-scroller")} {...HEADER_SCROLLER}>
+				<div
+					{...{ [`data-${kind}-header`]: "" }}
+					className={clsx(styles.headerRow, styles.grid)}
+				>
+					<span className={styles.columnLabel}>Name</span>
+					<span className={clsx(styles.columnLabel, styles.columnLabelRight)}>
+						Books
+					</span>
+				</div>
 
-			<div
-				{...{ [`data-${kind}-header`]: "" }}
-				className={clsx(styles.headerRow, styles.grid)}
-			>
-				<span className={styles.columnLabel}>Name</span>
-				<span className={clsx(styles.columnLabel, styles.columnLabelRight)}>
-					Books
-				</span>
-			</div>
+				<NamedCountRows items={filteredItems} placeOf={placeOf} />
 
-			<NamedCountRows items={filteredItems} toLink={toLink} />
-
-			<div {...{ [`data-${kind}-footer`]: "" }} className={styles.footer}>
-				<span className={styles.footerText}>
-					{filteredItems.length === items.length
-						? `${items.length} ${countNoun(items.length)}`
-						: `${filteredItems.length} of ${items.length} ${countNoun(items.length)}`}
-				</span>
+				<div {...{ [`data-${kind}-footer`]: "" }} className={styles.footer}>
+					<span className={styles.footerText}>
+						{filteredItems.length === items.length
+							? `${items.length} ${countNoun(items.length)}`
+							: `${filteredItems.length} of ${items.length} ${countNoun(items.length)}`}
+					</span>
+				</div>
 			</div>
 		</div>
 	);
@@ -92,19 +85,14 @@ export const NamedCountList = <T extends NamedCount>({
 
 interface NamedCountRowsProps<T extends NamedCount> {
 	items: T[];
-	toLink: (item: T) => PlaceLink;
+	placeOf: (item: T) => RoutePlace;
 }
 
 const NamedCountRows = <T extends NamedCount>({
 	items,
-	toLink,
+	placeOf,
 }: NamedCountRowsProps<T>) => {
-	const { rowsRef, virtualizer, scrollMargin } = useVirtualListRows(
-		items,
-		ROW_HEIGHT,
-	);
-	// The row whose books are open before coming Back is marked current.
-	const { currentRowId, noteRowOpened } = useListRowReturn();
+	const { rowsRef, virtualizer, scrollMargin } = useVirtualListRows(items);
 
 	return (
 		<div
@@ -120,6 +108,7 @@ const NamedCountRows = <T extends NamedCount>({
 						key={virtualRow.key}
 						ref={virtualizer.measureElement}
 						data-index={virtualRow.index}
+						data-stripe={virtualRow.index % 2 === 1 || undefined}
 						style={{
 							position: "absolute",
 							top: 0,
@@ -128,12 +117,7 @@ const NamedCountRows = <T extends NamedCount>({
 							transform: `translateY(${virtualRow.start - scrollMargin}px)`,
 						}}
 					>
-						<NamedCountRow
-							item={item}
-							link={toLink(item)}
-							current={currentRowId === String(item.id)}
-							onRowOpened={noteRowOpened}
-						/>
+						<NamedCountRow item={item} place={placeOf(item)} />
 					</div>
 				);
 			})}
@@ -143,46 +127,30 @@ const NamedCountRows = <T extends NamedCount>({
 
 const NamedCountRow = ({
 	item,
-	link,
-	current,
-	onRowOpened,
+	place,
 }: {
 	item: NamedCount;
-	link: PlaceLink;
-	/** The row whose books were open before coming Back. */
-	current: boolean;
-	onRowOpened: (rowId: string | number, click?: LinkClick) => void;
+	place: RoutePlace;
 }) => {
 	return (
-		// The whole row links to the page of this entry's books. The hover
+		// The whole row links to the library filtered by this entry. The hover
 		// background, 40px min-height, and the overlay-link positioning live in
 		// styles.css (.ctd-author-row / .ctd-author-row-link).
-		<div
-			className={clsx("ctd-author-row", styles.row, styles.grid)}
-			data-current={current || undefined}
-		>
+		<div className={clsx("ctd-author-row", styles.row, styles.grid)}>
 			{/* Real anchor overlaying the row so middle-click / cmd-click /
-			    keyboard all work. The count link sits above it (position:
-			    relative + zIndex), so it keeps working without stopPropagation. */}
-			<Link
-				{...link}
-				state={LIST_ROW_OPENED}
+			    keyboard all work. It is the row's one link: the count is text
+			    under it, read with the name. */}
+			<PlaceLink
+				place={place}
 				className="ctd-author-row-link"
-				aria-label={`Show books in ${item.name}`}
-				aria-current={current ? "true" : undefined}
-				onClick={(event) => onRowOpened(item.id, event)}
+				aria-label={`Show books in ${item.name}, ${item.book_count}`}
 			/>
 
 			<span className={styles.cellText}>{item.name}</span>
 
-			<Link
-				{...link}
-				state={LIST_ROW_OPENED}
-				className={styles.countLink}
-				onClick={(event) => onRowOpened(item.id, event)}
-			>
+			<span className={styles.countLink} aria-hidden="true">
 				{item.book_count}
-			</Link>
+			</span>
 		</div>
 	);
 };

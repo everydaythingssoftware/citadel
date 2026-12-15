@@ -1,0 +1,613 @@
+/* ---- Mac: where the page sits, then its name large in the serif, as Books
+   and Music title a page; the find row under it. The name folds into the
+   toolbar once the page scrolls. ---- */
+
+.mac {
+	/* Room above and below the large title's line for its ascenders and
+	   descenders (.macTitle). */
+	--title-room: calc(var(--ctd-text-display) * 0.1);
+	position: relative;
+	z-index: 1;
+	display: flex;
+	flex-direction: column;
+	flex: none;
+	padding: 10px var(--ctd-content-inset-right, var(--ctd-content-inset, 24px))
+		14px var(--ctd-content-inset, 24px);
+	transition: box-shadow 160ms ease-out;
+}
+
+/* Books scroll under the folded header: a shadow lifts it off them. */
+.mac[data-collapsed] {
+	background: var(--ctd-content-bg);
+	box-shadow:
+		0 0.5px 0 oklch(from var(--ctd-ink) l c h / 0.1),
+		0 6px 14px -8px oklch(0% 0 0 / 0.18);
+}
+
+/* Folds as the page's region scrolls (--ctd-title-fold, from the header's
+   scroll style): clipped from the top, so the title rises under the
+   toolbar and the find row rises with it, following the scroll. */
+.titleFold {
+	--fold: var(--ctd-title-fold, 0);
+	/* The room under the title's descenders (see .macTitle): inside the
+	   clip, and given back below it as the title unfolds, so the find row
+	   sits where the display leading puts it. */
+	margin-bottom: calc(var(--title-room) * -1 * (1 - var(--fold)));
+	display: flex;
+	flex-direction: column;
+	justify-content: flex-end;
+	/* Clipped only from the top, as it folds: a field renaming the title
+	   reaches a little past its sides. */
+	overflow-x: visible;
+	overflow-y: clip;
+	max-height: var(--ctd-title-room, none);
+	opacity: calc(1 - var(--fold) * 1.4);
+}
+
+.titleBlock {
+	display: flex;
+	flex: none;
+	flex-direction: column;
+	align-items: flex-start;
+	justify-content: flex-end;
+	padding-top: 4px;
+}
+
+/* Room for where the page sits whether or not there is one, so the title
+   holds still between pages. */
+.titleFold:not(:has(.parent)) .titleBlock {
+	padding-top: calc(4px + var(--ctd-text-body) * var(--ctd-leading-body) + 2px);
+}
+
+.trail {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 2px 8px;
+	margin-bottom: 2px;
+}
+
+.parent {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	font-size: var(--ctd-text-body);
+	line-height: var(--ctd-leading-body);
+	font-weight: 400;
+	text-decoration: underline;
+	text-decoration-color: oklch(from var(--ctd-ink) l c h / 0.14);
+	text-underline-offset: 3px;
+	cursor: default;
+	/* Outranks the plain link rule (a:any-link) in styles.css. */
+	&:any-link {
+		color: var(--ctd-ink-soft);
+	}
+	&:any-link:hover {
+		color: var(--ctd-ink);
+	}
+}
+
+.parentChevron {
+	opacity: 0.7;
+}
+
+.parent:focus-visible {
+	outline: 2px solid var(--ctd-focus-ring);
+	outline-offset: 2px;
+	border-radius: 3px;
+}
+
+/* The title and what sits beside it, such as a shelf's "…" menu. */
+.titleRow {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	max-width: 100%;
+	min-width: 0;
+}
+
+.titleAccessory {
+	display: flex;
+	flex: none;
+	align-items: center;
+}
+
+/* The display leading is tighter than the serif's ascent and descent, and
+   the clamp clips at the line box: a taller line box holds g, y and p
+   whole. The top margin gives the extra back above; below, the fold's own
+   clip would cut it, so the fold gives it back instead (.titleFold), and
+   a subtitle's margin does when there is one. */
+.macTitle {
+	max-width: 100%;
+	margin: calc(var(--title-room) * -1) 0 0;
+	font-family: var(--ctd-font-serif);
+	font-size: var(--ctd-text-display);
+	line-height: calc(var(--ctd-leading-display) * 1em + var(--title-room) * 2);
+	font-weight: 400;
+	letter-spacing: -0.01em;
+	color: var(--ctd-ink);
+	/* A long name wraps, balanced, up to two lines; past that it ends in an
+	   ellipsis. The fold measures the block again as it grows. */
+	text-wrap: balance;
+	overflow: hidden;
+	display: -webkit-box;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+	line-clamp: 2;
+}
+
+/* Rename in place: the title's own type in a field, sized by a hidden copy
+   of what is typed in the same grid cell, so it grows as a name does. */
+.macTitle[data-editing] {
+	display: flex;
+	flex-direction: column;
+	/* The field keeps its whole height inside the fold's clip. */
+	margin-bottom: 0;
+	overflow: visible;
+	-webkit-line-clamp: none;
+	line-clamp: none;
+}
+
+.titleField {
+	display: inline-grid;
+	align-self: flex-start;
+	max-width: calc(100% + 6px);
+	margin-left: -6px;
+}
+
+.titleSizer,
+.titleInput {
+	grid-area: 1 / 1;
+	min-width: 4ch;
+	font: inherit;
+	letter-spacing: inherit;
+	white-space: pre;
+}
+
+.titleSizer {
+	visibility: hidden;
+	overflow: hidden;
+	/* A little extra at the end for the caret, so the text never scrolls. */
+	padding: 0 calc(6px + 0.15em) 0 6px;
+}
+
+.titleInput {
+	width: 100%;
+	padding: 0 6px;
+	border: none;
+	border-radius: 8px;
+	background: var(--ctd-content-bg);
+	color: inherit;
+	/* The ring drawn inside, so the fold's clip never cuts it. */
+	box-shadow: inset 0 0 0 2.5px oklch(from var(--ctd-focus-ring) l c h / 0.6);
+	outline: none;
+}
+
+.titleError {
+	font-family: var(--ctd-font-ui);
+	font-size: var(--ctd-text-callout);
+	line-height: var(--ctd-leading-callout);
+	color: var(--ctd-danger-ink);
+}
+
+/* The title's room below gives way to the subtitle, not the find row. */
+.titleFold:has(.subtitle) {
+	margin-bottom: 0;
+}
+
+.subtitle {
+	margin: calc(6px - var(--title-room)) 0 0;
+	font-size: var(--ctd-text-body);
+	line-height: var(--ctd-leading-body);
+	color: var(--ctd-ink-soft);
+}
+
+/* The compact name beside Back. It slides up into place as the large one
+   scrolls away, following the scroll (useScrollProgress), so it stops and
+   turns back with it. */
+.toolbarTitle {
+	--p: var(--ctd-scroll-progress, 0);
+	min-width: 0;
+	font-size: var(--ctd-text-title-3);
+	line-height: var(--ctd-leading-title-3);
+	font-weight: 700;
+	color: var(--ctd-ink);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	opacity: var(--p);
+	transform: translateY(calc((1 - var(--p)) * 10px));
+	pointer-events: none;
+	/* Its own layer, so WebKit repaints it as it fades under the blur. */
+	will-change: opacity, transform;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.toolbarTitle {
+		transform: none;
+	}
+}
+
+/* ---- The find row: the find field, Filter and the chips, then Sort. ---- */
+
+/* Clean rows, never an accidental wrap: whenever any chips are present they
+   always take a full-width row below the field, Filter, actions and Sort, so
+   they never squeeze inline or jump rows; without chips, one row holds while
+   everything fits, otherwise the controls move to the second row. Every row
+   spans the grid's content edge, so left and right edges line up below. */
+.findRow {
+	--find-line: 32px;
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	min-width: 0;
+	/* Closes up to 4px as the title folds; the page's region gives the
+	   14px back with the title's height. */
+	padding-top: calc(18px - 14px * var(--ctd-title-fold, 0));
+}
+
+.rowLine {
+	display: flex;
+	align-items: flex-start;
+	gap: 8px;
+	min-width: 0;
+}
+
+.chipsRow {
+	width: 100%;
+	min-width: 0;
+}
+
+.find {
+	flex: 0 1 230px;
+	width: 230px;
+	max-width: 100%;
+	min-width: 140px;
+}
+
+.filter,
+.controls {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: 4px;
+	min-height: var(--find-line);
+}
+
+/* Filter, Clear, then the filter-bar actions. */
+.filter {
+	min-width: 0;
+}
+
+.chips {
+	flex: 1 1 0%;
+	position: relative;
+	min-width: 0;
+	width: 100%;
+}
+
+.controls {
+	margin-left: auto;
+}
+
+/* The chip bar: one line while folded, with folded chips held out of the
+   flow and hidden so their widths stay known. */
+.chipList {
+	position: relative;
+	display: flex;
+	flex-wrap: nowrap;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+	width: 100%;
+	min-height: var(--find-line);
+}
+
+.chipSlot {
+	display: inline-flex;
+	flex: none;
+	max-width: 100%;
+	border-radius: 18px;
+}
+
+/* The just-added chip rings once, then fades out. */
+.chipSlot[data-newest] {
+	animation: chip-ring 1400ms ease-out;
+}
+
+@keyframes chip-ring {
+	0% {
+		box-shadow: 0 0 0 2px oklch(from var(--ctd-accent) l c h / 0.55);
+	}
+	100% {
+		box-shadow: 0 0 0 2px oklch(from var(--ctd-accent) l c h / 0);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.chipSlot[data-newest] {
+		animation: none;
+	}
+}
+
+/* Folded behind "N more": out of the flow and out of sight, still laid
+   out, so its width is known and its popover keeps its place. */
+.chipSlot[data-folded],
+.chipMore[data-idle] {
+	position: absolute;
+	top: 0;
+	left: 0;
+	visibility: hidden;
+	pointer-events: none;
+}
+
+/* "N more", "Show fewer" and "N filters": real controls, shaped and
+   weighted as Filter is. */
+.chipMore {
+	appearance: none;
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	gap: 5px;
+	height: 30px;
+	margin: 0;
+	padding: 0 10px 0 12px;
+	border: 0;
+	border-radius: 999px;
+	background: var(--ctd-control-bg);
+	box-shadow: inset 0 0 0 1px oklch(from var(--ctd-ink) l c h / 0.12);
+	font: inherit;
+	font-size: var(--ctd-text-body);
+	line-height: var(--ctd-leading-body);
+	font-weight: 500;
+	color: var(--ctd-ink);
+	white-space: nowrap;
+	cursor: default;
+}
+
+.chipMore:hover {
+	background: color-mix(in oklch, var(--ctd-control-bg), var(--ctd-ink) 6%);
+}
+
+.chipMore:active {
+	background: color-mix(in oklch, var(--ctd-control-bg), var(--ctd-ink) 10%);
+}
+
+.chipMore:focus-visible {
+	outline: 2px solid var(--ctd-focus-ring);
+	outline-offset: 1px;
+}
+
+.chipMoreChevron {
+	flex: none;
+	color: var(--ctd-ink-soft);
+}
+
+/* The folded chips list, as Filter's popover is drawn. */
+.chipPopover {
+	box-sizing: border-box;
+	width: min(320px, calc(100vw - 24px));
+	max-height: min(380px, calc(100vh - 120px));
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	padding: 6px;
+	border: var(--ctd-control-border-width) solid var(--ctd-menu-border);
+	border-radius: 12px;
+	background: var(--ctd-surface-strong);
+	box-shadow:
+		var(--ctd-popover-shadow),
+		inset 0 1px 0 var(--ctd-menu-inner-highlight);
+	color: var(--ctd-ink);
+	z-index: 120;
+	transform-origin: var(--radix-popover-content-transform-origin);
+	animation: filter-bar-pop-in 140ms ease-out;
+}
+
+@keyframes filter-bar-pop-in {
+	from {
+		opacity: 0;
+		transform: scale(0.97);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.chipPopover {
+		animation: none;
+	}
+}
+
+.chipPopover:focus-visible {
+	outline: none;
+}
+
+:global([data-frame="windows"]) .chipPopover {
+	padding: 4px;
+	border-radius: 8px;
+}
+
+.chipPopoverList {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.chipPopoverRow {
+	display: flex;
+	align-items: center;
+	min-width: 0;
+	width: 100%;
+	max-width: 100%;
+}
+
+.chipPopoverRow > * {
+	min-width: 0;
+	width: 100%;
+	max-width: 100%;
+}
+
+/* Phones: the find field has the first row to itself; Filter (its chips
+   in its sheet) and the compact toolbar share the second, wrapping the
+   toolbar to the right of a line below when a shelf's actions fill it. */
+@media (max-width: 36em) {
+	.findRow {
+		flex-direction: row;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 10px 8px;
+	}
+
+	.rowLine {
+		display: contents;
+	}
+
+	.find {
+		order: 0;
+		flex: 1 1 100%;
+		width: auto;
+		max-width: none;
+		min-width: 0;
+	}
+
+	.controls > :not(button) {
+		display: none;
+	}
+
+	.filter {
+		order: 1;
+		flex: 1 1 auto;
+		min-width: 0;
+		flex-wrap: wrap;
+		max-width: 100%;
+		gap: 6px;
+	}
+
+	.controls {
+		order: 2;
+		margin-left: auto;
+	}
+
+	.chips {
+		order: 3;
+		flex: 1 1 100%;
+		width: 100%;
+	}
+}
+
+/* Mac: Filter is a chip with a glyph; Sort is plain text, "Sort" in soft
+   ink then the key, as a pull-down label reads in Finder. */
+.mac .filter > :global(button[aria-haspopup]) {
+	height: 30px;
+	padding: 0 12px 0 10px;
+	border-radius: 999px;
+	background: var(--ctd-control-bg);
+	box-shadow: inset 0 0 0 1px oklch(from var(--ctd-ink) l c h / 0.12);
+	font-weight: 500;
+}
+
+.mac .controls > :global(button[aria-haspopup="menu"]) {
+	height: 30px;
+	padding: 0 6px 0 10px;
+	border-radius: 8px;
+	font-weight: 500;
+}
+
+/* Filter on: tinted ink, its count at the end (FilterMenu). */
+.mac .filter > :global(button[aria-haspopup][data-active]) {
+	padding-right: 5px;
+	background: color-mix(in oklch, var(--ctd-control-bg), var(--ctd-ink) 11%);
+	box-shadow: inset 0 0 0 1px oklch(from var(--ctd-ink) l c h / 0.24);
+}
+
+.mac .filter > :global(button[aria-haspopup][data-active]:hover),
+.mac .filter > :global(button[aria-haspopup][data-active][data-state="open"]) {
+	background: color-mix(in oklch, var(--ctd-control-bg), var(--ctd-ink) 16%);
+}
+
+.mac .filter > :global(button[aria-haspopup]:hover),
+.mac .controls > :global(button[aria-haspopup="menu"]:hover),
+.mac .controls > :global(button[aria-haspopup="menu"][data-open]) {
+	background: oklch(from var(--ctd-ink) l c h / 0.06);
+}
+
+/* The Mac's find field: a filled well as Finder's search is, as wide in
+   every state, so the chips hold still. */
+.mac .find > :global(span),
+.find :global(input) {
+	width: 100%;
+	min-width: 60px;
+}
+
+.mac .find > :global(span) {
+	height: 32px;
+	border-color: transparent;
+	border-radius: 9px;
+	background: oklch(from var(--ctd-ink) l c h / 0.07);
+	box-shadow: none;
+}
+
+.mac .find > :global(span:focus-within) {
+	border-color: transparent;
+	background: var(--ctd-content-bg);
+	box-shadow:
+		inset 0 0 0 0.5px oklch(from var(--ctd-ink) l c h / 0.2),
+		0 0 0 3px oklch(from var(--ctd-focus-ring) l c h / 0.5);
+}
+
+/* An author page is about the author: the find row steps back. A phone's
+   field keeps the whole row, as everywhere. */
+@media (width > 36em) {
+	.mac[data-quiet] .find {
+		flex-basis: 200px;
+	}
+}
+
+/* Touch screens and phones: Filter, its actions, the chips and Sort/View
+   are all full fingertip targets, and a crowded toolbar wraps cleanly. */
+@media (pointer: coarse), (max-width: 36em) {
+	.findRow {
+		--find-line: 40px;
+	}
+
+	.filter {
+		flex-wrap: wrap;
+		max-width: 100%;
+	}
+
+	.mac .find > :global(span) {
+		height: 40px;
+	}
+
+	.mac .filter > :global(button[aria-haspopup]) {
+		height: 40px;
+		padding: 0 13px 0 11px;
+	}
+
+	.mac .filter > :global(button[aria-haspopup][data-active]) {
+		padding-right: 6px;
+	}
+
+	.mac .controls > :global(button[aria-haspopup="menu"]) {
+		height: 40px;
+		min-width: 40px;
+	}
+
+	.chipList {
+		min-height: var(--find-line);
+	}
+
+	.chipMore {
+		height: 40px;
+	}
+}
+
+/* Windows: after the app's name in the title bar, at its size, as a
+   window's title names the app and then the page. */
+:global([data-frame="windows"]) .toolbarTitle {
+	margin-left: 12px;
+	font-size: var(--ctd-text-callout);
+	line-height: var(--ctd-leading-callout);
+	font-weight: 600;
+}

@@ -91,6 +91,118 @@
 	box-shadow: inset 0 0 0 2px var(--ctd-focus-ring);
 }
 
+/* Shelf rows are <button>s sharing the .navLink look. */
+.shelfNavLink {
+	position: relative;
+	overflow: visible;
+	width: 100%;
+	border: none;
+	background: transparent;
+	font: inherit;
+	font-size: var(--ctd-text-body);
+	text-align: left;
+}
+
+/* Books held over a shelf: the row lights up as Finder's sidebar does. */
+.shelfNavLink[data-drop-target] {
+	background-color: var(--ctd-accent);
+	color: var(--ctd-accent-text);
+}
+
+/* The shelf took or lost N books: a crisp +N / −N bubble rises smoothly and fades out. */
+.dropCount {
+	position: absolute;
+	top: -2px;
+	right: 18px;
+	z-index: 2;
+	padding: 1px 6px;
+	border-radius: 999px;
+	background: var(--ctd-control-bg);
+	color: var(--ctd-ink);
+	box-shadow:
+		0 0 0 0.5px oklch(from var(--ctd-ink) l c h / 0.18),
+		0 2px 6px oklch(0% 0 0 / 0.24);
+	font-size: var(--ctd-text-caption-1);
+	line-height: var(--ctd-leading-caption-1);
+	font-weight: 600;
+	font-variant-numeric: tabular-nums;
+	pointer-events: none;
+	transform-origin: 50% 80%;
+	will-change: translate, scale, rotate, opacity;
+	animation:
+		shelf-drop-rise 1.15s cubic-bezier(0.16, 1, 0.3, 1) both,
+		shelf-drop-fade 1.15s ease-in-out both;
+}
+
+.dropCount[data-negative] {
+	background: color-mix(in oklch, var(--ctd-danger) 14%, var(--ctd-control-bg));
+	color: var(--ctd-danger);
+	box-shadow:
+		0 0 0 0.5px oklch(from var(--ctd-danger) l c h / 0.3),
+		0 2px 6px oklch(0% 0 0 / 0.24);
+	animation:
+		shelf-drop-fall 1.15s cubic-bezier(0.16, 1, 0.3, 1) both,
+		shelf-drop-fade 1.15s ease-in-out both;
+}
+
+@keyframes shelf-drop-rise {
+	from {
+		translate: 0 4px;
+		scale: 0.84;
+		rotate: -6deg;
+	}
+	to {
+		translate: 4px -20px;
+		scale: 1;
+		rotate: 3deg;
+	}
+}
+
+@keyframes shelf-drop-fall {
+	from {
+		translate: 0 0;
+		scale: 0.84;
+		rotate: 5deg;
+	}
+	to {
+		translate: 4px 12px;
+		scale: 0.96;
+		rotate: -2deg;
+	}
+}
+
+@keyframes shelf-drop-fade {
+	0% {
+		opacity: 0;
+	}
+	14% {
+		opacity: 1;
+	}
+	68% {
+		opacity: 1;
+	}
+	100% {
+		opacity: 0;
+	}
+}
+
+@keyframes shelf-drop-count-still {
+	0%,
+	75% {
+		opacity: 1;
+	}
+	100% {
+		opacity: 0;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.dropCount,
+	.dropCount[data-negative] {
+		animation: shelf-drop-count-still 1.15s linear both;
+	}
+}
+
 .renameInput {
 	/* The row's footprint, so renaming doesn't shift the list. */
 	min-height: 28px;
@@ -149,6 +261,7 @@
 
 @media (pointer: coarse) {
 	.navLink,
+	.shelfNavLink,
 	.signOut {
 		min-height: 40px;
 	}
@@ -165,4 +278,93 @@
 		width: 40px;
 		height: 40px;
 	}
+}
+
+/*
+ * Windows 11's navigation pane: taller rows, a 4px corner, and a short
+ * pill at the leading edge of the selected row, as NavigationView draws it.
+ */
+:global([data-frame="windows"]) .root {
+	padding: 4px 6px 10px;
+}
+
+:global([data-frame="windows"]) .navLink {
+	min-height: 36px;
+	padding: 0 12px 0 14px;
+	border-radius: 4px;
+	font-size: var(--ctd-text-headline);
+	transition: none;
+}
+
+:global([data-frame="windows"]) .navLink:hover:not([data-active]) {
+	background-color: var(--ctd-nav-hover-bg);
+}
+
+:global([data-frame="windows"]) .navLink[data-active] {
+	background-color: oklch(from var(--ctd-ink) l c h / 0.06);
+	color: var(--ctd-ink);
+	font-weight: 400;
+}
+
+:global([data-frame="windows"]) .sectionLabel {
+	padding: 8px 12px 4px;
+}
+
+/* NavigationView ends its pane in a Settings row, gear and label. */
+:global([data-frame="windows"]) .settingsButton {
+	flex: 1;
+	justify-content: flex-start;
+	gap: 12px;
+	width: auto;
+	height: 36px;
+	margin-left: 0;
+	padding: 0 12px;
+	border-radius: 4px;
+	font-size: var(--ctd-text-headline);
+	line-height: var(--ctd-leading-headline);
+}
+
+/* Add Book leads the sidebar: adding is the app's most common act, so it
+   belongs to every page, as Compose does in Mail. */
+.addBook {
+	min-height: 28px;
+	padding: 0 8px;
+	border-radius: var(--ctd-radius-control);
+	font-weight: 500;
+}
+
+.addBook:hover {
+	background-color: var(--ctd-nav-hover-bg);
+}
+
+.sectionHeader {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	min-width: 0;
+}
+
+/* A small plus in the gutter across from the section's name. */
+.sectionAction {
+	display: grid;
+	place-items: center;
+	width: 22px;
+	height: 22px;
+	margin-right: 4px;
+	padding: 0;
+	border: none;
+	border-radius: var(--ctd-radius-control);
+	background: transparent;
+	color: var(--ctd-ink-soft);
+	cursor: default;
+}
+
+.sectionAction:hover {
+	background-color: var(--ctd-nav-hover-bg);
+	color: var(--ctd-ink);
+}
+
+.sectionAction:focus-visible {
+	outline: none;
+	box-shadow: 0 0 0 2px var(--ctd-focus-ring);
 }

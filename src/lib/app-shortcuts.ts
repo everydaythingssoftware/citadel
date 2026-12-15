@@ -66,6 +66,8 @@ const IN_BROWSER: readonly TNamedCommand[] = [
 	"undo",
 	"redo",
 	"find",
+	"update-shelf",
+	"save-as-new-shelf",
 	"book-show-details",
 	"book-delete",
 ];
@@ -326,3 +328,17 @@ export const windowShortcuts = (
 		: isMain
 			? [{ command: "toggle-fullscreen", chord: "f11" }]
 			: [{ command: "close-settings", chord: "mod+w" }];
+
+/** The key equivalent a menu item for a menu bar command shows here. */
+export const commandShortcutHint = (
+	command: "update-shelf" | "save-as-new-shelf",
+	env: ShortcutEnvironment,
+): Option<ShortcutHint> => {
+	const chord = shortcutChord(command, env);
+	return chord.isSome
+		? some({
+				label: formatChord(chord.value, env.os),
+				aria: ariaChord(chord.value, env.os),
+			})
+		: none();
+};

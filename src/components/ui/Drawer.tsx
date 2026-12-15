@@ -35,6 +35,8 @@ export interface DrawerProps {
 	/** A resize handle on the drawer's leading edge. */
 	resizeHandleProps?: HTMLAttributes<HTMLDivElement>;
 	contentRef?: (element: HTMLDivElement | null) => void;
+	/** Escape, when it reaches the drawer; closes it unless given. */
+	onEscape?: () => void;
 }
 
 const preventDefault = (event: Event) => event.preventDefault();
@@ -61,6 +63,7 @@ export const Drawer = ({
 	className,
 	resizeHandleProps,
 	contentRef,
+	onEscape,
 }: DrawerProps) => {
 	const swipe = useSwipeToClose({
 		edge: "right",
@@ -79,8 +82,9 @@ export const Drawer = ({
 	);
 	// Window capture: read before anything handles the key, so a tooltip
 	// that happens to be showing can't spend the press the way Radix's
-	// layer stack let it, and one press closes the drawer without also
-	// clearing the grid's selection behind it.
+	// layer stack let it, and one press does the drawer's Escape (closing
+	// it, or what `onEscape` says) and no more: the grid behind doesn't
+	// hear it too.
 	useKeymap(
 		open
 			? [
@@ -92,7 +96,7 @@ export const Drawer = ({
 								event.target,
 								document.querySelector(ESCAPE_FIRST_SELECTOR) !== null,
 							),
-						onMatch: () => onOpenChange(false),
+						onMatch: () => (onEscape ? onEscape() : onOpenChange(false)),
 					},
 				]
 			: [],

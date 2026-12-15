@@ -9,6 +9,7 @@ export type {
 	SettingsValue,
 } from "./settings/types";
 export type {
+	CaptionButtons,
 	ClipboardAdapter,
 	DialogAdapter,
 	FileDragEvent,

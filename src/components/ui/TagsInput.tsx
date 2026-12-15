@@ -20,6 +20,20 @@ import styles from "./TagsInput.module.css";
 
 const inBody = (list: React.ReactNode) => createPortal(list, document.body);
 
+/** What the list offers: with `browse`, all of it until something is typed. */
+const suggestionsFor = (
+	suggestions: string[],
+	chosen: string[],
+	query: string,
+	browse: boolean,
+): string[] => {
+	if (!browse) return rankSuggestions(suggestions, chosen, query);
+	if (query.trim() !== "")
+		return rankSuggestions(suggestions, chosen, query, 1);
+	const taken = new Set(chosen.map((value) => value.toLowerCase()));
+	return suggestions.filter((candidate) => !taken.has(candidate.toLowerCase()));
+};
+
 /** The nearest ancestor that clips vertically, which an attached list must fit inside. */
 const scrollContainer = (element: HTMLElement): HTMLElement | undefined => {
 	for (
@@ -50,6 +64,11 @@ export interface TagsInputProps {
 	 * field reused across records (a form showing another book).
 	 */
 	resetKey?: string;
+	/**
+	 * A short list to pick from: every suggestion shows as the field takes
+	 * focus, one typed letter narrows it, and only suggestions are taken.
+	 */
+	browse?: boolean;
 }
 
 /**
@@ -71,6 +90,7 @@ export const TagsInput = ({
 	id,
 	className,
 	resetKey,
+	browse = false,
 }: TagsInputProps) => {
 	const fallbackId = useId();
 	const inputId = id ?? fallbackId;
@@ -107,8 +127,8 @@ export const TagsInput = ({
 	const cramped = viewport.cramped;
 
 	const filtered = useMemo(
-		() => rankSuggestions(suggestions, value, query),
-		[suggestions, value, query],
+		() => suggestionsFor(suggestions, value, query, browse),
+		[suggestions, value, query, browse],
 	);
 
 	const listVisible = open && !disabled && filtered.length > 0;
@@ -180,9 +200,14 @@ export const TagsInput = ({
 			return true;
 		}
 		// Prefer the suggestion's canonical casing for free-typed matches.
-		const canonical =
-			suggestions.find((s) => s.toLowerCase() === text.toLowerCase()) ?? text;
-		onChange([...value, canonical]);
+		const match = suggestions.find(
+			(s) => s.toLowerCase() === text.toLowerCase(),
+		);
+		if (browse && match === undefined) {
+			setQuery("");
+			return false;
+		}
+		onChange([...value, match ?? text]);
 		setQuery("");
 		setOpen(false);
 		setHighlight(-1);
@@ -195,7 +220,11 @@ export const TagsInput = ({
 
 	const commitChosen = () => {
 		const chosen =
-			listVisible && highlightIndex >= 0 ? filtered[highlightIndex] : undefined;
+			listVisible && highlightIndex >= 0
+				? filtered[highlightIndex]
+				: browse && query.trim() !== ""
+					? filtered[0]
+					: undefined;
 		return addToken(chosen ?? query);
 	};
 
@@ -259,7 +288,10 @@ export const TagsInput = ({
 					hasError && styles.fieldError,
 					disabled && styles.fieldDisabled,
 				)}
-				onClick={() => inputRef.current?.focus()}
+				onClick={() => {
+					inputRef.current?.focus();
+					if (browse) setOpen(true);
+				}}
 			>
 				{value.map((token) => (
 					<span key={token} className={styles.token}>
@@ -318,12 +350,15 @@ export const TagsInput = ({
 						setOpen(true);
 						setHighlight(
 							exactMatchIndex(
-								rankSuggestions(suggestions, value, typed),
+								suggestionsFor(suggestions, value, typed, browse),
 								typed,
 							),
 						);
 					}}
 					onKeyDown={handleKeyDown}
+					onFocus={() => {
+						if (browse) setOpen(true);
+					}}
 					onBlur={() => {
 						// Commit pending free text so a type-then-click-Save flow
 						// does not silently drop the last entry.

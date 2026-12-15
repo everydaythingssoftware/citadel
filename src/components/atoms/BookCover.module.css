@@ -1,7 +1,7 @@
 /* The layout supplies bounds; the surface always hugs the complete artwork. */
 :where(.cover),
 :global(button):has(> .cover) {
-	--cover-radius: 2px;
+	--cover-radius: var(--ctd-cover-radius);
 }
 :where(.cover) {
 	position: relative;
@@ -54,15 +54,6 @@
 	outline: none;
 	box-shadow: var(--ctd-focus-shadow);
 }
-/* Keep the selection and pointer target still when the artwork lifts. */
-.cover[data-selected] {
-	outline: 2.5px solid var(--ctd-ink-soft);
-	outline-offset: 3px;
-}
-:global([role="listbox"]:focus) .cover[data-selected],
-:global([role="listbox"]:focus-within) .cover[data-selected] {
-	outline-color: var(--ctd-ink);
-}
 .readOverlay {
 	position: absolute;
 	inset: 0;
@@ -70,13 +61,15 @@
 	pointer-events: none;
 	background-color: color-mix(
 		in srgb,
-		var(--ctd-cover-overlay) 80%,
+		var(--ctd-cover-overlay) 55%,
 		transparent
 	);
 	opacity: 0;
 	transition: opacity 100ms ease;
 }
-.cover[data-finished] .readOverlay {
+/* Only with the view option on (Sort › Fade Read Books), as Letterboxd
+   fades watched films; light enough that the cover still reads. */
+:global([data-fade-read]) .cover[data-finished] .readOverlay {
 	opacity: 1;
 }
 @media (hover: hover) {

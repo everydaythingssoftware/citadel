@@ -4,20 +4,33 @@ import {
 	type ParsedLocation,
 	useRouterState,
 } from "@tanstack/react-router";
+import { useBookDisplay } from "@/stores/library-view/book-display";
 import clsx from "clsx";
-import { type CSSProperties, useCallback, useState } from "react";
+import {
+	type CSSProperties,
+	type ReactNode,
+	useCallback,
+	useLayoutEffect,
+	useMemo,
+	useState,
+} from "react";
+import { FluentNavigation } from "@/components/icons/FluentGlyphs";
 import { NavigationProgress } from "@/components/atoms/NavigationProgress";
 import { F7SidebarLeft } from "@/components/icons/F7SidebarLeft";
-import { AddBookButton } from "@/components/organisms/AddBook";
+import { BookUploads } from "@/components/organisms/BookUploads";
+import { FrameContext } from "@/components/organisms/frame/FrameContext";
 import {
-	BookUploads,
-	UploadToolbarStatus,
-} from "@/components/organisms/BookUploads";
+	MacToolbar,
+	WindowsTitleBar,
+} from "@/components/organisms/frame/Toolbars";
 import { MenuCommandHost } from "@/components/organisms/MenuCommandHost";
 import { Sidebar } from "@/components/organisms/Sidebar";
-import { BookPageHost } from "@/components/pages/BookPage";
 import { IconButton, Tooltip } from "@/components/ui";
 import { useAppKeymap } from "@/lib/hooks/use-app-keymap";
+import { useFrame } from "@/lib/hooks/use-frame";
+import { HEADER_SCROLLER } from "@/lib/hooks/use-header-collapse";
+import { useHistoryButtons } from "@/lib/hooks/use-history-buttons";
+import { useLibrarySearch } from "@/lib/hooks/use-library-search";
 import { useRouteDocumentTitle } from "@/lib/hooks/use-document-title";
 import { SHELL_SIDEBAR_ATTRIBUTE } from "@/lib/hooks/use-book-grid-layout";
 import { ResizeEdge, useEdgeResize } from "@/lib/hooks/use-edge-resize";
@@ -28,8 +41,8 @@ import { useSwipeToClose } from "@/lib/hooks/use-swipe-to-close";
 import { useWindowChromeState } from "@/lib/hooks/use-window-chrome-state";
 import { useWindowShortcuts } from "@/lib/hooks/use-window-shortcuts";
 import { useWindowWidth } from "@/lib/hooks/use-window-width";
-import { SCROLL_REGION, scrollRegionAttributes } from "@/lib/navigation";
 import { some } from "@/lib/option";
+import { FRAME } from "@/lib/platform/frame";
 import { usePlatform } from "@/lib/platform/context";
 import { useSidebar, useSidebarWidth } from "@/stores/sidebar/store";
 import classes from "./root.module.css";
@@ -38,9 +51,16 @@ interface SidebarToggleProps {
 	open: boolean;
 	onToggle: () => void;
 	className?: string;
+	/** Windows draws the pane's toggle as a hamburger, as NavigationView does. */
+	glyph?: ReactNode;
 }
 
-const SidebarToggle = ({ open, onToggle, className }: SidebarToggleProps) => {
+const SidebarToggle = ({
+	open,
+	onToggle,
+	className,
+	glyph = <F7SidebarLeft aria-hidden="true" />,
+}: SidebarToggleProps) => {
 	const label = open ? "Hide sidebar" : "Show sidebar";
 	return (
 		<Tooltip label={label}>
@@ -50,7 +70,7 @@ const SidebarToggle = ({ open, onToggle, className }: SidebarToggleProps) => {
 				className={clsx(classes.sidebarToggle, className)}
 				onClick={onToggle}
 			>
-				<F7SidebarLeft aria-hidden="true" />
+				{glyph}
 			</IconButton>
 		</Tooltip>
 	);
@@ -88,6 +108,30 @@ const Root = () => {
 	// Self-disables in the settings window (/settings pathname check inside).
 	useAppKeymap();
 	useWindowShortcuts();
+	const frame = useFrame();
+	// Popovers are portalled out of the shell; they read the frame here.
+	useLayoutEffect(() => {
+		document.documentElement.dataset.frame = frame;
+	}, [frame]);
+	// Read books fade everywhere a cover shows, while the view option is on.
+	const fadeRead = useBookDisplay((s) => s.fadeRead);
+	useLayoutEffect(() => {
+		document.documentElement.toggleAttribute("data-fade-read", fadeRead);
+	}, [fadeRead]);
+	const history = useHistoryButtons();
+	// A browser has Back and Forward of its own; the app's are the desktop's.
+	const nativeHistory = platform.capabilities.supportsNativeWindows
+		? history
+		: null;
+	const search = useLibrarySearch();
+	const [toolbarTitle, setToolbarTitle] = useState<HTMLElement | null>(null);
+	const [toolbarActions, setToolbarActions] = useState<HTMLElement | null>(
+		null,
+	);
+	const frameSlots = useMemo(
+		() => ({ frame, toolbarTitle, toolbarActions, search }),
+		[frame, toolbarTitle, toolbarActions, search],
+	);
 
 	// The desktop settings window loads /settings in its own webview; it
 	// brings its own full-window layout and must not inherit the library
@@ -101,29 +145,64 @@ const Root = () => {
 	}
 
 	return (
-		<>
+		<FrameContext.Provider value={frameSlots}>
 			<div
 				className={classes.shell}
+				data-frame={frame}
 				data-sidebar-open={desktopOpened || undefined}
 				data-sidebar-resizing={resize.resizing || undefined}
 				data-mobile-sidebar-open={mobileOpened || undefined}
 				style={{ "--sidebar-width": `${resize.width}px` } as CSSProperties}
 			>
 				<header className={classes.header} data-tauri-drag-region>
-					<div className={classes.headerControls} data-tauri-drag-region>
-						<SidebarToggle
-							open={mobileOpened}
-							className={classes.mobileOnly}
-							onToggle={() => setMobileOpenedOn(mobileOpened ? null : location)}
+					{frame === FRAME.windows ? (
+						<WindowsTitleBar
+							sidebarToggle={
+								<>
+									<SidebarToggle
+										open={mobileOpened}
+										className={clsx(classes.windowsToggle, classes.mobileOnly)}
+										glyph={<FluentNavigation />}
+										onToggle={() =>
+											setMobileOpenedOn(mobileOpened ? null : location)
+										}
+									/>
+									<SidebarToggle
+										open={desktopOpened}
+										className={clsx(classes.windowsToggle, classes.desktopOnly)}
+										glyph={<FluentNavigation />}
+										onToggle={toggleSidebar}
+									/>
+								</>
+							}
+							history={nativeHistory}
+							captionButtons={platform.window.captionButtons}
+							toolbarTitleRef={setToolbarTitle}
+							toolbarActionsRef={setToolbarActions}
 						/>
-						<SidebarToggle
-							open={desktopOpened}
-							className={classes.desktopOnly}
-							onToggle={toggleSidebar}
+					) : (
+						<MacToolbar
+							sidebarToggles={
+								<>
+									<SidebarToggle
+										open={mobileOpened}
+										className={classes.mobileOnly}
+										onToggle={() =>
+											setMobileOpenedOn(mobileOpened ? null : location)
+										}
+									/>
+									<SidebarToggle
+										open={desktopOpened}
+										className={classes.desktopOnly}
+										onToggle={toggleSidebar}
+									/>
+								</>
+							}
+							history={nativeHistory}
+							toolbarTitleRef={setToolbarTitle}
+							toolbarActionsRef={setToolbarActions}
 						/>
-						<AddBookButton />
-						<UploadToolbarStatus />
-					</div>
+					)}
 				</header>
 
 				<div className={classes.body}>
@@ -153,11 +232,8 @@ const Root = () => {
 						<NavigationProgress visible={navigationPending} />
 						<div
 							className={clsx(classes.content, "ctd-scroller")}
-							{...scrollRegionAttributes(SCROLL_REGION.page)}
+							{...HEADER_SCROLLER}
 						>
-							{/* The book pages live above the routes, so the grid
-							    outlives a change of page; see BookPageHost. */}
-							<BookPageHost />
 							<Outlet />
 						</div>
 					</main>
@@ -165,7 +241,7 @@ const Root = () => {
 			</div>
 			<BookUploads />
 			<MenuCommandHost />
-		</>
+		</FrameContext.Provider>
 	);
 };
 

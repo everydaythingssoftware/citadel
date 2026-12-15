@@ -1,8 +1,11 @@
-import type { BookPageMatch, SubjectNames } from "@/lib/book-page";
-import { bookPageTitle } from "@/lib/book-page";
 import type { BrowserSessionState } from "@/lib/hooks/use-browser-session";
-import type { Option } from "@/lib/option";
-import type { SmartShelf } from "@/lib/platform/settings/types";
+import { isBooksPath } from "@/lib/navigation/place-routes";
+import { isShelfPath } from "@/lib/navigation/shelf-routes";
+import {
+	type BookRouteFilters,
+	type RoutePlace,
+	routePlace,
+} from "@/lib/shelves";
 import { SIDEBAR_ROUTES } from "@/lib/sidebar-navigation";
 
 export const APP_TITLE = "Citadel";
@@ -16,43 +19,60 @@ export const formatDocumentTitle = (pageTitle?: string | null): string => {
 	return trimmed || APP_TITLE;
 };
 
-/** What a subject's page is called before its name is known. */
-const SUBJECT_TITLE = {
-	author: "Author",
-	series: "Series",
-	tag: "Tag",
-	publisher: "Publisher",
-	shelf: "Shelf",
-} as const;
+export interface RouteTitleNames {
+	authors: readonly { id: string; name: string }[];
+	series: readonly { id: number; name: string }[];
+	tags: readonly { id: number; name: string }[] | null;
+	publishers: readonly { id: number; name: string }[] | null;
+	openShelfName?: string | null;
+}
+
+const placeTitle = (place: RoutePlace, names: RouteTitleNames): string => {
+	switch (place.kind) {
+		case "author":
+			return (
+				names.authors.find((author) => author.id === place.id)?.name ?? "Author"
+			);
+		case "series":
+			return (
+				names.series.find((series) => series.id === place.id)?.name ?? "Series"
+			);
+		case "tag":
+			return names.tags?.find((tag) => tag.id === place.id)?.name ?? "Tag";
+		case "publisher":
+			return (
+				names.publishers?.find((publisher) => publisher.id === place.id)
+					?.name ?? "Publisher"
+			);
+	}
+};
 
 /**
- * Title owned by the root layout for the current route: the section's name on
- * a list page, a book page's place, its subject's or shelf's name. Returns
- * `undefined` for routes that load and set their own title (such as a book
- * page).
+ * Title owned by the root layout for the current route. Returns `undefined`
+ * for routes that load and set their own title (such as a book page). A
+ * books page is named by its open shelf, else its place (an author's,
+ * series', tag's or publisher's own page), else All Books: a filter alone
+ * never names it.
  */
 export const routeDocumentTitle = (
 	pathname: string,
-	bookPage: BookPageMatch,
-	names: SubjectNames,
-	shelf: Option<SmartShelf>,
+	routeFilters: BookRouteFilters,
+	names: RouteTitleNames,
 ): string | null | undefined => {
 	if (pathname.startsWith("/books/")) return undefined;
 	if (pathname.startsWith("/settings")) return "Settings";
-	if (bookPage.kind === "page") {
-		const title = bookPageTitle(bookPage.place, names, shelf);
-		if (bookPage.place.kind === "allBooks")
-			return SIDEBAR_ROUTES.allBooks.label;
-		if (title.kind === "named") return title.name;
-		return bookPage.place.kind === "shelf"
-			? SUBJECT_TITLE.shelf
-			: SUBJECT_TITLE[bookPage.place.kind];
-	}
-	if (bookPage.kind === "invalid") return SUBJECT_TITLE[bookPage.subject];
 	const section = Object.values(SIDEBAR_ROUTES).find(
 		(route) => route.path !== "/" && route.path === pathname,
 	);
 	if (section !== undefined) return section.label;
+	if (isBooksPath(pathname)) {
+		if (isShelfPath(pathname) && names.openShelfName)
+			return names.openShelfName;
+		const place = routePlace(routeFilters);
+		return place === undefined
+			? SIDEBAR_ROUTES.allBooks.label
+			: placeTitle(place, names);
+	}
 	return null;
 };
 

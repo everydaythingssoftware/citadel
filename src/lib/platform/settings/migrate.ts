@@ -1,8 +1,9 @@
+import { rulesFromShelfFilter } from "@/lib/shelves";
 import type { MetadataProvidersSettings, SettingsSchema } from "./types";
 import { defaultSettings } from "./types";
 
 /** The current settings schema version. Bump when the shape changes. */
-export const CURRENT_SCHEMA_VERSION = 4;
+export const CURRENT_SCHEMA_VERSION = 5;
 
 /**
  * v0 -> v1: fold the flat `hardcoverApiKey` / `hardcoverAutoLookup` keys into
@@ -90,6 +91,22 @@ const migrateV3toV4 = (raw: SettingsSchema): SettingsSchema => {
 	};
 };
 
+/** v4 -> v5: give every shelf its filter rules, an all-of expression of
+ * its flat fields, through `shelfLists` so deprecated single-value fields
+ * are read. Flat fields stay as they are, so older apps still show the same
+ * shelf; from v5 on `rules` is the source of truth. */
+const migrateV4toV5 = (raw: SettingsSchema): SettingsSchema => ({
+	...raw,
+	settingsSchemaVersion: 5,
+	smartShelves: raw.smartShelves.map((shelf) => ({
+		...shelf,
+		filter: {
+			...shelf.filter,
+			rules: shelf.filter.rules ?? rulesFromShelfFilter(shelf.filter),
+		},
+	})),
+});
+
 /**
  * Bring a loaded settings object up to the current schema version by applying
  * each step in order. Gated on an explicit version, not value-equality with
@@ -109,6 +126,9 @@ export const migrateSettings = (raw: SettingsSchema): SettingsSchema => {
 	}
 	if (settings.settingsSchemaVersion < 4) {
 		settings = migrateV3toV4(settings);
+	}
+	if (settings.settingsSchemaVersion < 5) {
+		settings = migrateV4toV5(settings);
 	}
 	return settings;
 };

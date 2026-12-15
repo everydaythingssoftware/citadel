@@ -1,11 +1,4 @@
 import type { GoDestination } from "@/bindings";
-import {
-	type BookPageMatch,
-	bookPageSidebarItem,
-	type Place,
-	type SubjectListLink,
-	subjectListLink,
-} from "@/lib/book-page";
 import { type EditableTargetLike, isEditableTarget } from "@/lib/keymap";
 
 /**
@@ -50,51 +43,30 @@ export const shelfPosition = (index: number): number =>
 
 /**
  * The item showing now, by display position, or -1 when none is (Settings).
- * A book page lights its own item: a subject's page its list, a shelf's
- * page that shelf (none, if the sidebar doesn't list it). A book opened
- * for editing still belongs to All Books.
+ * A shelf's own page, /shelves/<id>, belongs to that shelf; All Books and a
+ * book opened from it belong to All Books. A place's own page, /authors/<id>,
+ * belongs to its list's section.
  */
 export const activeSidebarPosition = ({
 	pathname,
-	bookPage,
-	shelfIds,
+	openShelfIndex,
 }: {
 	pathname: string;
-	/** The book page showing, if the page is one. */
-	bookPage: BookPageMatch;
-	/** The sidebar's shelves, in its order. */
-	shelfIds: readonly string[];
+	/** The shelf whose page this is; -1 if it isn't one of the sidebar's. */
+	openShelfIndex: number | null;
 }): number => {
-	const item = bookPageSidebarItem(bookPage);
-	if (item.isSome) {
-		if (item.value.kind === "route")
-			return SIDEBAR_ROUTE_IDS.indexOf(item.value.id);
-		const index = shelfIds.indexOf(item.value.id);
-		return index < 0 ? -1 : shelfPosition(index);
+	if (pathname.startsWith("/shelves/")) {
+		return openShelfIndex !== null && openShelfIndex >= 0
+			? shelfPosition(openShelfIndex)
+			: -1;
 	}
-	if (pathname.startsWith("/books/")) return 0;
-	return SIDEBAR_ROUTE_IDS.findIndex(
-		(id) => SIDEBAR_ROUTES[id].path === pathname,
-	);
-};
-
-/** The list a page sits under: its sidebar item's name, and the way there. */
-export interface PlaceSection {
-	label: string;
-	link: SubjectListLink;
-}
-
-/**
- * The list above a subject's page, which its heading links up to: Authors
- * for an author. All Books and a shelf's page sit under no list.
- */
-export const placeSection = (place: Place): PlaceSection | null => {
-	if (place.kind === "allBooks" || place.kind === "shelf") return null;
-	const link = subjectListLink(place.kind);
-	const id = SIDEBAR_ROUTE_IDS.find(
-		(candidate) => SIDEBAR_ROUTES[candidate].path === link.to,
-	);
-	return id === undefined ? null : { label: SIDEBAR_ROUTES[id].label, link };
+	if (pathname === "/" || pathname.startsWith("/books/")) return 0;
+	return SIDEBAR_ROUTE_IDS.findIndex((id) => {
+		const { path } = SIDEBAR_ROUTES[id];
+		return (
+			path !== "/" && (pathname === path || pathname.startsWith(`${path}/`))
+		);
+	});
 };
 
 /**

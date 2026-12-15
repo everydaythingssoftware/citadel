@@ -14,6 +14,7 @@
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
+	gap: 16px;
 	flex-shrink: 0;
 	height: var(--ctd-toolbar-height);
 	padding: 0 16px;
@@ -35,14 +36,6 @@
    vibrancy flag marks exactly that native window. Full screen hides them. */
 :root[data-vibrancy]:not([data-fullscreen]) .header {
 	padding-left: 110px;
-}
-
-.headerControls {
-	display: flex;
-	align-items: center;
-	gap: 10px;
-	flex-wrap: nowrap;
-	height: 100%;
 }
 
 .body {
@@ -135,6 +128,9 @@
 .content {
 	min-height: 0;
 	overflow-y: auto;
+	/* A trackpad's sideways swipe would rubber-band the panel off the
+	   sidebar's edge, its hairline and corner trailing like a shadow. */
+	overflow-x: hidden;
 	background: var(--ctd-content-bg);
 	border-top: 1px solid var(--ctd-border);
 	border-left: 1px solid var(--ctd-border);
@@ -171,22 +167,22 @@
 /* A toolbar glyph the size of macOS's (about 18px in a 30px-wide item at the
    control height), so it reads as one set with Add Book beside it. Scoped
    to the toolbar to outrank IconButton's own square size. */
-.headerControls .sidebarToggle {
+.header .sidebarToggle {
 	width: calc(var(--ctd-control-height) + 6px);
 	color: var(--ctd-ink);
 }
 
-.headerControls .sidebarToggle > svg {
+.header .sidebarToggle > svg {
 	width: 18px;
 	height: 18px;
 }
 
 @media (pointer: coarse) {
-	.headerControls .sidebarToggle {
+	.header .sidebarToggle {
 		width: var(--ctd-control-height);
 	}
 
-	.headerControls .sidebarToggle > svg {
+	.header .sidebarToggle > svg {
 		width: 22px;
 		height: 22px;
 	}
@@ -202,9 +198,8 @@
 		padding: 0 8px;
 	}
 
-	.headerControls {
+	.header {
 		gap: 6px;
-		min-width: 0;
 	}
 
 	.desktopOnly {
@@ -257,5 +252,88 @@
 		padding: 0;
 		border: 0;
 		background: oklch(0% 0 0 / 0.2);
+	}
+}
+
+/*
+ * Windows 11: the window's Mica shows behind the title bar and the
+ * navigation pane; the page sits on a lighter layer with a rounded corner,
+ * as in Settings and File Explorer. The title bar is the app's own.
+ */
+.shell[data-frame="windows"] {
+	--ctd-toolbar-height: 48px;
+	background: var(--ctd-win-mica);
+}
+
+.shell[data-frame="windows"] .header {
+	padding: 0 16px 0 4px;
+	gap: 12px;
+	background: transparent;
+}
+
+.shell[data-frame="windows"] .nav {
+	background: transparent;
+}
+
+.shell[data-frame="windows"] .main {
+	background: transparent;
+}
+
+.shell[data-frame="windows"] .content {
+	/* Sticky headers and footers inside paint with the layer, too. */
+	--ctd-content-bg: var(--ctd-win-layer);
+	background: var(--ctd-win-layer);
+	border-color: var(--ctd-win-layer-border);
+	border-top-left-radius: 8px;
+}
+
+/* The pane's toggle sits beside Back, as NavigationView's does. */
+.header .windowsToggle {
+	width: 40px;
+	height: 32px;
+	border-radius: 4px;
+}
+
+/* Narrow, the pane opens over the page as the Mac's sidebar does, from
+   under the title bar, on the window's own layer. */
+@media (max-width: 47.99em) {
+	.shell[data-frame="windows"][data-mobile-sidebar-open] .nav {
+		background: var(--ctd-win-layer);
+	}
+}
+
+/*
+ * macOS 26: the toolbar runs the width of the window over the sidebar, and
+ * the page sits on a panel below it. Toolbar items are glass capsules.
+ */
+@media (min-width: 48em) {
+	.shell[data-frame="mac"] .header {
+		transition: box-shadow 160ms ease-out;
+	}
+
+	/* A page scrolled past its title runs under the toolbar: a shadow
+	   lifts the toolbar off it. */
+	:root[data-toolbar-lifted] .shell[data-frame="mac"] .header {
+		box-shadow:
+			0 0.5px 0 oklch(from var(--ctd-ink) l c h / 0.1),
+			0 6px 14px -8px oklch(0% 0 0 / 0.18);
+	}
+
+	/* The toggle is a round button of the toolbar's glass. */
+	.shell[data-frame="mac"] .header .sidebarToggle {
+		width: 32px;
+		height: 32px;
+		border-radius: 999px;
+		background: var(--ctd-mac-glass-fill);
+		box-shadow:
+			inset 0 0 0 0.5px var(--ctd-mac-glass-rim),
+			inset 0 1px 0 var(--ctd-mac-glass-highlight),
+			0 0.5px 1px oklch(0% 0 0 / 0.05),
+			0 2px 6px oklch(0% 0 0 / 0.04);
+	}
+
+	.shell[data-frame="mac"] .header .sidebarToggle > svg {
+		width: 17px;
+		height: 17px;
 	}
 }

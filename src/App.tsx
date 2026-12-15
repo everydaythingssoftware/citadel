@@ -11,6 +11,10 @@ import { useInitializeLibraryStore } from "@/lib/hooks/use-initialize-library-st
 import { useLibrarySwitch } from "@/lib/hooks/use-library-switch";
 import { useRestoredDatabaseNotice } from "@/lib/hooks/use-restored-database-notice";
 import { scrollRestorationOptions } from "@/lib/navigation";
+import {
+	parseSearchParams,
+	stringifySearchParams,
+} from "@/lib/navigation/search-params";
 import { usePlatform } from "@/lib/platform/context";
 import { useApplyColorScheme } from "@/lib/theme-manager";
 import { safeAsyncEventHandler } from "$lib/async";
@@ -34,6 +38,8 @@ const RoutePending = () => (
 
 const router = createRouter({
 	routeTree,
+	parseSearch: parseSearchParams,
+	stringifySearch: stringifySearchParams,
 	// `pendingMs` = how long a match must stay pending before the pending
 	// component appears. The library store is ready ~145ms after webview load,
 	// so 150ms means the pending UI never flashes on the normal startup path

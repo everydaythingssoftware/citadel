@@ -1,0 +1,136 @@
+.combo {
+	position: relative;
+	width: 100%;
+}
+
+.input {
+	width: 100%;
+	box-sizing: border-box;
+	height: var(--ctd-control-height);
+	padding: 0 26px 0 8px;
+	font-family: inherit;
+	font-size: var(--ctd-text-body);
+	border-radius: var(--ctd-radius-control);
+	background-color: var(--ctd-control-bg);
+	border: var(--ctd-control-border-width) solid var(--ctd-border);
+	color: var(--ctd-control-text);
+	box-shadow: var(--ctd-field-inner-shadow);
+	text-overflow: ellipsis;
+}
+
+.input::placeholder {
+	color: var(--ctd-ink-soft);
+}
+
+.input:focus {
+	outline: none;
+	border-color: var(--ctd-focus-border);
+	box-shadow: var(--ctd-focus-shadow);
+}
+
+.chevron {
+	position: absolute;
+	right: 9px;
+	top: 50%;
+	transform: translateY(-50%);
+	display: flex;
+	color: var(--ctd-ink-soft);
+	pointer-events: none;
+}
+
+/* Hangs off the field; a sheet that scrolls carries it along. Drawn as
+   the app's menus are (the --ctd-menu-* tokens): their material, rows and
+   highlight, so it reads as a pop-up menu, not a browser's list. */
+.list {
+	--combo-row: var(--ctd-menu-item-height);
+	position: absolute;
+	left: 0;
+	right: 0;
+	top: calc(100% + 4px);
+	z-index: 10;
+	max-height: calc(
+		var(--combo-row) *
+		var(--combo-rows) +
+		var(--ctd-menu-padding) *
+		2
+	);
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	padding: var(--ctd-menu-padding);
+	box-sizing: border-box;
+	background-color: var(--ctd-menu-bg);
+	-webkit-backdrop-filter: var(--ctd-menu-backdrop);
+	backdrop-filter: var(--ctd-menu-backdrop);
+	border: 0.5px solid var(--ctd-menu-border);
+	border-radius: var(--ctd-menu-radius);
+	box-shadow:
+		inset 0 0.5px 0 var(--ctd-menu-inner-highlight),
+		var(--ctd-popover-shadow);
+	font-size: var(--ctd-menu-font-size);
+	pointer-events: auto;
+}
+
+@media (prefers-reduced-transparency: reduce) {
+	.list {
+		background-color: var(--ctd-menu-bg-opaque);
+		-webkit-backdrop-filter: none;
+		backdrop-filter: none;
+	}
+}
+
+.list[data-above] {
+	top: auto;
+	bottom: calc(100% + 4px);
+}
+
+.option {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	min-height: var(--combo-row);
+	padding: 0 var(--ctd-menu-item-pad-x) 0 4px;
+	border-radius: var(--ctd-menu-item-radius);
+	font-size: var(--ctd-menu-font-size);
+	line-height: var(--ctd-leading-body);
+	color: var(--ctd-ink);
+	white-space: nowrap;
+	cursor: default;
+}
+
+/* The pinned choices ("Keep…", "No language") sit apart from the list. */
+.option[data-pinned] + .option:not([data-pinned]) {
+	margin-top: 9px;
+	position: relative;
+}
+
+.option[data-pinned] + .option:not([data-pinned])::before {
+	content: "";
+	position: absolute;
+	left: var(--ctd-menu-item-pad-x);
+	right: var(--ctd-menu-item-pad-x);
+	top: -5px;
+	border-top: 1px solid var(--ctd-menu-border);
+}
+
+.option[data-highlighted] {
+	background-color: var(--ctd-menu-highlight-bg);
+	color: var(--ctd-menu-highlight-text);
+}
+
+.check {
+	flex: none;
+	width: 14px;
+	font-size: var(--ctd-text-callout);
+	text-align: center;
+}
+
+/* Touch: rows a finger can hit; fewer of them fit above a keyboard. */
+@media (pointer: coarse) {
+	.list {
+		--combo-row: 44px;
+		max-height: min(calc(var(--combo-row) * 5.5 + 8px), 45vh);
+	}
+	.input {
+		height: 44px;
+	}
+}

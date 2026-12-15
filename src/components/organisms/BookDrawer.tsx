@@ -39,8 +39,6 @@ import {
 	useLibraryActions,
 	useLibraryStore,
 	useTags,
-	useTagsError,
-	useTagsLoading,
 } from "@/stores/library/store";
 import styles from "./BookDrawer.module.css";
 
@@ -49,7 +47,7 @@ interface BookDrawerProps {
 	onClose: () => void;
 }
 
-interface BookDetailsDrawerProps {
+export interface BookDetailsDrawerProps {
 	/** The book to show; kept while the drawer slides closed. */
 	book: LibraryBook | null;
 	open: boolean;
@@ -58,6 +56,8 @@ interface BookDetailsDrawerProps {
 	returnFocusRef: RefObject<HTMLElement | null>;
 	/** Places the drawer in its page. */
 	className?: string;
+	/** Escape: the page decides (it deselects too); else the drawer closes. */
+	onEscape?: () => void;
 }
 
 /**
@@ -70,6 +70,7 @@ export const BookDetailsDrawer = ({
 	onClose,
 	returnFocusRef,
 	className,
+	onEscape,
 }: BookDetailsDrawerProps) => {
 	const [content, setContent] = useState<HTMLDivElement | null>(null);
 	const resize = useBookDrawerResize(content);
@@ -86,6 +87,7 @@ export const BookDetailsDrawer = ({
 			resizeHandleProps={resize.handleProps}
 			onOpenAutoFocus={focus.onOpenAutoFocus}
 			onCloseAutoFocus={focus.onCloseAutoFocus}
+			onEscape={onEscape}
 		>
 			{book && <BookDrawer book={book} onClose={onClose} />}
 		</Drawer>
@@ -321,18 +323,10 @@ const DescriptionText = ({ html }: { html: string }) => {
 
 const Tags = ({ book, onClose }: BookDrawerProps) => {
 	const tags = useTags();
-	const tagsLoading = useTagsLoading();
-	const tagsError = useTagsError();
 	const actions = useLibraryActions();
 	useEffect(() => {
-		if (
-			tags === null &&
-			!tagsLoading &&
-			tagsError === null &&
-			book.tag_list.length > 0
-		)
-			void actions.loadTags();
-	}, [tags, tagsLoading, tagsError, book.tag_list.length, actions]);
+		if (tags === null && book.tag_list.length > 0) void actions.loadTags();
+	}, [tags, book.tag_list.length, actions]);
 	if (book.tag_list.length === 0) return null;
 	return (
 		<section className={styles.section}>

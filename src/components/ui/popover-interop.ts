@@ -1,3 +1,5 @@
+import { createContext } from "react";
+
 /**
  * Kit popovers (e.g. the TagsInput completion list) render in body portals so
  * they can escape scrolling dialog content. Radix's modal dialogs see them as
@@ -7,6 +9,14 @@
  * pointer-events: auto on the popover itself.
  */
 export const POPOVER_ATTRIBUTE = "data-ctd-popover";
+
+/**
+ * Where an overlay inside a modal dialog ports its surfaces (a context menu,
+ * say). Defaulting to null keeps the usual document.body portal; a dialog
+ * provides its content element so the surface stays within the modal's focus
+ * trap and pointer-events layer.
+ */
+export const OverlayPortalContext = createContext<HTMLElement | null>(null);
 
 export const ignorePopoverInteractOutside = (
 	event: CustomEvent<{ originalEvent: Event }> | Event,

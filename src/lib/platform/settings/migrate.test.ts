@@ -45,7 +45,7 @@ describe("migrateSettings", () => {
 			},
 		};
 		const result = migrateSettings(v1);
-		expect(result.settingsSchemaVersion).toBe(4);
+		expect(result.settingsSchemaVersion).toBe(CURRENT_SCHEMA_VERSION);
 		// K10plus added and enabled, inserted right after DNB.
 		expect(result.metadataProviders.configs.k10plus).toEqual({
 			enabled: true,
@@ -82,7 +82,7 @@ describe("migrateSettings", () => {
 			settingsSchemaVersion: 2,
 		};
 		const result = migrateSettings(v2);
-		expect(result.settingsSchemaVersion).toBe(4);
+		expect(result.settingsSchemaVersion).toBe(CURRENT_SCHEMA_VERSION);
 		expect(result.sharing).toEqual({
 			target: "localNetworks",
 			port: 9028,
@@ -103,7 +103,7 @@ describe("migrateSettings", () => {
 			},
 		};
 		const result = migrateSettings(v3);
-		expect(result.settingsSchemaVersion).toBe(4);
+		expect(result.settingsSchemaVersion).toBe(CURRENT_SCHEMA_VERSION);
 		expect(result.sharing.port).toBe(9028);
 		expect(result.sharing.authenticationEnabled).toBe(true);
 		expect(result.sharing.username).toBe("phil");
@@ -121,7 +121,193 @@ describe("migrateSettings", () => {
 			},
 		};
 		const result = migrateSettings(chosen);
-		expect(result.settingsSchemaVersion).toBe(4);
+		expect(result.settingsSchemaVersion).toBe(CURRENT_SCHEMA_VERSION);
 		expect(result.sharing.port).toBe(54321);
+	});
+});
+
+describe("migrateV4toV5 shelf rules", () => {
+	const v4 = (
+		smartShelves: SettingsSchema["smartShelves"],
+	): SettingsSchema => ({
+		...defaultSettings,
+		settingsSchemaVersion: 4,
+		smartShelves,
+	});
+
+	it("turns every flat list shape into an all-of expression", () => {
+		const shelf: SettingsSchema["smartShelves"][number] = {
+			id: "s1",
+			name: "Shape",
+			filter: {
+				query: "dune",
+				sortOrder: "nameAz",
+				hideRead: true,
+				authorId: "a1",
+				seriesIds: [2],
+				tagId: 7,
+				publisherIds: [3, 4],
+				excludedTagIds: [8],
+				language: "fra",
+				formats: ["EPUB", "PDF"],
+				excludedLanguages: ["eng"],
+				anyOf: ["publishers", "formats"],
+				emptyFields: ["series", "languages"],
+				excludedEmptyFields: ["formats"],
+				sequence: "InSeries",
+				includedBookIds: ["40"],
+				excludedBookIds: ["42"],
+				libraryId: "lib",
+			},
+		};
+		const result = migrateSettings(v4([shelf]));
+		const migrated = result.smartShelves[0];
+		expect(migrated?.filter.rules).toEqual({
+			match: "all",
+			items: [
+				{ kind: "condition", field: "authors", verb: "is", values: ["a1"] },
+				{
+					kind: "condition",
+					field: "series",
+					verb: "anyOf",
+					values: [":none", 2],
+				},
+				{ kind: "condition", field: "tags", verb: "is", values: [7] },
+				{
+					kind: "condition",
+					field: "tags",
+					verb: "isNot",
+					values: [8],
+				},
+				{
+					kind: "condition",
+					field: "publishers",
+					verb: "anyOf",
+					values: [3, 4],
+				},
+				{
+					kind: "condition",
+					field: "languages",
+					verb: "anyOf",
+					values: [":none", "fra"],
+				},
+				{
+					kind: "condition",
+					field: "languages",
+					verb: "isNot",
+					values: ["eng"],
+				},
+				{
+					kind: "condition",
+					field: "formats",
+					verb: "anyOf",
+					values: ["EPUB", "PDF"],
+				},
+				{
+					kind: "condition",
+					field: "formats",
+					verb: "isNot",
+					values: [":none"],
+				},
+				{ kind: "condition", field: "status", verb: "is", values: ["Unread"] },
+				{
+					kind: "condition",
+					field: "sequence",
+					verb: "is",
+					values: ["InSeries"],
+				},
+			],
+		});
+		// Flat fields stay as they were for older apps.
+		expect(migrated?.filter).toMatchObject(shelf.filter);
+	});
+
+	it("keeps the flat fields unchanged and adds rules to each shelf", () => {
+		const before = {
+			id: "s",
+			name: "Tags",
+			filter: {
+				query: "",
+				sortOrder: "authorAz" as const,
+				hideRead: false,
+				tagIds: [1, 2],
+				anyOf: ["tags" as const],
+				emptyFields: ["publishers" as const],
+			},
+		};
+		const result = migrateSettings(v4([before]));
+		const after = result.smartShelves[0];
+		expect(after?.filter).toMatchObject(before.filter);
+		expect(after?.filter.rules).toEqual({
+			match: "all",
+			items: [
+				{
+					kind: "condition",
+					field: "tags",
+					verb: "anyOf",
+					values: [1, 2],
+				},
+				{
+					kind: "condition",
+					field: "publishers",
+					verb: "is",
+					values: [":none"],
+				},
+			],
+		});
+	});
+
+	it("is idempotent", () => {
+		const once = migrateSettings(
+			v4([
+				{
+					id: "s",
+					name: "Shelf",
+					filter: {
+						query: "",
+						sortOrder: "authorAz",
+						hideRead: false,
+						tagId: 3,
+					},
+				},
+			]),
+		);
+		expect(migrateSettings(once)).toEqual(once);
+		expect(migrateSettings(once)).toBe(once);
+	});
+
+	it("keeps unknown fields at the top level, shelf and filter", () => {
+		const raw = v4([
+			{
+				id: "s",
+				name: "Shelf",
+				filter: {
+					query: "",
+					sortOrder: "authorAz",
+					hideRead: false,
+					tagId: 3,
+				},
+			},
+		]) as SettingsSchema & { extraTop?: string };
+		raw.extraTop = "kept";
+		const shelf = raw.smartShelves[0] as (typeof raw.smartShelves)[number] & {
+			extraShelf?: string;
+		};
+		shelf.extraShelf = "kept";
+		(
+			shelf.filter as typeof shelf.filter & { extraFilter?: string }
+		).extraFilter = "kept";
+		const result = migrateSettings(raw) as typeof raw;
+		expect(result.extraTop).toBe("kept");
+		expect(
+			(result.smartShelves[0] as typeof shelf | undefined)?.extraShelf,
+		).toBe("kept");
+		expect(
+			(
+				result.smartShelves[0]?.filter as
+					| (typeof shelf.filter & { extraFilter?: string })
+					| undefined
+			)?.extraFilter,
+		).toBe("kept");
 	});
 });
