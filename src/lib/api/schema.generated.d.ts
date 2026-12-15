@@ -86,6 +86,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/books/facets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Count the books a query matches by read state, series, language, format, tag and author. Each count leaves out the query's own filter on that dimension. Sort, limit and offset are ignored. */
+        post: operations["queryBookFacets"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/books/filter-fields": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description The filter fields with at least one value among the books a query keeps, each scoped as listFilterValues scopes it, in the Filter menu's order. Sort, limit and offset are ignored. */
+        post: operations["listFilterFields"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/books/filter-values": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description The values of one filter field (authors, series, tags, publishers, languages or formats) that the books a query keeps have, for the Filter menu. A field whose values combine by any of leaves its own included values out of the scope, so it can widen; one combining by all of keeps them. An optional search keeps values whose name contains it, best matches first. HTTP requires a limit between 1 and 1000. Sort, limit and offset of the book query are ignored. */
+        post: operations["listFilterValues"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/books/matches": {
         parameters: {
             query?: never;
@@ -804,6 +855,11 @@ export interface components {
         } | {
             Remote: components["schemas"]["RemoteFile"];
         };
+        /**
+         * @description A value list of `LibraryBookQuery`, named in its `match_any`.
+         * @enum {string}
+         */
+        BookListField: "Authors" | "Series" | "Tags" | "Publishers" | "Languages" | "Formats";
         /** @description A book in the library that may be the one being added. */
         BookMatch: {
             /** @description When it was added, as an RFC 3339 UTC date-time. */
@@ -857,6 +913,12 @@ export interface components {
             subtitle: string | null;
             title: string;
         };
+        /**
+         * @description Where a book stands in a series. `FirstInSeries` is book one: a series
+         *     index of 1, so a prequel numbered 0 or 0.5 is not the start.
+         * @enum {string}
+         */
+        BookSequence: "FirstInSeries" | "InSeries" | "Standalone";
         /** @enum {string} */
         BookSortOrder: "TitleAsc" | "TitleDesc" | "AuthorAsc" | "AuthorDesc" | "AddedDesc" | "AddedAsc";
         BookUpdate: {
@@ -1025,6 +1087,135 @@ export interface components {
             parent: string | null;
             path: string;
         };
+        FacetAuthor: {
+            /** Format: int32 */
+            count: number;
+            /** @description The same form as `LibraryBookQuery.author_ids`. */
+            id: string;
+            name: string;
+        };
+        FacetEntity: {
+            /** Format: int32 */
+            count: number;
+            /** Format: int32 */
+            id: number;
+            name: string;
+        };
+        FacetValue: {
+            /** Format: int32 */
+            count: number;
+            value: string;
+        };
+        /** @description One condition of a filter expression. */
+        FilterCondition: {
+            /** @enum {string} */
+            field: "List";
+            list: components["schemas"]["BookListField"];
+            /** @description The "None" value is one of them. */
+            none?: boolean;
+            operator: components["schemas"]["ListOperator"];
+            values?: components["schemas"]["FilterValueId"][];
+        } | {
+            /** @enum {string} */
+            field: "ReadState";
+            state: components["schemas"]["ReadState"];
+        } | {
+            /** @enum {string} */
+            field: "Sequence";
+            sequence: components["schemas"]["BookSequence"];
+        };
+        /** @description A filter expression: a top-level match and its conditions and groups. */
+        FilterExpression: {
+            items?: components["schemas"]["FilterItem"][];
+            match: components["schemas"]["FilterMatch"];
+        };
+        /**
+         * @description A group of conditions combining by its own match. One level today:
+         *     Citadel rejects a group inside a group.
+         */
+        FilterGroup: {
+            items: components["schemas"]["FilterItem"][];
+            match: components["schemas"]["FilterMatch"];
+        };
+        /** @description One item of a filter expression: a condition or a group of conditions. */
+        FilterItem: (components["schemas"]["FilterCondition"] & {
+            /** @enum {string} */
+            kind: "Condition";
+        }) | (components["schemas"]["FilterGroup"] & {
+            /** @enum {string} */
+            kind: "Group";
+        });
+        /**
+         * @description How a filter expression's items combine: all of them, or any one.
+         * @enum {string}
+         */
+        FilterMatch: "All" | "Any";
+        /**
+         * @description Where the condition a value list is for sits in `query.rules`: the
+         *     top-level item index, then, when that item is a group, the condition
+         *     index inside it.
+         */
+        FilterPath: {
+            condition?: number | null;
+            item: number;
+        };
+        FilterValue: {
+            /**
+             * @description The author's, series', tag's or publisher's name; the language's
+             *     English name (its code in upper case when the app doesn't know it);
+             *     the format.
+             */
+            name: string;
+            value: components["schemas"]["FilterValueId"];
+        };
+        /**
+         * @description A value of a filter field, as `LibraryBookQuery`'s lists take it: an
+         *     author's id as text, a series', tag's or publisher's id as a number, a
+         *     language code or an upper-case format as text.
+         */
+        FilterValueId: number | string;
+        /**
+         * @description Values in the field's order: authors, series and publishers by sort
+         *     name, tags by name, languages by name, formats by format.
+         */
+        FilterValuePage: {
+            /**
+             * @description A book in the field's scope has no value in it, so "none" (the
+             *     field in `empty_fields`) would keep books. The scope is the values'
+             *     scope, whatever the search; for authors, normally false.
+             */
+            has_empty?: boolean;
+            /** @description More values match than the limit let through. */
+            more: boolean;
+            values: components["schemas"]["FilterValue"][];
+        };
+        /**
+         * @description Which values of `field` the books `query` keeps have.
+         *
+         *     A field whose values combine by any of (named in `query.match_any`)
+         *     leaves its own included values out of the scope, so its other values
+         *     can widen the choice; one combining by all of keeps them, so only values
+         *     that occur with them are listed. Left-out values always stay left out.
+         *     With `query.narrow`, that rule applies to the narrowing filters, where
+         *     values are chosen; the rest of the query stays whole.
+         *     Sort, limit and offset of `query` are ignored.
+         */
+        FilterValuesQuery: {
+            at?: components["schemas"]["FilterPath"] | null;
+            field: components["schemas"]["BookListField"];
+            /**
+             * Format: int32
+             * @description At most this many values. `None` lists them all.
+             */
+            limit?: number | null;
+            query: components["schemas"]["LibraryBookQuery"];
+            /**
+             * @description Keeps the values whose name contains it, ignoring case: those
+             *     starting with it first, then those with a word starting with it. A
+             *     language matches by its name or its code.
+             */
+            search?: string | null;
+        };
         /**
          * @description Libraries already in the folders mounted for them, and empty mounted
          *     folders a new library could start in.
@@ -1141,6 +1332,65 @@ export interface components {
             title: string;
             uuid: string | null;
         };
+        /**
+         * @description Book counts for a `LibraryBookQuery`, by dimension. A language, format,
+         *     tag or author counts the books that would remain with it added to the
+         *     query; read state and place in a series are each one choice, counted
+         *     with the query's own choice left out.
+         */
+        LibraryBookFacets: {
+            /** @description The top eight authors, most books first, then by name. */
+            authors: components["schemas"]["FacetAuthor"][];
+            /** Format: int32 */
+            first_in_series: number;
+            /** @description Every format, upper-case, most books first, then by format. */
+            formats: components["schemas"]["FacetValue"][];
+            has_read_column: boolean;
+            /** Format: int32 */
+            in_series: number;
+            /** @description Every language code, most books first, then by code. */
+            languages: components["schemas"]["FacetValue"][];
+            /** Format: int32 */
+            read: number;
+            /** Format: int32 */
+            standalone: number;
+            /** @description The top eight tags, most books first, then by name. */
+            tags: components["schemas"]["FacetEntity"][];
+            /**
+             * Format: int32
+             * @description Books matching the whole query, ignoring limit, offset and sort.
+             */
+            total: number;
+            /** Format: int32 */
+            unread: number;
+        };
+        /**
+         * @description The filters of a [`LibraryBookQuery`], as its `narrow` takes them: each
+         *     means what the query's field of the same name means.
+         */
+        LibraryBookFilter: {
+            author_ids?: string[];
+            empty_fields?: components["schemas"]["BookListField"][];
+            excluded_author_ids?: string[];
+            excluded_empty_fields?: components["schemas"]["BookListField"][];
+            excluded_formats?: string[];
+            excluded_languages?: string[];
+            excluded_publisher_ids?: number[];
+            excluded_series_ids?: number[];
+            excluded_tag_ids?: number[];
+            formats?: string[];
+            hide_read?: boolean;
+            languages?: string[];
+            match_any?: components["schemas"]["BookListField"][];
+            only_included?: boolean;
+            publisher_ids?: number[];
+            read_state?: components["schemas"]["ReadState"] | null;
+            rules?: components["schemas"]["FilterExpression"] | null;
+            sequence?: components["schemas"]["BookSequence"] | null;
+            series_ids?: number[];
+            tag_ids?: number[];
+            text?: string | null;
+        };
         LibraryBookPage: {
             items: components["schemas"]["LibraryBook"][];
             /**
@@ -1151,27 +1401,59 @@ export interface components {
         };
         LibraryBookQuery: {
             /**
-             * @description Only books by every one of these authors. As with the other id lists,
-             *     an empty or omitted list doesn't filter.
+             * @description Every filter combines with every other, and each list keeps only the
+             *     books that have all of its values: two tags means books with both.
+             *     A list named in `match_any` keeps the books that have any of them.
              */
             author_ids?: string[];
+            /**
+             * @description Fields in which a book has no value ("Series: none"): no series, no
+             *     tags, no publisher, no language, no file. No value counts as one
+             *     more value of the field's list, so with the field in `match_any` a
+             *     book with no value or any listed value matches, and otherwise a book
+             *     needs no value and every listed value (none, once values are listed).
+             */
+            empty_fields?: components["schemas"]["BookListField"][];
+            /** @description Books never matched, whatever the filters say. */
+            exclude_book_ids?: string[];
+            /** @description Each excluded list keeps only the books that have none of its values. */
+            excluded_author_ids?: string[];
+            /**
+             * @description Fields in which a book has at least one value: books with none are
+             *     left out.
+             */
+            excluded_empty_fields?: components["schemas"]["BookListField"][];
+            excluded_formats?: string[];
+            excluded_languages?: string[];
+            excluded_publisher_ids?: number[];
+            excluded_series_ids?: number[];
+            excluded_tag_ids?: number[];
+            /** @description File formats, e.g. `EPUB`, compared case-insensitively. */
+            formats?: string[];
+            /** @description The same as `read_state: Unread`. */
             hide_read: boolean;
+            /** @description Books matched whatever the filters say, unless excluded. */
+            include_book_ids?: string[];
+            /** @description Calibre language codes, e.g. `fra`. */
+            languages?: string[];
             /**
              * Format: int32
              * @description Page size. `None` returns all matches.
              */
             limit?: number | null;
+            /** @description The lists whose values combine by any rather than all. */
+            match_any?: components["schemas"]["BookListField"][];
+            narrow?: components["schemas"]["LibraryBookFilter"] | null;
             /** Format: int32 */
             offset: number;
-            /** @description Only books from every one of these publishers. */
+            /** @description Only the included books (none when empty), still narrowed by the rest. */
+            only_included?: boolean;
             publisher_ids?: number[];
-            /** @description Only books in every one of these series. */
+            read_state?: components["schemas"]["ReadState"] | null;
+            rules?: components["schemas"]["FilterExpression"] | null;
+            sequence?: components["schemas"]["BookSequence"] | null;
             series_ids?: number[];
             sort: components["schemas"]["BookSortOrder"];
-            /**
-             * @description Only books carrying every one of these tags: two tags means books
-             *     with both.
-             */
             tag_ids?: number[];
             /**
              * @description Substring match across title, author names, and series names.
@@ -1227,6 +1509,11 @@ export interface components {
             id: number;
             name: string;
         };
+        /**
+         * @description How a list condition combines its values.
+         * @enum {string}
+         */
+        ListOperator: "AllOf" | "AnyOf" | "NoneOf";
         LocalFile: {
             /** @description The MIME type of the file. Common values are `application/pdf` and `application/epub+zip`. */
             mime_type: string;
@@ -1314,6 +1601,8 @@ export interface components {
             message: string;
             provider: components["schemas"]["MetadataProvider"];
         };
+        /** @enum {string} */
+        ReadState: "Read" | "Unread";
         /** @description A published Citadel release. */
         Release: {
             /** Format: date-time */
@@ -1949,6 +2238,219 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryError"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryError"];
+                };
+            };
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryError"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryError"];
+                };
+            };
+        };
+    };
+    queryBookFacets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LibraryBookQuery"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryBookFacets"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryError"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryError"];
+                };
+            };
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryError"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryError"];
+                };
+            };
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryError"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryError"];
+                };
+            };
+        };
+    };
+    listFilterFields: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LibraryBookQuery"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BookListField"][];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryError"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryError"];
+                };
+            };
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryError"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryError"];
+                };
+            };
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryError"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryError"];
+                };
+            };
+        };
+    };
+    listFilterValues: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FilterValuesQuery"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FilterValuePage"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryError"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryError"];
+                };
+            };
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };

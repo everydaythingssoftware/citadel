@@ -19,6 +19,8 @@ export type {
 export {
 	BookDeletion,
 	DeviceType,
+	FILTER_VALUES_LIMIT,
+	filterValuesRequest,
 	isLocalImports,
 	UploadError,
 	UploadFailure,

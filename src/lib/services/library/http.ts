@@ -1,7 +1,12 @@
 import type { ClientOptions } from "openapi-fetch";
 import type { CoverThumbnail, LibraryBook } from "@/bindings";
 import { createCitadelHttpClient, errorBodyMessage } from "@/lib/api/client";
-import { BookDeletion, CoverExpiredError, type Library } from "./types";
+import {
+	BookDeletion,
+	CoverExpiredError,
+	filterValuesRequest,
+	type Library,
+} from "./types";
 import { createHttpUploads } from "./uploads-http";
 
 const unsupported = async (): Promise<never> => {
@@ -69,6 +74,16 @@ export const createHttpLibrary = (
 		uploads: writable
 			? createHttpUploads(client, options.baseUrl, rememberBook)
 			: undefined,
+		queryBookFacets: (query) =>
+			unwrap(client.POST("/api/books/facets", { body: query })),
+		listFilterValues: (query, field, search, limit, at) =>
+			unwrap(
+				client.POST("/api/books/filter-values", {
+					body: filterValuesRequest(query, field, search, limit, at),
+				}),
+			),
+		listFilterFields: (query) =>
+			unwrap(client.POST("/api/books/filter-fields", { body: query })),
 		queryBooks: async (query, queryOptions) => {
 			const signal = queryOptions?.signal;
 			if (query.limit !== null && query.limit <= 200) {

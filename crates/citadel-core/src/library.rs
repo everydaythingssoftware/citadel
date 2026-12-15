@@ -5,10 +5,14 @@ use std::collections::{hash_map::Entry, HashMap};
 use crate::{
     contracts::{
         custom_columns::{BookCustomValue, CustomColumnDef, CustomValueDto},
-        AuthorUpdate, BookCandidate, BookMatch, BookUpdate, LibraryBookPage, LibraryBookQuery,
-        LibraryPublisher, LibrarySeries, LibraryTag, MatchReason, NewAuthor,
+        AuthorUpdate, BookCandidate, BookListField, BookMatch, BookUpdate, FacetAuthor,
+        FacetEntity, FacetValue, FilterCondition, FilterExpression, FilterItem, FilterMatch,
+        FilterValue, FilterValueId, FilterValuePage, FilterValuesQuery, LibraryBookFacets,
+        LibraryBookPage, LibraryBookQuery, LibraryPublisher, LibrarySeries, LibraryTag,
+        ListOperator, MatchReason, NewAuthor,
     },
     error::{LibraryError, LibraryErrorCode},
+    filter_values::{FilterValueCache, ValuePage},
     staging::{AddTo, CommitUpload},
     Actor, BookUrlBuilder, LibraryAuthor, LibraryBook,
 };
@@ -30,31 +34,155 @@ impl<'a> LibraryService<'a> {
     }
 
     pub fn query_books(&mut self, query: LibraryBookQuery) -> Result<LibraryBookPage> {
-        let author_ids = query
-            .author_ids
-            .iter()
-            .map(|raw| {
-                raw.parse::<libcalibre::AuthorId>().map_err(|error| {
-                    LibraryError::invalid(format!("Invalid author id '{raw}': {error}"))
-                })
-            })
-            .collect::<Result<Vec<_>>>()?;
-        let page = self.library.query_books(libcalibre::BookQuery {
-            text: query.text,
-            author_ids,
-            series_ids: query.series_ids,
-            tag_ids: query.tag_ids,
-            publisher_ids: query.publisher_ids,
-            custom_value: None,
-            hide_read: query.hide_read,
-            sort: query.sort.into(),
-            limit: query.limit.map(i64::from),
-            offset: i64::from(query.offset),
-        })?;
+        let page = self.library.query_books(calibre_query(query)?)?;
         Ok(LibraryBookPage {
             items: self.books(&page.items, false)?,
             total: count(page.total),
         })
+    }
+
+    pub fn query_book_facets(&mut self, query: LibraryBookQuery) -> Result<LibraryBookFacets> {
+        let facets = self.library.query_book_facets(calibre_query(query)?)?;
+        let values = |values: Vec<libcalibre::ValueFacet>| {
+            values
+                .into_iter()
+                .map(|facet| FacetValue {
+                    value: facet.value,
+                    count: count(facet.book_count),
+                })
+                .collect()
+        };
+        Ok(LibraryBookFacets {
+            total: count(facets.total),
+            has_read_column: facets.has_read_column,
+            read: count(facets.read),
+            unread: count(facets.unread),
+            first_in_series: count(facets.first_in_series),
+            in_series: count(facets.in_series),
+            standalone: count(facets.standalone),
+            languages: values(facets.languages),
+            formats: values(facets.formats),
+            tags: facets
+                .tags
+                .into_iter()
+                .map(|tag| FacetEntity {
+                    id: tag.id,
+                    name: tag.name,
+                    count: count(tag.book_count),
+                })
+                .collect(),
+            authors: facets
+                .authors
+                .into_iter()
+                .map(|author| FacetAuthor {
+                    id: author.id.as_i32().to_string(),
+                    name: author.name,
+                    count: count(author.book_count),
+                })
+                .collect(),
+        })
+    }
+
+    /// The values of one filter field among the books in scope; see
+    /// [`FilterValuesQuery`]. Answered from `cache`'s in-memory index,
+    /// brought up to date first if the library changed since.
+    pub fn list_filter_values(
+        &mut self,
+        cache: &FilterValueCache,
+        request: FilterValuesQuery,
+    ) -> Result<FilterValuePage> {
+        let field = libcalibre::BookListField::from(request.field);
+        let query = calibre_query(request.query)?;
+        let limit = request.limit.map(|limit| limit as usize);
+        let search = request.search.as_deref();
+        let at = request.at;
+        if field == libcalibre::BookListField::Languages {
+            // Few enough to list whole and search by name here.
+            let page = self.field_values(cache, &query, field, None, None, at.as_ref())?;
+            return Ok(language_page(page, search, limit));
+        }
+        let page = self.field_values(cache, &query, field, search, limit, at.as_ref())?;
+        Ok(FilterValuePage {
+            values: page
+                .values
+                .into_iter()
+                .map(|value| filter_value(field, value))
+                .collect(),
+            more: page.more,
+            has_empty: page.has_empty,
+        })
+    }
+
+    fn field_values(
+        &mut self,
+        cache: &FilterValueCache,
+        query: &libcalibre::BookQuery,
+        field: libcalibre::BookListField,
+        search: Option<&str>,
+        limit: Option<usize>,
+        at: Option<&crate::contracts::FilterPath>,
+    ) -> Result<ValuePage> {
+        let index = cache.index(self.library)?;
+        if let Some(page) = index.values_at(query, field, search, limit, at) {
+            return Ok(page);
+        }
+        let scope = crate::filter_values::scope_for_at(query, field, at);
+        let mut values = self.library.query_field_values(
+            &scope,
+            field,
+            search,
+            limit.map(|limit| limit.saturating_add(1)),
+        )?;
+        let more = limit.is_some_and(|limit| values.len() > limit);
+        values.truncate(limit.unwrap_or(usize::MAX));
+        let has_empty = self.has_empty(&scope, field)?;
+        Ok(ValuePage {
+            values,
+            more,
+            has_empty,
+        })
+    }
+
+    /// Whether a book `scope` keeps has no value in `field`, from SQL: the
+    /// scope narrowed to such books, books taken in by hand included.
+    fn has_empty(
+        &mut self,
+        scope: &libcalibre::BookQuery,
+        field: libcalibre::BookListField,
+    ) -> Result<bool> {
+        let mut filtered = crate::filter_values::with_no_value(scope, field);
+        filtered.limit = Some(0);
+        Ok(self.library.query_books(filtered)?.total > 0)
+    }
+
+    /// The value fields with at least one value among the books in scope,
+    /// each scoped as [`Self::list_filter_values`] scopes it, in the Filter
+    /// menu's order.
+    pub fn list_filter_fields(
+        &mut self,
+        cache: &FilterValueCache,
+        query: LibraryBookQuery,
+    ) -> Result<Vec<BookListField>> {
+        let query = calibre_query(query)?;
+        let index = cache.index(self.library)?;
+        let fields = match index.fields_with_values(&query) {
+            Some(fields) => fields,
+            None => {
+                let mut fields = Vec::new();
+                for field in crate::filter_values::VALUE_FIELDS {
+                    let scope = crate::filter_values::scope_for_field(&query, field);
+                    if !self
+                        .library
+                        .query_field_values(&scope, field, None, Some(1))?
+                        .is_empty()
+                    {
+                        fields.push(field);
+                    }
+                }
+                fields
+            }
+        };
+        Ok(fields.into_iter().map(Into::into).collect())
     }
 
     pub fn get_book(&mut self, id: &str) -> Result<LibraryBook> {
@@ -514,6 +642,291 @@ fn book_id(raw: &str) -> Result<BookId> {
         .map(BookId::from)
         .map_err(|error| LibraryError::invalid(format!("Invalid book id '{raw}': {error}")))
 }
+fn book_ids(raw: &[String]) -> Result<Vec<BookId>> {
+    raw.iter().map(|raw| book_id(raw)).collect()
+}
+
+fn author_ids(raw: &[String]) -> Result<Vec<libcalibre::AuthorId>> {
+    raw.iter()
+        .map(|raw| {
+            raw.parse::<libcalibre::AuthorId>().map_err(|error| {
+                LibraryError::invalid(format!("Invalid author id '{raw}': {error}"))
+            })
+        })
+        .collect()
+}
+
+fn filter_value(field: libcalibre::BookListField, value: libcalibre::FieldValue) -> FilterValue {
+    use libcalibre::{BookListField as Field, FieldValueId};
+    FilterValue {
+        value: match (field, value.id) {
+            (Field::Authors, FieldValueId::Id(id)) => FilterValueId::Text(id.to_string()),
+            (_, FieldValueId::Id(id)) => FilterValueId::Number(id),
+            (_, FieldValueId::Code(code)) => FilterValueId::Text(code),
+        },
+        name: value.name,
+    }
+}
+
+/// Languages named as the app names them, in that order, searched by name
+/// or code: names or codes starting with the search first, then those with
+/// a word starting with it, then the rest.
+fn language_page(page: ValuePage, search: Option<&str>, limit: Option<usize>) -> FilterValuePage {
+    let needle = search
+        .map(str::trim)
+        .filter(|search| !search.is_empty())
+        .map(libcalibre::fold_case);
+    let rank = |text: &str| -> Option<u8> {
+        let Some(needle) = &needle else {
+            return Some(0);
+        };
+        if text.starts_with(needle.as_str()) {
+            Some(0)
+        } else if text.contains(&format!(" {needle}")) {
+            Some(1)
+        } else if text.contains(needle.as_str()) {
+            Some(2)
+        } else {
+            None
+        }
+    };
+    let mut named: Vec<(u8, String, FilterValue)> = page
+        .values
+        .into_iter()
+        .filter_map(|value| {
+            let code = match &value.id {
+                libcalibre::FieldValueId::Code(code) => code.clone(),
+                libcalibre::FieldValueId::Id(id) => id.to_string(),
+            };
+            let name = crate::languages::name_for_code(&code);
+            let folded = libcalibre::fold_case(&name);
+            let best = rank(&folded)
+                .into_iter()
+                .chain(rank(&libcalibre::fold_case(&code)))
+                .min()?;
+            Some((
+                best,
+                folded,
+                FilterValue {
+                    value: FilterValueId::Text(code),
+                    name,
+                },
+            ))
+        })
+        .collect();
+    named.sort_by(|a, b| (a.0, &a.1, &a.2.name).cmp(&(b.0, &b.1, &b.2.name)));
+    let limit = limit.unwrap_or(usize::MAX);
+    let more = named.len() > limit;
+    FilterValuePage {
+        values: named
+            .into_iter()
+            .take(limit)
+            .map(|(_, _, value)| value)
+            .collect(),
+        more,
+        has_empty: page.has_empty,
+    }
+}
+
+/// The deepest a filter group can nest. One level: groups hold conditions,
+/// not other groups.
+pub const MAX_GROUP_DEPTH: usize = 1;
+
+fn calibre_query(query: LibraryBookQuery) -> Result<libcalibre::BookQuery> {
+    let narrow = match query.narrow {
+        Some(narrow) => Some(Box::new(calibre_query(narrow.into())?)),
+        None => None,
+    };
+    let rules = query.rules.map(calibre_rules).transpose()?;
+    Ok(libcalibre::BookQuery {
+        text: query.text,
+        author_ids: author_ids(&query.author_ids)?,
+        series_ids: query.series_ids,
+        tag_ids: query.tag_ids,
+        publisher_ids: query.publisher_ids,
+        custom_values: Vec::new(),
+        languages: query.languages,
+        formats: query.formats,
+        excluded_author_ids: author_ids(&query.excluded_author_ids)?,
+        excluded_series_ids: query.excluded_series_ids,
+        excluded_tag_ids: query.excluded_tag_ids,
+        excluded_publisher_ids: query.excluded_publisher_ids,
+        excluded_languages: query.excluded_languages,
+        excluded_formats: query.excluded_formats,
+        include_book_ids: book_ids(&query.include_book_ids)?,
+        exclude_book_ids: book_ids(&query.exclude_book_ids)?,
+        only_included: query.only_included,
+        match_any: query.match_any.into_iter().map(Into::into).collect(),
+        empty_fields: query.empty_fields.into_iter().map(Into::into).collect(),
+        excluded_empty_fields: query
+            .excluded_empty_fields
+            .into_iter()
+            .map(Into::into)
+            .collect(),
+        sequence: query.sequence.map(Into::into),
+        read_state: query.read_state.map(Into::into),
+        hide_read: query.hide_read,
+        sort: query.sort.into(),
+        limit: query.limit.map(i64::from),
+        offset: i64::from(query.offset),
+        narrow,
+        rules,
+    })
+}
+
+fn calibre_rules(expression: FilterExpression) -> Result<libcalibre::BookRules> {
+    calibre_rules_at(expression.match_, expression.items, 0)
+}
+
+fn calibre_rules_at(
+    match_: FilterMatch,
+    items: Vec<FilterItem>,
+    depth: usize,
+) -> Result<libcalibre::BookRules> {
+    let mut children = Vec::with_capacity(items.len());
+    for item in items {
+        let child = match item {
+            FilterItem::Condition(condition) => {
+                libcalibre::BookRules::Query(Box::new(calibre_condition(condition)?))
+            }
+            FilterItem::Group(group) => {
+                if depth + 1 > MAX_GROUP_DEPTH {
+                    return Err(LibraryError::invalid(
+                        "A filter group can't hold another group",
+                    ));
+                }
+                calibre_rules_at(group.match_, group.items, depth + 1)?
+            }
+        };
+        children.push(child);
+    }
+    Ok(match match_ {
+        FilterMatch::All => libcalibre::BookRules::All(children),
+        FilterMatch::Any => libcalibre::BookRules::Any(children),
+    })
+}
+
+fn calibre_value_string(value: &FilterValueId) -> String {
+    match value {
+        FilterValueId::Number(id) => id.to_string(),
+        FilterValueId::Text(text) => text.clone(),
+    }
+}
+
+fn calibre_value_int(value: &FilterValueId, label: &str) -> Result<i32> {
+    match value {
+        FilterValueId::Number(id) => Ok(*id),
+        FilterValueId::Text(text) => text.parse::<i32>().map_err(|error| {
+            LibraryError::invalid(format!("Invalid {label} id '{text}': {error}"))
+        }),
+    }
+}
+
+fn calibre_condition(condition: FilterCondition) -> Result<libcalibre::BookQuery> {
+    match condition {
+        FilterCondition::List {
+            list,
+            operator,
+            values,
+            none,
+        } => {
+            if none && operator == ListOperator::AllOf && !values.is_empty() {
+                return Err(LibraryError::invalid(
+                    "A filter condition can't require None together with values using all of",
+                ));
+            }
+            let field = libcalibre::BookListField::from(list);
+            let excluded = operator == ListOperator::NoneOf;
+            let mut query = libcalibre::BookQuery::default();
+            match list {
+                BookListField::Authors => {
+                    let ids = values
+                        .iter()
+                        .map(|value| {
+                            calibre_value_int(value, "author").map(libcalibre::AuthorId::from)
+                        })
+                        .collect::<Result<Vec<_>>>()?;
+                    if excluded {
+                        query.excluded_author_ids = ids;
+                    } else {
+                        query.author_ids = ids;
+                    }
+                }
+                BookListField::Series => {
+                    let ids = values
+                        .iter()
+                        .map(|value| calibre_value_int(value, "series"))
+                        .collect::<Result<Vec<_>>>()?;
+                    if excluded {
+                        query.excluded_series_ids = ids;
+                    } else {
+                        query.series_ids = ids;
+                    }
+                }
+                BookListField::Tags => {
+                    let ids = values
+                        .iter()
+                        .map(|value| calibre_value_int(value, "tag"))
+                        .collect::<Result<Vec<_>>>()?;
+                    if excluded {
+                        query.excluded_tag_ids = ids;
+                    } else {
+                        query.tag_ids = ids;
+                    }
+                }
+                BookListField::Publishers => {
+                    let ids = values
+                        .iter()
+                        .map(|value| calibre_value_int(value, "publisher"))
+                        .collect::<Result<Vec<_>>>()?;
+                    if excluded {
+                        query.excluded_publisher_ids = ids;
+                    } else {
+                        query.publisher_ids = ids;
+                    }
+                }
+                BookListField::Languages => {
+                    let codes: Vec<String> = values.iter().map(calibre_value_string).collect();
+                    if excluded {
+                        query.excluded_languages = codes;
+                    } else {
+                        query.languages = codes;
+                    }
+                }
+                BookListField::Formats => {
+                    let formats: Vec<String> = values.iter().map(calibre_value_string).collect();
+                    if excluded {
+                        query.excluded_formats = formats;
+                    } else {
+                        query.formats = formats;
+                    }
+                }
+            }
+            if excluded {
+                if none {
+                    query.excluded_empty_fields.push(field);
+                }
+            } else {
+                if none {
+                    query.empty_fields.push(field);
+                }
+                if operator == ListOperator::AnyOf {
+                    query.match_any.push(field);
+                }
+            }
+            Ok(query)
+        }
+        FilterCondition::ReadState { state } => Ok(libcalibre::BookQuery {
+            read_state: Some(state.into()),
+            ..libcalibre::BookQuery::default()
+        }),
+        FilterCondition::Sequence { sequence } => Ok(libcalibre::BookQuery {
+            sequence: Some(sequence.into()),
+            ..libcalibre::BookQuery::default()
+        }),
+    }
+}
+
 fn count(value: impl TryInto<u32>) -> u32 {
     value.try_into().unwrap_or(u32::MAX)
 }

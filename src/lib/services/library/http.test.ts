@@ -1,5 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
-import type { LibraryBook, LibraryBookQuery } from "@/bindings";
+import type {
+	LibraryBook,
+	LibraryBookFacets,
+	LibraryBookQuery,
+} from "@/bindings";
 import { createHttpLibrary } from "./http";
 import { CoverExpiredError, DeviceType } from "./types";
 
@@ -7,7 +11,7 @@ const query: LibraryBookQuery = {
 	text: "search",
 	author_ids: ["1"],
 	series_ids: [],
-	tag_ids: [2, 5],
+	tag_ids: [2],
 	publisher_ids: [],
 	hide_read: false,
 	sort: "AuthorAsc",
@@ -34,6 +38,19 @@ const book: LibraryBook = {
 	series_index: null,
 	language_list: [],
 	added_at: "2025-03-12T10:00:00Z",
+};
+const facets: LibraryBookFacets = {
+	total: 2,
+	has_read_column: true,
+	read: 1,
+	unread: 1,
+	first_in_series: 1,
+	in_series: 1,
+	standalone: 1,
+	languages: [{ value: "fra", count: 2 }],
+	formats: [{ value: "EPUB", count: 2 }],
+	tags: [{ id: 2, name: "fantasy", count: 2 }],
+	authors: [{ id: "1", name: "Someone", count: 2 }],
 };
 const json = (data: unknown, status = 200) =>
 	new Response(JSON.stringify(data), {
@@ -165,6 +182,29 @@ describe("HTTP Library", () => {
 		expect(bodies).toEqual([countQuery]);
 	});
 
+	it("posts a book query for its facet counts", async () => {
+		const requests: Request[] = [];
+		const library = createHttpLibrary({
+			baseUrl: "https://citadel.test",
+			fetch: async (request) => {
+				requests.push(request);
+				return json(facets);
+			},
+		});
+		const facetQuery: LibraryBookQuery = {
+			...query,
+			languages: ["fra"],
+			formats: ["EPUB"],
+			sequence: "InSeries",
+			read_state: "Unread",
+		};
+		expect(await library.queryBookFacets(facetQuery)).toEqual(facets);
+		expect(requests).toHaveLength(1);
+		expect(requests[0]?.method).toBe("POST");
+		expect(requests[0]?.url).toBe("https://citadel.test/api/books/facets");
+		expect(await requests[0]?.json()).toEqual(facetQuery);
+	});
+
 	it("routes facet and custom-field reads through the generated HTTP contract", async () => {
 		const paths: string[] = [];
 		const library = createHttpLibrary({
@@ -225,6 +265,9 @@ describe("HTTP Library", () => {
 				json({ code: "unauthorized", message: "Authentication required" }, 401),
 		});
 		await expect(library.queryBooks(query)).rejects.toThrow(
+			"Authentication required",
+		);
+		await expect(library.queryBookFacets(query)).rejects.toThrow(
 			"Authentication required",
 		);
 		await expect(library.listAuthors()).rejects.toThrow(

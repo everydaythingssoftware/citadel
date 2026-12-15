@@ -28,8 +28,10 @@ pub use url::{path_to_asset_url, AssetUrlBuilder, BookUrlBuilder, HttpUrlBuilder
 pub mod contracts;
 pub mod cover_colors;
 pub mod error;
+pub mod filter_values;
 pub mod genres;
 pub mod http;
+pub mod languages;
 pub mod library;
 pub mod password;
 pub mod pdf_cover;

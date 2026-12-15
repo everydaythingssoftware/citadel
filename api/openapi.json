@@ -576,6 +576,267 @@
         ]
       }
     },
+    "/api/books/facets": {
+      "post": {
+        "description": "Count the books a query matches by read state, series, language, format, tag and author. Each count leaves out the query's own filter on that dimension. Sort, limit and offset are ignored.",
+        "operationId": "queryBookFacets",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LibraryBookQuery"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryBookFacets"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/books/filter-fields": {
+      "post": {
+        "description": "The filter fields with at least one value among the books a query keeps, each scoped as listFilterValues scopes it, in the Filter menu's order. Sort, limit and offset are ignored.",
+        "operationId": "listFilterFields",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LibraryBookQuery"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BookListField"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/books/filter-values": {
+      "post": {
+        "description": "The values of one filter field (authors, series, tags, publishers, languages or formats) that the books a query keeps have, for the Filter menu. A field whose values combine by any of leaves its own included values out of the scope, so it can widen; one combining by all of keeps them. An optional search keeps values whose name contains it, best matches first. HTTP requires a limit between 1 and 1000. Sort, limit and offset of the book query are ignored.",
+        "operationId": "listFilterValues",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FilterValuesQuery"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FilterValuePage"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/books/matches": {
       "post": {
         "description": "Books the library may already hold for a book about to be added, strongest match first (at most five): the same ISBN, the same title with an author in common, or the same title where one has no author. Matches only inform; adding is never refused.",
@@ -4086,6 +4347,18 @@
           }
         ]
       },
+      "BookListField": {
+        "type": "string",
+        "description": "A value list of `LibraryBookQuery`, named in its `match_any`.",
+        "enum": [
+          "Authors",
+          "Series",
+          "Tags",
+          "Publishers",
+          "Languages",
+          "Formats"
+        ]
+      },
       "BookMatch": {
         "type": "object",
         "description": "A book in the library that may be the one being added.",
@@ -4252,6 +4525,15 @@
             "type": "string"
           }
         }
+      },
+      "BookSequence": {
+        "type": "string",
+        "description": "Where a book stands in a series. `FirstInSeries` is book one: a series\nindex of 1, so a prequel numbered 0 or 0.5 is not the start.",
+        "enum": [
+          "FirstInSeries",
+          "InSeries",
+          "Standalone"
+        ]
       },
       "BookSortOrder": {
         "type": "string",
@@ -4794,6 +5076,347 @@
           }
         }
       },
+      "FacetAuthor": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "count"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "id": {
+            "type": "string",
+            "description": "The same form as `LibraryBookQuery.author_ids`."
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "FacetEntity": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "count"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "id": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "FacetValue": {
+        "type": "object",
+        "required": [
+          "value",
+          "count"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "value": {
+            "type": "string"
+          }
+        }
+      },
+      "FilterCondition": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "list",
+              "operator",
+              "field"
+            ],
+            "properties": {
+              "field": {
+                "type": "string",
+                "enum": [
+                  "List"
+                ]
+              },
+              "list": {
+                "$ref": "#/components/schemas/BookListField"
+              },
+              "none": {
+                "type": "boolean",
+                "description": "The \"None\" value is one of them."
+              },
+              "operator": {
+                "$ref": "#/components/schemas/ListOperator"
+              },
+              "values": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/FilterValueId"
+                }
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "state",
+              "field"
+            ],
+            "properties": {
+              "field": {
+                "type": "string",
+                "enum": [
+                  "ReadState"
+                ]
+              },
+              "state": {
+                "$ref": "#/components/schemas/ReadState"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "sequence",
+              "field"
+            ],
+            "properties": {
+              "field": {
+                "type": "string",
+                "enum": [
+                  "Sequence"
+                ]
+              },
+              "sequence": {
+                "$ref": "#/components/schemas/BookSequence"
+              }
+            }
+          }
+        ],
+        "description": "One condition of a filter expression."
+      },
+      "FilterExpression": {
+        "type": "object",
+        "description": "A filter expression: a top-level match and its conditions and groups.",
+        "required": [
+          "match"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FilterItem"
+            }
+          },
+          "match": {
+            "$ref": "#/components/schemas/FilterMatch"
+          }
+        }
+      },
+      "FilterGroup": {
+        "type": "object",
+        "description": "A group of conditions combining by its own match. One level today:\nCitadel rejects a group inside a group.",
+        "required": [
+          "match",
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FilterItem"
+            }
+          },
+          "match": {
+            "$ref": "#/components/schemas/FilterMatch"
+          }
+        }
+      },
+      "FilterItem": {
+        "oneOf": [
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FilterCondition"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "kind"
+                ],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "Condition"
+                    ]
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FilterGroup"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "kind"
+                ],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "Group"
+                    ]
+                  }
+                }
+              }
+            ]
+          }
+        ],
+        "description": "One item of a filter expression: a condition or a group of conditions."
+      },
+      "FilterMatch": {
+        "type": "string",
+        "description": "How a filter expression's items combine: all of them, or any one.",
+        "enum": [
+          "All",
+          "Any"
+        ]
+      },
+      "FilterPath": {
+        "type": "object",
+        "description": "Where the condition a value list is for sits in `query.rules`: the\ntop-level item index, then, when that item is a group, the condition\nindex inside it.",
+        "required": [
+          "item"
+        ],
+        "properties": {
+          "condition": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "item": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "FilterValue": {
+        "type": "object",
+        "required": [
+          "value",
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The author's, series', tag's or publisher's name; the language's\nEnglish name (its code in upper case when the app doesn't know it);\nthe format."
+          },
+          "value": {
+            "$ref": "#/components/schemas/FilterValueId"
+          }
+        }
+      },
+      "FilterValueId": {
+        "oneOf": [
+          {
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "type": "string"
+          }
+        ],
+        "description": "A value of a filter field, as `LibraryBookQuery`'s lists take it: an\nauthor's id as text, a series', tag's or publisher's id as a number, a\nlanguage code or an upper-case format as text."
+      },
+      "FilterValuePage": {
+        "type": "object",
+        "description": "Values in the field's order: authors, series and publishers by sort\nname, tags by name, languages by name, formats by format.",
+        "required": [
+          "values",
+          "more"
+        ],
+        "properties": {
+          "has_empty": {
+            "type": "boolean",
+            "description": "A book in the field's scope has no value in it, so \"none\" (the\nfield in `empty_fields`) would keep books. The scope is the values'\nscope, whatever the search; for authors, normally false."
+          },
+          "more": {
+            "type": "boolean",
+            "description": "More values match than the limit let through."
+          },
+          "values": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FilterValue"
+            }
+          }
+        }
+      },
+      "FilterValuesQuery": {
+        "type": "object",
+        "description": "Which values of `field` the books `query` keeps have.\n\nA field whose values combine by any of (named in `query.match_any`)\nleaves its own included values out of the scope, so its other values\ncan widen the choice; one combining by all of keeps them, so only values\nthat occur with them are listed. Left-out values always stay left out.\nWith `query.narrow`, that rule applies to the narrowing filters, where\nvalues are chosen; the rest of the query stays whole.\nSort, limit and offset of `query` are ignored.",
+        "required": [
+          "query",
+          "field"
+        ],
+        "properties": {
+          "at": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/FilterPath",
+                "description": "The condition in `query.rules` the values are for; without it,\ntoday's flat scope rule applies."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "field": {
+            "$ref": "#/components/schemas/BookListField"
+          },
+          "limit": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "At most this many values. `None` lists them all.",
+            "minimum": 0
+          },
+          "query": {
+            "$ref": "#/components/schemas/LibraryBookQuery"
+          },
+          "search": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Keeps the values whose name contains it, ignoring case: those\nstarting with it first, then those with a word starting with it. A\nlanguage matches by its name or its code."
+          }
+        }
+      },
       "FoundLibraries": {
         "type": "object",
         "description": "Libraries already in the folders mounted for them, and empty mounted\nfolders a new library could start in.",
@@ -5156,6 +5779,232 @@
           }
         }
       },
+      "LibraryBookFacets": {
+        "type": "object",
+        "description": "Book counts for a `LibraryBookQuery`, by dimension. A language, format,\ntag or author counts the books that would remain with it added to the\nquery; read state and place in a series are each one choice, counted\nwith the query's own choice left out.",
+        "required": [
+          "total",
+          "has_read_column",
+          "read",
+          "unread",
+          "first_in_series",
+          "in_series",
+          "standalone",
+          "languages",
+          "formats",
+          "tags",
+          "authors"
+        ],
+        "properties": {
+          "authors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FacetAuthor"
+            },
+            "description": "The top eight authors, most books first, then by name."
+          },
+          "first_in_series": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "formats": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FacetValue"
+            },
+            "description": "Every format, upper-case, most books first, then by format."
+          },
+          "has_read_column": {
+            "type": "boolean"
+          },
+          "in_series": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "languages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FacetValue"
+            },
+            "description": "Every language code, most books first, then by code."
+          },
+          "read": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "standalone": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FacetEntity"
+            },
+            "description": "The top eight tags, most books first, then by name."
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Books matching the whole query, ignoring limit, offset and sort.",
+            "minimum": 0
+          },
+          "unread": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "LibraryBookFilter": {
+        "type": "object",
+        "description": "The filters of a [`LibraryBookQuery`], as its `narrow` takes them: each\nmeans what the query's field of the same name means.",
+        "properties": {
+          "author_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "empty_fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BookListField"
+            }
+          },
+          "excluded_author_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "excluded_empty_fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BookListField"
+            }
+          },
+          "excluded_formats": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "excluded_languages": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "excluded_publisher_ids": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          "excluded_series_ids": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          "excluded_tag_ids": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          "formats": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "hide_read": {
+            "type": "boolean"
+          },
+          "languages": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "match_any": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BookListField"
+            }
+          },
+          "only_included": {
+            "type": "boolean"
+          },
+          "publisher_ids": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          "read_state": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ReadState"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rules": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/FilterExpression",
+                "description": "A grouped filter expression, alongside the flat filters above."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sequence": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/BookSequence"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "series_ids": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          "tag_ids": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          "text": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "LibraryBookPage": {
         "type": "object",
         "required": [
@@ -5190,10 +6039,93 @@
             "items": {
               "type": "string"
             },
-            "description": "Only books by every one of these authors. As with the other id lists,\nan empty or omitted list doesn't filter."
+            "description": "Every filter combines with every other, and each list keeps only the\nbooks that have all of its values: two tags means books with both.\nA list named in `match_any` keeps the books that have any of them."
+          },
+          "empty_fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BookListField"
+            },
+            "description": "Fields in which a book has no value (\"Series: none\"): no series, no\ntags, no publisher, no language, no file. No value counts as one\nmore value of the field's list, so with the field in `match_any` a\nbook with no value or any listed value matches, and otherwise a book\nneeds no value and every listed value (none, once values are listed)."
+          },
+          "exclude_book_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Books never matched, whatever the filters say."
+          },
+          "excluded_author_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Each excluded list keeps only the books that have none of its values."
+          },
+          "excluded_empty_fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BookListField"
+            },
+            "description": "Fields in which a book has at least one value: books with none are\nleft out."
+          },
+          "excluded_formats": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "excluded_languages": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "excluded_publisher_ids": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          "excluded_series_ids": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          "excluded_tag_ids": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          "formats": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "File formats, e.g. `EPUB`, compared case-insensitively."
           },
           "hide_read": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "The same as `read_state: Unread`."
+          },
+          "include_book_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Books matched whatever the filters say, unless excluded."
+          },
+          "languages": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Calibre language codes, e.g. `fra`."
           },
           "limit": {
             "type": [
@@ -5204,26 +6136,78 @@
             "description": "Page size. `None` returns all matches.",
             "minimum": 0
           },
+          "match_any": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BookListField"
+            },
+            "description": "The lists whose values combine by any rather than all."
+          },
+          "narrow": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LibraryBookFilter",
+                "description": "Narrows what the rest of the query keeps (the books its filters\nmatch, with those included and less those excluded) to the books\nthese filters also match. A shelf's rules and hand-picked books,\nsay, with filters laid over it for a while: a book picked by hand\nstays only if it matches them. The Filter menu's values are chosen\nhere; see `FilterValuesQuery`."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "offset": {
             "type": "integer",
             "format": "int32",
             "minimum": 0
+          },
+          "only_included": {
+            "type": "boolean",
+            "description": "Only the included books (none when empty), still narrowed by the rest."
           },
           "publisher_ids": {
             "type": "array",
             "items": {
               "type": "integer",
               "format": "int32"
-            },
-            "description": "Only books from every one of these publishers."
+            }
+          },
+          "read_state": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ReadState",
+                "description": "Without a read column, `Unread` matches every book and `Read` none."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rules": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/FilterExpression",
+                "description": "A grouped filter expression, alongside the flat filters above."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sequence": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/BookSequence"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "series_ids": {
             "type": "array",
             "items": {
               "type": "integer",
               "format": "int32"
-            },
-            "description": "Only books in every one of these series."
+            }
           },
           "sort": {
             "$ref": "#/components/schemas/BookSortOrder"
@@ -5233,8 +6217,7 @@
             "items": {
               "type": "integer",
               "format": "int32"
-            },
-            "description": "Only books carrying every one of these tags: two tags means books\nwith both."
+            }
           },
           "text": {
             "type": [
@@ -5394,6 +6377,15 @@
             "type": "string"
           }
         }
+      },
+      "ListOperator": {
+        "type": "string",
+        "description": "How a list condition combines its values.",
+        "enum": [
+          "AllOf",
+          "AnyOf",
+          "NoneOf"
+        ]
       },
       "LocalFile": {
         "type": "object",
@@ -5622,6 +6614,13 @@
             "$ref": "#/components/schemas/MetadataProvider"
           }
         }
+      },
+      "ReadState": {
+        "type": "string",
+        "enum": [
+          "Read",
+          "Unread"
+        ]
       },
       "Release": {
         "type": "object",

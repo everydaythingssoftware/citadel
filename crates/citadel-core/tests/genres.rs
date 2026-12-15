@@ -74,7 +74,7 @@ fn genres_are_distinct_persistent_and_queryable() {
         .unwrap();
     let page = lib
         .query_books(BookQuery {
-            custom_value: Some(genres::filter(science_fiction.id)),
+            custom_values: vec![genres::filter(science_fiction.id)],
             limit: Some(1),
             offset: 1,
             ..BookQuery::default()

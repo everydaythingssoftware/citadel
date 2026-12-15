@@ -11,8 +11,12 @@ use axum::{
     Json, Router,
 };
 use citadel_core::{
-    contracts::{BookCandidate, BookMatch, DeleteBooksOutcome, LibraryBookPage, LibraryBookQuery},
+    contracts::{
+        BookCandidate, BookListField, BookMatch, DeleteBooksOutcome, FilterValuePage,
+        FilterValuesQuery, LibraryBookFacets, LibraryBookPage, LibraryBookQuery,
+    },
     error::{LibraryError, LibraryErrorCode},
+    filter_values::FilterValueCache,
     library::{remove_permanently, LibraryService},
     HttpUrlBuilder, LibraryBook,
 };
@@ -104,6 +108,8 @@ struct ApiState {
     metadata: Arc<Metadata>,
     secrets: Arc<Vault>,
     updates: Arc<crate::updates::Updates>,
+    /// The Filter menu's index of the served library.
+    filter_values: Arc<FilterValueCache>,
     /// For health checks.
     opds: citadel_opds::OpdsService,
     web_directory: Option<std::path::PathBuf>,
@@ -213,6 +219,74 @@ async fn query_books(
     }
     Ok(Json(
         run(state, move |service| service.query_books(query)).await?,
+    ))
+}
+
+#[utoipa::path(post, path = "/api/books/facets", operation_id = "queryBookFacets",
+    request_body = LibraryBookQuery,
+    description = "Count the books a query matches by read state, series, language, format, tag and author. Each count leaves out the query's own filter on that dimension. Sort, limit and offset are ignored.",
+    responses((status = 200, body = LibraryBookFacets), (status = 400, body = LibraryError),
+        (status = 401, body = LibraryError), (status = 429, body = LibraryError), (status = 413, body = LibraryError),
+        (status = 503, body = LibraryError), (status = 500, body = LibraryError)),
+    security(("session" = [])))]
+async fn query_book_facets(
+    State(state): State<ApiState>,
+    query: Result<Json<LibraryBookQuery>, JsonRejection>,
+) -> Result<Json<LibraryBookFacets>, ApiFailure> {
+    let Json(query) = query.map_err(|_| LibraryError::invalid("Invalid book query JSON"))?;
+    Ok(Json(
+        run(state, move |service| service.query_book_facets(query)).await?,
+    ))
+}
+
+/// The most values one HTTP filter value request lists.
+const MAX_FILTER_VALUES: u32 = 1000;
+
+#[utoipa::path(post, path = "/api/books/filter-values", operation_id = "listFilterValues",
+    request_body = FilterValuesQuery,
+    description = "The values of one filter field (authors, series, tags, publishers, languages or formats) that the books a query keeps have, for the Filter menu. A field whose values combine by any of leaves its own included values out of the scope, so it can widen; one combining by all of keeps them. An optional search keeps values whose name contains it, best matches first. HTTP requires a limit between 1 and 1000. Sort, limit and offset of the book query are ignored.",
+    responses((status = 200, body = FilterValuePage), (status = 400, body = LibraryError),
+        (status = 401, body = LibraryError), (status = 429, body = LibraryError), (status = 413, body = LibraryError),
+        (status = 503, body = LibraryError), (status = 500, body = LibraryError)),
+    security(("session" = [])))]
+async fn list_filter_values(
+    State(state): State<ApiState>,
+    request: Result<Json<FilterValuesQuery>, JsonRejection>,
+) -> Result<Json<FilterValuePage>, ApiFailure> {
+    let Json(request) = request.map_err(|_| LibraryError::invalid("Invalid filter values JSON"))?;
+    if !matches!(request.limit, Some(1..=MAX_FILTER_VALUES)) {
+        return Err(LibraryError::invalid(
+            "HTTP filter value requests require a limit between 1 and 1000",
+        )
+        .into());
+    }
+    let cache = Arc::clone(&state.filter_values);
+    Ok(Json(
+        run(state, move |service| {
+            service.list_filter_values(&cache, request)
+        })
+        .await?,
+    ))
+}
+
+#[utoipa::path(post, path = "/api/books/filter-fields", operation_id = "listFilterFields",
+    request_body = LibraryBookQuery,
+    description = "The filter fields with at least one value among the books a query keeps, each scoped as listFilterValues scopes it, in the Filter menu's order. Sort, limit and offset are ignored.",
+    responses((status = 200, body = Vec<BookListField>), (status = 400, body = LibraryError),
+        (status = 401, body = LibraryError), (status = 429, body = LibraryError), (status = 413, body = LibraryError),
+        (status = 503, body = LibraryError), (status = 500, body = LibraryError)),
+    security(("session" = [])))]
+async fn list_filter_fields(
+    State(state): State<ApiState>,
+    query: Result<Json<LibraryBookQuery>, JsonRejection>,
+) -> Result<Json<Vec<BookListField>>, ApiFailure> {
+    let Json(query) = query.map_err(|_| LibraryError::invalid("Invalid book query JSON"))?;
+    let cache = Arc::clone(&state.filter_values);
+    Ok(Json(
+        run(state, move |service| {
+            service.list_filter_fields(&cache, query)
+        })
+        .await?,
     ))
 }
 
@@ -480,6 +554,9 @@ async fn set_cover_from_file(
 fn routes() -> OpenApiRouter<ApiState> {
     OpenApiRouter::new()
         .routes(routes!(query_books))
+        .routes(routes!(query_book_facets))
+        .routes(routes!(list_filter_values))
+        .routes(routes!(list_filter_fields))
         .routes(routes!(book_matches))
         .routes(routes!(get_book, edits::update_book))
         .routes(routes!(delete_books))
@@ -623,6 +700,7 @@ pub fn router(
         metadata,
         secrets,
         updates,
+        filter_values: Default::default(),
         opds: service.clone(),
         web_directory: web_directory.map(std::path::Path::to_path_buf),
     };

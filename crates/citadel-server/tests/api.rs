@@ -298,6 +298,55 @@ async fn http_reads_match_shared_operations_without_changing_database() {
     .await;
     assert_eq!(status, StatusCode::OK, "{actual}");
     assert_eq!(actual, serde_json::to_value(expected).unwrap());
+    let mut facet_query = query(Value::Null);
+    facet_query["languages"] = json!(["fra"]);
+    let expected = core
+        .query_book_facets(serde_json::from_value::<LibraryBookQuery>(facet_query.clone()).unwrap())
+        .unwrap();
+    let (status, _, actual) = request(
+        &router,
+        "POST",
+        "/api/books/facets",
+        facet_query.to_string(),
+        Some(&cookie),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{actual}");
+    assert_eq!(actual, serde_json::to_value(expected).unwrap());
+    assert_eq!(actual["total"], 0);
+    assert_eq!(actual["formats"], json!([]));
+    assert_eq!(actual["tags"], json!([]));
+    let mut widened = query(json!(50));
+    widened["languages"] = json!(["fra", "eng"]);
+    widened["excluded_formats"] = json!(["PDF"]);
+    widened["match_any"] = json!(["Languages"]);
+    let expected = core
+        .query_books(serde_json::from_value::<LibraryBookQuery>(widened.clone()).unwrap())
+        .unwrap();
+    let (status, _, actual) = request(
+        &router,
+        "POST",
+        "/api/books/query",
+        widened.to_string(),
+        Some(&cookie),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{actual}");
+    assert_eq!(actual, serde_json::to_value(expected).unwrap());
+    let (status, _, actual) = request(
+        &router,
+        "POST",
+        "/api/books/facets",
+        query(Value::Null).to_string(),
+        Some(&cookie),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{actual}");
+    assert_eq!(actual["total"], 1);
+    assert_eq!(actual["formats"], json!([{"value": "TXT", "count": 1}]));
+    assert_eq!(actual["in_series"], 1);
+    assert_eq!(actual["tags"][0]["name"], "Reference");
+    assert_eq!(actual["authors"][0]["name"], "Test Author");
     let (status, _, actual) = request(
         &router,
         "GET",
@@ -319,82 +368,107 @@ async fn http_reads_match_shared_operations_without_changing_database() {
 }
 
 #[tokio::test]
-async fn book_queries_take_lists_of_ids_and_an_omitted_list_does_not_filter() {
-    let (_directory, service, router, id, cookie) = fixture().await;
-    let mut ids = Vec::new();
-    for path in ["/api/authors", "/api/series", "/api/tags"] {
-        let (_, _, listed) = request(&router, "GET", path, String::new(), Some(&cookie)).await;
-        ids.push(listed[0]["id"].clone());
-    }
-    let (author, series, tag) = (&ids[0], &ids[1], &ids[2]);
-    let found = |body: Value| {
-        let (router, cookie) = (router.clone(), cookie.clone());
-        async move {
-            let (status, _, page) = request(
-                &router,
-                "POST",
-                "/api/books/query",
-                body.to_string(),
-                Some(&cookie),
-            )
-            .await;
-            assert_eq!(status, StatusCode::OK, "{page}");
-            assert_eq!(page["total"], page["items"].as_array().unwrap().len());
-            page["items"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .map(|book| book["id"].as_str().unwrap().to_owned())
-                .collect::<Vec<_>>()
-        }
+async fn filter_expressions_query_over_http_and_reject_two_levels() {
+    let (directory, service, router, _id, cookie) = fixture().await;
+    let tag = {
+        let mut library = Library::open_read_only(directory.path()).unwrap();
+        library.list_tags().unwrap()[0].id
     };
-    let with = |lists: Value| {
-        let mut body = query(json!(50));
-        for (name, list) in lists.as_object().unwrap() {
-            body[name] = list.clone();
-        }
-        body
+    let condition = |tag: i32| {
+        json!({
+            "kind": "Condition",
+            "field": "List",
+            "list": "Tags",
+            "operator": "AnyOf",
+            "values": [tag],
+            "none": false
+        })
     };
 
-    assert_eq!(found(query(json!(50))).await, [id.as_str()]);
-    assert_eq!(
-        found(with(json!({
-            "author_ids": [], "series_ids": [], "tag_ids": [], "publisher_ids": []
-        })))
-        .await,
-        [id.as_str()]
-    );
-    assert_eq!(
-        found(with(json!({
-            "author_ids": [author], "series_ids": [series], "tag_ids": [tag]
-        })))
-        .await,
-        [id.as_str()]
-    );
-    for none in [
-        json!({"tag_ids": [tag, 99999]}),
-        json!({"series_ids": [series, 99999]}),
-        json!({"author_ids": [author, "99999"]}),
-        json!({"publisher_ids": [99999]}),
-    ] {
-        assert!(found(with(none.clone())).await.is_empty(), "{none}");
-    }
+    let mut any = query(json!(50));
+    any["rules"] = json!({
+        "match": "Any",
+        "items": [condition(tag), condition(999_999)]
+    });
+    let (status, _, page) = request(
+        &router,
+        "POST",
+        "/api/books/query",
+        any.to_string(),
+        Some(&cookie),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+    assert_eq!(page["total"], 1);
+    assert_eq!(page["items"][0]["title"], "Shared Contract");
 
-    for refused in [
-        json!({"author_ids": [author, "not-an-author"]}),
-        json!({"tag_ids": 1}),
-        json!({"tag_ids": null}),
+    let mut grouped = query(json!(50));
+    grouped["rules"] = json!({
+        "match": "All",
+        "items": [{
+            "kind": "Group",
+            "match": "Any",
+            "items": [condition(tag), condition(999_999)]
+        }]
+    });
+    let (status, _, page) = request(
+        &router,
+        "POST",
+        "/api/books/query",
+        grouped.to_string(),
+        Some(&cookie),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+    assert_eq!(page["total"], 1);
+
+    let mut nested = query(json!(50));
+    nested["rules"] = json!({
+        "match": "All",
+        "items": [{
+            "kind": "Group",
+            "match": "Any",
+            "items": [{
+                "kind": "Group",
+                "match": "All",
+                "items": [condition(tag)]
+            }]
+        }]
+    });
+    let (status, _, error) = request(
+        &router,
+        "POST",
+        "/api/books/query",
+        nested.to_string(),
+        Some(&cookie),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(error["code"], "invalidArgument");
+    assert_eq!(error["message"], "A filter group can't hold another group");
+
+    let (status, _, schema) = request(
+        &router,
+        "GET",
+        "/api/openapi.json",
+        String::new(),
+        Some(&cookie),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    for name in [
+        "FilterMatch",
+        "FilterExpression",
+        "FilterItem",
+        "FilterGroup",
+        "FilterCondition",
+        "ListOperator",
+        "FilterPath",
     ] {
-        let (status, _, error) = request(
-            &router,
-            "POST",
-            "/api/books/query",
-            with(refused.clone()).to_string(),
-            Some(&cookie),
-        )
-        .await;
-        assert_eq!(status, StatusCode::BAD_REQUEST, "{refused}: {error}");
-        assert_eq!(error["code"], "invalidArgument", "{refused}");
+        assert!(
+            schema["components"]["schemas"].get(name).is_some(),
+            "missing schema {name}"
+        );
     }
     service.stop().await;
 }
@@ -464,6 +538,13 @@ async fn api_auth_errors_bounds_and_schema_are_consistent() {
             "POST",
             "/api/books/query",
             query(json!(201)).to_string(),
+            400,
+            "invalidArgument",
+        ),
+        (
+            "POST",
+            "/api/books/facets",
+            "{".into(),
             400,
             "invalidArgument",
         ),
@@ -949,6 +1030,18 @@ async fn view_only_grants_read_a_writable_library_but_change_nothing() {
     )
     .await;
     assert_eq!((status, page["total"].clone()), (StatusCode::OK, json!(1)));
+    let (status, _, facets) = request(
+        &router,
+        "POST",
+        "/api/books/facets",
+        query(Value::Null).to_string(),
+        Some(&viewer),
+    )
+    .await;
+    assert_eq!(
+        (status, facets["total"].clone()),
+        (StatusCode::OK, json!(1))
+    );
 
     let database_path = directory.path().join("metadata.db");
     let before = std::fs::read(&database_path).unwrap();
@@ -3654,4 +3747,143 @@ fn response_cookie(response: &axum::response::Response, name: &str) -> String {
         })
         .find(|cookie| cookie.starts_with(&format!("{name}=")))
         .unwrap()
+}
+
+#[tokio::test]
+async fn filter_values_follow_the_query_and_the_latest_edit() {
+    let (_directory, service, router, id, cookie) = fixture_opened(
+        CalibreCatalogSource::open_writable,
+        api::UploadConfig::default(),
+    )
+    .await;
+    let values = |field: &str, limit: Value| json!({"query": query(Value::Null), "field": field, "search": null, "limit": limit});
+    let (status, body) = send(
+        &router,
+        &cookie,
+        "POST",
+        "/api/books/filter-values",
+        values("Tags", json!(10)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(
+        body,
+        json!({"values": [{"value": body["values"][0]["value"], "name": "Reference"}], "more": false, "has_empty": false})
+    );
+    assert!(body["values"][0]["value"].is_number());
+
+    // The only book has a series: "no series" doesn't apply, and filters.
+    let (status, body) = send(
+        &router,
+        &cookie,
+        "POST",
+        "/api/books/filter-values",
+        values("Series", json!(10)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["values"][0]["name"], "Contracts");
+    assert_eq!(body["has_empty"], false);
+    for (key, total) in [("empty_fields", 0), ("excluded_empty_fields", 1)] {
+        let mut by_series = query(json!(10));
+        by_series[key] = json!(["Series"]);
+        let (status, body) = send(&router, &cookie, "POST", "/api/books/query", by_series).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["total"], total, "{key}: {body}");
+    }
+    // The only book, taken in by hand under rules it doesn't match, stays
+    // only while the narrowing filters match it.
+    for (narrow, total) in [
+        (json!({"text": "contract"}), 1),
+        (json!({"text": "ghost"}), 0),
+        (json!({"excluded_empty_fields": ["Series"]}), 1),
+        (json!({"empty_fields": ["Series"]}), 0),
+    ] {
+        let mut shelf = query(json!(10));
+        shelf["text"] = json!("no such book");
+        shelf["include_book_ids"] = json!([id]);
+        shelf["narrow"] = narrow.clone();
+        let (status, body) = send(&router, &cookie, "POST", "/api/books/query", shelf).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["total"], total, "{narrow}: {body}");
+    }
+    let (status, body) = send(
+        &router,
+        &cookie,
+        "POST",
+        "/api/books/filter-values",
+        values("Authors", json!(10)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["values"][0]["name"], "Test Author");
+    assert!(body["values"][0]["value"].is_string());
+
+    // A search that finds no book leaves nothing to choose.
+    let mut nothing = query(Value::Null);
+    nothing["text"] = json!("no such book");
+    let (status, body) = send(
+        &router,
+        &cookie,
+        "POST",
+        "/api/books/filter-fields",
+        nothing.clone(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body, json!([]));
+    let (status, body) = send(
+        &router,
+        &cookie,
+        "POST",
+        "/api/books/filter-fields",
+        query(Value::Null),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(body.as_array().unwrap().contains(&json!("Tags")));
+
+    for limit in [Value::Null, json!(0), json!(1001)] {
+        let (status, body) = send(
+            &router,
+            &cookie,
+            "POST",
+            "/api/books/filter-values",
+            values("Tags", limit),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    }
+
+    let (status, body) = send(
+        &router,
+        &cookie,
+        "PATCH",
+        &format!("/api/books/{id}"),
+        json!({"tag_list": ["Edited"]}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+    let (status, body) = send(
+        &router,
+        &cookie,
+        "POST",
+        "/api/books/filter-values",
+        values("Tags", json!(10)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["values"][0]["name"], "Edited");
+    assert_eq!(body["values"].as_array().unwrap().len(), 1);
+
+    let (status, _, _) = request(
+        &router,
+        "POST",
+        "/api/books/filter-values",
+        values("Tags", json!(10)).to_string(),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    service.stop().await;
 }
