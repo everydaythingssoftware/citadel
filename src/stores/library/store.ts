@@ -3,19 +3,23 @@ import { create } from "zustand";
 import type {
 	AuthorUpdate,
 	BookCustomValue,
+	BookListField,
 	BookUpdate,
 	CoverThumbnail,
 	CustomColumnDef,
 	CustomValueDto,
 	DeleteBooksOutcome,
+	FilterPath,
+	FilterValuePage,
 	LibraryAuthor,
 	LibraryBook,
+	LibraryBookFacets,
+	LibraryBookQuery,
 	LibraryPublisher,
 	LibrarySeries,
 	LibraryTag,
 	NewAuthor,
 } from "@/bindings";
-import { createBookCacheRetention } from "@/lib/book-cache-retention";
 import {
 	ALL_BOOKS_FILTER,
 	advanceSnapshot,
@@ -23,7 +27,10 @@ import {
 	BOOK_PAGE_SIZE,
 	type BookGridFilter,
 	type BookSnapshot,
+	type FetchedBookPage,
+	cacheForKey,
 	compareBySeriesIndex,
+	fetchedWhole,
 	emptyBookCache,
 	invalidateBookCache,
 	type PagedBookCache,
@@ -71,15 +78,32 @@ interface LibraryActions {
 	loadTags: () => Promise<void>;
 	/** Loads publishers with book counts. Lazy: only the Publishers page needs them. */
 	loadPublishers: () => Promise<void>;
+	/**
+	 * How many books each filter would leave, for a filter combination:
+	 * each dimension counted as if its own filter were off.
+	 */
+	queryBookFacets: (filter: BookGridFilter) => Promise<LibraryBookFacets>;
+	/**
+	 * One field's values among the books `query` matches, for the Filter
+	 * menu: found by `search`, up to `limit`.
+	 */
+	listFilterValues: (
+		query: LibraryBookQuery,
+		field: BookListField,
+		search: string | null,
+		limit: number,
+		at?: FilterPath | null,
+	) => Promise<FilterValuePage>;
+	/** The value fields with values among the books `query` matches. */
+	listFilterFields: (query: LibraryBookQuery) => Promise<BookListField[]>;
 	initialize: (connection: string | Options) => Promise<void>;
 	reset: () => void;
 
 	// Paged book grid
 	/**
-	 * Points the paged cache at a filter combination. A key visited before
-	 * comes back with its books; a new one starts empty under the next
-	 * generation and its pages are fetched on demand by `ensureBookRange`.
-	 * The page left behind is kept for its own way back.
+	 * Points the paged cache at a new filter combination. A changed key swaps
+	 * in an empty cache (next generation); pages are then fetched on demand
+	 * by `ensureBookRange`.
 	 */
 	setBookFilter: (filter: BookGridFilter) => void;
 	/**
@@ -121,6 +145,13 @@ interface LibraryActions {
 	updateBook: (bookId: string, updates: BookUpdate) => Promise<void>;
 	/** Marks books finished or not, refreshing the grid once. */
 	setBooksRead: (bookIds: readonly string[], isRead: boolean) => Promise<void>;
+	/**
+	 * Updates many books one after another, refreshing the grid once at the
+	 * end, even after a failure part way. Can't be undone.
+	 */
+	updateBooks: (
+		updates: readonly { id: string; update: BookUpdate }[],
+	) => Promise<void>;
 	updateAuthor: (authorId: string, updates: AuthorUpdate) => Promise<void>;
 	/** Resolves with the authors as created, IDs included. */
 	createAuthors: (newAuthors: NewAuthor[]) => Promise<LibraryAuthor[]>;
@@ -188,23 +219,12 @@ interface LibraryStoreState {
 	// loaded on demand by their pages rather than at library open.
 	tags: LibraryTag[] | null;
 	tagsLoading: boolean;
-	tagsError: string | null;
 	publishers: LibraryPublisher[] | null;
 	publishersLoading: boolean;
-	publishersError: string | null;
 
 	// Stable actions object containing ALL actions
 	actions: LibraryActions;
 }
-
-// Recent book pages by filter key, so Back and Forward to a page visited
-// before find its books at once. Not state: only `setBookFilter` reads it.
-const retainedBookCaches = createBookCacheRetention();
-// Every cache gets its own generation from one monotonic counter, so a page
-// landing under a number another retained cache also held can never count as
-// current (see `canCommitActive`).
-let bookCacheGeneration = 0;
-const nextBookCacheGeneration = (): number => ++bookCacheGeneration;
 
 const initialState = {
 	library: null,
@@ -212,10 +232,7 @@ const initialState = {
 	libraryError: null,
 	confirmedLibraryPath: null,
 	bookFilter: ALL_BOOKS_FILTER,
-	bookCache: emptyBookCache(
-		serializeBookFilter(ALL_BOOKS_FILTER),
-		nextBookCacheGeneration(),
-	),
+	bookCache: emptyBookCache(serializeBookFilter(ALL_BOOKS_FILTER), 0),
 	bookPagesError: null,
 	staleBookSnapshot: null as BookSnapshot | null,
 	coverThumbs: new Map<LibraryBook["id"], CoverThumbnail>(),
@@ -229,10 +246,8 @@ const initialState = {
 	seriesError: null,
 	tags: null as LibraryTag[] | null,
 	tagsLoading: false,
-	tagsError: null,
 	publishers: null as LibraryPublisher[] | null,
 	publishersLoading: false,
-	publishersError: null,
 };
 
 const localLibraryFromPath = (path: string): Options => ({
@@ -242,7 +257,7 @@ const localLibraryFromPath = (path: string): Options => ({
 });
 
 // In-flight de-dupe (module scope: promises are not store state).
-const inFlightBookPages = new Map<string, Promise<void>>();
+const inFlightBookPages = new Map<string, Promise<FetchedBookPage | null>>();
 // Book ids whose thumbnails have been requested (in flight or landed), so a
 // page refetch doesn't re-ask. Cleared on invalidation: re-asking is cheap
 // (the backend cache answers by cover mtime) and picks up replaced covers.
@@ -357,7 +372,7 @@ export const useLibraryStore = create<LibraryStoreState>((set, get) => {
 				set((state) => ({
 					bookCache: {
 						...state.bookCache,
-						generation: nextBookCacheGeneration(),
+						generation: state.bookCache.generation + 1,
 					},
 				}));
 			},
@@ -449,71 +464,52 @@ export const useLibraryStore = create<LibraryStoreState>((set, get) => {
 		}
 	};
 
+	/**
+	 * Reads one page of a view. It isn't applied here: the pages a range
+	 * asked for land together (`ensureBookRange`), so a new view never shows
+	 * with some of its visible books still missing. A viewport fetch carries
+	 * a signal, and an aborted one reads as nothing.
+	 */
 	const fetchBookPage = (
 		library: Library,
 		filter: BookGridFilter,
 		key: string,
 		generation: number,
 		pageIndex: number,
-		options?: { signal?: AbortSignal; gateThumbsByViewport?: boolean },
-	): Promise<boolean> => {
+		signal?: AbortSignal,
+	): Promise<FetchedBookPage | null> => {
 		const flightKey = `${generation}:${pageIndex}:${key}`;
 		const existing = inFlightBookPages.get(flightKey);
-		if (existing) return existing.then(() => true);
+		if (existing) return existing;
 
-		const signal = options?.signal;
-		const contextKey = `${generation}:${key}`;
-		const flight = (async (): Promise<boolean> => {
+		const flight = (async (): Promise<FetchedBookPage | null> => {
 			try {
 				const page = await library.queryBooks(
 					toBookQuery(filter, pageIndex),
 					signal ? { signal } : undefined,
 				);
-				if (signal?.aborted || !canCommitActive(generation)) return false;
-				// A series reads in series order; the backend only sorts by
-				// title/author, so the (single, unbounded) series page is
-				// sorted by series_index here.
+				if (signal?.aborted || !canCommitActive(generation)) return null;
+				// A series reads in series order unless sorted otherwise; the
+				// backend only sorts by title/author, so the (single,
+				// unbounded) series page is sorted by series_index here.
 				const items =
-					filter.seriesIds.length > 0
+					filter.seriesIds.length > 0 && filter.bySeries !== false
 						? [...page.items].sort(compareBySeriesIndex)
 						: page.items;
-				set((state) => {
-					const nextCache = applyBookPage(state.bookCache, {
-						key,
-						generation,
-						pageIndex,
-						items,
-						total: page.total,
-					});
-					return {
-						bookCache: nextCache,
-						staleBookSnapshot: advanceSnapshot(
-							nextCache,
-							state.staleBookSnapshot,
-						),
-						bookPagesError: null,
-					};
-				});
-				if (
-					!options?.gateThumbsByViewport ||
-					viewportScheduler.isRelevant(contextKey, pageIndex)
-				) {
-					ensureCoverThumbs(items);
-				}
-				return true;
+				return { key, generation, pageIndex, items, total: page.total };
 			} catch (error) {
 				if (
 					signal?.aborted ||
 					isAbortError(error) ||
 					!canCommitActive(generation)
 				) {
-					return false;
+					return null;
 				}
 				set({
 					bookPagesError:
 						error instanceof Error ? error.message : "Failed to load books",
 				});
-				return false;
+				return null;
 			} finally {
 				if (!signal) {
 					inFlightBookPages.delete(flightKey);
@@ -521,12 +517,42 @@ export const useLibraryStore = create<LibraryStoreState>((set, get) => {
 			}
 		})();
 		if (!signal) {
-			inFlightBookPages.set(
-				flightKey,
-				flight.then(() => undefined),
-			);
+			inFlightBookPages.set(flightKey, flight);
 		}
 		return flight;
+	};
+
+	/**
+	 * Applies the pages a range read, all in one step. Viewport fetches ask
+	 * for thumbnails only while their page is still in view.
+	 */
+	const applyBookPages = (
+		pages: readonly (FetchedBookPage | null)[],
+		options?: { gateThumbsByViewport?: boolean },
+	) => {
+		const fetched = pages.filter(
+			(page): page is FetchedBookPage => page !== null,
+		);
+		if (fetched.length === 0) return;
+		set((state) => {
+			const nextCache = fetched.reduce(applyBookPage, state.bookCache);
+			return {
+				bookCache: nextCache,
+				staleBookSnapshot: advanceSnapshot(nextCache, state.staleBookSnapshot),
+				bookPagesError: null,
+			};
+		});
+		for (const page of fetched) {
+			if (
+				!options?.gateThumbsByViewport ||
+				viewportScheduler.isRelevant(
+					`${page.generation}:${page.key}`,
+					page.pageIndex,
+				)
+			) {
+				ensureCoverThumbs(page.items);
+			}
+		}
 	};
 
 	const viewportScheduler = createBookPageScheduler({
@@ -537,21 +563,23 @@ export const useLibraryStore = create<LibraryStoreState>((set, get) => {
 			}
 			return bookCache.pages.has(pageIndex) && !bookCache.stale.has(pageIndex);
 		},
-		fetchPage: (contextKey, pageIndex, signal) => {
-			if (isBackendDiverted()) return Promise.resolve(false);
+		fetchPage: async (contextKey, pageIndex, signal) => {
+			if (isBackendDiverted()) return false;
 			const { library, bookFilter, bookCache } = get();
-			if (!library) return Promise.resolve(false);
+			if (!library) return false;
 			if (`${bookCache.generation}:${bookCache.key}` !== contextKey) {
-				return Promise.resolve(false);
+				return false;
 			}
-			return fetchBookPage(
+			const page = await fetchBookPage(
 				library,
 				bookFilter,
 				bookCache.key,
 				bookCache.generation,
 				pageIndex,
-				{ signal, gateThumbsByViewport: true },
+				signal,
 			);
+			applyBookPages([page], { gateThumbsByViewport: true });
+			return page !== null;
 		},
 	});
 
@@ -625,7 +653,7 @@ export const useLibraryStore = create<LibraryStoreState>((set, get) => {
 				if (isBackendDiverted()) return;
 				const generation = get().bookCache.generation;
 
-				set({ tagsLoading: true, tagsError: null });
+				set({ tagsLoading: true });
 				try {
 					const tags = await library.listTags();
 					if (!canCommitActive(generation)) return;
@@ -633,16 +661,23 @@ export const useLibraryStore = create<LibraryStoreState>((set, get) => {
 				} catch (error) {
 					console.error("Failed to load tags", error);
 					if (!canCommitActive(generation)) return;
-					// Leave `tags` as null (not []) so a tag page does not
-					// falsely read as "not found"; callers check `tagsError`
-					// so they do not retry in a loop.
-					set({
-						tagsError:
-							error instanceof Error ? error.message : "Failed to load tags",
-						tagsLoading: false,
-					});
+					// An empty list (not null) so the page does not retry in a loop.
+					set({ tags: [], tagsLoading: false });
 				}
 			},
+
+			queryBookFacets: (filter) =>
+				withActiveLibrary((library) =>
+					library.queryBookFacets(toBookQuery(filter, 0)),
+				),
+
+			listFilterValues: (query, field, search, limit, at) =>
+				withActiveLibrary((library) =>
+					library.listFilterValues(query, field, search, limit, at ?? null),
+				),
+
+			listFilterFields: (query) =>
+				withActiveLibrary((library) => library.listFilterFields(query)),
 
 			loadPublishers: async () => {
 				const { library } = get();
@@ -650,7 +685,7 @@ export const useLibraryStore = create<LibraryStoreState>((set, get) => {
 				if (isBackendDiverted()) return;
 				const generation = get().bookCache.generation;
 
-				set({ publishersLoading: true, publishersError: null });
+				set({ publishersLoading: true });
 				try {
 					const publishers = await library.listPublishers();
 					if (!canCommitActive(generation)) return;
@@ -658,35 +693,17 @@ export const useLibraryStore = create<LibraryStoreState>((set, get) => {
 				} catch (error) {
 					console.error("Failed to load publishers", error);
 					if (!canCommitActive(generation)) return;
-					// Leave `publishers` as null (not []) so a publisher page
-					// does not falsely read as "not found"; callers check
-					// `publishersError` so they do not retry in a loop.
-					set({
-						publishersError:
-							error instanceof Error
-								? error.message
-								: "Failed to load publishers",
-						publishersLoading: false,
-					});
+					// An empty list (not null) so the page does not retry in a loop.
+					set({ publishers: [], publishersLoading: false });
 				}
 			},
 
 			setBookFilter: (filter: BookGridFilter) => {
 				const key = serializeBookFilter(filter);
-				const state = get();
-				if (state.bookCache.key === key) {
-					if (state.bookFilter !== filter) set({ bookFilter: filter });
-					return;
-				}
-				viewportScheduler.cancelAll();
-				// The page being left waits here for its way back; the one
-				// arriving uses its own kept books, or starts empty and fetches.
-				const incoming = retainedBookCaches.take(key);
-				retainedBookCaches.retain(state.bookCache);
-				set({
-					bookFilter: filter,
-					bookCache: incoming ?? emptyBookCache(key, nextBookCacheGeneration()),
-				});
+				const prev = get().bookCache;
+				const cache = cacheForKey(prev, key);
+				if (cache !== prev) viewportScheduler.cancelAll();
+				set({ bookFilter: filter, bookCache: cache });
 			},
 
 			setVisibleBookRange: (start: number, end: number) => {
@@ -696,7 +713,7 @@ export const useLibraryStore = create<LibraryStoreState>((set, get) => {
 				if (bookCache.key !== serializeBookFilter(bookFilter)) return;
 
 				const { visible, padding } =
-					bookFilter.seriesIds.length > 0 || bookCache.total === 0
+					fetchedWhole(bookFilter) || bookCache.total === 0
 						? { visible: [0], padding: [] }
 						: splitViewportPages(start, end, BOOK_PAGE_SIZE, bookCache.total);
 
@@ -726,20 +743,22 @@ export const useLibraryStore = create<LibraryStoreState>((set, get) => {
 				// that resolved to no books still wants page 0: once a book is
 				// added it is stale, and nothing else would fetch it again.
 				const wantedPages =
-					bookFilter.seriesIds.length > 0 || bookCache.total === 0
+					fetchedWhole(bookFilter) || bookCache.total === 0
 						? [0]
 						: pagesCoveringRange(start, end, BOOK_PAGE_SIZE, bookCache.total);
 				const missing = pagesToFetch(bookCache, wantedPages);
 				if (missing.length === 0) return;
 
-				await Promise.all(
-					missing.map((pageIndex) =>
-						fetchBookPage(
-							library,
-							bookFilter,
-							bookCache.key,
-							bookCache.generation,
-							pageIndex,
+				applyBookPages(
+					await Promise.all(
+						missing.map((pageIndex) =>
+							fetchBookPage(
+								library,
+								bookFilter,
+								bookCache.key,
+								bookCache.generation,
+								pageIndex,
+							),
 						),
 					),
 				);
@@ -751,15 +770,8 @@ export const useLibraryStore = create<LibraryStoreState>((set, get) => {
 				// from the backend's mtime-keyed cache, replaced covers regenerate.
 				// Existing map entries stay so covers don't flash placeholders.
 				requestedThumbIds.clear();
-				// Books may have been added, removed or changed: other pages'
-				// kept books can no longer be trusted, so they refetch when next
-				// shown. The showing page keeps its pages stale-but-visible.
-				retainedBookCaches.clear();
 				set((state) => ({
-					bookCache: invalidateBookCache(
-						state.bookCache,
-						nextBookCacheGeneration(),
-					),
+					bookCache: invalidateBookCache(state.bookCache),
 				}));
 				// Mutations can rename/create series, change the library size,
 				// and change per-author book counts (which ride on the authors
@@ -814,13 +826,12 @@ export const useLibraryStore = create<LibraryStoreState>((set, get) => {
 				// front, exactly as initialize always did.
 				requestedThumbIds.clear();
 				if (!switchingFromReady) {
-					retainedBookCaches.clear();
 					set((state) => ({
 						libraryState: LibraryState.initializing,
 						libraryError: null,
 						bookCache: emptyBookCache(
 							state.bookCache.key,
-							nextBookCacheGeneration(),
+							state.bookCache.generation + 1,
 						),
 						staleBookSnapshot: null,
 						coverThumbs: new Map<LibraryBook["id"], CoverThumbnail>(),
@@ -890,17 +901,12 @@ export const useLibraryStore = create<LibraryStoreState>((set, get) => {
 					}
 					const shadowCache: PagedBookCache = {
 						key: keyAtStart,
-						generation: nextBookCacheGeneration(),
+						generation: get().bookCache.generation + 1,
 						total: firstPage.value?.total ?? null,
 						pages: shadowPages,
 						stale: new Set(),
 					};
-					const cache =
-						get().bookCache.key === keyAtStart
-							? shadowCache
-							: emptyBookCache(keyAtStart, nextBookCacheGeneration());
-					// Kept pages of the old library must not answer for the new.
-					retainedBookCaches.clear();
+					const cache = cacheForKey(shadowCache, get().bookCache.key);
 					const seededCoverThumbs = new Map<
 						LibraryBook["id"],
 						CoverThumbnail
@@ -914,7 +920,7 @@ export const useLibraryStore = create<LibraryStoreState>((set, get) => {
 						libraryError: null,
 						confirmedLibraryPath: libraryPath,
 						bookCache: cache,
-						staleBookSnapshot: null,
+						staleBookSnapshot: advanceSnapshot(cache, null),
 						coverThumbs: seededCoverThumbs,
 						libraryTotal: totalCount.value?.total ?? null,
 						coversSeeded: true,
@@ -927,10 +933,8 @@ export const useLibraryStore = create<LibraryStoreState>((set, get) => {
 						// Lazy lists belong to the old library; their pages reload.
 						tags: null,
 						tagsLoading: false,
-						tagsError: null,
 						publishers: null,
 						publishersLoading: false,
-						publishersError: null,
 						bookPagesError: firstPage.error,
 					});
 					pendingSwitch = null;
@@ -983,14 +987,13 @@ export const useLibraryStore = create<LibraryStoreState>((set, get) => {
 				pendingSwitch = null;
 				pendingRestore = null;
 				requestedThumbIds.clear();
-				retainedBookCaches.clear();
 				set((state) => ({
 					...initialState,
 					// Keep the generation monotonic so fetches started before the
 					// reset cannot land in the fresh cache.
 					bookCache: emptyBookCache(
 						initialState.bookCache.key,
-						nextBookCacheGeneration(),
+						state.bookCache.generation + 1,
 					),
 					actions: state.actions,
 				}));
@@ -1032,6 +1035,18 @@ export const useLibraryStore = create<LibraryStoreState>((set, get) => {
 						if (ids.length > 0) get().actions.invalidateBooks();
 					}
 				}),
+
+			updateBooks: (updates) =>
+				writeLibrary(async (library, assertCurrent) => {
+					try {
+						for (const { id, update } of updates) {
+							await library.updateBook(id, update);
+							assertCurrent();
+						}
+					} finally {
+						if (updates.length > 0) get().actions.invalidateBooks();
+					}
+				}, false),
 
 			updateAuthor: (id, updates) =>
 				writeLibrary(async (library, assertCurrent) => {
@@ -1139,12 +1154,9 @@ export const useSeriesLoading = () =>
 export const useTags = () => useLibraryStore((state) => state.tags);
 export const useTagsLoading = () =>
 	useLibraryStore((state) => state.tagsLoading);
-export const useTagsError = () => useLibraryStore((state) => state.tagsError);
 export const usePublishers = () => useLibraryStore((state) => state.publishers);
 export const usePublishersLoading = () =>
 	useLibraryStore((state) => state.publishersLoading);
-export const usePublishersError = () =>
-	useLibraryStore((state) => state.publishersError);
 
 // Selector for stable actions object
 export const useLibraryActions = () =>

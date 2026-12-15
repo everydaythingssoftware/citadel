@@ -3,36 +3,31 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
 	show: vi.fn(),
 	deleteSmartShelf: vi.fn(async (_id: string) => {}),
+	resetToAllBooks: vi.fn(),
+	activeShelfId: null as string | null,
 }));
 
 vi.mock("@/components/ui", () => ({ toast: { show: mocks.show } }));
 vi.mock("@/stores/settings/actions", () => ({
-	createSmartShelf: vi.fn(),
 	deleteSmartShelf: mocks.deleteSmartShelf,
 	renameSmartShelf: vi.fn(),
 }));
-vi.mock("@tanstack/react-router", () => ({
-	useNavigate: vi.fn(),
-	useRouter: vi.fn(),
-	useRouterState: vi.fn(),
+vi.mock("@/stores/library-view/store", () => ({
+	useLibraryView: {
+		getState: () => ({
+			activeShelfId: mocks.activeShelfId,
+			resetToAllBooks: mocks.resetToAllBooks,
+		}),
+	},
 }));
 
 import type { SmartShelf } from "@/lib/platform/settings/types";
-import { deleteShelf, type ShelfPageExit } from "./use-shelf-actions";
+import { deleteShelf } from "./use-shelf-actions";
 
 const SHELF: SmartShelf = {
 	id: "shelf-1",
 	name: "Reading",
 	filter: { query: "", sortOrder: "authorAz", hideRead: true },
-};
-
-/** A window showing the page of the shelf with this id, or another page. */
-const windowShowing = (shelfId: string | null) => {
-	const page = {
-		isShowing: vi.fn((shelf: SmartShelf) => shelf.id === shelfId),
-		leave: vi.fn(),
-	} satisfies ShelfPageExit;
-	return page;
 };
 
 beforeEach(() => {
@@ -41,38 +36,29 @@ beforeEach(() => {
 });
 
 describe("deleteShelf", () => {
-	it("deletes the shelf and leaves the window alone when another page shows", async () => {
-		const page = windowShowing("other");
-		await deleteShelf(SHELF, page);
+	it("deletes the shelf and leaves the view alone when another shelf shows", async () => {
+		mocks.activeShelfId = "other";
+		await deleteShelf(SHELF);
 		expect(mocks.deleteSmartShelf).toHaveBeenCalledWith("shelf-1");
-		expect(page.leave).not.toHaveBeenCalled();
+		expect(mocks.resetToAllBooks).not.toHaveBeenCalled();
 	});
 
-	it("goes to All Books when the deleted shelf's page was showing", async () => {
-		const page = windowShowing("shelf-1");
-		await deleteShelf(SHELF, page);
-		expect(page.leave).toHaveBeenCalledOnce();
+	it("goes back to All Books when the deleted shelf was showing", async () => {
+		mocks.activeShelfId = "shelf-1";
+		await deleteShelf(SHELF);
+		expect(mocks.resetToAllBooks).toHaveBeenCalledOnce();
 	});
 
-	it("asks what is showing only once the shelf is gone", async () => {
-		const page = windowShowing("shelf-1");
-		mocks.deleteSmartShelf.mockImplementation(async () => {
-			expect(page.isShowing).not.toHaveBeenCalled();
-		});
-		await deleteShelf(SHELF, page);
-		expect(page.isShowing).toHaveBeenCalledOnce();
-	});
-
-	it("says what went wrong and stays on the page when deleting fails", async () => {
-		const page = windowShowing("shelf-1");
+	it("says what went wrong and keeps the view when deleting fails", async () => {
+		mocks.activeShelfId = "shelf-1";
 		mocks.deleteSmartShelf.mockImplementation(async () => {
 			throw new Error("Disk full");
 		});
-		await deleteShelf(SHELF, page);
+		await deleteShelf(SHELF);
 		expect(mocks.show).toHaveBeenCalledWith({
 			title: "Couldn’t delete “Reading”",
 			message: "Disk full",
 		});
-		expect(page.leave).not.toHaveBeenCalled();
+		expect(mocks.resetToAllBooks).not.toHaveBeenCalled();
 	});
 });

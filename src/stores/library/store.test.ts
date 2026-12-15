@@ -1,9 +1,4 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import {
-	ALL_BOOKS_FILTER,
-	type BookGridFilter,
-	serializeBookFilter,
-} from "@/lib/book-page-cache";
 import type { Library, Options } from "@/lib/services/library";
 
 const initClient = vi.fn<(options: Options) => Promise<Library>>();
@@ -56,8 +51,6 @@ const fakeLibrary = () => {
 		})),
 		listAuthors: vi.fn(async () => []),
 		listSeries: vi.fn(async () => []),
-		listTags: vi.fn(async () => []),
-		listPublishers: vi.fn(async () => []),
 		listCoverThumbnails: vi.fn(async () => []),
 		warmCoverThumbnails: vi.fn(async () => []),
 		ensureCoverThumbnails: vi.fn(async () => []),
@@ -304,86 +297,6 @@ describe("selected-library custom fields, genres and covers", () => {
 	});
 });
 
-describe("retained book pages", () => {
-	const textFilter = (text: string): BookGridFilter => ({
-		...ALL_BOOKS_FILTER,
-		text,
-	});
-
-	it("brings a page visited before back with its books, no fetch", async () => {
-		const { useLibraryStore, a } = await bootOnA();
-		const { actions } = useLibraryStore.getState();
-		actions.setBookFilter(textFilter("dragon"));
-		await actions.ensureBookRange(0, 99);
-		const fetched = useLibraryStore.getState().bookCache;
-		expect(fetched.pages.has(0)).toBe(true);
-		const queries = a.fake.queryBooks.mock.calls.length;
-
-		actions.setBookFilter(textFilter("wizard"));
-		expect(useLibraryStore.getState().bookCache.key).toBe(
-			serializeBookFilter(textFilter("wizard")),
-		);
-
-		actions.setBookFilter(textFilter("dragon"));
-		expect(useLibraryStore.getState().bookCache).toBe(fetched);
-		await actions.ensureBookRange(0, 99);
-		expect(a.fake.queryBooks.mock.calls.length).toBe(queries);
-	});
-
-	it("drops kept pages when the books change, so they fetch afresh", async () => {
-		const { useLibraryStore, a } = await bootOnA();
-		const { actions } = useLibraryStore.getState();
-		actions.setBookFilter(textFilter("dragon"));
-		await actions.ensureBookRange(0, 99);
-		actions.setBookFilter(textFilter("wizard"));
-
-		actions.invalidateBooks();
-		actions.setBookFilter(textFilter("dragon"));
-		expect(useLibraryStore.getState().bookCache.pages.size).toBe(0);
-		const queries = a.fake.queryBooks.mock.calls.length;
-		await actions.ensureBookRange(0, 99);
-		expect(a.fake.queryBooks.mock.calls.length).toBeGreaterThan(queries);
-	});
-
-	it("does not keep a page across a library switch", async () => {
-		const { useLibraryStore, a } = await bootOnA();
-		const { actions } = useLibraryStore.getState();
-		actions.setBookFilter(textFilter("dragon"));
-		await actions.ensureBookRange(0, 99);
-		actions.setBookFilter(textFilter("wizard"));
-
-		const b = fakeLibrary();
-		initClient.mockResolvedValueOnce(b.library);
-		await actions.initialize(PATH_B);
-		expect(useLibraryStore.getState().confirmedLibraryPath).toBe(PATH_B);
-		a.fake.queryBooks.mockClear();
-		actions.setBookFilter(textFilter("dragon"));
-		expect(useLibraryStore.getState().bookCache.pages.size).toBe(0);
-	});
-});
-
-describe("lazy tag and publisher list errors", () => {
-	it("keeps tags and publishers null on load failure instead of empty", async () => {
-		const { useLibraryStore, a } = await bootOnA();
-		a.fake.listTags.mockRejectedValueOnce(new Error("tags unavailable"));
-		a.fake.listPublishers.mockRejectedValueOnce(
-			new Error("publishers unavailable"),
-		);
-
-		const { actions } = useLibraryStore.getState();
-		await actions.loadTags();
-		await actions.loadPublishers();
-
-		const state = useLibraryStore.getState();
-		expect(state.tags).toBeNull();
-		expect(state.tagsLoading).toBe(false);
-		expect(state.tagsError).toBe("tags unavailable");
-		expect(state.publishers).toBeNull();
-		expect(state.publishersLoading).toBe(false);
-		expect(state.publishersError).toBe("publishers unavailable");
-	});
-});
-
 describe("remote library initialization", () => {
 	it("opens remote options without turning the server URL into a local filesystem path", async () => {
 		initClient.mockReset();
@@ -427,6 +340,23 @@ describe("initial browser thumbnails", () => {
 			url: "https://citadel.example",
 		});
 		expect(remote.fake.ensureCoverThumbnails).toHaveBeenCalledWith(["7"]);
+	});
+});
+
+describe("the page read on opening", () => {
+	it("stands in while the first filter loads, so the grid never blanks", async () => {
+		initClient.mockReset();
+		const { useLibraryStore } = await importStore();
+		const opened = fakeLibrary();
+		opened.fake.queryBooks.mockResolvedValue({
+			items: [{ id: "1" }, { id: "2" }] as never[],
+			total: 2,
+		});
+		initClient.mockResolvedValueOnce(opened.library);
+		await useLibraryStore.getState().actions.initialize(PATH_A);
+		const snapshot = useLibraryStore.getState().staleBookSnapshot;
+		expect(snapshot?.total).toBe(2);
+		expect(snapshot?.items.map((book) => book?.id)).toEqual(["1", "2"]);
 	});
 });
 

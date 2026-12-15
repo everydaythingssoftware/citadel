@@ -60,6 +60,16 @@ export const updateSmartShelf = (
 	return useSettings.getState().updateSmartShelf(id, filter);
 };
 
+/**
+ * A shelf change that registers its own Undo entry (Update shelf, books
+ * added or left out), or is that entry's undo or redo: it keeps the
+ * history, which clearing would empty under the step being run.
+ */
+export const updateSmartShelfWithUndo = (
+	id: string,
+	filter: SmartShelfFilter,
+): Promise<void> => useSettings.getState().updateSmartShelf(id, filter);
+
 export const deleteSmartShelf = (id: string): Promise<void> => {
 	clearUndoHistory();
 	return useSettings.getState().deleteSmartShelf(id);

@@ -28,8 +28,46 @@ export interface UndoHistory {
 	readonly redo: readonly UndoEntry[];
 }
 
+const UNDO_CONFIRMATION: Readonly<Record<string, string>> = {
+	"Mark as Finished": "Marked as finished",
+	"Mark as Unfinished": "Marked as unfinished",
+	"Add to Shelf": "Added to shelf",
+	"Remove from Shelf": "Removed from shelf",
+	"Leave Out of Shelf": "Excluded from shelf",
+	"Update Shelf": "Updated shelf",
+	Include: "Included on shelf",
+};
+
+/** Sentence-case past-tense confirmation for the phone's bottom Undo pill. */
+export const undoConfirmationLabel = (name: string): string =>
+	UNDO_CONFIRMATION[name] ?? name;
+
 /** How many steps Undo can go back, as NSUndoManager's levelsOfUndo. */
 export const UNDO_LIMIT = 50;
+
+/** How long a phone offers an inline Undo after an undoable action. */
+export const RECENT_UNDO_MS = 8000;
+
+/** The newest registered entry and when it was registered. */
+export interface RecentUndo {
+	readonly entry: UndoEntry;
+	readonly at: number;
+}
+
+/**
+ * Whether the phone's inline Undo stands: a new enough entry, not hidden
+ * by navigating since.
+ */
+export const recentUndoShown = (
+	recent: RecentUndo | null,
+	now: number,
+	hiddenAt = 0,
+	duration = RECENT_UNDO_MS,
+): boolean =>
+	recent !== null &&
+	recent.at > hiddenAt &&
+	now >= recent.at &&
+	now < recent.at + duration;
 
 export const emptyUndoHistory: UndoHistory = { undo: [], redo: [] };
 
