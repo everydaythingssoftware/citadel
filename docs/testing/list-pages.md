@@ -29,9 +29,7 @@ The same checks run for each scenario:
 - Sticky header/footer geometry where those elements are present.
 - Case-insensitive filtering from the bottom to one, ten and zero matches,
   followed by clearing search; exact matching content and footer totals.
-- A narrower, shorter scroll region, and navigating the final item's link,
-  which must land on that item's book page (`/series/12`) with no search
-  params.
+- A narrower, shorter scroll region, and navigating the final item's link.
 
 Snapshots and JSON evidence are saved under `/tmp/citadel-list-check/<scenario>`
 unless `--output` is supplied. `--baseline` captures the initial layout without
@@ -56,9 +54,8 @@ http://localhost:1420/tools/testing/preview.html?scenario=authors&count=12
 ```
 
 The preview imports the actual page components and shared shell CSS, with the
-same fixtures as the live runner. Its surrounding navigation is a mock, and a
-row's link leads to a stand-in for the item's book page that displays the path
-(`/series/12`). It uses no library connection.
+same fixtures as the live runner. Its surrounding navigation is a mock and its
+book-link destination displays the query. It uses no library connection.
 
 Use `count=0` for empty libraries, `count=120` for small fixtures, and `long=1`
 for a very long final name. Focus “List viewport” and press End to inspect final
@@ -76,17 +73,13 @@ content assertions remain necessary alongside image comparisons.
 ## Adding another list page
 
 1. Register an adapter in `src/test/list-scenarios.ts`: route, search/row/column
-   selectors, footer behavior, row-height/overscan metadata and `subject`, the
-   kind of thing a row is (a `SubjectKind` from `src/lib/book-page.ts`).
+   selectors, footer behavior, row-height/overscan metadata and navigation key.
 2. Supply a deterministic `createItem(index, longName)` function and an
    `install(count, longName)` function returning a restore callback. Fixtures
-   use sequential IDs starting at one and ascending padded names. A row's
-   links must lead to the item's book page, whose path is the list's route
-   followed by the id (`/series/12`); the runner reads each row's id back out
-   of its link's path and checks names/counts against this factory. Block any
-   mutation actions exposed by the new page while testing it.
-3. Add the actual page component to the browser preview's `pages` registry,
-   and the path of its book pages to the preview's `bookPageRoutes`.
+   use sequential IDs starting at one and ascending padded names; the runner
+   checks names/counts against this factory and understands JSON-encoded router
+   IDs. Block any mutation actions exposed by the new page while testing it.
+3. Add the actual page component to the browser preview's `pages` registry.
 4. Run the existing command with `--scenario <name>`; no new runner, transport,
    snapshot script, scrolling logic or preview shell is needed.
 

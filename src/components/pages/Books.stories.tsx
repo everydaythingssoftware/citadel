@@ -3,16 +3,15 @@ import {
 	createMemoryHistory,
 	createRootRoute,
 	createRouter,
-	Outlet,
 	RouterProvider,
 } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
+import { userEvent, within } from "storybook/test";
 import { MenuCommandHost } from "@/components/organisms/MenuCommandHost";
 import { emptySelection } from "@/lib/book-selection";
 import { none, some } from "@/lib/option";
 import { PlatformProvider } from "@/lib/platform/context";
 import type { OperatingSystem } from "@/lib/platform/os";
-import type { SmartShelf } from "@/lib/platform/settings/types";
 import type {
 	MenuAdapter,
 	MenuCommand,
@@ -21,14 +20,11 @@ import type {
 import { useBookSelectionStore } from "@/stores/book-selection/store";
 import { LibraryState, useLibraryStore } from "@/stores/library/store";
 import { useLibraryView } from "@/stores/library-view/store";
-import { useSettings } from "@/stores/settings/store";
-import { bookPageStoryRoutes } from "./book-page-story-routes";
+import { Books } from "./Books";
 import {
 	desktopStoryPlatform,
 	fakeStoryLibrary,
 	makeStoryBooks,
-	STORY_AUTHORS,
-	STORY_TAGS,
 	storyLog,
 	webStoryPlatform as webPlatform,
 } from "./books-story-fixtures";
@@ -52,47 +48,20 @@ const desktopPlatform = (os: OperatingSystem): PlatformAdapter => ({
 	menu: os === "macos" ? some(fakeMenuBar) : none(),
 });
 
-/** A shelf of Kazuo Ishiguro's books, for the shelf page's story. */
-const STORY_SHELF: SmartShelf = {
-	id: "ishiguro",
-	name: "Ishiguro",
-	filter: {
-		query: "",
-		sortOrder: "nameAz",
-		hideRead: false,
-		authorIds: ["5"],
-		libraryId: "lib-1",
-	},
-};
-
-const LONG_NAMED_SHELF: SmartShelf = {
-	id: "long",
-	name: "Novels of memory and regret I mean to read again before the winter is over",
-	filter: { query: "", sortOrder: "authorAz", hideRead: false },
-};
-
 interface FrameProps {
 	platform: PlatformAdapter;
 	count: number;
 	readOnly?: boolean;
-	/** The page the story opens on, as a URL; All Books when left out. */
-	url?: string;
-	/** Opens the changed shelf's "Edited" menu once the page is up. */
-	openShelfMenu?: boolean;
 }
 
-const Frame = ({
-	platform,
-	count,
-	readOnly = false,
-	url = "/",
-	openShelfMenu = false,
-}: FrameProps) => {
+const Frame = ({ platform, count, readOnly = false }: FrameProps) => {
 	const [ready, setReady] = useState(false);
 	useEffect(() => {
 		const desktop = platform.capabilities.supportsNativeWindows;
-		document.documentElement.dataset.platform = platform.os;
-		document.documentElement.dataset.runtime = desktop ? "desktop" : "web";
+		const html = document.documentElement;
+		html.dataset.platform = platform.os;
+		html.dataset.runtime = desktop ? "desktop" : "web";
+		html.dataset.frame = platform.os === "windows" ? "windows" : "mac";
 		const library = fakeStoryLibrary(makeStoryBooks(count, desktop), {
 			readOnly,
 		});
@@ -104,52 +73,34 @@ const Frame = ({
 		useLibraryView.setState({
 			view: "grid",
 			sortOrder: "authorAz",
+			query: "",
 			hideRead: false,
-		});
-		useSettings.setState({
-			libraryPaths: [
-				{
-					id: "lib-1",
-					displayName: "Calibre Library",
-					absolutePath: "/Users/reader/Calibre Library",
-				},
-			],
-			activeLibraryId: "lib-1",
-			smartShelves: [STORY_SHELF, LONG_NAMED_SHELF],
+			activeShelfId: null,
 		});
 		useLibraryStore.setState({
 			library,
 			libraryState: LibraryState.ready,
 			libraryTotal: count,
 			series: [],
-			authors: STORY_AUTHORS,
-			tags: STORY_TAGS,
+			authors: [],
 		});
 		setReady(true);
 	}, [platform, count, readOnly]);
-	const router = useMemo(() => {
-		const root = createRootRoute({
-			component: () => (
-				<>
-					<Outlet />
-					<MenuCommandHost />
-				</>
-			),
-		});
-		return createRouter({
-			routeTree: root.addChildren(bookPageStoryRoutes(root)),
-			history: createMemoryHistory({ initialEntries: [url] }),
-		});
-	}, [url]);
-	useEffect(() => {
-		if (!ready || !openShelfMenu) return;
-		const timer = setTimeout(() => {
-			document
-				.querySelector<HTMLElement>('h1 ~ [aria-haspopup="menu"]')
-				?.click();
-		}, 300);
-		return () => clearTimeout(timer);
-	}, [ready, openShelfMenu]);
+	const router = useMemo(
+		() =>
+			createRouter({
+				routeTree: createRootRoute({
+					component: () => (
+						<>
+							<Books route={{}} />
+							<MenuCommandHost />
+						</>
+					),
+				}),
+				history: createMemoryHistory(),
+			}),
+		[],
+	);
 	if (!ready) return null;
 	return (
 		<PlatformProvider value={platform}>
@@ -176,10 +127,11 @@ type Story = StoryObj<typeof Frame>;
  * them, a double-click opens the file, ⌘A selects all. Edit > Undo is the
  * faked menu bar (`window.storyMenu`).
  */
-export const MacDesktop: Story = {
+export const Desktop: Story = {
 	args: { platform: desktopPlatform("macos"), count: 1204 },
 };
 
+/** Windows' frame and file-manager naming. */
 export const WindowsDesktop: Story = {
 	args: { platform: desktopPlatform("windows"), count: 240 },
 };
@@ -196,60 +148,76 @@ export const OneBook: Story = {
 	args: { platform: desktopPlatform("macos"), count: 1 },
 };
 
-/**
- * One author's page: "Authors ›" links up to the list, the name is the
- * heading, and a tag the viewer added (it came by URL) sits in the search
- * field as a token that can be removed.
- */
-export const AuthorWithTagFilter: Story = {
-	args: {
-		platform: desktopPlatform("macos"),
-		count: 240,
-		url: "/authors/2?tags=%5B2%5D",
+/** F opens Filter, and typing finds fields and values together. */
+export const FilterByTyping: Story = {
+	args: { platform: desktopPlatform("macos"), count: 240 },
+	play: async () => {
+		await userEvent.keyboard("f");
+		const search = await within(document.body).findByRole("combobox", {
+			name: "Filter by",
+		});
+		await userEvent.type(search, "un");
 	},
+};
+
+/** ⇧-clicking a third book selects three: the bar floats over the books. */
+const selectThree: Story["play"] = async () => {
+	const books = await within(document.body).findAllByRole("option");
+	// The cover, on its tile, takes the clicks.
+	const [first, , third] = books.map(
+		(book) => book.firstElementChild?.firstElementChild,
+	);
+	if (!first || !third) return;
+	const user = userEvent.setup();
+	await user.keyboard("{Shift>}");
+	await user.click(first);
+	await user.click(third);
+	await user.keyboard("{/Shift}");
+};
+
+export const BulkBar: Story = {
+	args: { platform: desktopPlatform("macos"), count: 240 },
+	play: selectThree,
 };
 
 /**
- * A shelf's page changed for the moment: its saved author is a quiet,
- * fixed token, the added tag a removable one, and "Edited" follows the
- * shelf's name. It is a menu: Update Shelf, Revert, Save as New Shelf….
+ * The keys drive the grid: a ring round the cursor's tile, no fill. Three
+ * books selected first, then Escape keeps the cursor and drops the plates;
+ * ⇧→ selects again, so one tile is selected and focused at once.
  */
-export const CustomisedShelf: Story = {
-	args: {
-		platform: desktopPlatform("macos"),
-		count: 240,
-		url: "/shelves/ishiguro?tags=%5B1%5D&sort=addedNewest&q=the",
-	},
+const keyboardCursor =
+	(selectedToo: boolean): Story["play"] =>
+	async (context) => {
+		await selectThree?.(context);
+		const user = userEvent.setup();
+		await user.keyboard("{ArrowRight}{Escape}");
+		if (selectedToo) await user.keyboard("{Shift>}{ArrowRight}{/Shift}");
+	};
+
+export const FocusOnly: Story = {
+	args: { platform: desktopPlatform("macos"), count: 240 },
+	play: keyboardCursor(false),
 };
 
-/** The same, with the "Edited" menu open. */
-export const CustomisedShelfMenu: Story = {
-	args: { ...CustomisedShelf.args, openShelfMenu: true },
+export const SelectedAndFocused: Story = {
+	args: { platform: desktopPlatform("macos"), count: 240 },
+	play: keyboardCursor(true),
 };
 
-/** The same shelf as saved: nothing to update, so no "Edited". */
-export const Shelf: Story = {
-	args: {
-		platform: desktopPlatform("macos"),
-		count: 240,
-		url: "/shelves/ishiguro",
-	},
+/**
+ * A filter chosen from the Filter menu: a chip, with Clear and Save…, and
+ * under the books a line saying how many it hides, with Clear filters.
+ */
+const chooseUnread: Story["play"] = async () => {
+	const page = within(document.body);
+	await userEvent.click(await page.findByRole("button", { name: /^Filter/ }));
+	await userEvent.keyboard("unread");
+	await userEvent.click(
+		await page.findByRole("option", { name: "Status is Unread" }),
+	);
 };
 
-/** A long shelf name wraps to two lines; "Edited" stays with it. */
-export const LongShelfName: Story = {
-	args: {
-		platform: desktopPlatform("macos"),
-		count: 240,
-		url: "/shelves/long?q=the",
-	},
-};
-
-/** An author id the library doesn't have. */
-export const UnknownAuthor: Story = {
-	args: {
-		platform: desktopPlatform("macos"),
-		count: 240,
-		url: "/authors/999",
-	},
+export const Filtered: Story = {
+	args: { platform: desktopPlatform("macos"), count: 24 },
+	play: chooseUnread,
 };

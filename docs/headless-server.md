@@ -472,6 +472,9 @@ access receive 404):
 - `POST /api/books/query`: shared `LibraryBookQuery` JSON; HTTP requires an explicit
   `limit` between 0 and 200. Zero returns only the count. Desktop retains its
   existing unbounded-query behavior.
+- `POST /api/books/facets`: the same `LibraryBookQuery` JSON; book counts by read
+  state, series, language, format, tag and author (`LibraryBookFacets`). Each
+  dimension's counts leave out the query's own filter on it.
 - `GET /api/books/{book_id}`: one book, using the existing numeric string ID.
 - `GET /api/library`: the library's Calibre UUID, display name, and whether it is open read-only; no server filesystem path. 503 until a library is set up.
 - `GET /api/authors`, `/api/series`, `/api/tags`, `/api/publishers`: browse facets and counts.

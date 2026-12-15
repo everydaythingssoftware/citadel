@@ -33,7 +33,7 @@ Apple's toolbars are mostly bare symbols.
 This is one of the places Citadel goes further.
 
 - Do: say what a button does in words, with or without an icon beside them.
-  "Add Book…" is a text button in the toolbar.
+  "Add book…" is a text button in the sidebar.
 - Do: leave bare the few icons everyone knows, as Apple does: the sidebar toggle and close buttons.
 - Don't: add an icon to every label.
   Sidebar rows have none.
@@ -74,11 +74,21 @@ On the desktop, never a website in a window.
   Windows gets Ctrl+Y, the Recycle Bin and File Explorer.
   The Mac gets the menu bar, and Settings under ⌘, with no gear in the window.
   A browser keeps its own shortcuts, and a book downloads where the desktop app would open it.
+- Do: give each platform its own window frame, chosen once at the root (`src/lib/platform/frame.ts`), and keep every page's content the same on all of them.
+  The frame is the title bar or toolbar, the sidebar's material and the window's backdrop; the page is everything inside the content panel, from its title and find row down.
+  The Mac (and every browser) gets a toolbar across the window, over the sidebar, in the window's vibrancy: Back and Forward, the page's name, its commands.
+  Windows gets its own title bar (Back, the pane's toggle, the app's name and the page's, the caption buttons) over Mica, with the page on a layer.
+  A development build shows the other frame after `localStorage.setItem("citadel.frame", "windows")` and a reload.
+  Every page, All Books included, gets a large serif title (with the trail above it where there is one), which folds into the toolbar as the page scrolls and settles open or folded once the scroll stops.
+  All Books once went untitled so the library started at its covers; without its name the page read as unfinished beside the others, so it has its title back.
+  The title's line box leaves room for descenders, so no letter or ellipsis is clipped.
+  Pages describe their header and controls once (`PageHeader`).
 - Do: decide by what the platform can do.
   A feature that may be missing is `Option`-typed (`platform.menu`, `fileOpener.quickLook`).
 - Do: use the platform's standard keyboard shortcuts, and define each one once, in the menu bar's table (`MENU_ACCELERATORS`).
 - Do: keep the chrome unselectable; content a person would copy opts in with `.ctd-selectable`.
 - Do: treat books like files in Finder: ⌘-click and ⇧-click select several, a double-click opens one, dragging one out of the window copies its file.
+  Dragging books onto a shelf in the sidebar adds them: the row lights up as a target, and flashes once it has them.
 - Don't: ship the Mac's shortcuts with Ctrl swapped in, or branch on the OS inside a component.
 - Don't: let the browser show through: its right-click menu, its reload and print keys, images that drag off as web content.
 - Ignore: on Windows and Linux, the Mac-shaped menus and alerts, the Mac's chevrons on pop-up buttons, and the plain window with no backdrop.
@@ -95,9 +105,13 @@ On the desktop, never a website in a window.
 
 - Do: confirm an action where it happened (`docs/adr/0014-in-place-feedback.md`).
   A new version waits in a quiet row in the sidebar until you choose to restart.
+  Books added to a shelf flash its sidebar row; only when that row is out of view does a banner say where they went, with Undo.
 - Do: name an action by what it affects ("Move to Trash", "Delete 2 Books…"), and name a thing by its role ("Combine Books"), not by a book title that could be any length.
 - Don't: ask "Are you sure?", add badges or notifications, or let the layout jump when a panel opens.
 - Don't: build Calibre's toolbar, twelve buttons where one menu would do.
+- Don't: join phrases in UI copy with "·" dot separators.
+  Each phrase gets its own line, and an action its own button: under the books, "44 more books are hidden by filters.", then a Clear filters button below it.
+- Ignore: the dots in a library card's counts, a device key's "Never used", a server key's "last checked", and metadata search results.
 
 #### Colour comes mostly from the book covers
 

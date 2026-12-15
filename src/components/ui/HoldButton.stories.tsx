@@ -5,7 +5,7 @@ import { HoldButton } from "./HoldButton";
 const meta: Meta<typeof HoldButton> = {
 	component: HoldButton,
 	args: {
-		label: "Cancel All",
+		label: "Cancel all",
 		hint: "Hold to cancel all uploads",
 		onConfirm: fn(),
 	},
@@ -46,9 +46,9 @@ export const Neutral: Story = {
 	},
 };
 
-/** Interactive: full width, as the phone's "Cancel All Uploads" row. */
+/** Interactive: full width, as the phone's "Cancel all uploads" row. */
 export const FullWidth: Story = {
-	args: { label: "Cancel All Uploads" },
+	args: { label: "Cancel all uploads" },
 	render: (args) => (
 		<div style={{ width: 360, display: "grid" }}>
 			<HoldButton {...args} />

@@ -28,14 +28,23 @@ const shelf = (id: string, name: string): SmartShelf => ({
 
 const noop = () => {};
 const keys = { onContextMenu: noop, onKeyDown: noop };
+const drop = {
+	over: false,
+	acknowledged: false,
+	acknowledgedDelta: null,
+	onDragOver: noop,
+	onDragLeave: noop,
+	onDrop: noop,
+};
 
 const SHELVES: SidebarShelf[] = [
-	{ shelf: shelf("unread", "Unread"), active: false, keys },
-	{ shelf: shelf("reading", "Reading Now"), active: true, keys },
+	{ shelf: shelf("unread", "Unread"), active: false, keys, drop },
+	{ shelf: shelf("reading", "Reading Now"), active: true, keys, drop },
 	{
 		shelf: shelf("long", "Science Fiction Written Before the Moon Landing"),
 		active: false,
 		keys,
+		drop,
 	},
 ];
 
@@ -51,6 +60,8 @@ const BASE: SidebarViewProps = {
 	libraryHeader: <h2 className={styles.sectionLabel}>Library</h2>,
 	routes: routeRows("/authors"),
 	shelves: [],
+	onOpenShelf: noop,
+	onNewShelf: noop,
 	rename: {
 		editing: none(),
 		startRename: noop,
@@ -150,6 +161,16 @@ export const Default: Story = {};
 
 export const WithShelves: Story = {
 	args: { shelves: SHELVES, routes: routeRows(null) },
+};
+
+/** Books dragged from the grid, held over a shelf. */
+export const DropTarget: Story = {
+	args: {
+		shelves: SHELVES.map((row, index) =>
+			index === 0 ? { ...row, drop: { ...row.drop, over: true } } : row,
+		),
+		routes: routeRows(null),
+	},
 };
 
 /** Ctrl (⌘) held: each row shows its shortcut's digit. */
