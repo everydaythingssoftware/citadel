@@ -159,6 +159,30 @@ async clbQueryBooks(query: LibraryBookQuery) : Promise<Result<LibraryBookPage, L
     else return { status: "error", error: e  as any };
 }
 },
+async clbQueryBookFacets(query: LibraryBookQuery) : Promise<Result<LibraryBookFacets, LibraryError>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("clb_query_book_facets", { query }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async clbQueryFilterValues(request: FilterValuesQuery) : Promise<Result<FilterValuePage, LibraryError>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("clb_query_filter_values", { request }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async clbQueryFilterFields(query: LibraryBookQuery) : Promise<Result<BookListField[], LibraryError>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("clb_query_filter_fields", { query }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 async clbQueryGetBook(bookId: string) : Promise<Result<LibraryBook, LibraryError>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("clb_query_get_book", { bookId }) };
@@ -585,6 +609,20 @@ async clbQueryFileIcon(path: string) : Promise<string | null> {
     return await TAURI_INVOKE("clb_query_file_icon", { path });
 },
 /**
+ * The selection as the image under the pointer while books are dragged
+ * out: up to three of `covers` fanned (the first in front, `width` points
+ * wide at `scale` pixels per point), with the grid's bundled placeholder
+ * painting in any slot marked `placeholder:<n>` or whose cover is empty or
+ * unreadable, and `count` on a badge when it is more than one (on macOS the
+ * system draws its own count badge instead), as a PNG data URL. The PNG
+ * says its density (72 × `scale` dpi), so macOS draws it at its size in
+ * points and sharp; Windows and Linux draw its pixels as they are. None
+ * when there are no slots at all.
+ */
+async clbQueryDragImage(covers: string[], count: number, width: number, scale: number) : Promise<string | null> {
+    return await TAURI_INVOKE("clb_query_drag_image", { covers, count, width, scale });
+},
+/**
  * Shows a file in the system Quick Look panel (macOS). Asked again for the
  * file it is showing, it closes the panel; for another file, it switches.
  * Where the panel fails, the file opens in its default app instead.
@@ -620,7 +658,7 @@ softwareUpdateChanged: "software-update-changed"
 
 /** user-defined constants **/
 
-export const MENU_ACCELERATORS = {"commands":[["add-book","CmdOrCtrl+N"],["undo","CmdOrCtrl+Z"],["redo","CmdOrCtrl+Shift+Z"],["select-all","CmdOrCtrl+A"],["find","CmdOrCtrl+F"],["book-show-details","CmdOrCtrl+I"],["book-open","CmdOrCtrl+O"],["book-edit","CmdOrCtrl+E"],["book-show-in-file-manager","CmdOrCtrl+Shift+R"],["book-delete","CmdOrCtrl+Backspace"],["toggle-sidebar","Ctrl+Cmd+S"],["view-as-grid","Ctrl+Cmd+1"],["view-as-list","Ctrl+Cmd+2"],[{"go":"allBooks"},"CmdOrCtrl+1"],[{"go":"authors"},"CmdOrCtrl+2"],[{"go":"series"},"CmdOrCtrl+3"],[{"go":"tags"},"CmdOrCtrl+4"],[{"go":"publishers"},"CmdOrCtrl+5"],["go-back","CmdOrCtrl+["],["go-forward","CmdOrCtrl+]"]],"settings":"CmdOrCtrl+,"} as const;
+export const MENU_ACCELERATORS = {"commands":[["add-book","CmdOrCtrl+N"],["update-shelf","CmdOrCtrl+S"],["save-as-new-shelf","CmdOrCtrl+Shift+S"],["undo","CmdOrCtrl+Z"],["redo","CmdOrCtrl+Shift+Z"],["select-all","CmdOrCtrl+A"],["find","CmdOrCtrl+F"],["book-show-details","CmdOrCtrl+I"],["book-open","CmdOrCtrl+O"],["book-edit","CmdOrCtrl+E"],["book-show-in-file-manager","CmdOrCtrl+Shift+R"],["book-delete","CmdOrCtrl+Backspace"],["toggle-sidebar","Ctrl+Cmd+S"],["view-as-grid","Ctrl+Cmd+1"],["view-as-list","Ctrl+Cmd+2"],[{"go":"allBooks"},"CmdOrCtrl+1"],[{"go":"authors"},"CmdOrCtrl+2"],[{"go":"series"},"CmdOrCtrl+3"],[{"go":"tags"},"CmdOrCtrl+4"],[{"go":"publishers"},"CmdOrCtrl+5"],["go-back","CmdOrCtrl+["],["go-forward","CmdOrCtrl+]"]],"settings":"CmdOrCtrl+,"} as const;
 
 /** user-defined types **/
 
@@ -660,6 +698,10 @@ language?: string | null }
  */
 export type BookCustomValue = { column_id: number; value: CustomValueDto }
 export type BookFile = { Local: LocalFile } | { Remote: RemoteFile }
+/**
+ * A value list of `LibraryBookQuery`, named in its `match_any`.
+ */
+export type BookListField = "Authors" | "Series" | "Tags" | "Publishers" | "Languages" | "Formats"
 /**
  * A book in the library that may be the one being added.
  */
@@ -713,6 +755,11 @@ language_code: string | null;
  * Hardcover deep-link slug; `None` for other providers.
  */
 slug: string | null }
+/**
+ * Where a book stands in a series. `FirstInSeries` is book one: a series
+ * index of 1, so a prequel numbered 0 or 0.5 is not the start.
+ */
+export type BookSequence = "FirstInSeries" | "InSeries" | "Standalone"
 export type BookSortOrder = "TitleAsc" | "TitleDesc" | "AuthorAsc" | "AuthorDesc" | "AddedDesc" | "AddedAsc"
 export type BookUpdate = { author_id_list: string[] | null; tag_list: string[] | null; title: string | null; timestamp: string | null; publication_date: string | null; is_read: boolean | null; description: string | null; 
 /**
@@ -845,6 +892,95 @@ export type DetectionSource =
  * What a user sees of a key after creating it: never the secret.
  */
 export type DeviceKey = { id: string; name: string; createdAt: number; lastUsedAt: number | null }
+export type FacetAuthor = { 
+/**
+ * The same form as `LibraryBookQuery.author_ids`.
+ */
+id: string; name: string; count: number }
+export type FacetEntity = { id: number; name: string; count: number }
+export type FacetValue = { value: string; count: number }
+/**
+ * One condition of a filter expression.
+ */
+export type FilterCondition = { field: "List"; list: BookListField; operator: ListOperator; values?: FilterValueId[]; none?: boolean } | { field: "ReadState"; state: ReadState } | { field: "Sequence"; sequence: BookSequence }
+/**
+ * A filter expression: a top-level match and its conditions and groups.
+ */
+export type FilterExpression = { match: FilterMatch; items?: FilterItem[] }
+/**
+ * A group of conditions combining by its own match. One level today:
+ * Citadel rejects a group inside a group.
+ */
+export type FilterGroup = { match: FilterMatch; items: FilterItem[] }
+/**
+ * One item of a filter expression: a condition or a group of conditions.
+ */
+export type FilterItem = ({ kind: "Condition" } & FilterCondition) | ({ kind: "Group" } & FilterGroup)
+/**
+ * How a filter expression's items combine: all of them, or any one.
+ */
+export type FilterMatch = "All" | "Any"
+/**
+ * Where the condition a value list is for sits in `query.rules`: the
+ * top-level item index, then, when that item is a group, the condition
+ * index inside it.
+ */
+export type FilterPath = { item: number; condition?: number | null }
+export type FilterValue = { value: FilterValueId; 
+/**
+ * The author's, series', tag's or publisher's name; the language's
+ * English name (its code in upper case when the app doesn't know it);
+ * the format.
+ */
+name: string }
+/**
+ * A value of a filter field, as `LibraryBookQuery`'s lists take it: an
+ * author's id as text, a series', tag's or publisher's id as a number, a
+ * language code or an upper-case format as text.
+ */
+export type FilterValueId = number | string
+/**
+ * Values in the field's order: authors, series and publishers by sort
+ * name, tags by name, languages by name, formats by format.
+ */
+export type FilterValuePage = { values: FilterValue[]; 
+/**
+ * More values match than the limit let through.
+ */
+more: boolean; 
+/**
+ * A book in the field's scope has no value in it, so "none" (the
+ * field in `empty_fields`) would keep books. The scope is the values'
+ * scope, whatever the search; for authors, normally false.
+ */
+has_empty?: boolean }
+/**
+ * Which values of `field` the books `query` keeps have.
+ * 
+ * A field whose values combine by any of (named in `query.match_any`)
+ * leaves its own included values out of the scope, so its other values
+ * can widen the choice; one combining by all of keeps them, so only values
+ * that occur with them are listed. Left-out values always stay left out.
+ * With `query.narrow`, that rule applies to the narrowing filters, where
+ * values are chosen; the rest of the query stays whole.
+ * Sort, limit and offset of `query` are ignored.
+ */
+export type FilterValuesQuery = { query: LibraryBookQuery; field: BookListField; 
+/**
+ * Keeps the values whose name contains it, ignoring case: those
+ * starting with it first, then those with a word starting with it. A
+ * language matches by its name or its code.
+ */
+search?: string | null; 
+/**
+ * At most this many values. `None` lists them all.
+ */
+limit?: number | null; 
+/**
+ * The condition in `query.rules` the values are for; without it,
+ * today's flat scope rule applies.
+ */
+at?: FilterPath | null }
 export type GenreCandidate = { name: string; 
 /**
  * Stable provider field identity, such as `hardcover:genre` or
@@ -891,6 +1027,42 @@ language_list: string[];
  * RFC 3339 UTC date-time.
  */
 added_at: string }
+/**
+ * Book counts for a `LibraryBookQuery`, by dimension. A language, format,
+ * tag or author counts the books that would remain with it added to the
+ * query; read state and place in a series are each one choice, counted
+ * with the query's own choice left out.
+ */
+export type LibraryBookFacets = { 
+/**
+ * Books matching the whole query, ignoring limit, offset and sort.
+ */
+total: number; has_read_column: boolean; read: number; unread: number; first_in_series: number; in_series: number; standalone: number; 
+/**
+ * Every language code, most books first, then by code.
+ */
+languages: FacetValue[]; 
+/**
+ * Every format, upper-case, most books first, then by format.
+ */
+formats: FacetValue[]; 
+/**
+ * The top eight tags, most books first, then by name.
+ */
+tags: FacetEntity[]; 
+/**
+ * The top eight authors, most books first, then by name.
+ */
+authors: FacetAuthor[] }
+/**
+ * The filters of a [`LibraryBookQuery`], as its `narrow` takes them: each
+ * means what the query's field of the same name means.
+ */
+export type LibraryBookFilter = { text?: string | null; author_ids?: string[]; series_ids?: number[]; tag_ids?: number[]; publisher_ids?: number[]; languages?: string[]; formats?: string[]; excluded_author_ids?: string[]; excluded_series_ids?: number[]; excluded_tag_ids?: number[]; excluded_publisher_ids?: number[]; excluded_languages?: string[]; excluded_formats?: string[]; only_included?: boolean; match_any?: BookListField[]; empty_fields?: BookListField[]; excluded_empty_fields?: BookListField[]; sequence?: BookSequence | null; read_state?: ReadState | null; hide_read?: boolean; 
+/**
+ * A grouped filter expression, alongside the flat filters above.
+ */
+rules?: FilterExpression | null }
 export type LibraryBookPage = { items: LibraryBook[]; 
 /**
  * Total number of books matching the filters, ignoring limit/offset.
@@ -903,23 +1075,73 @@ export type LibraryBookQuery = {
  */
 text: string | null; 
 /**
- * Only books by every one of these authors. As with the other id lists,
- * an empty or omitted list doesn't filter.
+ * Every filter combines with every other, and each list keeps only the
+ * books that have all of its values: two tags means books with both.
+ * A list named in `match_any` keeps the books that have any of them.
  */
-author_ids?: string[]; 
+author_ids?: string[]; series_ids?: number[]; tag_ids?: number[]; publisher_ids?: number[]; 
 /**
- * Only books in every one of these series.
+ * Calibre language codes, e.g. `fra`.
  */
-series_ids?: number[]; 
+languages?: string[]; 
 /**
- * Only books carrying every one of these tags: two tags means books
- * with both.
+ * File formats, e.g. `EPUB`, compared case-insensitively.
  */
-tag_ids?: number[]; 
+formats?: string[]; 
 /**
- * Only books from every one of these publishers.
+ * Each excluded list keeps only the books that have none of its values.
  */
-publisher_ids?: number[]; hide_read: boolean; sort: BookSortOrder; 
+excluded_author_ids?: string[]; excluded_series_ids?: number[]; excluded_tag_ids?: number[]; excluded_publisher_ids?: number[]; excluded_languages?: string[]; excluded_formats?: string[]; 
+/**
+ * Books matched whatever the filters say, unless excluded.
+ */
+include_book_ids?: string[]; 
+/**
+ * Books never matched, whatever the filters say.
+ */
+exclude_book_ids?: string[]; 
+/**
+ * Only the included books (none when empty), still narrowed by the rest.
+ */
+only_included?: boolean; 
+/**
+ * A grouped filter expression, alongside the flat filters above.
+ */
+rules?: FilterExpression | null; 
+/**
+ * Narrows what the rest of the query keeps (the books its filters
+ * match, with those included and less those excluded) to the books
+ * these filters also match. A shelf's rules and hand-picked books,
+ * say, with filters laid over it for a while: a book picked by hand
+ * stays only if it matches them. The Filter menu's values are chosen
+ * here; see `FilterValuesQuery`.
+ */
+narrow?: LibraryBookFilter | null; 
+/**
+ * The lists whose values combine by any rather than all.
+ */
+match_any?: BookListField[]; 
+/**
+ * Fields in which a book has no value ("Series: none"): no series, no
+ * tags, no publisher, no language, no file. No value counts as one
+ * more value of the field's list, so with the field in `match_any` a
+ * book with no value or any listed value matches, and otherwise a book
+ * needs no value and every listed value (none, once values are listed).
+ */
+empty_fields?: BookListField[]; 
+/**
+ * Fields in which a book has at least one value: books with none are
+ * left out.
+ */
+excluded_empty_fields?: BookListField[]; sequence?: BookSequence | null; 
+/**
+ * Without a read column, `Unread` matches every book and `Read` none.
+ */
+read_state?: ReadState | null; 
+/**
+ * The same as `read_state: Unread`.
+ */
+hide_read: boolean; sort: BookSortOrder; 
 /**
  * Page size. `None` returns all matches.
  */
@@ -978,6 +1200,10 @@ export type LibrarySeries = { id: number; name: string; book_count: number }
  */
 export type LibraryStats = { book_count: number; author_count: number }
 export type LibraryTag = { id: number; name: string; book_count: number }
+/**
+ * How a list condition combines its values.
+ */
+export type ListOperator = "AllOf" | "AnyOf" | "NoneOf"
 export type LocalFile = { 
 /**
  * The absolute path to the file, including extension.
@@ -1014,7 +1240,7 @@ export type MatchReason =
 /**
  * A menu choice delivered to the library window.
  */
-export type MenuCommand = "add-book" | "new-shelf" | "add-library" | "show-library-in-file-manager" | "find" | "undo" | "redo" | "select-all" | "book-show-details" | "book-open" | "book-edit" | "book-mark-finished" | "book-show-in-file-manager" | "book-copy-title" | "book-delete" | "toggle-sidebar" | "toggle-unread-only" | "view-as-grid" | "view-as-list" | { sort: MenuSortOrder } | { go: GoDestination } | "go-back" | "go-forward" | { switchLibrary: string }
+export type MenuCommand = "add-book" | "new-shelf" | "update-shelf" | "save-as-new-shelf" | "add-library" | "show-library-in-file-manager" | "find" | "undo" | "redo" | "select-all" | "book-show-details" | "book-open" | "book-edit" | "book-mark-finished" | "book-show-in-file-manager" | "book-delete" | "toggle-sidebar" | "toggle-unread-only" | "view-as-grid" | "view-as-list" | { sort: MenuSortOrder } | { go: GoDestination } | "go-back" | "go-forward" | { switchLibrary: string }
 /**
  * A menu choice, sent to the library window.
  */
@@ -1030,11 +1256,16 @@ export type MenuSelectAll = "native" | "books"
  * The selected books: the Book menu's enabled items and plural labels.
  */
 export type MenuSelection = { count: number; allFinished: boolean }
+/**
+ * The shelf the window shows: Update Shelf needs a changed one, Save as
+ * New Shelf… a view worth keeping (a shelf, a filter or a search).
+ */
+export type MenuShelf = { open: boolean; edited: boolean; canSaveAsNew: boolean }
 export type MenuSortOrder = "nameAz" | "nameZa" | "authorAz" | "authorZa" | "addedNewest" | "addedOldest"
 /**
  * One group of what the menu bar shows, replaced whole.
  */
-export type MenuStateUpdate = { selection: MenuSelection } | { view: MenuViewOptions } | { libraries: MenuLibrary[] } | { undo: MenuUndo } | { selectAll: MenuSelectAll } | { updateReady: string | null }
+export type MenuStateUpdate = { selection: MenuSelection } | { view: MenuViewOptions } | { libraries: MenuLibrary[] } | { undo: MenuUndo } | { selectAll: MenuSelectAll } | { updateReady: string | null } | { shelf: MenuShelf }
 /**
  * Who Edit > Undo and Redo act on: a focused text field, whose typing the
  * native items undo, or the app's undo history.
@@ -1094,6 +1325,7 @@ export type PaletteColor = { l: number; a: number; b: number;
  */
 share: number }
 export type ProviderStatus = { provider: MetadataProvider; is_valid: boolean; message: string }
+export type ReadState = "Read" | "Unread"
 export type RecoveryStep = 
 /**
  * Installs a newer Citadel; the frontend runs it through the updater.

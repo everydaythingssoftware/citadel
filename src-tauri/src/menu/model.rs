@@ -11,6 +11,8 @@ use serde::{Deserialize, Serialize};
 pub enum MenuCommand {
     AddBook,
     NewShelf,
+    UpdateShelf,
+    SaveAsNewShelf,
     AddLibrary,
     ShowLibraryInFileManager,
     Find,
@@ -22,7 +24,6 @@ pub enum MenuCommand {
     BookEdit,
     BookMarkFinished,
     BookShowInFileManager,
-    BookCopyTitle,
     BookDelete,
     ToggleSidebar,
     ToggleUnreadOnly,
@@ -68,6 +69,8 @@ pub struct MenuAccelerators {
 pub const MENU_ACCELERATORS: MenuAccelerators = MenuAccelerators {
     commands: &[
         (MenuCommand::AddBook, "CmdOrCtrl+N"),
+        (MenuCommand::UpdateShelf, "CmdOrCtrl+S"),
+        (MenuCommand::SaveAsNewShelf, "CmdOrCtrl+Shift+S"),
         (MenuCommand::Undo, "CmdOrCtrl+Z"),
         (MenuCommand::Redo, "CmdOrCtrl+Shift+Z"),
         (MenuCommand::SelectAll, "CmdOrCtrl+A"),
@@ -173,6 +176,16 @@ impl Default for MenuViewOptions {
     }
 }
 
+/// The shelf the window shows: Update Shelf needs a changed one, Save as
+/// New Shelf… a view worth keeping (a shelf, a filter or a search).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct MenuShelf {
+    pub open: bool,
+    pub edited: bool,
+    pub can_save_as_new: bool,
+}
+
 /// Who Edit > Undo and Redo act on: a focused text field, whose typing the
 /// native items undo, or the app's undo history.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
@@ -212,6 +225,7 @@ pub enum MenuStateUpdate {
     Undo(MenuUndo),
     SelectAll(MenuSelectAll),
     UpdateReady(Option<String>),
+    Shelf(MenuShelf),
 }
 
 /// Everything the menu bar shows that only the frontend knows.
@@ -223,6 +237,7 @@ pub struct MenuState {
     pub undo: MenuUndo,
     pub select_all: MenuSelectAll,
     pub update_ready_version: Option<String>,
+    pub shelf: MenuShelf,
 }
 
 impl MenuState {
@@ -234,6 +249,7 @@ impl MenuState {
             MenuStateUpdate::Undo(undo) => self.undo = undo,
             MenuStateUpdate::SelectAll(select_all) => self.select_all = select_all,
             MenuStateUpdate::UpdateReady(version) => self.update_ready_version = version,
+            MenuStateUpdate::Shelf(shelf) => self.shelf = shelf,
         }
     }
 }
@@ -260,14 +276,35 @@ pub struct BookMenuView {
     pub edit: ItemView,
     pub mark_finished: ItemView,
     pub show_in_file_manager: ItemView,
-    pub copy_title: ItemView,
     pub delete: ItemView,
+}
+
+/// The Library menu's shelf items, in order: New Shelf…, Update Shelf and
+/// Save as New Shelf….
+pub const LIBRARY_SHELF_ITEMS: [(MenuCommand, &str); 3] = [
+    (MenuCommand::NewShelf, "New Shelf…"),
+    (MenuCommand::UpdateShelf, "Update Shelf"),
+    (MenuCommand::SaveAsNewShelf, "Save as New Shelf…"),
+];
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ShelfMenuView {
+    pub update: ItemView,
+    pub save_as_new: ItemView,
+}
+
+pub fn shelf_menu_view(shelf: MenuShelf) -> ShelfMenuView {
+    ShelfMenuView {
+        update: ItemView::new("Update Shelf", shelf.open && shelf.edited),
+        save_as_new: ItemView::new("Save as New Shelf…", shelf.open || shelf.can_save_as_new),
+    }
 }
 
 /// What every stateful item shows, derived from [`MenuState`].
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MenuView {
     pub book: BookMenuView,
+    pub shelf: ShelfMenuView,
     pub sidebar_label: &'static str,
     pub unread_only: bool,
     pub sort_order: MenuSortOrder,
@@ -303,7 +340,7 @@ fn books(count: u32) -> String {
 }
 
 /// Labels for the Book menu, matching the book's right-click menu
-/// (`src/lib/book-menu.ts`). Open, Mark, Copy and Delete act on the whole
+/// (`src/lib/book-menu.ts`). Open, Mark and Delete act on the whole
 /// selection; the rest need exactly one book.
 pub fn book_menu_view(selected: u32, all_finished: bool, file_manager_name: &str) -> BookMenuView {
     let single = selected == 1;
@@ -327,14 +364,6 @@ pub fn book_menu_view(selected: u32, all_finished: bool, file_manager_name: &str
         edit: ItemView::new("Edit…", single),
         mark_finished: ItemView::new(format!("Mark as {finished}"), any),
         show_in_file_manager: ItemView::new(format!("Show in {file_manager_name}"), single),
-        copy_title: ItemView::new(
-            if plural {
-                format!("Copy {selected} Titles")
-            } else {
-                "Copy Title".to_string()
-            },
-            any,
-        ),
         delete: ItemView::new(
             if plural {
                 format!("Delete {}…", books(selected))
@@ -353,6 +382,7 @@ pub fn menu_view(state: &MenuState, file_manager_name: &str) -> MenuView {
             state.selection.all_finished,
             file_manager_name,
         ),
+        shelf: shelf_menu_view(state.shelf),
         sidebar_label: if state.view.sidebar_visible {
             "Hide Sidebar"
         } else {
@@ -379,6 +409,7 @@ pub fn menu_view(state: &MenuState, file_manager_name: &str) -> MenuView {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct MenuChanges {
     pub book: bool,
+    pub shelf: bool,
     pub sidebar: bool,
     pub unread_only: bool,
     pub sort_order: bool,
@@ -392,6 +423,7 @@ pub struct MenuChanges {
 impl MenuChanges {
     pub fn any(&self) -> bool {
         self.book
+            || self.shelf
             || self.sidebar
             || self.unread_only
             || self.sort_order
@@ -406,6 +438,7 @@ pub fn menu_changes(previous: Option<&MenuView>, next: &MenuView) -> MenuChanges
     let Some(previous) = previous else {
         return MenuChanges {
             book: true,
+            shelf: true,
             sidebar: true,
             unread_only: true,
             sort_order: true,
@@ -417,6 +450,7 @@ pub fn menu_changes(previous: Option<&MenuView>, next: &MenuView) -> MenuChanges
     };
     MenuChanges {
         book: previous.book != next.book,
+        shelf: previous.shelf != next.shelf,
         sidebar: previous.sidebar_label != next.sidebar_label,
         unread_only: previous.unread_only != next.unread_only,
         sort_order: previous.sort_order != next.sort_order,
@@ -439,7 +473,13 @@ mod tests {
         );
         assert_eq!(MenuCommand::GoBack.accelerator(), Some("CmdOrCtrl+["));
         assert_eq!(MenuCommand::SelectAll.accelerator(), Some("CmdOrCtrl+A"));
+        assert_eq!(
+            MenuCommand::SaveAsNewShelf.accelerator(),
+            Some("CmdOrCtrl+Shift+S")
+        );
         assert_eq!(MenuCommand::NewShelf.accelerator(), None);
+        assert_eq!(MenuCommand::UpdateShelf.accelerator(), Some("CmdOrCtrl+S"));
+        assert_eq!(MenuCommand::AddLibrary.accelerator(), None);
         assert_eq!(MenuCommand::ViewAsList.accelerator(), Some("Ctrl+Cmd+2"));
     }
 
@@ -544,7 +584,6 @@ mod tests {
             &view.edit,
             &view.mark_finished,
             &view.show_in_file_manager,
-            &view.copy_title,
             &view.delete,
         ] {
             assert!(!item.enabled, "{} should be disabled", item.label);
@@ -562,7 +601,7 @@ mod tests {
             ItemView::new("Show in Finder", true)
         );
         assert_eq!(view.delete, ItemView::new("Delete…", true));
-        assert!(view.edit.enabled && view.show_details.enabled && view.copy_title.enabled);
+        assert!(view.edit.enabled && view.show_details.enabled);
     }
 
     #[test]
@@ -573,7 +612,6 @@ mod tests {
             view.mark_finished,
             ItemView::new("Mark as Unfinished", true)
         );
-        assert_eq!(view.copy_title, ItemView::new("Copy 2 Titles", true));
         assert_eq!(view.delete, ItemView::new("Delete 2 Books…", true));
         assert!(!view.show_details.enabled);
         assert!(!view.edit.enabled);
@@ -660,6 +698,60 @@ mod tests {
             menu_view(&app, "Finder").undo.map(|view| view.undo.label),
             Some("Undo Mark as Finished".to_string())
         );
+    }
+
+    #[test]
+    fn the_library_menu_offers_every_shelf_command() {
+        let labels: Vec<_> = LIBRARY_SHELF_ITEMS
+            .iter()
+            .map(|(_, label)| *label)
+            .collect();
+        assert_eq!(labels, ["New Shelf…", "Update Shelf", "Save as New Shelf…"]);
+        assert_eq!(
+            serde_json::to_value(MenuCommand::SaveAsNewShelf).unwrap(),
+            serde_json::json!("save-as-new-shelf")
+        );
+    }
+
+    #[test]
+    fn shelf_items_follow_the_open_shelf() {
+        let closed = shelf_menu_view(MenuShelf::default());
+        assert!(!closed.update.enabled);
+        assert!(!closed.save_as_new.enabled);
+        let filtered = shelf_menu_view(MenuShelf {
+            can_save_as_new: true,
+            ..MenuShelf::default()
+        });
+        assert!(filtered.save_as_new.enabled && !filtered.update.enabled);
+        let open = shelf_menu_view(MenuShelf {
+            open: true,
+            ..MenuShelf::default()
+        });
+        assert!(open.save_as_new.enabled && !open.update.enabled);
+        let edited = shelf_menu_view(MenuShelf {
+            open: true,
+            edited: true,
+            can_save_as_new: true,
+        });
+        assert_eq!(edited.update, ItemView::new("Update Shelf", true));
+    }
+
+    #[test]
+    fn shelf_updates_read_the_frontend_shape() {
+        let mut state = MenuState::default();
+        state.apply(
+            serde_json::from_value(serde_json::json!({
+                "shelf": { "open": true, "edited": true, "canSaveAsNew": true }
+            }))
+            .unwrap(),
+        );
+        assert!(state.shelf.open && state.shelf.edited);
+        assert!(menu_view(&state, "Finder").shelf.update.enabled);
+    }
+
+    #[test]
+    fn copying_titles_is_not_a_command() {
+        assert_eq!(MenuCommand::from_menu_id("\"book-copy-title\""), None);
     }
 
     #[test]

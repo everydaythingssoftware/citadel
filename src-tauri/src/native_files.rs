@@ -4,6 +4,8 @@
 use serde::Serialize;
 use tauri::AppHandle;
 
+use crate::drag_image;
+
 /// The app a file opens in by default, with its icon as a PNG data URL.
 #[derive(Clone, Debug, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
@@ -15,7 +17,6 @@ pub struct DefaultApp {
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 const ICON_PIXELS: isize = 64;
 
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 fn png_data_url(png: &[u8]) -> String {
     use base64::Engine;
     format!(
@@ -142,6 +143,84 @@ pub async fn clb_query_file_icon(app: AppHandle, path: String) -> Option<String>
         let _ = (app, path);
         None
     }
+}
+
+/// The selection as the image under the pointer while books are dragged
+/// out: up to three of `covers` fanned (the first in front, `width` points
+/// wide at `scale` pixels per point), with the grid's bundled placeholder
+/// painting in any slot marked `placeholder:<n>` or whose cover is empty or
+/// unreadable, and `count` on a badge when it is more than one (on macOS the
+/// system draws its own count badge instead), as a PNG data URL. The PNG
+/// says its density (72 × `scale` dpi), so macOS draws it at its size in
+/// points and sharp; Windows and Linux draw its pixels as they are. None
+/// when there are no slots at all.
+#[tauri::command]
+#[specta::specta]
+pub async fn clb_query_drag_image(
+    covers: Vec<String>,
+    count: u32,
+    width: f64,
+    scale: f64,
+) -> Option<String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        drag_image_png(&covers, count as usize, width, scale).map(|png| png_data_url(&png))
+    })
+    .await
+    .ok()
+    .flatten()
+}
+
+fn placeholder_artwork_index(path: &str) -> Option<usize> {
+    let index = path.strip_prefix("placeholder:")?.parse::<usize>().ok()?;
+    (index < drag_image::PLACEHOLDER_ARTWORK_COUNT).then_some(index)
+}
+
+fn drag_image_png(covers: &[String], count: usize, width: f64, scale: f64) -> Option<Vec<u8>> {
+    let scale = drag_image::clamped_scale(scale);
+    let (width, _) = drag_image::cover_pixel_width(width, scale);
+    let slots: Vec<_> = covers
+        .iter()
+        .take(drag_image::MAX_FANNED_COVERS)
+        .map(|path| {
+            if let Some(index) = placeholder_artwork_index(path) {
+                drag_image::placeholder_artwork(index, width, scale)
+            } else if path.is_empty() {
+                drag_image::placeholder_artwork(0, width, scale)
+            } else {
+                std::fs::read(path)
+                    .ok()
+                    .and_then(|bytes| drag_image::decode_cover(&bytes, width, scale))
+                    .unwrap_or_else(|| drag_image::placeholder_artwork(0, width, scale))
+            }
+        })
+        .collect();
+    let picture = drag_image::compose_with_badge(
+        &drag_image::Fan {
+            covers: &slots,
+            count: count.max(1),
+            width,
+            scale,
+        },
+        !cfg!(target_os = "macos"),
+    )?;
+    let mut out = Vec::new();
+    {
+        let mut encoder = png::Encoder::new(&mut out, picture.width(), picture.height());
+        encoder.set_color(png::ColorType::Rgba);
+        encoder.set_depth(png::BitDepth::Eight);
+        // Made as a drag starts: speed matters more than a few bytes.
+        encoder.set_compression(png::Compression::Fast);
+        // 72 dpi is one pixel per point; pHYs counts pixels per metre.
+        let per_metre = (72.0 * scale / 0.0254).round() as u32;
+        encoder.set_pixel_dims(Some(png::PixelDimensions {
+            xppu: per_metre,
+            yppu: per_metre,
+            unit: png::Unit::Meter,
+        }));
+        let mut writer = encoder.write_header().ok()?;
+        writer.write_image_data(picture.as_raw()).ok()?;
+    }
+    Some(out)
 }
 
 /// The system Quick Look panel (QuickLookUI's `QLPreviewPanel`), driven
@@ -398,6 +477,116 @@ mod tests {
     fn app_names_lose_their_bundle_extension() {
         assert_eq!(app_display_name("Kindle.app"), "Kindle");
         assert_eq!(app_display_name("Books"), "Books");
+    }
+
+    fn cover_file(width: u32, height: u32) -> (tempfile::TempDir, String) {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("cover.png");
+        image::RgbImage::new(width, height).save(&path).unwrap();
+        (dir, path.to_string_lossy().into_owned())
+    }
+
+    fn decoded(png: &[u8]) -> png::Info<'static> {
+        let reader = png::Decoder::new(std::io::Cursor::new(png.to_vec()))
+            .read_info()
+            .unwrap();
+        reader.info().clone()
+    }
+
+    #[test]
+    fn drag_images_say_their_density() {
+        let (_dir, path) = cover_file(600, 900);
+        let png = drag_image_png(&[path], 1, 60.0, 2.0).unwrap();
+        let info = decoded(&png);
+        // The 120 px cover with room for its shadow.
+        assert!((120..=170).contains(&info.width), "{}", info.width);
+        let dims = info.pixel_dims.unwrap();
+        // 144 dpi: two pixels to the point.
+        assert_eq!(dims.xppu, 5669);
+        assert_eq!(dims.unit, png::Unit::Meter);
+    }
+
+    #[test]
+    fn drag_images_fill_unreadable_slots_with_placeholders() {
+        let (_dir, path) = cover_file(40, 60);
+        assert!(drag_image_png(&["".into(), path], 2, 60.0, 2.0).is_some());
+        assert!(drag_image_png(&["/no/such/cover.jpg".into()], 1, 60.0, 2.0).is_some());
+        assert!(drag_image_png(&[], 1, 60.0, 2.0).is_none());
+    }
+
+    #[test]
+    fn bundled_placeholder_slots_fan_into_valid_pngs() {
+        let mut singles = Vec::new();
+        for index in 0..drag_image::PLACEHOLDER_ARTWORK_COUNT {
+            let covers = [
+                format!("placeholder:{index}"),
+                format!("placeholder:{}", (index + 1) % 5),
+                format!("placeholder:{}", (index + 2) % 5),
+            ];
+            let png = drag_image_png(&covers, 3, 60.0, 2.0).unwrap();
+            let picture = image::load_from_memory(&png).unwrap();
+            assert!(
+                picture.width() > 120 && picture.height() > 180,
+                "{} × {}",
+                picture.width(),
+                picture.height()
+            );
+            singles.push(drag_image_png(&[format!("placeholder:{index}")], 1, 60.0, 2.0).unwrap());
+        }
+        for (index, png) in singles.iter().enumerate() {
+            assert!(singles.iter().skip(index + 1).all(|other| other != png));
+        }
+    }
+
+    /// Times the drag image from real-size covers:
+    /// `DRAG_BENCH_COVERS=a.jpg,b.jpg,c.jpg cargo test -p citadel-desktop
+    /// time_drag_images -- --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn time_drag_images() {
+        let covers: Vec<String> = std::env::var("DRAG_BENCH_COVERS")
+            .expect("DRAG_BENCH_COVERS")
+            .split(',')
+            .map(str::to_owned)
+            .collect();
+        let runs = 10;
+        let start = std::time::Instant::now();
+        let mut decoded = Vec::new();
+        for _ in 0..runs {
+            decoded = covers
+                .iter()
+                .take(drag_image::MAX_FANNED_COVERS)
+                .map(|path| {
+                    std::fs::read(path)
+                        .ok()
+                        .and_then(|bytes| drag_image::decode_cover(&bytes, 75.0, 2.0))
+                        .unwrap_or_else(|| drag_image::placeholder_artwork(0, 75.0, 2.0))
+                })
+                .collect();
+        }
+        let decode = start.elapsed().as_secs_f64() * 1000.0 / runs as f64;
+        let start = std::time::Instant::now();
+        for _ in 0..runs {
+            drag_image::compose(&drag_image::Fan {
+                covers: &decoded,
+                count: 3,
+                width: 75.0,
+                scale: 2.0,
+            });
+        }
+        let compose = start.elapsed().as_secs_f64() * 1000.0 / runs as f64;
+        println!("3 covers: decode {decode:.1} ms, compose {compose:.1} ms");
+        for count in [1, 3, 12] {
+            let shown = &covers[..count.min(covers.len())];
+            let start = std::time::Instant::now();
+            for _ in 0..runs {
+                drag_image_png(shown, count, 75.0, 2.0).unwrap();
+            }
+            println!(
+                "{count} books: {:.1} ms",
+                start.elapsed().as_secs_f64() * 1000.0 / runs as f64
+            );
+        }
     }
 
     #[test]

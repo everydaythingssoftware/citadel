@@ -8,8 +8,8 @@ use tauri::{
 };
 
 use super::model::{
-    menu_changes, GoDestination, ItemView, MenuCommand, MenuSortOrder, MenuView, MENU_ACCELERATORS,
-    RESTART_TO_UPDATE_LABEL,
+    menu_changes, GoDestination, ItemView, MenuCommand, MenuSortOrder, MenuView,
+    LIBRARY_SHELF_ITEMS, MENU_ACCELERATORS, RESTART_TO_UPDATE_LABEL,
 };
 
 pub const MENU_ID_SETTINGS: &str = "settings";
@@ -30,8 +30,12 @@ struct BookItems<R: Runtime> {
     edit: MenuItem<R>,
     mark_finished: MenuItem<R>,
     show_in_file_manager: MenuItem<R>,
-    copy_title: MenuItem<R>,
     delete: MenuItem<R>,
+}
+
+struct ShelfItems<R: Runtime> {
+    update: MenuItem<R>,
+    save_as_new: MenuItem<R>,
 }
 
 pub struct MenuBar<R: Runtime> {
@@ -47,6 +51,7 @@ pub struct MenuBar<R: Runtime> {
     app_select_all: MenuItem<R>,
     switch_library: Submenu<R>,
     book: BookItems<R>,
+    shelf: ShelfItems<R>,
     sidebar: MenuItem<R>,
     unread_only: CheckMenuItem<R>,
     sort: Vec<(MenuSortOrder, CheckMenuItem<R>)>,
@@ -120,13 +125,22 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<(Menu<R>, MenuBar<
     )?;
 
     let switch_library = Submenu::new(app, "Switch Library", false)?;
+    let [(new_command, new_label), (update_command, update_label), (save_command, save_label)] =
+        LIBRARY_SHELF_ITEMS;
+    let new_shelf = command_item(app, new_command, new_label)?;
+    let shelf = ShelfItems {
+        update: command_item(app, update_command, update_label)?,
+        save_as_new: command_item(app, save_command, save_label)?,
+    };
     let library_menu = Submenu::with_items(
         app,
         "Library",
         true,
         &[
             &command_item(app, MenuCommand::AddBook, "Add Book…")?,
-            &command_item(app, MenuCommand::NewShelf, "New Shelf…")?,
+            &new_shelf,
+            &shelf.update,
+            &shelf.save_as_new,
             &command_item(app, MenuCommand::AddLibrary, "Add Library…")?,
             &separator()?,
             &switch_library,
@@ -177,7 +191,6 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<(Menu<R>, MenuBar<
             MenuCommand::BookShowInFileManager,
             &format!("Show in {FILE_MANAGER_NAME}"),
         )?,
-        copy_title: command_item(app, MenuCommand::BookCopyTitle, "Copy Title")?,
         delete: command_item(app, MenuCommand::BookDelete, "Delete…")?,
     };
     let book_menu = Submenu::with_items(
@@ -192,7 +205,6 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<(Menu<R>, MenuBar<
             &book.mark_finished,
             &separator()?,
             &book.show_in_file_manager,
-            &book.copy_title,
             &separator()?,
             &book.delete,
         ],
@@ -324,6 +336,7 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<(Menu<R>, MenuBar<
             app_select_all,
             switch_library,
             book,
+            shelf,
             sidebar,
             unread_only,
             sort,
@@ -345,8 +358,11 @@ impl<R: Runtime> MenuBar<R> {
             set_item(&items.edit, &views.edit)?;
             set_item(&items.mark_finished, &views.mark_finished)?;
             set_item(&items.show_in_file_manager, &views.show_in_file_manager)?;
-            set_item(&items.copy_title, &views.copy_title)?;
             set_item(&items.delete, &views.delete)?;
+        }
+        if changes.shelf {
+            set_item(&self.shelf.update, &next.shelf.update)?;
+            set_item(&self.shelf.save_as_new, &next.shelf.save_as_new)?;
         }
         if changes.sidebar {
             self.sidebar.set_text(next.sidebar_label)?;
