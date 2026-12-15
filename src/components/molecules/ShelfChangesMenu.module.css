@@ -1,4 +1,0 @@
-/* Its text, not its padding, keeps the heading's gap from the name. */
-.button {
-	margin-inline-start: -4px;
-}

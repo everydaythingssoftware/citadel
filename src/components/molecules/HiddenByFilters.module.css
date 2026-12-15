@@ -1,0 +1,17 @@
+/* Under the last row, with room above it: what the filters hide, then a
+   way back, stacked and centred. */
+.block {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 12px;
+	padding: 40px 24px 36px;
+	text-align: center;
+}
+
+.line {
+	margin: 0;
+	font-size: var(--ctd-text-callout);
+	line-height: var(--ctd-leading-callout);
+	color: var(--ctd-ink-soft);
+}
