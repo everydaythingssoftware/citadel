@@ -22,8 +22,10 @@ const NFD: DecomposingNormalizerBorrowed<'static> = DecomposingNormalizerBorrowe
 /// The Unicode simple case folding, which maps each character to one
 /// character. Thus "Фэнтези" and "фэнтези" match, but "Straße" and "STRASSE"
 /// stay different. ASCII text only gets lower case, as SQLite's `LIKE` and
-/// `NOCASE` give it.
-pub(crate) fn fold(text: &str) -> String {
+/// `NOCASE` give it. [`BookQuery::text`](crate::BookQuery::text) and
+/// [`Library::query_field_values`](crate::Library::query_field_values)
+/// compare text folded this way.
+pub fn fold(text: &str) -> String {
     if text.is_ascii() {
         return text.to_ascii_lowercase();
     }

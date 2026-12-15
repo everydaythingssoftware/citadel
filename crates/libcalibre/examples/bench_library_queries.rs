@@ -405,7 +405,7 @@ fn run() -> Result<(), String> {
             },
         ));
         results.push(page_scenario(
-            &format!("query_books: author_ids filter ({prolific_author})"),
+            &format!("query_books: author_id filter ({prolific_author})"),
             BookQuery {
                 author_ids: vec![AuthorId(prolific_author)],
                 limit: Some(PAGE_SIZE),
@@ -413,7 +413,7 @@ fn run() -> Result<(), String> {
             },
         ));
         results.push(page_scenario(
-            &format!("query_books: series_ids filter ({busy_series})"),
+            &format!("query_books: series_id filter ({busy_series})"),
             BookQuery {
                 series_ids: vec![busy_series],
                 limit: Some(PAGE_SIZE),
@@ -464,6 +464,26 @@ fn run() -> Result<(), String> {
                 .find_by_author(AuthorId(prolific_author))
                 .expect("find_by_author");
             format!("{} rows", books.len())
+        },
+    ));
+    results.push(bench("query_book_facets: all books", runs, warmup, || {
+        let facets = library
+            .query_book_facets(BookQuery::default())
+            .expect("query_book_facets");
+        format!("total={}", facets.total)
+    }));
+    results.push(bench(
+        &format!("query_book_facets: text ('{common_token}')"),
+        runs,
+        warmup,
+        || {
+            let facets = library
+                .query_book_facets(BookQuery {
+                    text: Some(common_token.clone()),
+                    ..BookQuery::default()
+                })
+                .expect("query_book_facets");
+            format!("total={}", facets.total)
         },
     ));
     results.push(bench("list_series()", runs, warmup, || {

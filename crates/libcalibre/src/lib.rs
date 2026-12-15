@@ -3,7 +3,9 @@
 
 mod assets;
 pub mod book_file;
+mod book_links;
 mod casefold;
+mod changes;
 mod collation;
 mod create;
 mod custom_columns;
@@ -26,14 +28,20 @@ mod stats;
 mod types;
 mod util;
 
+pub use book_links::{
+    BookLinkRow, BookLinks, ChangeToken, FieldLinks, FieldOrderKey, FieldValue, FieldValueId,
+};
+pub use casefold::fold as fold_case;
+pub use changes::LibraryChanges;
 pub use create::{create_target_blocker, CreateTargetBlocker};
 pub use custom_columns::{CustomColumn, CustomColumnKind, CustomColumnSpec, CustomValue};
 pub use error::CalibreError;
 pub use library::{
-    Author, AuthorAdd, AuthorUpdate, Book, BookAdd, BookFileInfo, BookIdentifier, BookPage,
-    BookQuery, BookSortOrder, BookUpdate, CatalogFacetKind, CatalogFacetSummary, CustomValueFilter,
-    CustomValueSummary, Library, PublisherSummary, ResolvedBookAsset, SeriesSummary, TagSummary,
-    DEFAULT_READ_COLUMN, MAX_DUPLICATES,
+    Author, AuthorAdd, AuthorFacet, AuthorUpdate, Book, BookAdd, BookFacets, BookFileInfo,
+    BookIdentifier, BookListField, BookPage, BookQuery, BookRules, BookSequence, BookSortOrder,
+    BookUpdate, CatalogFacetKind, CatalogFacetSummary, CustomValueFilter, CustomValueSummary,
+    Library, PublisherSummary, ReadState, ResolvedBookAsset, SeriesSummary, TagFacet, TagSummary,
+    ValueFacet, DEFAULT_READ_COLUMN, MAX_DUPLICATES,
 };
 pub use schema_versions::{
     backups as upgrade_backups, peek_schema_version, SchemaUpgrade, MINIMUM_SCHEMA_VERSION,
