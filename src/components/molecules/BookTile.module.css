@@ -1,0 +1,70 @@
+/* A book in a grid: its cover and caption on one tile. Selection is a soft
+   plate behind the whole tile, as Finder's icon view sets one behind an
+   item, with the text left in its own colours; the keyboard's cursor is a
+   ring around the same plate, with no fill, so the two never read alike.
+   The cover keeps its own lift under the pointer, over either. */
+.tile {
+	--plate-outset: 8px;
+	--plate-radius: 8px;
+	--plate-selected: oklch(from var(--ctd-ink) l c h / 0.11);
+	--plate-hover: transparent;
+	--plate-selected-rim: transparent;
+	--plate-focus: 0 0 0 3px var(--ctd-focus-ring);
+
+	position: relative;
+	isolation: isolate;
+	display: flex;
+	flex-direction: column;
+	/* The cell's: a grid centres its covers, a series shelf stretches them. */
+	align-items: inherit;
+	width: 100%;
+	min-width: 0;
+}
+
+.tile::before {
+	content: "";
+	position: absolute;
+	inset: calc(var(--plate-outset) * -1);
+	z-index: -1;
+	border-radius: var(--plate-radius);
+	pointer-events: none;
+}
+
+.tile[data-selected]::before {
+	background: var(--plate-selected);
+	box-shadow: inset 0 0 0 1px var(--plate-selected-rim);
+}
+
+/* Only while the keys drive the grid; a click shows no ring. */
+:global([role="listbox"]:focus-visible) .tile[data-cursor]::before {
+	box-shadow:
+		var(--plate-focus),
+		inset 0 0 0 1px var(--plate-selected-rim);
+}
+
+:global([data-theme="dark"]) .tile {
+	--plate-selected: oklch(100% 0 0 / 0.13);
+}
+
+/* Windows: File Explorer's tile, accent-tinted with a rim when selected,
+   faint under the pointer, and a two-tone focus rectangle. */
+:global([data-frame="windows"]) .tile {
+	--plate-radius: 6px;
+	--plate-selected: oklch(from var(--ctd-accent) l c h / 0.1);
+	--plate-selected-rim: oklch(from var(--ctd-accent) l c h / 0.22);
+	--plate-hover: oklch(from var(--ctd-accent) l c h / 0.05);
+	--plate-focus:
+		0 0 0 2px var(--ctd-ink), inset 0 0 0 1px var(--ctd-content-bg);
+}
+
+@media (hover: hover) {
+	.tile:not([data-selected]):hover::before {
+		background: var(--plate-hover);
+	}
+}
+
+@media (forced-colors: active) {
+	.tile[data-selected]::before {
+		outline: 2px solid Highlight;
+	}
+}

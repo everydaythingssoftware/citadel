@@ -1,4 +1,9 @@
-import type { DragEvent, HTMLAttributes, SyntheticEvent } from "react";
+import type {
+	DragEvent,
+	HTMLAttributes,
+	PointerEvent,
+	SyntheticEvent,
+} from "react";
 import { useMemo, useRef } from "react";
 import type { LibraryBook } from "@/bindings";
 import type { BookClickModifiers } from "@/lib/book-selection";
@@ -16,7 +21,25 @@ export interface BookActions {
 		index: number,
 		book: LibraryBook,
 	) => void;
+	/**
+	 * A touch held for `LONG_PRESS_MS`: toggles its book while a selection
+	 * is active, otherwise opens the menu; without it, the hold opens it.
+	 */
+	onLongPress?: (
+		event: ContextMenuOpenEvent,
+		index: number,
+		book: LibraryBook,
+	) => void;
 	onDragStart: (event: DragEvent, index: number, book: LibraryBook) => void;
+	/**
+	 * A mouse pressed a book: a drag may follow, so what it needs can be
+	 * made now rather than as it starts.
+	 */
+	onPressStart?: (
+		event: PointerEvent<HTMLElement>,
+		index: number,
+		book: LibraryBook,
+	) => void;
 }
 
 interface PressOrigin {
@@ -93,14 +116,19 @@ export const bookInteractionBindings = (
 					press.holdTimer = setTimeout(() => {
 						endHold(press);
 						press.heldOpen = true;
-						actions.onContextMenu(
-							{ clientX: press.x, clientY: press.y, preventDefault: () => {} },
-							index,
-							book,
-						);
+						const menuEvent = {
+							clientX: press.x,
+							clientY: press.y,
+							preventDefault: () => {},
+						};
+						if (actions.onLongPress)
+							actions.onLongPress(menuEvent, index, book);
+						else actions.onContextMenu(menuEvent, index, book);
 					}, LONG_PRESS_MS);
 				}
 				pressedAt.current = press;
+				if (event.pointerType === "mouse" && event.button === 0)
+					actions.onPressStart?.(event, index, book);
 			},
 			onPointerMove: (event) => {
 				const press = pressedAt.current;

@@ -13,7 +13,7 @@ interface BookSeriesProps {
 	onFollow?: () => void;
 }
 
-/** "Book 2 of Dune", the series a link to the page of its books. */
+/** "Book 2 of Dune", the series a link to its page. */
 export const BookSeries = ({
 	book,
 	className,

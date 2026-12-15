@@ -1,0 +1,40 @@
+.form {
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
+}
+
+.error {
+	margin: 0;
+	font-size: var(--ctd-text-body);
+	line-height: var(--ctd-leading-body);
+	color: var(--ctd-danger-ink);
+}
+
+.actions {
+	display: flex;
+	justify-content: flex-end;
+	gap: 8px;
+	margin-top: 4px;
+}
+
+/* Pop-up menus as wide as their longest choice, not the sheet. */
+.form .fit {
+	align-self: flex-start;
+	width: auto;
+	min-width: 260px;
+}
+
+.revealed {
+	margin-top: -6px;
+}
+
+.form .language {
+	max-width: 260px;
+}
+
+@media (pointer: coarse) {
+	.form .language {
+		max-width: none;
+	}
+}

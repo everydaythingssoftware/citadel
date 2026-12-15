@@ -1,0 +1,84 @@
+/* "Sort" before the order it names, quieter, as Finder's view options read. */
+.sortLead {
+	/* The space after it collapses inside the button's flex box. */
+	margin-inline-end: 0.3em;
+	color: var(--ctd-ink-soft);
+	font-weight: 400;
+}
+
+/* A shelf's "…" menu, beside its name: Rename…, Duplicate…, Delete…. */
+.shelfMenu {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 28px;
+	height: 28px;
+	padding: 0;
+	border: none;
+	border-radius: 6px;
+	background: transparent;
+	color: var(--ctd-ink-soft);
+	font: inherit;
+	font-size: var(--ctd-text-headline);
+	line-height: var(--ctd-leading-headline);
+	cursor: default;
+}
+
+.shelfMenu:hover,
+.shelfMenu[data-open] {
+	background: oklch(from var(--ctd-ink) l c h / 0.08);
+	color: var(--ctd-ink);
+}
+
+.shelfMenu:focus-visible {
+	outline: 2px solid var(--ctd-focus-ring);
+	outline-offset: 1px;
+}
+
+:global([data-frame="windows"]) .shelfMenu {
+	border-radius: 4px;
+}
+
+/* On touch screens: Select enters multi-select; Done leaves it, lit so the
+   mode is obvious even before a book is tapped. */
+.selectPill {
+	appearance: none;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	height: 40px;
+	min-width: 40px;
+	margin: 0;
+	padding: 0 14px;
+	border: 0;
+	border-radius: 999px;
+	background: var(--ctd-control-bg);
+	box-shadow: inset 0 0 0 0.5px oklch(from var(--ctd-ink) l c h / 0.16);
+	font: inherit;
+	font-size: var(--ctd-text-body);
+	line-height: var(--ctd-leading-body);
+	font-weight: 500;
+	color: var(--ctd-ink);
+	white-space: nowrap;
+	cursor: default;
+}
+
+.selectPill:hover {
+	background: color-mix(in oklch, var(--ctd-control-bg), var(--ctd-ink) 6%);
+}
+
+.selectPill[data-active] {
+	background: var(--ctd-accent);
+	box-shadow: none;
+	color: var(--ctd-accent-text);
+	font-weight: 600;
+}
+
+.selectPill[data-active]:hover {
+	background: var(--ctd-accent-strong);
+}
+
+.selectPill:focus-visible {
+	outline: 2px solid var(--ctd-focus-ring);
+	outline-offset: 1px;
+}

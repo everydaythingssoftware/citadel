@@ -4,7 +4,6 @@
  * their hairlines the way it did when the whole page scrolled.
  */
 .page {
-	--footer-height: 28px;
 	position: relative;
 	isolation: isolate;
 	display: flex;
@@ -15,13 +14,16 @@
 	overflow: clip;
 }
 
-/* The details drawer is a layer of the content panel: from the panel's top
-   to the status bar, over the grid's right side, which stays live. */
+/* The details drawer is a layer of the content panel: from under the page
+   header, so the find row, its count and Sort stay in reach, to the bottom,
+   over the grid's right side, which stays live. */
+/* The full height of the page's panel, over its title and find row: a
+   book's details get the room they need. */
 .page > .drawer {
 	position: absolute;
 	top: 0;
 	right: 0;
-	bottom: var(--footer-height);
+	bottom: 0;
 	z-index: 2;
 }
 
@@ -37,135 +39,4 @@
 		left: 0;
 		z-index: 111;
 	}
-}
-
-/*
- * Finder-style scope bar above the scroll region. The bar is a size
- * container: the sidebar and the window both change the content panel's
- * width, so its controls reflow on the bar's own width, not the viewport's.
- * (The container is the bar, not .page, so the phone drawer's
- * position: fixed still escapes to the viewport.)
- */
-.scopeBar {
-	flex-shrink: 0;
-	container: scope-bar / inline-size;
-	/* The same bar as every list page: 24px insets line the search field up
-	 * with the first column of covers below. */
-	padding: 10px 24px;
-	background-color: var(--ctd-content-bg);
-	border-bottom: 1px solid var(--ctd-border);
-}
-
-/* One row: the search field fills what the other controls leave, down to a
- * floor where "Search" and the magnifier still read whole. */
-.scopeControls {
-	display: flex;
-	align-items: center;
-	gap: 8px 12px;
-	flex-wrap: nowrap;
-}
-
-/* The other controls keep their natural width. */
-.scopeControls > * {
-	flex: none;
-}
-
-.searchWrap {
-	display: flex;
-	flex: 1 1 auto;
-	max-width: 320px;
-	min-width: min(150px, 100%);
-}
-
-/* Two or more filter tokens and some text need more than 320px. */
-.searchWrapRoomy {
-	flex-basis: 280px;
-	max-width: 520px;
-	min-width: min(240px, 100%);
-}
-
-.searchInput {
-	width: 100%;
-	min-width: 0;
-}
-
-/* With several tokens the field would rather keep its width than be
- * squeezed into a tall column: the bar's last controls take a second row. */
-.scopeControlsRoomy {
-	flex-wrap: wrap;
-}
-
-.sortControl {
-	max-width: 100%;
-}
-
-/* Keeps "Unread only" on one line. */
-.unreadToggle {
-	display: flex;
-	align-items: center;
-	flex: none;
-	white-space: nowrap;
-}
-
-/* Search and the view switch share the first row when the toolbar wraps. */
-@container scope-bar (max-width: 546px) {
-	.scopeControls {
-		flex-wrap: wrap;
-	}
-
-	.viewControl {
-		margin-inline-start: auto;
-	}
-
-	.searchWrap {
-		flex-basis: calc(100% - 110px);
-		max-width: none;
-	}
-
-	.searchWrapRoomy {
-		min-width: min(150px, 100%);
-	}
-}
-
-@container scope-bar (max-width: 280px) {
-	.searchWrap {
-		flex-basis: 100%;
-	}
-}
-
-.gridArea {
-	flex: 1;
-	min-height: 0;
-	overflow-y: auto;
-	outline: none;
-}
-
-/*
- * Stale-while-revalidate dimming: the previous results stay visible while a
- * new query is in flight, but a subtle opacity shift signals the transition
- * without any layout disruption or spinner.
- */
-.gridAreaSearching {
-	opacity: 0.5;
-	/* Smooth fade instead of a hard cut; slightly longer than the debounce so
-	 * fast typists never see it for short queries. */
-	transition: opacity 150ms ease-out;
-}
-
-.footer {
-	position: relative;
-	flex-shrink: 0;
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	box-sizing: border-box;
-	height: var(--footer-height);
-	padding: 0;
-	background-color: var(--ctd-content-bg);
-	border-top: 1px solid var(--ctd-border);
-}
-
-.footerText {
-	font-size: var(--ctd-text-callout);
-	color: var(--ctd-ink-soft);
 }
