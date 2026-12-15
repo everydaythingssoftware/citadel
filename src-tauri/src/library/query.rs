@@ -3,8 +3,9 @@ use std::path::Path;
 use citadel_core::{
     contracts::{
         custom_columns::{BookCustomValue, CustomColumnDef},
-        BookCandidate, BookMatch, LibraryBookPage, LibraryBookQuery, LibraryPublisher,
-        LibrarySeries, LibraryTag,
+        BookCandidate, BookListField, BookMatch, FilterValuePage, FilterValuesQuery,
+        LibraryBookFacets, LibraryBookPage, LibraryBookQuery, LibraryPublisher, LibrarySeries,
+        LibraryTag,
     },
     error::LibraryError,
     LibraryAuthor, LibraryBook,
@@ -60,6 +61,33 @@ pub fn clb_query_books(
     query: LibraryBookQuery,
 ) -> Result<LibraryBookPage, LibraryError> {
     state.with_library_service(|service| service.query_books(query))
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn clb_query_book_facets(
+    state: tauri::State<CitadelState>,
+    query: LibraryBookQuery,
+) -> Result<LibraryBookFacets, LibraryError> {
+    state.with_library_service(|service| service.query_book_facets(query))
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn clb_query_filter_values(
+    state: tauri::State<CitadelState>,
+    request: FilterValuesQuery,
+) -> Result<FilterValuePage, LibraryError> {
+    state.with_library_service(|service| service.list_filter_values(state.filter_values(), request))
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn clb_query_filter_fields(
+    state: tauri::State<CitadelState>,
+    query: LibraryBookQuery,
+) -> Result<Vec<BookListField>, LibraryError> {
+    state.with_library_service(|service| service.list_filter_fields(state.filter_values(), query))
 }
 
 #[tauri::command]

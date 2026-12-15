@@ -13,6 +13,7 @@ use tauri_specta::{collect_commands, collect_events, Builder};
 
 mod account;
 mod app_updates;
+mod drag_image;
 pub mod libs {
     pub mod cover_thumbs;
     pub mod pdf_cover;
@@ -61,6 +62,9 @@ fn command_builder() -> Builder<tauri::Wry> {
             // Book query commands
             library::query::clb_query_search_books,
             library::query::clb_query_books,
+            library::query::clb_query_book_facets,
+            library::query::clb_query_filter_values,
+            library::query::clb_query_filter_fields,
             library::query::clb_query_get_book,
             library::query::clb_query_book_matches,
             // Series query commands
@@ -121,6 +125,7 @@ fn command_builder() -> Builder<tauri::Wry> {
             // The system's view of book files (CDL-90)
             native_files::clb_query_default_app,
             native_files::clb_query_file_icon,
+            native_files::clb_query_drag_image,
             native_files::clb_cmd_quick_look,
         ])
 }
@@ -227,6 +232,13 @@ fn run_tauri_backend() -> std::io::Result<()> {
                 window::place_main_window(&main_window);
                 #[cfg(target_os = "macos")]
                 window::apply_glass(&main_window);
+                // The library draws Windows' title bar itself: Back, the
+                // search box and the caption buttons share one row, as in
+                // File Explorer. The recovery screen above keeps the system's.
+                #[cfg(target_os = "windows")]
+                if let Err(error) = main_window.set_decorations(false) {
+                    log::warn!("could not hand the title bar to the app: {error}");
+                }
             }
 
             Ok(())

@@ -18,6 +18,7 @@ struct CitadelStateInner {
     current_library_path: Mutex<Option<String>>,
     library_switch: Mutex<()>,
     library_transitioning: AtomicBool,
+    filter_values: citadel_core::filter_values::FilterValueCache,
 }
 
 impl CitadelState {
@@ -28,6 +29,7 @@ impl CitadelState {
                 current_library_path: Mutex::new(None),
                 library_switch: Mutex::new(()),
                 library_transitioning: AtomicBool::new(false),
+                filter_values: Default::default(),
             }),
         }
     }
@@ -53,6 +55,7 @@ impl CitadelState {
                 .map_err(|error| format!("Failed to open library: {error}"))?;
 
             *self.inner.library.lock().expect("Library mutex poisoned") = Some(library);
+            self.inner.filter_values.clear();
             *self
                 .inner
                 .current_library_path
@@ -97,6 +100,11 @@ impl CitadelState {
             code: citadel_core::error::LibraryErrorCode::Unavailable,
             message,
         })?
+    }
+
+    /// The Filter menu's index of the open library.
+    pub fn filter_values(&self) -> &citadel_core::filter_values::FilterValueCache {
+        &self.inner.filter_values
     }
 
     /// Get the current library path
@@ -338,15 +346,9 @@ mod tests {
         let page = state
             .with_library_service(|service| {
                 service.query_books(LibraryBookQuery {
-                    text: None,
-                    author_ids: Vec::new(),
-                    series_ids: Vec::new(),
-                    tag_ids: Vec::new(),
-                    publisher_ids: Vec::new(),
-                    hide_read: false,
                     sort: BookSortOrder::TitleAsc,
                     limit: Some(0),
-                    offset: 0,
+                    ..LibraryBookQuery::default()
                 })
             })
             .unwrap();
@@ -360,6 +362,76 @@ mod tests {
                 .code,
             LibraryErrorCode::InvalidArgument
         );
+    }
+
+    #[test]
+    fn filter_values_say_when_no_value_applies_and_follow_edits() {
+        use citadel_core::contracts::{
+            BookListField, FilterValueId, FilterValuesQuery, LibraryBookQuery,
+        };
+        let directory = extract_empty_library();
+        let id = add_asset(directory.path(), b'A', 10).as_i32().to_string();
+        let state = CitadelState::new();
+        state
+            .init_library(directory.path().to_string_lossy().into_owned())
+            .unwrap();
+        let values = |field| {
+            state
+                .with_library_service(|service| {
+                    service.list_filter_values(
+                        state.filter_values(),
+                        FilterValuesQuery {
+                            query: LibraryBookQuery::default(),
+                            field,
+                            search: None,
+                            limit: Some(10),
+                            at: None,
+                        },
+                    )
+                })
+                .unwrap()
+        };
+        let series = values(BookListField::Series);
+        assert!(series.values.is_empty());
+        assert!(series.has_empty);
+        let languages = values(BookListField::Languages);
+        assert_eq!(languages.values[0].name, "English");
+        assert_eq!(languages.values[0].value, FilterValueId::Text("eng".into()));
+        let without_series = state
+            .with_library_service(|service| {
+                service.query_books(LibraryBookQuery {
+                    empty_fields: vec![BookListField::Series],
+                    ..LibraryBookQuery::default()
+                })
+            })
+            .unwrap();
+        assert_eq!(without_series.total, 1);
+
+        // An edit through the shared library is applied to the index.
+        state
+            .with_library_service(|service| {
+                service.update_book(
+                    &citadel_core::Actor::User { id: "local".into() },
+                    &id,
+                    citadel_core::contracts::BookUpdate {
+                        author_id_list: None,
+                        tag_list: None,
+                        title: None,
+                        timestamp: None,
+                        publication_date: None,
+                        is_read: None,
+                        description: None,
+                        series: Some("Saga".into()),
+                        series_index: None,
+                        language_list: None,
+                    },
+                )
+            })
+            .unwrap();
+        let series = values(BookListField::Series);
+        assert_eq!(series.values[0].name, "Saga");
+        assert!(!series.has_empty);
+        assert_eq!(state.filter_values().refreshes().deltas, 1);
     }
 
     fn feed_id(xml: &str) -> String {
