@@ -1,42 +1,22 @@
 import { create } from "zustand";
-import type { LibraryBookSortOrderKey } from "@/lib/platform/settings/types";
 
 /**
- * The mounted book page's own sort/unread handlers, which carry text still
- * being typed in its search field (before the 200 ms debounce settles).
+ * What the shelf sheet does: save the view as a new shelf, start an empty
+ * one (New Shelf…), or duplicate one. Renaming happens in place.
  */
-export interface BookPageFilterDelegate {
-	setSortOrder: (sortOrder: LibraryBookSortOrderKey) => void;
-	setHideRead: (hideRead: boolean) => void;
-}
-
-let activeBookPageFilterDelegate: BookPageFilterDelegate | null = null;
-
-export const registerBookPageFilterDelegate = (
-	delegate: BookPageFilterDelegate,
-): (() => void) => {
-	activeBookPageFilterDelegate = delegate;
-	return () => {
-		if (activeBookPageFilterDelegate === delegate) {
-			activeBookPageFilterDelegate = null;
-		}
-	};
-};
-
-export const getBookPageFilterDelegate = (): BookPageFilterDelegate | null =>
-	activeBookPageFilterDelegate;
+export type ShelfSheetMode =
+	| { kind: "new" }
+	| { kind: "empty" }
+	| { kind: "duplicate"; shelfId: string };
 
 interface MenuRequestsState {
 	/** Find was chosen; the Books page focuses its search once it shows. */
 	findPending: boolean;
-	/** New Shelf…: the Save as Shelf sheet is open. */
+	/** Update Shelf was chosen; the Books page saves its open shelf. */
+	updateShelfPending: boolean;
+	/** Save as New Shelf…, New Shelf… or Duplicate…: the sheet is open. */
 	shelfSheetOpen: boolean;
-	/**
-	 * Counts All Books being chosen. A book page drops text still being
-	 * typed in its search field each time, as the URL may have nothing to
-	 * change that would tell it.
-	 */
-	searchResets: number;
+	shelfSheetMode: ShelfSheetMode;
 }
 
 /**
@@ -45,17 +25,24 @@ interface MenuRequestsState {
  */
 export const useMenuRequests = create<MenuRequestsState>(() => ({
 	findPending: false,
+	updateShelfPending: false,
 	shelfSheetOpen: false,
-	searchResets: 0,
+	shelfSheetMode: { kind: "new" },
 }));
 
 export const requestFind = () =>
 	useMenuRequests.setState({ findPending: true });
 
+/** Opens the sheet to save the view as a new shelf, or closes it. */
 export const setShelfSheetOpen = (shelfSheetOpen: boolean) =>
-	useMenuRequests.setState({ shelfSheetOpen });
+	useMenuRequests.setState(
+		shelfSheetOpen
+			? { shelfSheetOpen, shelfSheetMode: { kind: "new" } }
+			: { shelfSheetOpen },
+	);
 
-export const requestSearchReset = () =>
-	useMenuRequests.setState((state) => ({
-		searchResets: state.searchResets + 1,
-	}));
+export const openShelfSheet = (shelfSheetMode: ShelfSheetMode) =>
+	useMenuRequests.setState({ shelfSheetOpen: true, shelfSheetMode });
+
+export const requestShelfUpdate = () =>
+	useMenuRequests.setState({ updateShelfPending: true });

@@ -12,7 +12,11 @@ const history = () => useUndoStore.getState().history;
 
 describe("undo store", () => {
 	beforeEach(() =>
-		useUndoStore.setState({ history: emptyUndoHistory, running: false }),
+		useUndoStore.setState({
+			history: emptyUndoHistory,
+			running: false,
+			recent: null,
+		}),
 	);
 
 	it("undoes and redoes the registered action", async () => {
@@ -71,5 +75,27 @@ describe("undo store", () => {
 		});
 		await expect(undoLast()).rejects.toThrow("disk full");
 		expect(history()).toBe(emptyUndoHistory);
+	});
+
+	it("remembers the newest entry for the phone's inline Undo", async () => {
+		const newest = {
+			name: "Update Shelf",
+			undo: async () => {},
+			redo: async () => {},
+		};
+		registerUndo(newest);
+		expect(useUndoStore.getState().recent?.entry).toBe(newest);
+		await undoLast();
+		expect(useUndoStore.getState().recent).toBeNull();
+	});
+
+	it("forgets the recent entry when history is cleared", () => {
+		registerUndo({
+			name: "Remove from Shelf",
+			undo: async () => {},
+			redo: async () => {},
+		});
+		clearUndoHistory();
+		expect(useUndoStore.getState().recent).toBeNull();
 	});
 });

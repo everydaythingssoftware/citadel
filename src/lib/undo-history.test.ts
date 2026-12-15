@@ -3,6 +3,8 @@ import { unwrap } from "@/lib/option";
 import {
 	emptyUndoHistory,
 	finishedEntry,
+	RECENT_UNDO_MS,
+	recentUndoShown,
 	redoStep,
 	redoTitle,
 	registerEntry,
@@ -82,5 +84,22 @@ describe("finishedEntry", () => {
 		expect(finishedEntry([], false, async () => {}).name).toBe(
 			"Mark as Unfinished",
 		);
+	});
+});
+
+describe("the recent undo", () => {
+	const recent = { entry: entry("Remove from Shelf"), at: 1000 };
+
+	it("shows for eight seconds after it registered", () => {
+		expect(recentUndoShown(recent, 1000)).toBe(true);
+		expect(recentUndoShown(recent, 1000 + RECENT_UNDO_MS - 1)).toBe(true);
+		expect(recentUndoShown(recent, 1000 + RECENT_UNDO_MS)).toBe(false);
+		expect(recentUndoShown(recent, 999)).toBe(false);
+	});
+
+	it("hides when nothing is recent or the page moved after it", () => {
+		expect(recentUndoShown(null, 2000)).toBe(false);
+		expect(recentUndoShown(recent, 2000, 1500)).toBe(false);
+		expect(recentUndoShown(recent, 2000, 500)).toBe(true);
 	});
 });
