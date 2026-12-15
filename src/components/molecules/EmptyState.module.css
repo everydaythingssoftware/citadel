@@ -21,7 +21,7 @@
 .mark {
 	display: inline-flex;
 	margin-bottom: 4px;
-	color: oklch(from var(--ctd-ink-soft) l c h / 0.6);
+	color: var(--ctd-ink-tertiary);
 }
 
 .title {
@@ -30,6 +30,16 @@
 	font-weight: 600;
 	line-height: var(--ctd-leading-title-3);
 	color: var(--ctd-ink);
+}
+
+/* Set in the page's serif, a size under the page's own title. */
+.title[data-serif] {
+	margin-top: 2px;
+	font-family: var(--ctd-font-serif);
+	font-size: var(--ctd-text-large-title);
+	line-height: var(--ctd-leading-large-title);
+	font-weight: 400;
+	letter-spacing: -0.005em;
 }
 
 .description {

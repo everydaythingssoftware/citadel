@@ -78,6 +78,19 @@ describe("tidyEntries", () => {
 		]);
 		expect(tidy.map((entry) => entry.id)).toEqual(["One", "b", "Two"]);
 	});
+
+	it("keeps a heading only above items", () => {
+		const header = (id: string) => ({ type: "header" as const, id, label: id });
+		const tidy = tidyEntries([
+			item("One"),
+			separator("a"),
+			header("Empty"),
+			separator("b"),
+			header("Tags"),
+			item("Two"),
+		]);
+		expect(tidy.map((entry) => entry.id)).toEqual(["One", "a", "Tags", "Two"]);
+	});
 });
 
 describe("placeMenu", () => {

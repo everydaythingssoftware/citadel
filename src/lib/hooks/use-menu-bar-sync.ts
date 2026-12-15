@@ -1,16 +1,14 @@
+import { useRouterState } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { useBookSelectionActions } from "@/lib/hooks/use-book-selection";
 import { useLibrarySelection } from "@/lib/hooks/use-library-selection";
-import {
-	useShowingBookFilters,
-	useShowingPage,
-} from "@/lib/hooks/use-showing-page";
 import { listen } from "@/lib/hooks/use-window-chrome-state";
 import { keyboardBusyAt } from "@/lib/keyboard-owner";
 import { appUndo, selectAllOwner } from "@/lib/menu-commands";
 import { usePlatform } from "@/lib/platform/context";
 import type { MenuStateUpdate, PlatformAdapter } from "@/lib/platform/types";
 import { useBookEditor } from "@/stores/book-editor/store";
+import { useShelfSession } from "@/stores/library-view/shelf-session";
 import { useLibraryView } from "@/stores/library-view/store";
 import { useSidebar } from "@/stores/sidebar/store";
 import { useUndoStore } from "@/stores/undo/store";
@@ -71,14 +69,16 @@ export const useMenuBarSync = () => {
 	const { selectedCount, allFinished } = useBookSelectionActions();
 	const { libraries, activeLibrary } = useLibrarySelection();
 	const sidebarVisible = useSidebar((state) => state.visible);
-	// Ticked as the showing book page has them; the preferences elsewhere.
-	const { hideRead: unreadOnly, sortOrder } = useShowingBookFilters();
+	const unreadOnly = useLibraryView((state) => state.hideRead);
+	const sortOrder = useLibraryView((state) => state.sortOrder);
 	const listView = useLibraryView((state) => state.view === "list");
 	const editor = useBookEditor((state) => state.editor);
 	const history = useUndoStore((state) => state.history);
 	const busy = useKeyboardBusy();
 	const windowActive = useWindowActive(platform);
-	const bookPageShowing = useShowingPage().bookPage.kind === "page";
+	const pathname = useRouterState({
+		select: (state) => state.location.pathname,
+	});
 
 	const count = busy ? 0 : selectedCount;
 	useEffect(
@@ -119,8 +119,9 @@ export const useMenuBarSync = () => {
 		[platform, appOwnsUndo, undoLabel, redoLabel],
 	);
 
-	const selectAll = windowActive
-		? selectAllOwner(busy, bookPageShowing)
-		: "native";
+	const shelf = useShelfSession((state) => state.menu);
+	useEffect(() => push(platform, { shelf }), [platform, shelf]);
+
+	const selectAll = windowActive ? selectAllOwner(busy, pathname) : "native";
 	useEffect(() => push(platform, { selectAll }), [platform, selectAll]);
 };

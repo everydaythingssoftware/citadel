@@ -9,9 +9,13 @@ export interface ShowDelayTimings {
 	warmMs: number;
 }
 
-/** Tooltips and the sidebar's shortcut digits: half a second, warm for one. */
+/**
+ * Tooltips and the sidebar's shortcut digits: a second and a half to open,
+ * then instant for a second after closing, so moving across adjacent controls
+ * chains smoothly.
+ */
 export const HINT_TIMINGS = {
-	delayMs: 500,
+	delayMs: 1500,
 	warmMs: 1000,
 } as const satisfies ShowDelayTimings;
 

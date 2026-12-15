@@ -16,8 +16,6 @@ import {
 	useLibraryState,
 	useLibraryStore,
 	useTags,
-	useTagsError,
-	useTagsLoading,
 } from "@/stores/library/store";
 import { useUploadsStore } from "@/stores/uploads/store";
 import { useBookUploads } from "./use-book-uploads";
@@ -55,8 +53,6 @@ export const useUploadController = () => {
 	const reviewKey = useUploadsStore((state) => state.reviewKey);
 	const authors = useAuthors();
 	const tags = useTags();
-	const tagsLoading = useTagsLoading();
-	const tagsError = useTagsError();
 	const libraryActions = useLibraryActions();
 	const chooseFiles = useChooseBookFiles();
 
@@ -126,9 +122,8 @@ export const useUploadController = () => {
 
 	// Tag suggestions load on demand, the first time a review needs them.
 	useEffect(() => {
-		if (reviewing && tags === null && !tagsLoading && tagsError === null)
-			void libraryActions.loadTags();
-	}, [reviewing, tags, tagsLoading, tagsError, libraryActions]);
+		if (reviewing && tags === null) void libraryActions.loadTags();
+	}, [reviewing, tags, libraryActions]);
 
 	const addNewBooks = useCallback(async () => {
 		const count = readyItems(useUploadsStore.getState().queue).length;

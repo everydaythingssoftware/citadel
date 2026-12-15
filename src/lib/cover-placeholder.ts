@@ -1,6 +1,21 @@
 import type { CSSProperties } from "react";
-import type { CoverColors } from "@/bindings";
+import type { CoverColors, LibraryBook } from "@/bindings";
+import { selectByStringHash } from "@/lib/hash-string";
 import { thumbHashToDataURL } from "@/lib/thumbhash";
+
+/** The bundled paintings a book without a cover can be given. */
+export const PLACEHOLDER_ARTWORK_COUNT = 5;
+
+/** Which bundled painting (0..4) a book's title picks for its placeholder cover. */
+export const placeholderArtworkIndex = (
+	book: Pick<LibraryBook, "title"> | string,
+): number => {
+	const title = typeof book === "string" ? book : book.title;
+	return selectByStringHash(
+		Array.from({ length: PLACEHOLDER_ARTWORK_COUNT }, (_, index) => index),
+		title,
+	);
+};
 
 /**
  * What a grid cover paints behind its image until the image arrives: the

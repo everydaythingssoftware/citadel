@@ -732,6 +732,7 @@ dependencies = [
  "objc2-foundation",
  "objc2-quick-look-thumbnailing",
  "objc2-quick-look-ui",
+ "png",
  "quick-xml 0.38.4",
  "regex",
  "serde",

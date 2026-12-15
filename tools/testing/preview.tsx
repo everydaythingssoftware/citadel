@@ -61,18 +61,11 @@ const previewRoute = createRoute({
 	path: "/tools/testing/preview.html",
 	component: Page,
 });
-// Where the rows' links lead: each list's book pages (`/series/12`).
-const LinkTarget = () => <p>List link target: {location.pathname}</p>;
-const bookPageRoutes = [
-	"/authors/$authorId",
-	"/series/$seriesId",
-	"/tags/$tagId",
-	"/publishers/$publisherId",
-].map((path) =>
-	createRoute({ getParentRoute: () => rootRoute, path, component: LinkTarget }),
-);
-const router = createRouter({
-	routeTree: rootRoute.addChildren([previewRoute, ...bookPageRoutes]),
+const booksRoute = createRoute({
+	getParentRoute: () => rootRoute,
+	path: "/",
+	component: () => <p>List link target: {location.search}</p>,
 });
+const router = createRouter({ routeTree: rootRoute.addChildren([previewRoute, booksRoute]) });
 const root = document.getElementById("root");
 if (root) createRoot(root).render(<RouterProvider router={router} />);

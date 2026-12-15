@@ -29,7 +29,7 @@ export const useFileDrag = ({
 		if (!enabled || !native) return;
 		let disposed = false;
 		const unlisten = platform.window.onFileDrag((event) => {
-			if (disposed) return;
+			if (disposed || event.type === "over") return;
 			// Books dragged out and dropped back would import as copies.
 			if (dragOutGuard.active()) {
 				setDragging(false);

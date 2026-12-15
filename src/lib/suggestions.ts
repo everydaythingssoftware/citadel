@@ -1,7 +1,15 @@
 /** Fewer typed characters than this show no suggestions: one letter matches nearly everything. */
 const MIN_QUERY_LENGTH = 2;
 
-const rank = (candidate: string, needle: string): number | undefined => {
+/**
+ * How well `candidate` matches `needle` (already lower-cased): 0 for the
+ * same text, 1 for a start, 2 for a word's start, 3 for anywhere; none
+ * when it isn't there.
+ */
+export const matchRank = (
+	candidate: string,
+	needle: string,
+): number | undefined => {
 	const text = candidate.toLowerCase();
 	if (text === needle) return 0;
 	if (text.startsWith(needle)) return 1;
@@ -22,14 +30,15 @@ export const rankSuggestions = (
 	suggestions: string[],
 	chosen: string[],
 	query: string,
+	minLength: number = MIN_QUERY_LENGTH,
 ): string[] => {
 	const needle = query.trim().toLowerCase();
-	if (needle.length < MIN_QUERY_LENGTH) return [];
+	if (needle.length < minLength) return [];
 	const taken = new Set(chosen.map((value) => value.toLowerCase()));
 	return suggestions
 		.flatMap((candidate) => {
 			if (taken.has(candidate.toLowerCase())) return [];
-			const score = rank(candidate, needle);
+			const score = matchRank(candidate, needle);
 			return score === undefined ? [] : [{ candidate, score }];
 		})
 		.sort(

@@ -1,4 +1,5 @@
 import type { BookFile, CoverThumbnail, LibraryBook } from "@/bindings";
+import { placeholderArtworkIndex } from "./cover-placeholder";
 
 /**
  * Which file stands for a book when it's read, revealed or dragged out:
@@ -124,3 +125,24 @@ export const dragIconPath = (
 	(thumb !== undefined ? localPathFromAssetUrl(thumb.url) : null) ??
 	book.cover_image?.local_path ??
 	null;
+
+/** Covers a native drag fans out at most. */
+export const DRAG_COVERS_MAX = 3;
+
+/**
+ * The covers a native drag fans out: the book the drag started on in
+ * front, then the others in the order they're shown. Books without a
+ * cover keep a placeholder slot naming the bundled painting the grid
+ * shows for their title, so the drag image draws it; the badge still
+ * counts them all.
+ */
+export const dragCoverPaths = (
+	front: LibraryBook,
+	dragged: readonly LibraryBook[],
+	coverOf: (book: LibraryBook) => string | null,
+): string[] =>
+	[front, ...dragged.filter((book) => book.id !== front.id)]
+		.slice(0, DRAG_COVERS_MAX)
+		.map(
+			(book) => coverOf(book) ?? `placeholder:${placeholderArtworkIndex(book)}`,
+		);

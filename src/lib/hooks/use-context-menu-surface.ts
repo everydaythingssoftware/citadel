@@ -60,8 +60,15 @@ const trackInputModality = () => {
 export interface ContextMenuSurfaceOptions {
 	menu: ContextMenuState | null;
 	returnFocusRef?: React.RefObject<HTMLElement | null>;
+	/** The trigger button: its own presses toggle the menu, not outside-dismiss. */
+	triggerRef?: React.RefObject<HTMLElement | null>;
 	onClose: () => void;
+	/** A submenu's: the left arrow closes it, back to the menu it came from. */
+	onBack?: () => void;
 }
+
+/** Marks every open menu, so a press in a submenu is not one outside. */
+export const MENU_SURFACE_ATTRIBUTE = "data-context-menu";
 
 export interface ContextMenuSurface {
 	/** What to draw: the open menu, or the one fading out. */
@@ -76,6 +83,11 @@ export interface ContextMenuSurface {
 	onMenuPointerLeave: () => void;
 	onItemPointerMove: (index: number) => void;
 	activate: (index: number) => void;
+	/** The submenu open beside one of the items, if any. */
+	submenu: ContextMenuState | null;
+	/** The item whose submenu is open. */
+	submenuIndex: number | null;
+	closeSubmenu: () => void;
 }
 
 /**
@@ -85,7 +97,9 @@ export interface ContextMenuSurface {
 export const useContextMenuSurface = ({
 	menu,
 	returnFocusRef,
+	triggerRef,
 	onClose,
+	onBack,
 }: ContextMenuSurfaceOptions): ContextMenuSurface => {
 	trackInputModality();
 	const menuRef = useRef<HTMLDivElement>(null);
@@ -98,6 +112,10 @@ export const useContextMenuSurface = ({
 	const [highlighted, setHighlighted] = useState<number | null>(null);
 	const typeahead = useRef({ query: "", at: 0 });
 	const previous = useRef<ContextMenuState | null>(null);
+	const [submenu, setSubmenu] = useState<{
+		index: number;
+		menu: ContextMenuState;
+	} | null>(null);
 
 	const shown = menu ?? fading;
 	const entries = useMemo(
@@ -108,6 +126,7 @@ export const useContextMenuSurface = ({
 	useLayoutEffect(() => {
 		const last = previous.current;
 		previous.current = menu;
+		setSubmenu(null);
 		if (menu) {
 			setFading(null);
 			return;
@@ -135,6 +154,8 @@ export const useContextMenuSurface = ({
 				height: rect.height,
 				viewportWidth: window.innerWidth,
 				viewportHeight: window.innerHeight,
+				flipX: menu.flipX,
+				above: menu.above,
 			}),
 		);
 		const opened = tidyEntries(menu.items);
@@ -156,6 +177,16 @@ export const useContextMenuSurface = ({
 		const onPointerDown = (event: PointerEvent) => {
 			const target = event.target;
 			if (target instanceof Node && menuRef.current?.contains(target)) return;
+			if (
+				target instanceof Node &&
+				triggerRef?.current?.contains(target) === true
+			)
+				return;
+			if (
+				target instanceof Element &&
+				target.closest(`[${MENU_SURFACE_ATTRIBUTE}]`) !== null
+			)
+				return;
 			onClose();
 		};
 		const onKeyDown = (event: KeyboardEvent) => {
@@ -175,17 +206,52 @@ export const useContextMenuSurface = ({
 			window.removeEventListener("blur", dismiss);
 			window.removeEventListener("resize", dismiss);
 		};
-	}, [menu, onClose, returnFocusRef]);
+	}, [menu, onClose, returnFocusRef, triggerRef]);
+
+	const itemDomId = useCallback(
+		(entry: ContextMenuEntry) => `${domId}-${entry.id}`,
+		[domId],
+	);
+
+	const openSubmenu = useCallback(
+		(index: number) => {
+			const entry = entries[index];
+			if (!entry || !isMenuItem(entry) || entry.submenu === undefined) return;
+			const rect = document
+				.getElementById(itemDomId(entry))
+				?.getBoundingClientRect();
+			if (!rect) return;
+			setSubmenu((current) =>
+				current?.index === index
+					? current
+					: {
+							index,
+							menu: {
+								x: rect.right + 2,
+								y: rect.top - 5,
+								flipX: rect.left - 2,
+								items: entry.submenu ?? [],
+								label: entry.label,
+							},
+						},
+			);
+		},
+		[entries, itemDomId],
+	);
 
 	const activate = useCallback(
 		(index: number) => {
 			const entry = entries[index];
 			if (!menu || !entry || !isMenuItem(entry) || entry.disabled) return;
+			if (entry.submenu !== undefined) {
+				openSubmenu(index);
+				return;
+			}
 			onClose();
 			returnFocusRef?.current?.focus();
 			entry.onSelect();
 		},
-		[entries, menu, onClose, returnFocusRef],
+		[entries, menu, onClose, returnFocusRef, openSubmenu],
 	);
 
 	const onMenuKeyDown = (event: React.KeyboardEvent<HTMLElement>) => {
@@ -203,6 +269,16 @@ export const useContextMenuSurface = ({
 				return;
 			}
 			if (highlighted !== null) activate(highlighted);
+			return;
+		}
+		if (event.key === "ArrowRight" && highlighted !== null) {
+			event.preventDefault();
+			openSubmenu(highlighted);
+			return;
+		}
+		if (event.key === "ArrowLeft" && onBack !== undefined) {
+			event.preventDefault();
+			onBack();
 			return;
 		}
 		if (event.key === "Tab") {
@@ -232,7 +308,14 @@ export const useContextMenuSurface = ({
 		const entry = entries[index];
 		const enabled = entry && isMenuItem(entry) && !entry.disabled;
 		setHighlighted(enabled ? index : null);
+		if (enabled && entry.submenu !== undefined) openSubmenu(index);
+		else if (submenu !== null && submenu.index !== index) setSubmenu(null);
 	};
+
+	const closeSubmenu = useCallback(() => {
+		setSubmenu(null);
+		menuRef.current?.focus({ preventScroll: true });
+	}, []);
 
 	return {
 		shown,
@@ -241,10 +324,15 @@ export const useContextMenuSurface = ({
 		position,
 		highlighted,
 		menuRef,
-		itemDomId: (entry) => `${domId}-${entry.id}`,
+		itemDomId,
 		onMenuKeyDown,
-		onMenuPointerLeave: () => setHighlighted(null),
+		// The item with its submenu open stays lit, as on macOS.
+		onMenuPointerLeave: () =>
+			setHighlighted(submenu === null ? null : submenu.index),
 		onItemPointerMove,
 		activate,
+		submenu: submenu?.menu ?? null,
+		submenuIndex: submenu?.index ?? null,
+		closeSubmenu,
 	};
 };

@@ -14,6 +14,15 @@ export interface ContextMenuItemEntry {
 	shortcut?: string;
 	/** The same, spelled for `aria-keyshortcuts` ("Meta+I"). */
 	keyShortcuts?: string;
+	/** One of a set of choices, as a sort order: the chosen one is checked. */
+	checked?: boolean;
+	/** On its own, on or off (a view option), not one of a set of choices. */
+	toggle?: boolean;
+	/**
+	 * Items of a submenu, opened beside this one as NSMenu does: on hover,
+	 * a click, or the right arrow. Its `onSelect` is not called.
+	 */
+	submenu?: ContextMenuEntry[];
 }
 
 export interface ContextMenuSeparatorEntry {
@@ -21,7 +30,17 @@ export interface ContextMenuSeparatorEntry {
 	id: string;
 }
 
-export type ContextMenuEntry = ContextMenuItemEntry | ContextMenuSeparatorEntry;
+/** A group's heading, as macOS 14 and later title a menu's sections. */
+export interface ContextMenuHeaderEntry {
+	type: "header";
+	id: string;
+	label: string;
+}
+
+export type ContextMenuEntry =
+	| ContextMenuItemEntry
+	| ContextMenuSeparatorEntry
+	| ContextMenuHeaderEntry;
 
 /** Anchored at viewport coordinates; null closes the menu. */
 export interface ContextMenuState {
@@ -30,11 +49,19 @@ export interface ContextMenuState {
 	items: ContextMenuEntry[];
 	/** The menu's accessible name, e.g. "Book actions". */
 	label?: string;
+	/**
+	 * Where its right edge goes when there is no room to the right of `x`:
+	 * a submenu flips to the far side of the item that opened it.
+	 */
+	flipX?: number;
+	/** Opens upward from `y`, as a menu from a bar at the window's bottom. */
+	above?: boolean;
 }
 
 export const isMenuItem = (
 	entry: ContextMenuEntry,
-): entry is ContextMenuItemEntry => entry.type !== "separator";
+): entry is ContextMenuItemEntry =>
+	entry.type === undefined || entry.type === "item";
 
 const isNavigable = (
 	entry: ContextMenuEntry | undefined,
@@ -50,6 +77,7 @@ export const tidyEntries = (entries: ContextMenuEntry[]): ContextMenuEntry[] =>
 		if (isMenuItem(entry)) return true;
 		const before = all.slice(0, index);
 		const after = all.slice(index + 1);
+		if (entry.type === "header") return isMenuItem(after[0] ?? entry);
 		const previous = before.at(-1);
 		return (
 			before.some(isMenuItem) &&
@@ -124,6 +152,10 @@ export interface MenuPlacementInput {
 	viewportWidth: number;
 	viewportHeight: number;
 	margin?: number;
+	/** See `ContextMenuState.flipX`. */
+	flipX?: number;
+	/** See `ContextMenuState.above`. */
+	above?: boolean;
 }
 
 /**
@@ -139,10 +171,14 @@ export const placeMenu = ({
 	viewportWidth,
 	viewportHeight,
 	margin = 8,
+	flipX,
+	above = false,
 }: MenuPlacementInput): { left: number; top: number } => {
 	const fitsRight = x + width <= viewportWidth - margin;
-	const left = fitsRight ? x : x - width;
-	const top = Math.min(y, viewportHeight - height - margin);
+	const left = fitsRight ? x : (flipX ?? x) - width;
+	const top = above
+		? y - height
+		: Math.min(y, viewportHeight - height - margin);
 	return {
 		left: Math.max(margin, Math.min(left, viewportWidth - width - margin)),
 		top: Math.max(margin, top),
