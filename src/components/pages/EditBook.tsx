@@ -6,6 +6,7 @@ import {
 	type ReactNode,
 	useCallback,
 	useEffect,
+	useId,
 	useMemo,
 	useRef,
 	useState,
@@ -44,7 +45,12 @@ import type {
 	PreloadedCustomFields,
 } from "@/lib/hooks/use-edit-book-data";
 import { useMetadataBookActions } from "@/lib/hooks/use-metadata-book-actions";
+import {
+	toolbarEdge,
+	useScrollProgress,
+} from "@/lib/hooks/use-scroll-progress";
 import { useScrolledUnder } from "@/lib/hooks/use-scrolled-under";
+import { crossedProgress } from "@/lib/scroll-progress";
 import {
 	codeForLanguageName,
 	KNOWN_LANGUAGE_NAMES,
@@ -67,6 +73,8 @@ import { BookActions } from "../molecules/BookActions";
 import { MetadataSearchModal } from "../molecules/MetadataSearchModal";
 import { RichTextEditor } from "../molecules/RichTextEditor";
 import styles from "./EditBook.module.css";
+import { useFrameSlots } from "@/components/organisms/frame/FrameContext";
+import { createPortal } from "react-dom";
 
 /**
  * AppKit-style form row: right-aligned label in a fixed-width left gutter,
@@ -223,7 +231,7 @@ const DeleteBookSection = ({
 				disabled={confirmation.pending}
 				onClick={() => confirmation.setOpen(true)}
 			>
-				{confirmation.pending ? "Deleting…" : "Delete Book…"}
+				{confirmation.pending ? "Deleting…" : "Delete book…"}
 			</Button>
 			<AlertDialog
 				open={confirmation.open}
@@ -887,6 +895,8 @@ const EditBookForm = ({
 	const titleRef = useRef<HTMLHeadingElement>(null);
 	// The header names the book only once its Title field has scrolled away;
 	// above that, the field and the cover already say it.
+	const { toolbarTitle, toolbarActions } = useFrameSlots();
+	const formId = useId();
 	const titleScrolledAway = useScrolledUnder(
 		"edit-book-title",
 		titleRef,
@@ -911,8 +921,65 @@ const EditBookForm = ({
 		setMessage((current) => (current === failure ? null : current));
 	};
 
+	const pageCommands = (
+		<>
+			{(hasChanges || history.length > 0) && (
+				<Button variant="subtle" onClick={undo}>
+					Undo
+				</Button>
+			)}
+			{/* Saving happens by itself; the button says so as it goes:
+				    Save, Saving…, ✓ Saved, then Save again. */}
+			<Button
+				variant="primary"
+				type="submit"
+				form={formId}
+				className={styles.saveButton}
+				data-status={saveStatus}
+				disabled={saveStatus === "idle" && !hasEditsToSave}
+			>
+				<span key={saveStatus} className={styles.saveLabel}>
+					{saveStatus === "saving" && "Saving…"}
+					{saveStatus === "saved" && (
+						<>
+							<SavedCheck />
+							Saved
+						</>
+					)}
+					{saveStatus === "idle" && "Save"}
+				</span>
+			</Button>
+		</>
+	);
+	// The window's toolbar (the Mac's) or title bar (Windows') carries the
+	// page's commands and, once the Title field has scrolled away, its name,
+	// as a document window's does; its own Back returns from it.
+	const actionsInToolbar = toolbarActions !== null && toolbarTitle !== null;
+	const pinnedRef = useRef<HTMLDivElement>(null);
+	const [compactTitle, setCompactTitle] = useState<HTMLElement | null>(null);
+	useScrollProgress(
+		compactTitle,
+		() => {
+			const field = document.getElementById("edit-book-title");
+			if (!field || !toolbarTitle) return 0;
+			// Shown or hidden, never part-way: a form often rests with a field
+			// half under the toolbar, and the name must not hang there faded.
+			return crossedProgress(
+				Math.max(
+					toolbarEdge(toolbarTitle),
+					pinnedRef.current?.getBoundingClientRect().bottom ?? 0,
+				),
+				field.getBoundingClientRect(),
+			) >= 0.5
+				? 1
+				: 0;
+		},
+		book.id,
+	);
+
 	return (
 		<form
+			id={formId}
 			className={styles.page}
 			onSubmit={handleSubmit}
 			onBlur={(event) => {
@@ -928,8 +995,23 @@ const EditBookForm = ({
 		>
 			{/* The header and its notice stay pinned together, so a save's outcome
 			    shows wherever the form is scrolled to. */}
-			<div className={styles.pinnedTop}>
-				<header className={styles.pageHeader}>
+			<div ref={pinnedRef} className={styles.pinnedTop}>
+				{actionsInToolbar && createPortal(pageCommands, toolbarActions)}
+				{actionsInToolbar &&
+					createPortal(
+						<span
+							ref={setCompactTitle}
+							className={styles.toolbarTitle}
+							aria-hidden="true"
+						>
+							{book.title}
+						</span>,
+						toolbarTitle,
+					)}
+				<header
+					className={styles.pageHeader}
+					data-in-toolbar={actionsInToolbar || undefined}
+				>
 					<div className={styles.headerLead}>
 						{/* Returns to wherever the book was opened from, as it was left. */}
 						<button
@@ -954,31 +1036,7 @@ const EditBookForm = ({
 						{book.title}
 					</h3>
 					<div className={styles.headerActions}>
-						{(hasChanges || history.length > 0) && (
-							<Button variant="subtle" onClick={undo}>
-								Undo
-							</Button>
-						)}
-						{/* Saving happens by itself; the button says so as it goes:
-						    Save, Saving…, ✓ Saved, then Save again. */}
-						<Button
-							variant="primary"
-							type="submit"
-							className={styles.saveButton}
-							data-status={saveStatus}
-							disabled={saveStatus === "idle" && !hasEditsToSave}
-						>
-							<span key={saveStatus} className={styles.saveLabel}>
-								{saveStatus === "saving" && "Saving…"}
-								{saveStatus === "saved" && (
-									<>
-										<SavedCheck />
-										Saved
-									</>
-								)}
-								{saveStatus === "idle" && "Save"}
-							</span>
-						</Button>
+						{!actionsInToolbar && pageCommands}
 					</div>
 				</header>
 				{shownMessage && (
@@ -1303,7 +1361,7 @@ const EditBookForm = ({
 									variant="default"
 									onClick={() => meta.openSearch(values.title || "")}
 								>
-									Find Book Details…
+									Find book details…
 								</Button>
 							</FormRow>
 						</section>

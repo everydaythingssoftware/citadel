@@ -2,7 +2,6 @@ import { Link } from "@tanstack/react-router";
 import clsx from "clsx";
 import {
 	type FormEvent,
-	type MouseEvent,
 	useCallback,
 	useEffect,
 	useRef,
@@ -10,23 +9,28 @@ import {
 } from "react";
 
 import type { AuthorUpdate, LibraryAuthor } from "@/bindings";
-import { AuthorFilterControls } from "@/components/organisms/AuthorFilterControls";
+import { PageHeader } from "@/components/organisms/frame/PageHeader";
+import { HEADER_SCROLLER } from "@/lib/hooks/use-header-collapse";
 import {
 	AlertDialog,
+	Chip,
 	Button,
 	ContextMenu,
 	FormField,
 	IconButton,
+	PullDownButton,
 	Sheet,
 	TextInput,
 	Tooltip,
 } from "@/components/ui";
-import { useAuthorFilters } from "@/lib/hooks/use-author-filters";
+import {
+	sortOrderOptions,
+	useAuthorFilters,
+} from "@/lib/hooks/use-author-filters";
 import { useAuthorRowMenu } from "@/lib/hooks/use-author-row-menu";
+import { useLibraryContentEdge } from "@/lib/hooks/use-content-inset";
 import type { ContextMenuTarget } from "@/lib/hooks/use-context-menu";
-import { useListRowReturn } from "@/lib/hooks/use-list-return";
 import { useVirtualListRows } from "@/lib/hooks/use-virtual-list-rows";
-import { LIST_ROW_OPENED, type LinkClick } from "@/lib/list-return";
 import {
 	useAuthors,
 	useAuthorsLoading,
@@ -44,14 +48,12 @@ import styles from "./Authors.module.css";
  */
 const authorNoun = (count: number) => (count === 1 ? "author" : "authors");
 
-// A row's height, as the Authors page's styles make it: 6px of padding, a
-// line and its hairline; the sort-name column sets the line's height.
-const AUTHOR_ROW_HEIGHT = 41;
-
 const errorText = (error: unknown): string =>
 	error instanceof Error ? error.message : String(error);
 
 export const Authors = () => {
+	const pageRef = useRef<HTMLDivElement>(null);
+	useLibraryContentEdge(pageRef);
 	const authors = useAuthors();
 	const loadingAuthors = useAuthorsLoading();
 	const actions = useLibraryActions();
@@ -112,14 +114,9 @@ export const Authors = () => {
 		[filteredAuthors],
 	);
 
-	const listRows = useListRowReturn();
-	// The row whose books are open before coming Back is marked current.
 	const rowMenu = useAuthorRowMenu({
 		onEdit: onOpenEditAuthorSheet,
 		onDelete: onOpenDeleteAuthorDialog,
-		// Show Books opens a row's page as its link does, so the list comes
-		// back to that row.
-		onShowBooks: listRows.noteRowOpened,
 	});
 
 	// The confirmation closes as soon as it's confirmed, so a delete that
@@ -146,7 +143,7 @@ export const Authors = () => {
 	// imported), so teach the two ways to populate it instead of an empty list.
 	if (authors.length === 0) {
 		return (
-			<div className={styles.page}>
+			<div ref={pageRef} className={styles.page}>
 				<EmptyLibrary />
 			</div>
 		);
@@ -156,7 +153,7 @@ export const Authors = () => {
 	const noMatches = filteredAuthors.length === 0;
 
 	return (
-		<div className={styles.page}>
+		<div ref={pageRef} className={styles.page} data-owns-scroll>
 			{authorToEdit && (
 				<EditAuthorSheet
 					opened={editSheetOpened}
@@ -192,79 +189,99 @@ export const Authors = () => {
 					</IconButton>
 				</div>
 			)}
-			<div className={styles.filterBar}>
-				<AuthorFilterControls
-					filters={filters}
-					onSearchChange={setSearchTerm}
-					onSortOrderChange={setSortOrder}
-					onShowOnlyAuthorsWithoutBooksChange={setShowOnlyAuthorsWithoutBooks}
-				/>
-			</div>
-
-			{noMatches ? (
-				searchTerm.length > 0 ? (
-					<EmptyState
-						art="search"
-						title={`No authors match “${searchTerm}”`}
-						description="Check the spelling, or search by surname."
-					>
-						<Button variant="default" onClick={() => setSearchTerm("")}>
-							Clear Search
-						</Button>
-					</EmptyState>
-				) : (
-					<EmptyState
-						title="Every author has books"
-						description="No author is left without a book in this library."
-					>
-						<Button
-							variant="default"
-							onClick={() => setShowOnlyAuthorsWithoutBooks(false)}
+			<PageHeader
+				filter={
+					<Chip
+						label="Without books"
+						pressed={filters.showOnlyAuthorsWithoutBooks}
+						onToggle={() =>
+							setShowOnlyAuthorsWithoutBooks(
+								!filters.showOnlyAuthorsWithoutBooks,
+							)
+						}
+					/>
+				}
+				controls={
+					<PullDownButton
+						label="Sort"
+						menuLabel="Sort by"
+						items={() =>
+							sortOrderOptions.map((option) => ({
+								id: option.value,
+								label: option.label,
+								checked: option.value === filters.sortOrder,
+								onSelect: () => setSortOrder(option.value),
+							}))
+						}
+					/>
+				}
+			/>
+			<div className={clsx(styles.region, "ctd-scroller")} {...HEADER_SCROLLER}>
+				{noMatches ? (
+					searchTerm.length > 0 ? (
+						<EmptyState
+							art="search"
+							title={`No authors match “${searchTerm}”`}
+							description="Check the spelling, or search by surname."
 						>
-							Show all authors
-						</Button>
-					</EmptyState>
-				)
-			) : (
-				<>
-					<div
-						data-authors-header=""
-						className={clsx(styles.headerRow, styles.grid)}
-					>
-						<span className={styles.columnLabel}>Name</span>
-						<span className={clsx(styles.columnLabel, styles.visibleFromMd)}>
-							Sort name
-						</span>
-						<span className={clsx(styles.columnLabel, styles.columnLabelRight)}>
-							Books
-						</span>
-						<span />
-					</div>
+							<Button variant="default" onClick={() => setSearchTerm("")}>
+								Clear search
+							</Button>
+						</EmptyState>
+					) : (
+						<EmptyState
+							title="Every author has books"
+							description="No author is left without a book in this library."
+						>
+							<Button
+								variant="default"
+								onClick={() => setShowOnlyAuthorsWithoutBooks(false)}
+							>
+								Show all authors
+							</Button>
+						</EmptyState>
+					)
+				) : (
+					<>
+						<div
+							data-authors-header=""
+							className={clsx(styles.headerRow, styles.grid)}
+						>
+							<span className={styles.columnLabel}>Name</span>
+							<span className={clsx(styles.columnLabel, styles.visibleFromMd)}>
+								Sort name
+							</span>
+							<span
+								className={clsx(styles.columnLabel, styles.columnLabelRight)}
+							>
+								Books
+							</span>
+							<span />
+						</div>
 
-					<AuthorRows
-						authors={filteredAuthors}
-						resetKey={JSON.stringify(filters)}
-						onEditAuthor={onOpenEditAuthorSheet}
-						onDeleteAuthor={onOpenDeleteAuthorDialog}
-						menuTargetFor={rowMenu.targetFor}
-						currentAuthorId={listRows.currentRowId}
-						onRowOpened={listRows.noteRowOpened}
-					/>
-					<ContextMenu
-						menu={rowMenu.menu.menu}
-						returnFocusRef={rowMenu.menu.returnFocusRef}
-						onClose={rowMenu.menu.close}
-					/>
+						<AuthorRows
+							authors={filteredAuthors}
+							resetKey={JSON.stringify(filters)}
+							onEditAuthor={onOpenEditAuthorSheet}
+							onDeleteAuthor={onOpenDeleteAuthorDialog}
+							menuTargetFor={rowMenu.targetFor}
+						/>
+						<ContextMenu
+							menu={rowMenu.menu.menu}
+							returnFocusRef={rowMenu.menu.returnFocusRef}
+							onClose={rowMenu.menu.close}
+						/>
 
-					<div data-authors-footer="" className={styles.footer}>
-						<span className={styles.footerText}>
-							{filteredAuthors.length === authors.length
-								? `${authors.length} ${authorNoun(authors.length)}`
-								: `${filteredAuthors.length} of ${authors.length} ${authorNoun(authors.length)}`}
-						</span>
-					</div>
-				</>
-			)}
+						<div data-authors-footer="" className={styles.footer}>
+							<span className={styles.footerText}>
+								{filteredAuthors.length === authors.length
+									? `${authors.length} ${authorNoun(authors.length)}`
+									: `${filteredAuthors.length} of ${authors.length} ${authorNoun(authors.length)}`}
+							</span>
+						</div>
+					</>
+				)}
+			</div>
 		</div>
 	);
 };
@@ -388,21 +405,15 @@ const AuthorRows = ({
 	onEditAuthor,
 	onDeleteAuthor,
 	menuTargetFor,
-	currentAuthorId,
-	onRowOpened,
 }: {
 	authors: LibraryAuthor[];
 	resetKey: string;
 	onEditAuthor: (authorId: string) => void;
 	onDeleteAuthor: (authorId: string) => void;
 	menuTargetFor: (author: LibraryAuthor) => ContextMenuTarget;
-	/** The author whose books were open before coming Back. */
-	currentAuthorId: string | null;
-	onRowOpened: (rowId: string | number, click?: LinkClick) => void;
 }) => {
 	const { rowsRef, virtualizer, scrollMargin } = useVirtualListRows(
 		authors,
-		AUTHOR_ROW_HEIGHT,
 		resetKey,
 	);
 
@@ -420,6 +431,7 @@ const AuthorRows = ({
 						key={virtualRow.key}
 						ref={virtualizer.measureElement}
 						data-index={virtualRow.index}
+						data-stripe={virtualRow.index % 2 === 1 || undefined}
 						style={{
 							position: "absolute",
 							top: 0,
@@ -433,8 +445,6 @@ const AuthorRows = ({
 							onEditAuthor={onEditAuthor}
 							onDeleteAuthor={onDeleteAuthor}
 							menuTarget={menuTargetFor(author)}
-							current={currentAuthorId === author.id}
-							onRowOpened={(click) => onRowOpened(author.id, click)}
 						/>
 					</div>
 				);
@@ -448,48 +458,40 @@ const AuthorRow = ({
 	onEditAuthor,
 	onDeleteAuthor,
 	menuTarget,
-	current,
-	onRowOpened,
 }: {
 	author: LibraryAuthor;
 	onEditAuthor: (authorId: string) => void;
 	onDeleteAuthor: (authorId: string) => void;
 	menuTarget: ContextMenuTarget;
-	/** The author whose books were open before coming Back. */
-	current: boolean;
-	onRowOpened: (click: MouseEvent) => void;
 }) => {
 	const canEdit = useLibraryStore((state) => state.library?.readOnly === false);
 	return (
-		// The whole row links to the page of this author's books. The hover
+		// The whole row links to the library filtered by this author. The hover
 		// background, 40px min-height, and the overlay-link positioning live in
 		// styles.css (.ctd-author-row / .ctd-author-row-link).
 		<div
 			className={clsx("ctd-author-row", styles.row, styles.grid)}
-			data-current={current || undefined}
 			{...menuTarget}
 		>
 			{/* Real anchor overlaying the row so middle-click / cmd-click /
-			    keyboard all work. The count link and the action icons sit above
-			    it (position: relative + zIndex), so they keep working on their
-			    own without stopPropagation. */}
+			    keyboard all work. It is the row's one link; the count is text
+			    under it. The action icons sit above it (position: relative +
+			    zIndex), so they keep working on their own. */}
 			<Link
 				to="/authors/$authorId"
 				params={{ authorId: author.id }}
-				state={LIST_ROW_OPENED}
 				className="ctd-author-row-link"
-				aria-label={`Show books by ${author.name}`}
-				aria-current={current ? "true" : undefined}
-				onClick={onRowOpened}
+				aria-label={`Show books by ${author.name}, ${author.book_count}`}
 			/>
 
 			<span className={styles.cellText}>{author.name}</span>
 
 			{author.sortable_name !== "" ? (
+				// Shown only where it says something the name doesn't.
 				<span
 					className={clsx(styles.cellText, styles.dimmed, styles.visibleFromMd)}
 				>
-					{author.sortable_name}
+					{author.sortable_name === author.name ? "" : author.sortable_name}
 				</span>
 			) : (
 				<div className={styles.visibleFromMd}>
@@ -497,15 +499,9 @@ const AuthorRow = ({
 				</div>
 			)}
 
-			<Link
-				to="/authors/$authorId"
-				params={{ authorId: author.id }}
-				state={LIST_ROW_OPENED}
-				className={styles.countLink}
-				onClick={onRowOpened}
-			>
+			<span className={styles.countLink} aria-hidden="true">
 				{author.book_count}
-			</Link>
+			</span>
 
 			<div className={styles.actions}>
 				{canEdit && (

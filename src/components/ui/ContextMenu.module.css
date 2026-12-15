@@ -5,6 +5,9 @@
 .menu {
 	position: fixed;
 	z-index: 300;
+	/* Modal dialogs lock the rest of the document; a body-portalled menu
+	   reasserts pointer events for itself. */
+	pointer-events: auto;
 	min-width: 180px;
 	max-width: min(320px, calc(100vw - 16px));
 	max-height: calc(100vh - 16px);
@@ -91,6 +94,17 @@
 	font-variant-numeric: tabular-nums;
 }
 
+.submenuChevron {
+	display: flex;
+	flex: none;
+	margin-inline-start: 16px;
+	opacity: 0.75;
+}
+
+.item[aria-expanded="true"]:not([data-highlighted]) {
+	background-color: oklch(from var(--ctd-ink) l c h / 0.08);
+}
+
 .item[data-destructive] {
 	color: var(--ctd-danger-ink);
 }
@@ -114,10 +128,28 @@
 	color: var(--ctd-control-disabled-text);
 }
 
+/* A section's heading: small, bold and secondary, as NSMenu draws one. */
+.header {
+	padding: 4px var(--ctd-menu-item-pad-x) 1px;
+	font-size: var(--ctd-text-footnote);
+	line-height: var(--ctd-leading-footnote);
+	font-weight: 600;
+	color: var(--ctd-ink-soft);
+}
+
 .separator {
 	flex: none;
 	height: 1px;
 	border: none;
 	margin: 4px var(--ctd-menu-item-pad-x);
 	background-color: var(--ctd-border);
+}
+
+/* The checkmark column, as in an NSMenu: present on every item once any
+   item is a choice, so the labels line up. */
+.check {
+	flex: none;
+	width: 1em;
+	margin-inline-start: -2px;
+	text-align: center;
 }

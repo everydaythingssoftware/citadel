@@ -7,8 +7,24 @@
  * data-in/data-out so it can be unit-tested without Tauri.
  */
 
-import type { BookSortOrder, LibraryBook, LibraryBookQuery } from "@/bindings";
-import type { LibraryBookSortOrderKey } from "@/lib/platform/settings/types";
+import type {
+	BookListField,
+	BookSequence,
+	BookSortOrder,
+	LibraryBook,
+	LibraryBookFilter,
+	LibraryBookQuery,
+	ReadState,
+} from "@/bindings";
+import {
+	canonicalExpression,
+	type FilterExpression,
+	toRules,
+} from "@/lib/filter-expression";
+import type {
+	LibraryBookSortOrderKey,
+	ShelfListField,
+} from "@/lib/platform/settings/types";
 
 /**
  * Books fetched per page. 100 covers is 10–25 virtualized shelf rows
@@ -21,16 +37,48 @@ export const BOOK_PAGE_SIZE = 100;
 export interface BookGridFilter {
 	/** Raw search text (debounced upstream); trimmed for the query/key. */
 	text: string;
-	/**
-	 * Each list keeps only the books that have all of its values; an empty
-	 * list doesn't filter.
-	 */
+	/** Each list keeps the books that have every one of its values. */
 	authorIds: string[];
 	seriesIds: number[];
 	tagIds: number[];
 	publisherIds: number[];
 	hideRead: boolean;
+	/** Calibre language codes, e.g. `fra`. */
+	languages?: string[];
+	/** File formats, e.g. `EPUB`. */
+	formats?: string[];
+	/** Each excluded list keeps the books that have none of its values. */
+	excludedAuthorIds?: string[];
+	excludedSeriesIds?: number[];
+	excludedTagIds?: number[];
+	excludedPublisherIds?: number[];
+	excludedLanguages?: string[];
+	excludedFormats?: string[];
+	/** The lists whose values combine by any rather than all. */
+	matchAny?: ShelfListField[];
+	/** Lists where having no value counts as one more value ("is None"). */
+	emptyFields?: ShelfListField[];
+	/** Lists where a book must have some value ("is not None"). */
+	excludedEmptyFields?: ShelfListField[];
+	/** A non-flat expression (top-level any or a group), when there is one. */
+	rules?: FilterExpression | null;
+	sequence?: BookSequence | null;
+	readState?: ReadState | null;
 	sortOrder: LibraryBookSortOrderKey;
+	/** An author's books shelved by series: fetched whole, like a series. */
+	bySeries?: boolean;
+	/** Books matched whatever the rest says, unless excluded: a shelf's own. */
+	includeBookIds?: string[];
+	/** Books never matched: those left out of a shelf. */
+	excludeBookIds?: string[];
+	/** Only the included books (none when empty), still narrowed: a manual shelf. */
+	onlyIncluded?: boolean;
+	/**
+	 * Filters laid over the rest, which narrow what it keeps, books added
+	 * by hand included: a shelf's temporary filters and find text. Only
+	 * its filters are read: not its sort, its book lists or its own narrow.
+	 */
+	narrow?: BookGridFilter | null;
 }
 
 export const ALL_BOOKS_FILTER: BookGridFilter = {
@@ -40,6 +88,10 @@ export const ALL_BOOKS_FILTER: BookGridFilter = {
 	tagIds: [],
 	publisherIds: [],
 	hideRead: false,
+	languages: [],
+	formats: [],
+	sequence: null,
+	readState: null,
 	sortOrder: "authorAz",
 };
 
@@ -57,24 +109,109 @@ const normalizedText = (filter: BookGridFilter): string | null => {
 	return trimmed.length > 0 ? trimmed : null;
 };
 
-const sortedIds = (ids: number[]): number[] => [...ids].sort((a, b) => a - b);
-
 /**
  * Cache key for a filter combination. Sorting is part of the key: a page
- * fetched under one sort order holds different indices under another. The
- * order of the values within a list is left out of it, since a book has to
- * match them all whatever their order.
+ * fetched under one sort order holds different indices under another.
  */
+const sorted = <TValue extends string | number>(
+	values: readonly TValue[] | undefined,
+): TValue[] =>
+	[...(values ?? [])].sort((a, b) => String(a).localeCompare(String(b)));
+
+/** The author or series the filter's page is about, as `samePlace` reads. */
+const filterPlace = (filter: BookGridFilter): string | null => {
+	const [author] = filter.authorIds;
+	if (author !== undefined) return `author:${author}`;
+	const [series] = filter.seriesIds;
+	return series === undefined ? null : `series:${series}`;
+};
+
 export const serializeBookFilter = (filter: BookGridFilter): string =>
 	JSON.stringify([
 		normalizedText(filter),
-		[...filter.authorIds].sort(),
-		sortedIds(filter.seriesIds),
-		sortedIds(filter.tagIds),
-		sortedIds(filter.publisherIds),
+		filterPlace(filter),
+		[
+			sorted(filter.authorIds),
+			sorted(filter.seriesIds),
+			sorted(filter.tagIds),
+			sorted(filter.publisherIds),
+		],
 		filter.hideRead,
 		filter.sortOrder,
+		sorted(filter.languages),
+		sorted(filter.formats),
+		filter.sequence ?? null,
+		filter.readState ?? null,
+		filter.bySeries === true,
+		// Only what narrows further, so views from before keep their keys.
+		...(hasExclusionsOrAny(filter)
+			? [
+					[
+						sorted(filter.excludedAuthorIds),
+						sorted(filter.excludedSeriesIds),
+						sorted(filter.excludedTagIds),
+						sorted(filter.excludedPublisherIds),
+						sorted(filter.excludedLanguages),
+						sorted(filter.excludedFormats),
+					],
+					sorted(filter.matchAny),
+				]
+			: []),
+		...(hasNoneFields(filter)
+			? [
+					{
+						empty: sorted(filter.emptyFields),
+						notEmpty: sorted(filter.excludedEmptyFields),
+					},
+				]
+			: []),
+		...(hasBookIds(filter)
+			? [
+					{
+						include: sorted(filter.includeBookIds),
+						exclude: sorted(filter.excludeBookIds),
+					},
+				]
+			: []),
+		...(hasRules(filter)
+			? [canonicalExpression(filter.rules as FilterExpression)]
+			: []),
+		...(filter.narrow === undefined || filter.narrow === null
+			? []
+			: [{ narrow: serializeBookFilter({ ...filter.narrow, narrow: null }) }]),
+		...(filter.onlyIncluded === true ? [true] : []),
 	]);
+
+const hasBookIds = (filter: BookGridFilter): boolean =>
+	(filter.includeBookIds?.length ?? 0) > 0 ||
+	(filter.excludeBookIds?.length ?? 0) > 0;
+
+const hasRules = (filter: BookGridFilter): boolean =>
+	filter.rules !== undefined && filter.rules !== null;
+
+const hasNoneFields = (filter: BookGridFilter): boolean =>
+	(filter.emptyFields?.length ?? 0) > 0 ||
+	(filter.excludedEmptyFields?.length ?? 0) > 0;
+
+const hasExclusionsOrAny = (filter: BookGridFilter): boolean =>
+	[
+		filter.excludedAuthorIds,
+		filter.excludedSeriesIds,
+		filter.excludedTagIds,
+		filter.excludedPublisherIds,
+		filter.excludedLanguages,
+		filter.excludedFormats,
+		filter.matchAny,
+	].some((list) => (list?.length ?? 0) > 0);
+
+const LIST_FIELD_TO_BACKEND: Record<ShelfListField, BookListField> = {
+	authors: "Authors",
+	series: "Series",
+	tags: "Tags",
+	publishers: "Publishers",
+	languages: "Languages",
+	formats: "Formats",
+};
 
 /**
  * The backend query for one page of a filter.
@@ -90,16 +227,56 @@ export const toBookQuery = (
 	pageIndex: number,
 	pageSize: number = BOOK_PAGE_SIZE,
 ): LibraryBookQuery => ({
+	...toBookFilter(filter),
+	include_book_ids: filter.includeBookIds ?? [],
+	exclude_book_ids: filter.excludeBookIds ?? [],
+	narrow:
+		filter.narrow === undefined || filter.narrow === null
+			? null
+			: toBookFilter(filter.narrow),
+	sort: SORT_ORDER_TO_BACKEND[filter.sortOrder],
+	limit: fetchedWhole(filter) ? null : pageSize,
+	offset: fetchedWhole(filter) ? 0 : pageIndex * pageSize,
+});
+
+/** A grid filter's filters, as the backend takes them. */
+export const toBookFilter = (
+	filter: BookGridFilter,
+): Required<LibraryBookFilter> => ({
 	text: normalizedText(filter),
 	author_ids: filter.authorIds,
 	series_ids: filter.seriesIds,
 	tag_ids: filter.tagIds,
 	publisher_ids: filter.publisherIds,
+	languages: filter.languages ?? [],
+	formats: filter.formats ?? [],
+	excluded_author_ids: filter.excludedAuthorIds ?? [],
+	excluded_series_ids: filter.excludedSeriesIds ?? [],
+	excluded_tag_ids: filter.excludedTagIds ?? [],
+	excluded_publisher_ids: filter.excludedPublisherIds ?? [],
+	excluded_languages: filter.excludedLanguages ?? [],
+	excluded_formats: filter.excludedFormats ?? [],
+	only_included: filter.onlyIncluded === true,
+	// None alone combines by any too: its field's other values then stay
+	// on offer in the Filter menu, as they do once one is ticked beside it.
+	match_any: [
+		...new Set([...(filter.matchAny ?? []), ...(filter.emptyFields ?? [])]),
+	].map((field) => LIST_FIELD_TO_BACKEND[field]),
+	empty_fields: (filter.emptyFields ?? []).map(
+		(field) => LIST_FIELD_TO_BACKEND[field],
+	),
+	excluded_empty_fields: (filter.excludedEmptyFields ?? []).map(
+		(field) => LIST_FIELD_TO_BACKEND[field],
+	),
+	sequence: filter.sequence ?? null,
+	read_state: filter.readState ?? null,
 	hide_read: filter.hideRead,
-	sort: SORT_ORDER_TO_BACKEND[filter.sortOrder],
-	limit: filter.seriesIds.length > 0 ? null : pageSize,
-	offset: filter.seriesIds.length > 0 ? 0 : pageIndex * pageSize,
+	rules: hasRules(filter) ? toRules(filter.rules as FilterExpression) : null,
 });
+
+/** A series, or an author by series, comes back as one page: page 0. */
+export const fetchedWhole = (filter: BookGridFilter): boolean =>
+	filter.seriesIds.length > 0 || filter.bySeries === true;
 
 /**
  * Page indices covering the inclusive item-index range [start, end].
@@ -164,16 +341,13 @@ export const cacheForKey = (
 	cache.key === key ? cache : emptyBookCache(key, cache.generation + 1);
 
 /**
- * Marks every fetched page stale under `generation` (cancelling in-flight
- * fetches). Stale pages stay on screen until their refetch lands, so the
- * grid neither blanks nor changes height after a mutation.
+ * Marks every fetched page stale and bumps the generation (cancelling
+ * in-flight fetches). Stale pages stay on screen until their refetch lands,
+ * so the grid neither blanks nor changes height after a mutation.
  */
-export const invalidateBookCache = (
-	cache: PagedBookCache,
-	generation: number = cache.generation + 1,
-): PagedBookCache => ({
+export const invalidateBookCache = (cache: PagedBookCache): PagedBookCache => ({
 	key: cache.key,
-	generation,
+	generation: cache.generation + 1,
 	total: cache.total,
 	pages: cache.pages,
 	stale: new Set(cache.pages.keys()),
@@ -219,6 +393,24 @@ export const applyBookPage = (
  * list and the total it reported. Used for stale-while-revalidate rendering
  * so the grid never blanks between keystrokes.
  */
+/**
+ * Whether two serialized filters show the same place: the same author or
+ * series, shelved the same way. Only then may one's books stand in for the
+ * other's while they load; another place's books would land in the wrong
+ * layout and jump.
+ */
+export const samePlace = (keyA: string, keyB: string): boolean => {
+	const place = (key: string): string => {
+		try {
+			const parts: unknown = JSON.parse(key);
+			return Array.isArray(parts) ? JSON.stringify([parts[1], parts[9]]) : key;
+		} catch {
+			return key;
+		}
+	};
+	return place(keyA) === place(keyB);
+};
+
 export interface BookSnapshot {
 	/** Serialized filter key the snapshot belongs to. */
 	key: string;

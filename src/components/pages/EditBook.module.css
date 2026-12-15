@@ -86,6 +86,46 @@
 	border-bottom: 1px solid var(--ctd-border);
 }
 
+/* On the Mac the toolbar carries Back, Undo, Save and the name, so the bar
+   folds away; its heading stays, unseen, as where focus lands. */
+.pageHeader[data-in-toolbar] {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	min-height: 0;
+	padding: 0;
+	overflow: hidden;
+	clip-path: inset(50%);
+	border: 0;
+}
+
+/* Slides up into place as the Title field scrolls under the toolbar,
+   following the scroll (useScrollProgress). */
+.toolbarTitle {
+	--p: var(--ctd-scroll-progress, 0);
+	min-width: 0;
+	margin-left: 6px;
+	font-size: var(--ctd-text-title-3);
+	line-height: var(--ctd-leading-title-3);
+	font-weight: 700;
+	color: var(--ctd-ink);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	opacity: var(--p);
+	transform: translateY(calc((1 - var(--p)) * 10px));
+	pointer-events: none;
+	transition:
+		opacity 160ms ease-out,
+		transform 160ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.toolbarTitle {
+		transform: none;
+	}
+}
+
 .pageTitle[data-shown] {
 	opacity: 1;
 	transform: none;
@@ -469,4 +509,13 @@
 	font-size: var(--ctd-text-callout);
 	color: var(--ctd-ink-soft);
 	margin-right: 2px;
+}
+
+/* Windows: after the app's name in the title bar, at its size, as a
+   window's title names the app and then the page. */
+:global([data-frame="windows"]) .toolbarTitle {
+	margin-left: 12px;
+	font-size: var(--ctd-text-callout);
+	line-height: var(--ctd-leading-callout);
+	font-weight: 600;
 }

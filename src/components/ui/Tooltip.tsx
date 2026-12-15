@@ -1,5 +1,14 @@
 import * as RadixTooltip from "@radix-ui/react-tooltip";
-import type { ReactElement, ReactNode } from "react";
+import {
+	cloneElement,
+	type MouseEvent,
+	type PointerEvent,
+	type ReactElement,
+	type ReactNode,
+	isValidElement,
+	useState,
+} from "react";
+import { useCoarsePointer } from "@/lib/hooks/use-coarse-pointer";
 import { EXPLAINING_HINT_DELAY_MS, HINT_TIMINGS } from "@/lib/show-delay";
 import styles from "./Tooltip.module.css";
 
@@ -8,8 +17,8 @@ export interface TooltipProviderProps {
 }
 
 /**
- * App-level provider (mounted once in App.tsx), so the warm window spans
- * every tooltip: one shown a moment ago lets the next show at once.
+ * App-level provider (mounted once in App.tsx). The warm window is zero, so
+ * every tooltip waits its full delay instead of flashing after a sibling.
  */
 export const TooltipProvider = ({ children }: TooltipProviderProps) => (
 	<RadixTooltip.Provider
@@ -27,24 +36,48 @@ export interface TooltipProps {
 	explains?: boolean;
 }
 
+interface TooltipTriggerProps {
+	onPointerDown?: (event: PointerEvent<HTMLElement>) => void;
+	onClick?: (event: MouseEvent<HTMLElement>) => void;
+}
+
 export const Tooltip = ({
 	label,
 	children,
 	explains = false,
-}: TooltipProps) => (
-	<RadixTooltip.Root
-		delayDuration={explains ? EXPLAINING_HINT_DELAY_MS : undefined}
-	>
-		{/* asChild: children must forward their ref to a DOM element. */}
-		<RadixTooltip.Trigger asChild>{children}</RadixTooltip.Trigger>
-		<RadixTooltip.Portal>
-			<RadixTooltip.Content
-				className={styles.content}
-				side="bottom"
-				sideOffset={6}
-			>
-				{label}
-			</RadixTooltip.Content>
-		</RadixTooltip.Portal>
-	</RadixTooltip.Root>
-);
+}: TooltipProps) => {
+	const coarsePointer = useCoarsePointer();
+	const [open, setOpen] = useState(false);
+	if (coarsePointer) return children;
+	const child = isValidElement<TooltipTriggerProps>(children)
+		? cloneElement(children, {
+				onPointerDown: (event: PointerEvent<HTMLElement>) => {
+					children.props.onPointerDown?.(event);
+					setOpen(false);
+				},
+				onClick: (event: MouseEvent<HTMLElement>) => {
+					children.props.onClick?.(event);
+					setOpen(false);
+				},
+			})
+		: children;
+	return (
+		<RadixTooltip.Root
+			open={open}
+			onOpenChange={setOpen}
+			delayDuration={explains ? EXPLAINING_HINT_DELAY_MS : undefined}
+		>
+			{/* asChild: children must forward their ref to a DOM element. */}
+			<RadixTooltip.Trigger asChild>{child}</RadixTooltip.Trigger>
+			<RadixTooltip.Portal>
+				<RadixTooltip.Content
+					className={styles.content}
+					side="bottom"
+					sideOffset={6}
+				>
+					{label}
+				</RadixTooltip.Content>
+			</RadixTooltip.Portal>
+		</RadixTooltip.Root>
+	);
+};

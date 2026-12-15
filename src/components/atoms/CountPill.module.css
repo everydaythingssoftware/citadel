@@ -1,0 +1,30 @@
+/* A count in a capsule, as on Filter: the one place its metrics live.
+   Sized from its own type (em), so it keeps its shape at every text
+   size, and never under 20px. The figures are lining and tabular, and
+   centred by their height (the cap height) rather than the line box,
+   whose room for ascenders and descenders sits them off centre: the
+   text is trimmed to its caps and baseline and padded evenly round
+   them. Where the engine can't trim, the line box centres them. */
+.pill {
+	--pill-size: max(20px, 1.75em);
+	box-sizing: border-box;
+	display: inline-block;
+	flex: none;
+	min-width: var(--pill-size);
+	padding: 0 0.55em;
+	border-radius: 999px;
+	font-size: var(--ctd-text-footnote);
+	line-height: var(--pill-size);
+	font-weight: 600;
+	font-variant-numeric: lining-nums tabular-nums;
+	text-align: center;
+	white-space: nowrap;
+}
+
+@supports (text-box: trim-both cap alphabetic) {
+	.pill {
+		padding-block: calc((var(--pill-size) - 1cap) / 2);
+		line-height: 1;
+		text-box: trim-both cap alphabetic;
+	}
+}

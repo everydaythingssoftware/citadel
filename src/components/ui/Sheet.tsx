@@ -27,6 +27,20 @@ export interface SheetProps {
 const preventClosing = (event: Event) => event.preventDefault();
 
 /**
+ * Escape closes an open completion list first, then the sheet. Radix hears
+ * the key before the field does, so it asks the focused field: a combobox
+ * showing its list keeps the sheet open and closes the list itself.
+ */
+const escapeClosesListFirst = (event: KeyboardEvent) => {
+	const focused = document.activeElement;
+	if (
+		focused?.getAttribute("role") === "combobox" &&
+		focused.getAttribute("aria-expanded") === "true"
+	)
+		event.preventDefault();
+};
+
+/**
  * A macOS document sheet: detached below the toolbar, dimming the window.
  * Like a native sheet it is modal: a click outside does nothing; Escape and
  * the content's own Cancel or Done close it.
@@ -51,7 +65,7 @@ export const Sheet = ({
 				aria-describedby={undefined}
 				onOpenAutoFocus={onOpenAutoFocus}
 				onCloseAutoFocus={onCloseAutoFocus}
-				onEscapeKeyDown={dismissible ? undefined : preventClosing}
+				onEscapeKeyDown={dismissible ? escapeClosesListFirst : preventClosing}
 				onInteractOutside={preventClosing}
 			>
 				<div className={styles.header}>

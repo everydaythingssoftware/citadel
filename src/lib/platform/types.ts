@@ -58,8 +58,14 @@ export interface LocalFile {
 /** Files dragged over the window from outside it. */
 export type FileDragEvent =
 	| { type: "enter" }
+	/** The pointer moved; in the window's CSS pixels. */
+	| { type: "over"; x: number; y: number }
 	| { type: "leave" }
-	| { type: "drop"; files: LocalFile[] };
+	| {
+			type: "drop";
+			files: LocalFile[];
+			position?: { x: number; y: number };
+	  };
 
 export interface DialogAdapter {
 	openFile(options: {
@@ -101,6 +107,31 @@ export interface DefaultApp {
 	iconDataUrl: string;
 }
 
+export interface CaptionButtons {
+	minimize(): Promise<void>;
+	toggleMaximize(): Promise<void>;
+	close(): Promise<void>;
+	/** Called at once with the current value, then on every change. */
+	onMaximizedChange(handler: (maximized: boolean) => void): Promise<() => void>;
+}
+
+/**
+ * The picture under the pointer during a native drag: the system takes one
+ * image for the whole drag, so several books are fanned into it.
+ */
+export interface DragImage {
+	/**
+	 * Image files on this computer, such as covers: the book the drag
+	 * started on first. Up to three are drawn, with an empty string in a
+	 * slot whose book has no cover.
+	 */
+	covers: readonly string[];
+	/** How many books are dragged, for the badge. */
+	count: number;
+	/** How wide to draw the front cover, in CSS pixels. */
+	width: number;
+}
+
 export interface WindowAdapter {
 	/** The library window, as opposed to the separate Settings window. */
 	readonly isMain: boolean;
@@ -118,17 +149,30 @@ export interface WindowAdapter {
 	onFileDrag(handler: (event: FileDragEvent) => void): Promise<() => void>;
 	/**
 	 * Drags files out of the window to other apps, from a pointer-down or
-	 * dragstart; the desktop only. Without an icon, the file manager's icon
-	 * for the first file is shown.
+	 * dragstart; the desktop only. The image is drawn from a file (a cover)
+	 * at `width` CSS pixels; without one, or if it can't be read, the file
+	 * manager's icon for the first file is shown. Settles when the drag
+	 * ends, dropped or cancelled.
 	 */
 	readonly startDrag: Option<
-		(files: string[], iconPath?: string) => Promise<void>
+		(files: string[], image?: DragImage) => Promise<void>
 	>;
+	/**
+	 * Makes `startDrag`'s image ahead of the drag, when one may be about to
+	 * start (a book is pressed), so the drag starts with no wait. Nothing
+	 * where `startDrag` is none.
+	 */
+	prepareDragImage(image: DragImage): void;
 	/**
 	 * Whether the window is in front; the handler is called at once with the
 	 * current value, then on every change.
 	 */
 	onActiveChange(handler: (active: boolean) => void): Promise<() => void>;
+	/**
+	 * Minimize, maximize and close, for a window that draws its own title
+	 * bar (Windows); none where the system draws them.
+	 */
+	readonly captionButtons: Option<CaptionButtons>;
 	/** Full screen entered or left; called at once with the current value. */
 	onFullscreenChange(
 		handler: (fullscreen: boolean) => void,

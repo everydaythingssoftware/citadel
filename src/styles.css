@@ -33,6 +33,8 @@
 	--ctd-surface-muted: var(--pal-surface0);
 	--ctd-ink: var(--pal-text);
 	--ctd-ink-soft: var(--pal-subtext);
+	/* Non-essential text only (placeholders, faint art): about 3:1. */
+	--ctd-ink-tertiary: oklch(58% 0.005 270);
 	--ctd-accent: var(--pal-accent);
 	--ctd-accent-strong: oklch(from var(--pal-accent) calc(l - 0.07) c h);
 	--ctd-accent-text: var(--pal-accent-text);
@@ -74,11 +76,17 @@
 	--ctd-danger-border: oklch(from var(--pal-red) calc(l - 0.06) c h);
 	/* Red for words: dark enough to read on grey, light enough in dark mode. */
 	--ctd-danger-ink: oklch(47% 0.17 25);
+	/* A cover's corner: Books rounds them a little. */
+	--ctd-cover-radius: 3px;
 	/* Cover contour and contact shadows. */
 	--ctd-cover-shadow:
 		0 0 0 0.5px rgb(0 0 0 / 0.14), 0 0 1.5px rgb(0 0 0 / 0.12), 0 1px 2px rgb(
 			0 0 0 / 0.2
 		), 0 4px 7px -1px rgb(0 0 0 / 0.18), 0 10px 16px -4px rgb(0 0 0 / 0.2);
+	/* A thumbnail's: a contour and a contact shadow only, so covers side by
+	   side or fanned in a chip don't darken one another. */
+	--ctd-cover-shadow-small:
+		0 0 0 0.5px rgb(0 0 0 / 0.16), 0 0.5px 1.5px rgb(0 0 0 / 0.16);
 	--ctd-cover-overlay: #12161a;
 	--ctd-cover-title: oklch(99% 0.002 280);
 	--ctd-cover-author: oklch(88% 0.005 280);
@@ -151,6 +159,12 @@
 	--ctd-radius-control: 6px;
 	--ctd-radius-capsule: 9999px;
 	--ctd-toolbar-height: 46px;
+	/* macOS 26 glass: the bright rim and top highlight on its panes and
+	   toolbar items. */
+	--ctd-mac-glass-rim: oklch(0% 0 0 / 0.07);
+	--ctd-mac-glass-highlight: oklch(100% 0 0 / 0.7);
+	--ctd-mac-glass-fill: oklch(100% 0 0 / 0.72);
+	--ctd-mac-pane-tint: oklch(100% 0 0 / 0.22);
 	--ctd-control-border-width: 1px;
 	--ctd-control-pad-y: 0px;
 	--ctd-control-pad-x: 12px;
@@ -193,19 +207,20 @@
 	-webkit-text-size-adjust: 100%;
 }
 
-/* Dark stones (marble: polished black, marble-white accent) + shared dark
+/* Dark stones: neutral greys as macOS draws dark windows (content near
+   #1e1e1e, no blue cast), a marble-white accent, and shared dark
    semantic derivations. */
 :root[data-theme="dark"] {
 	color-scheme: dark;
 
-	--pal-base: oklch(21% 0.004 270);
-	--pal-mantle: oklch(18.5% 0.004 270);
-	--pal-crust: oklch(15% 0.004 270);
-	--pal-surface0: oklch(28% 0.005 270);
-	--pal-text: oklch(94% 0.003 90);
-	--pal-subtext: oklch(70% 0.004 90);
-	--pal-accent: oklch(94% 0.003 90);
-	--pal-accent-text: oklch(20% 0.004 270);
+	--pal-base: oklch(27% 0 0);
+	--pal-mantle: oklch(25.5% 0 0);
+	--pal-crust: oklch(22.5% 0 0);
+	--pal-surface0: oklch(33% 0 0);
+	--pal-text: oklch(94% 0 0);
+	--pal-subtext: oklch(71% 0 0);
+	--pal-accent: oklch(94% 0 0);
+	--pal-accent-text: oklch(22% 0 0);
 	--pal-red: oklch(55% 0.18 25);
 	--pal-red-text: oklch(98% 0.005 25);
 	--pal-brass: oklch(78% 0.11 80);
@@ -218,6 +233,7 @@
 	--ctd-surface-muted: oklch(from var(--pal-surface0) calc(l + 0.05) c h);
 	--ctd-ink: var(--pal-text);
 	--ctd-ink-soft: var(--pal-subtext);
+	--ctd-ink-tertiary: oklch(57% 0 0);
 	--ctd-accent: var(--pal-accent);
 	--ctd-accent-strong: oklch(from var(--pal-accent) calc(l - 0.08) c h);
 	--ctd-accent-text: var(--pal-accent-text);
@@ -231,10 +247,14 @@
 	);
 	--ctd-link: var(--pal-accent);
 	--ctd-text-link: #419cff;
-	--ctd-shell-gradient: oklch(from var(--pal-mantle) l c h / 0.85);
-	--ctd-nav-bg: oklch(from var(--pal-mantle) l c h / 0.88);
+	/* The sidebar and toolbar sit a clear step below the content (#181818
+	   under #262626), opaque: the vibrancy rules below replace them on the
+	   Mac, where the window's material shows through instead. */
+	--ctd-sidebar-bg: oklch(21% 0 0);
+	--ctd-shell-gradient: var(--ctd-sidebar-bg);
+	--ctd-nav-bg: var(--ctd-sidebar-bg);
 	--ctd-header-bg: var(--ctd-nav-bg);
-	--ctd-main-gradient: oklch(from var(--pal-crust) l c h / 0.8);
+	--ctd-main-gradient: var(--ctd-sidebar-bg);
 	--ctd-drawer-gradient: oklch(from var(--pal-base) calc(l + 0.02) c h / 0.98);
 	--ctd-control-bg: oklch(from var(--pal-surface0) calc(l - 0.02) c h / 0.9);
 	--ctd-control-bg-strong: var(--pal-surface0);
@@ -262,8 +282,10 @@
 	--ctd-danger-border: oklch(from var(--pal-red) calc(l - 0.07) c h);
 	--ctd-danger-ink: oklch(78% 0.13 22);
 	--ctd-cover-shadow:
-		0 0 0 0.5px rgb(255 255 255 / 0.12), 0 1px 2px rgb(0 0 0 / 0.3),
+		0 0 0 0.5px rgb(255 255 255 / 0.18), 0 1px 2px rgb(0 0 0 / 0.3),
 		0 8px 18px rgb(0 0 0 / 0.5), 0 10px 8px -8px rgb(0 0 0 / 0.6);
+	--ctd-cover-shadow-small:
+		0 0 0 0.5px rgb(255 255 255 / 0.14), 0 0.5px 1.5px rgb(0 0 0 / 0.4);
 	--ctd-cover-overlay: #12161a;
 	--ctd-cover-title: oklch(98% 0.003 280);
 	--ctd-cover-author: oklch(88% 0.005 280);
@@ -350,6 +372,13 @@
 	--ctd-shell-gradient: oklch(from var(--pal-base) l c h / 0.12);
 }
 
+:root[data-theme="dark"] {
+	--ctd-mac-glass-rim: oklch(100% 0 0 / 0.12);
+	--ctd-mac-glass-highlight: oklch(100% 0 0 / 0.16);
+	--ctd-mac-glass-fill: oklch(100% 0 0 / 0.09);
+	--ctd-mac-pane-tint: oklch(100% 0 0 / 0.06);
+}
+
 /*
  * Type: Apple's text styles, by role. Each has a macOS size and an iOS
  * size (Human Interface Guidelines, Typography; iOS at the default Dynamic
@@ -369,6 +398,7 @@
  * 16px browser default, so each step is its size at that default over 14.
  *
  *                macOS  iOS
+ *   display        44    44   a page's own title, in the serif
  *   large-title    26    34   a book title, a display line or number
  *   title-1        22    28   a book title where room is short
  *   title-2        17    22   a page or sheet heading
@@ -406,6 +436,7 @@
 	--ctd-type-ios-caption-1: calc(12rem / 14);
 	--ctd-type-ios-caption-2: calc(11rem / 14);
 
+	--ctd-text-display: calc(44rem / 14);
 	--ctd-text-large-title: var(--ctd-type-mac-large-title);
 	--ctd-text-title-1: var(--ctd-type-mac-title-1);
 	--ctd-text-title-2: var(--ctd-type-mac-title-2);
@@ -418,6 +449,7 @@
 	--ctd-text-caption-1: var(--ctd-type-mac-caption-1);
 	--ctd-text-caption-2: var(--ctd-type-mac-caption-2);
 
+	--ctd-leading-display: calc(46 / 44);
 	--ctd-leading-large-title: calc(32 / 26);
 	--ctd-leading-title-1: calc(26 / 22);
 	--ctd-leading-title-2: calc(22 / 17);
@@ -509,6 +541,91 @@
 	:root,
 	:root[data-platform] {
 		--ctd-menu-item-height: 36px;
+	}
+}
+
+/*
+ * The selection bar's material, one group so another can take its place.
+ * Solid: the raised surface menus use, a rim that holds its edge over any
+ * cover, and a deep, soft shadow that lifts it off the grid. It is what
+ * the bar falls back to.
+ */
+:root {
+	--ctd-bar-solid-surface: var(--ctd-surface-strong);
+	--ctd-bar-solid-rim: oklch(from var(--pal-text) l c h / 0.14);
+	--ctd-bar-solid-highlight: oklch(100% 0 0 / 0.9);
+	--ctd-bar-solid-shadow:
+		0 1px 2px oklch(0% 0 0 / 0.1), 0 8px 24px oklch(0% 0 0 / 0.16),
+		0 20px 48px -12px oklch(0% 0 0 / 0.24);
+	--ctd-bar-solid-danger: var(--ctd-danger-ink);
+	--ctd-bar-solid-ink-soft: var(--ctd-ink-soft);
+	--ctd-bar-surface: var(--ctd-bar-solid-surface);
+	--ctd-bar-backdrop: none;
+	--ctd-bar-rim: var(--ctd-bar-solid-rim);
+	--ctd-bar-highlight: var(--ctd-bar-solid-highlight);
+	--ctd-bar-shadow: var(--ctd-bar-solid-shadow);
+	--ctd-bar-danger: var(--ctd-bar-solid-danger);
+	--ctd-bar-ink-soft: var(--ctd-bar-solid-ink-soft);
+	--ctd-bar-hover: oklch(from var(--pal-text) l c h / 0.07);
+	--ctd-bar-press: oklch(from var(--pal-text) l c h / 0.12);
+	--ctd-bar-rule: oklch(from var(--pal-text) l c h / 0.14);
+}
+
+:root[data-theme="dark"] {
+	--ctd-bar-solid-surface: oklch(from var(--pal-surface0) calc(l + 0.02) c h);
+	--ctd-bar-solid-rim: oklch(100% 0 0 / 0.14);
+	--ctd-bar-solid-highlight: oklch(100% 0 0 / 0.14);
+	--ctd-bar-solid-shadow:
+		0 0 0 0.5px oklch(0% 0 0 / 0.6), 0 8px 24px oklch(0% 0 0 / 0.5),
+		0 20px 48px -12px oklch(0% 0 0 / 0.6);
+	--ctd-bar-hover: oklch(100% 0 0 / 0.08);
+	--ctd-bar-press: oklch(100% 0 0 / 0.14);
+	--ctd-bar-rule: oklch(100% 0 0 / 0.14);
+}
+
+/*
+ * Acrylic, on every platform: the covers behind the bar blurred hard and
+ * tinted nearly opaque, with a faint grain, a flat rim and a short shadow,
+ * as Windows draws its flyouts. The tint is dense enough that the words
+ * keep 4.5:1 over a black or white cover, so nothing has to adapt. Red is
+ * darker in light and paler in dark than elsewhere, and dark's soft ink
+ * (the ×) lighter, for the same reason.
+ */
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+	:root {
+		--ctd-bar-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='128' height='128'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .5 0 0 0 0 .5 0 0 0 .05 0'/%3E%3C/filter%3E%3Crect width='128' height='128' filter='url(%23n)'/%3E%3C/svg%3E");
+		--ctd-bar-surface: var(--ctd-bar-grain), rgb(243 243 243 / 0.8);
+		--ctd-bar-backdrop: blur(30px) saturate(1.25);
+		--ctd-bar-rim: oklch(0% 0 0 / 0.08);
+		--ctd-bar-highlight: oklch(100% 0 0 / 0.5);
+		--ctd-bar-shadow:
+			0 8px 16px oklch(0% 0 0 / 0.14), 0 0 2px oklch(0% 0 0 / 0.12);
+		--ctd-bar-danger: oklch(40% 0.16 25);
+	}
+
+	:root[data-theme="dark"] {
+		--ctd-bar-surface: var(--ctd-bar-grain), rgb(44 44 44 / 0.86);
+		--ctd-bar-rim: oklch(0% 0 0 / 0.5);
+		--ctd-bar-highlight: oklch(100% 0 0 / 0.1);
+		--ctd-bar-shadow:
+			0 8px 16px oklch(0% 0 0 / 0.36), 0 0 2px oklch(0% 0 0 / 0.3);
+		--ctd-bar-danger: oklch(84% 0.1 22);
+		--ctd-bar-ink-soft: oklch(80% 0 0);
+	}
+}
+
+/* Reduce Transparency, Increase Contrast and forced colours: solid. */
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more),
+	(forced-colors: active) {
+	:root,
+	:root[data-theme="dark"] {
+		--ctd-bar-surface: var(--ctd-bar-solid-surface);
+		--ctd-bar-backdrop: none;
+		--ctd-bar-rim: var(--ctd-bar-solid-rim);
+		--ctd-bar-highlight: var(--ctd-bar-solid-highlight);
+		--ctd-bar-shadow: var(--ctd-bar-solid-shadow);
+		--ctd-bar-danger: var(--ctd-bar-solid-danger);
+		--ctd-bar-ink-soft: var(--ctd-bar-solid-ink-soft);
 	}
 }
 
@@ -689,15 +806,19 @@ textarea {
  */
 .ctd-author-row {
 	position: relative;
-	min-height: 40px;
+	min-height: 28px;
 	transition: background-color 140ms ease-out;
 }
 
-/* The row whose books were open before coming Back shares the hover's look. */
 .ctd-author-row:hover,
-.ctd-author-row:focus-within,
-.ctd-author-row[data-current] {
+.ctd-author-row:focus-within {
 	background-color: var(--ctd-nav-hover-bg);
+}
+
+@media (pointer: coarse) {
+	.ctd-author-row {
+		min-height: 44px;
+	}
 }
 
 .ctd-author-row-link {
@@ -800,4 +921,17 @@ textarea {
 	--ctd-chrome-ink-soft: oklch(59% 0.004 90);
 	--ctd-chrome-control-bg: oklch(from var(--pal-text) l c h / 0.06);
 	--ctd-chrome-control-border: oklch(from var(--pal-text) l c h / 0.08);
+}
+
+/* Windows 11's Mica and layer fills (light and dark), for the Windows frame. */
+:root {
+	--ctd-win-mica: #f3f3f3;
+	--ctd-win-layer: #f9f9f9;
+	--ctd-win-layer-border: #e5e5e5;
+}
+
+:root[data-theme="dark"] {
+	--ctd-win-mica: var(--ctd-sidebar-bg);
+	--ctd-win-layer: #272727;
+	--ctd-win-layer-border: #1d1d1d;
 }

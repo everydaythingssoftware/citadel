@@ -8,21 +8,36 @@
 .page {
 	display: flex;
 	flex-direction: column;
-	min-height: 100%;
+	height: 100%;
+	min-height: 0;
 }
 
-.filterBar {
+/* The list scrolls below the header, as the library grid does: the title
+   folds into the toolbar and the find row stays. */
+.region {
+	/* Under the header and its shadow, sticky column labels included. */
+	position: relative;
+	z-index: 0;
 	display: flex;
-	align-items: center;
-	gap: 12px;
-	flex-shrink: 0;
-	padding: 10px 24px;
-	border-bottom: 1px solid var(--ctd-border);
+	flex-direction: column;
+	flex: 1;
+	min-height: 0;
+	overflow-y: auto;
+	/* Nothing to scroll sideways: no sideways rubber band on a trackpad. */
+	overflow-x: hidden;
+	/* As the title folds away the region rises into its room; this gives
+	   the room back on top, so rows move with the scroll. */
+	padding-top: calc(
+		var(--ctd-title-fold, 0) *
+		(var(--ctd-title-height, 0px) + 14px)
+	);
 }
 
-.searchInput {
-	flex: 1 1 220px;
-	max-width: 320px;
+/* A short list scrolls far enough to fold its title all the way. */
+.region::after {
+	content: "";
+	flex: none;
+	height: var(--ctd-title-slack, 0px);
 }
 
 /* Shared column template so the header row and every row align: the count
@@ -39,10 +54,18 @@
 .headerRow {
 	flex-shrink: 0;
 	position: sticky;
-	top: 0;
+	/* Sticks to the region's edge, not inside the room its padding gives
+	   back as the title folds. */
+	top: calc(
+		var(--ctd-title-fold, 0) *
+		(var(--ctd-title-height, 0px) + 14px) *
+		-1
+	);
 	z-index: 2;
-	margin-inline: 12px;
-	padding: 6px 12px;
+	/* Text starts at the library's content edge (--ctd-content-inset);
+	   hover and stripes reach 12px past it. */
+	margin-inline: calc(var(--ctd-content-inset, 24px) - 12px);
+	padding: 4px 12px;
 	background-color: var(--ctd-content-bg);
 	/* Covers the inset gutters so rows don't show beside it when scrolled. */
 	box-shadow:
@@ -52,9 +75,9 @@
 }
 
 .columnLabel {
-	font-size: var(--ctd-text-callout);
-	line-height: var(--ctd-leading-callout);
-	font-weight: 600;
+	font-size: var(--ctd-text-subheadline);
+	line-height: var(--ctd-leading-subheadline);
+	font-weight: 500;
 	color: var(--ctd-ink-soft);
 	white-space: nowrap;
 }
@@ -70,10 +93,14 @@
 }
 
 .row {
-	/* Inset table: text keeps its 24px column, hairlines start at 12px. */
-	margin-inline: 12px;
-	padding: 6px 12px;
-	border-bottom: 1px solid var(--ctd-border);
+	/* Finder's list: compact rows, no rules, alternate rows tinted. */
+	margin-inline: calc(var(--ctd-content-inset, 24px) - 12px);
+	padding: 2px 12px;
+	border-radius: 5px;
+}
+
+:global([data-stripe]) > .row {
+	background-color: oklch(from var(--ctd-ink) l c h / 0.035);
 }
 
 .cellText {
@@ -87,25 +114,20 @@
 }
 
 /* Sits above the whole-row overlay link so it stays independently clickable. */
+/* The row's book count: text under the row's link, which it opens. */
 .countLink {
 	justify-self: end;
-	position: relative;
-	z-index: 1;
 	font-size: var(--ctd-text-body);
 	line-height: var(--ctd-leading-body);
-	color: var(--ctd-link);
-	text-decoration: none;
-}
-
-.countLink:hover,
-.countLink:focus-visible {
-	text-decoration: underline;
+	color: var(--ctd-ink-soft);
+	font-variant-numeric: tabular-nums;
 }
 
 .footer {
 	flex-shrink: 0;
 	position: sticky;
 	bottom: 0;
+	margin-top: auto;
 	display: flex;
 	padding: 6px 0;
 	background-color: var(--ctd-content-bg);
@@ -116,7 +138,7 @@
 	/* Centred under the table, not the panel. */
 	width: 100%;
 	max-width: 600px;
-	margin-inline: 12px;
+	margin-inline: calc(var(--ctd-content-inset, 24px) - 12px);
 	text-align: center;
 	font-size: var(--ctd-text-callout);
 	line-height: var(--ctd-leading-callout);
@@ -141,9 +163,9 @@
 	opacity: 1;
 }
 
-@media (max-width: 36em) {
-	.searchInput {
-		flex-basis: 100%;
-		max-width: none;
+/* Tahoe's status bar is text on the window, with no rule above it. */
+@media (min-width: 48em) {
+	.footer {
+		border-top-color: transparent;
 	}
 }

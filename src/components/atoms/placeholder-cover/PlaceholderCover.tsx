@@ -1,14 +1,21 @@
 import type { CSSProperties } from "react";
-import { shortenToChars } from "@/lib/domain/book";
-
-import { selectByStringHash } from "@/lib/hash-string";
 import img1Url from "../../../assets/1.jpg";
 import img2Url from "../../../assets/2.jpg";
 import img3Url from "../../../assets/3.jpg";
 import img4Url from "../../../assets/4.jpg";
 import img5Url from "../../../assets/5.jpg";
+import { placeholderArtworkIndex } from "@/lib/cover-placeholder";
+import { shortenToChars } from "@/lib/domain/book";
 import styles from "../BookCover.module.css";
 import { type MotifShape, motifCover } from "./cover-motif";
+
+const PLACEHOLDER_ARTWORK_URLS = [
+	img1Url,
+	img2Url,
+	img3Url,
+	img4Url,
+	img5Url,
+] as const;
 
 const TitledArtwork = ({
 	title,
@@ -21,10 +28,7 @@ const TitledArtwork = ({
 		<img
 			className={styles.painting}
 			alt="App-provided placeholder cover."
-			src={selectByStringHash(
-				[img1Url, img2Url, img3Url, img4Url, img5Url],
-				title,
-			)}
+			src={PLACEHOLDER_ARTWORK_URLS[placeholderArtworkIndex(title)]}
 		/>
 		<div className={styles.caption}>
 			<div className={styles.title}>{shortenToChars(title, 36)}</div>

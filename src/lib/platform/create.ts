@@ -41,7 +41,7 @@ export const createTauriPlatform = (): PlatformAdapter => {
 		dialogs: createTauriDialogs(),
 		clipboard: createTauriClipboard(),
 		fileOpener: createTauriFileOpener(),
-		window: createTauriWindow(),
+		window: createTauriWindow(os),
 		settings: createTauriSettingsManager(defaultSettings),
 	};
 };

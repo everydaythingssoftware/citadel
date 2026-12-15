@@ -1,0 +1,204 @@
+/* ===================== Mac toolbar ===================== */
+
+.toolbarLeading,
+.toolbarTrailing,
+.titleLeading,
+.titleCentre,
+.titleTrailing {
+	display: flex;
+	align-items: center;
+	height: 100%;
+	min-width: 0;
+}
+
+/*
+ * macOS 26 toolbar items: grouped onto capsules of glass (Back with Forward,
+ * the page's pull-downs together), each a light fill under a bright top
+ * edge and a hairline rim, floating just off the window. Labels keep the
+ * toolbar's ink; pressing an item darkens it within its capsule.
+ */
+.toolbarLeading {
+	gap: 8px;
+	flex: none;
+}
+
+.toolbarTrailing {
+	gap: 8px;
+	flex: 1;
+	justify-content: flex-end;
+}
+
+.historyGroup {
+	height: 32px;
+	border-radius: 999px;
+	background: var(--ctd-mac-glass-fill);
+	box-shadow:
+		inset 0 0 0 0.5px var(--ctd-mac-glass-rim),
+		inset 0 1px 0 var(--ctd-mac-glass-highlight),
+		0 0.5px 1px oklch(0% 0 0 / 0.05),
+		0 2px 6px oklch(0% 0 0 / 0.04);
+}
+
+/* Back and Forward share one capsule: two segments, each as wide as the
+   sidebar toggle's circle, so the leading group reads as one set. */
+.historyGroup {
+	display: flex;
+	padding: 0 2px;
+}
+
+.historyButton {
+	color: var(--ctd-ink);
+	transition: background-color 120ms ease-out;
+}
+
+.historyButton {
+	height: 28px;
+	border-radius: 999px;
+	appearance: none;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 32px;
+	margin: auto 0;
+	padding: 0;
+	border: 0;
+	background: transparent;
+	cursor: default;
+}
+
+.historyButton:hover:not(:disabled) {
+	background-color: oklch(from var(--ctd-ink) l c h / 0.06);
+}
+
+.historyButton:active:not(:disabled) {
+	background-color: oklch(from var(--ctd-ink) l c h / 0.11);
+}
+
+.historyButton:disabled {
+	color: oklch(from var(--ctd-ink) l c h / 0.25);
+}
+
+.historyButton:focus-visible {
+	outline: 2px solid var(--ctd-focus-ring);
+	outline-offset: -2px;
+}
+
+/* ===================== Windows title bar ===================== */
+
+.titleLeading {
+	flex: 1 1 0;
+	gap: 4px;
+}
+
+.titleCentre {
+	flex: 0 1 460px;
+	justify-content: center;
+}
+
+.titleTrailing {
+	flex: 1 1 0;
+	justify-content: flex-end;
+	gap: 8px;
+	align-self: stretch;
+}
+
+.titleBack {
+	appearance: none;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 40px;
+	height: 32px;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	border-radius: 4px;
+	background: transparent;
+	color: var(--ctd-ink);
+	cursor: default;
+}
+
+.titleBack:hover:not(:disabled) {
+	background: var(--ctd-nav-hover-bg);
+}
+
+.titleBack:disabled {
+	opacity: 0.4;
+}
+
+.titleBack:focus-visible {
+	outline: 2px solid var(--ctd-focus-ring);
+	outline-offset: -2px;
+}
+
+.appMark {
+	flex: none;
+	width: 16px;
+	height: 16px;
+	margin: 0 8px 0 6px;
+	border-radius: 4px;
+	background: var(--ctd-ink);
+}
+
+.appName {
+	font-size: var(--ctd-text-callout);
+	line-height: var(--ctd-leading-callout);
+	white-space: nowrap;
+}
+
+.captionButtons {
+	display: flex;
+	align-self: stretch;
+	margin-right: -16px;
+}
+
+.captionButton {
+	appearance: none;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 46px;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	background: transparent;
+	color: var(--ctd-ink);
+	cursor: default;
+}
+
+.captionButton:hover {
+	background: oklch(from var(--ctd-ink) l c h / 0.07);
+}
+
+.captionButton[data-close]:hover {
+	background: #c42b1c;
+	color: #ffffff;
+}
+
+/* The page's title, beside Back as Finder's is. It stays in the toolbar on
+   narrow windows too, truncating to share the row with the controls. */
+.toolbarTitle {
+	display: flex;
+	flex: 0 1 auto;
+	min-width: 0;
+	margin-left: 6px;
+	overflow: hidden;
+}
+
+@media (max-width: 47.99em) {
+	.toolbarLeading {
+		flex: 0 1 auto;
+		min-width: 0;
+	}
+
+	.toolbarTitle {
+		margin-left: 4px;
+	}
+}
+
+/* A page's own commands (Edit Book's Undo and Save). */
+.toolbarActions {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}

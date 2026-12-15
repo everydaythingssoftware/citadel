@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { LibraryBook } from "@/bindings";
 import {
+	ALL_BOOKS_FILTER,
 	advanceSnapshot,
 	applyBookPage,
 	BOOK_PAGE_SIZE,
@@ -11,6 +12,7 @@ import {
 	invalidateBookCache,
 	pagesCoveringRange,
 	pagesToFetch,
+	samePlace,
 	serializeBookFilter,
 	sparseBookItems,
 	toBookQuery,
@@ -68,43 +70,106 @@ describe("serializeBookFilter", () => {
 		expect(serializeBookFilter(filter({ publisherIds: [5] }))).not.toBe(base);
 		expect(serializeBookFilter(filter({ hideRead: true }))).not.toBe(base);
 		expect(serializeBookFilter(filter({ sortOrder: "nameZa" }))).not.toBe(base);
-	});
-
-	it("changes when a list gains a value, and tells the lists apart", () => {
-		const oneTag = serializeBookFilter(filter({ tagIds: [4] }));
-		expect(serializeBookFilter(filter({ tagIds: [4, 5] }))).not.toBe(oneTag);
-		expect(serializeBookFilter(filter({ seriesIds: [4] }))).not.toBe(oneTag);
-		expect(serializeBookFilter(filter({ publisherIds: [4] }))).not.toBe(oneTag);
-	});
-
-	it("ignores the order of a list's values", () => {
-		const tagIds = [10, 9, 2];
-		const authorIds = ["12", "3"];
-		expect(
-			serializeBookFilter(
-				filter({
-					authorIds,
-					seriesIds: [8, 1],
-					tagIds,
-					publisherIds: [6, 5],
-				}),
-			),
-		).toBe(
-			serializeBookFilter(
-				filter({
-					authorIds: ["3", "12"],
-					seriesIds: [1, 8],
-					tagIds: [2, 9, 10],
-					publisherIds: [5, 6],
-				}),
-			),
+		expect(serializeBookFilter(filter({ languages: ["fra"] }))).not.toBe(base);
+		expect(serializeBookFilter(filter({ formats: ["EPUB"] }))).not.toBe(base);
+		expect(serializeBookFilter(filter({ sequence: "Standalone" }))).not.toBe(
+			base,
 		);
-		expect(tagIds).toEqual([10, 9, 2]);
-		expect(authorIds).toEqual(["12", "3"]);
+		expect(serializeBookFilter(filter({ readState: "Read" }))).not.toBe(base);
+	});
+
+	it("ignores the order of values in a list", () => {
+		expect(serializeBookFilter(filter({ tagIds: [4, 7] }))).toBe(
+			serializeBookFilter(filter({ tagIds: [7, 4] })),
+		);
+		expect(serializeBookFilter(filter({ tagIds: [4, 7] }))).not.toBe(
+			serializeBookFilter(filter({ tagIds: [4] })),
+		);
+	});
+
+	it("treats a missing new filter like a null one", () => {
+		const explicit = filter({
+			languages: [],
+			formats: [],
+			sequence: null,
+			readState: null,
+		});
+		expect(serializeBookFilter(filter())).toBe(serializeBookFilter(explicit));
 	});
 });
 
 describe("toBookQuery", () => {
+	it("sends left-out values and any of, and keys them apart", () => {
+		const narrowed = filter({
+			tagIds: [1, 2],
+			excludedTagIds: [3],
+			excludedLanguages: ["fra"],
+			matchAny: ["tags"],
+		});
+		expect(toBookQuery(narrowed, 0)).toMatchObject({
+			tag_ids: [1, 2],
+			excluded_tag_ids: [3],
+			excluded_languages: ["fra"],
+			match_any: ["Tags"],
+		});
+		expect(serializeBookFilter(narrowed)).not.toBe(
+			serializeBookFilter(filter({ tagIds: [1, 2] })),
+		);
+		expect(
+			serializeBookFilter(filter({ tagIds: [1, 2], matchAny: ["tags"] })),
+		).not.toBe(serializeBookFilter(filter({ tagIds: [1, 2] })));
+		// Views from before keep their keys.
+		expect(serializeBookFilter(filter({ excludedTagIds: [] }))).toBe(
+			serializeBookFilter(filter()),
+		);
+	});
+
+	it("sends a shelf's own books, and keys them apart", () => {
+		const shelf = filter({
+			tagIds: [1],
+			includeBookIds: ["7"],
+			excludeBookIds: ["9", "8"],
+		});
+		expect(toBookQuery(shelf, 0)).toMatchObject({
+			include_book_ids: ["7"],
+			exclude_book_ids: ["9", "8"],
+		});
+		expect(serializeBookFilter(shelf)).not.toBe(
+			serializeBookFilter(filter({ tagIds: [1] })),
+		);
+		expect(serializeBookFilter(filter({ excludeBookIds: ["8", "9"] }))).toBe(
+			serializeBookFilter(filter({ excludeBookIds: ["9", "8"] })),
+		);
+		expect(serializeBookFilter(filter({ includeBookIds: [] }))).toBe(
+			serializeBookFilter(filter()),
+		);
+		expect(toBookQuery(filter(), 0)).toMatchObject({
+			include_book_ids: [],
+			exclude_book_ids: [],
+		});
+	});
+
+	it("sends only_included for a manual shelf, and keys it apart when true", () => {
+		const manual = filter({ onlyIncluded: true });
+		expect(toBookQuery(manual, 0)).toMatchObject({
+			only_included: true,
+			include_book_ids: [],
+		});
+		expect(toBookQuery(filter({ onlyIncluded: false }), 0)).toMatchObject({
+			only_included: false,
+		});
+		expect(serializeBookFilter(manual)).not.toBe(serializeBookFilter(filter()));
+		// Views from before keep their keys when false or omitted.
+		expect(serializeBookFilter(filter({ onlyIncluded: false }))).toBe(
+			serializeBookFilter(filter()),
+		);
+		expect(
+			serializeBookFilter(
+				filter({ onlyIncluded: true, includeBookIds: ["7"] }),
+			),
+		).not.toBe(serializeBookFilter(filter({ includeBookIds: ["7"] })));
+	});
+
 	it("maps page index to limit/offset and sort keys to backend orders", () => {
 		const query = toBookQuery(filter({ sortOrder: "nameZa" }), 3, 50);
 		expect(query).toMatchObject({
@@ -143,14 +208,41 @@ describe("toBookQuery", () => {
 
 	it("passes tag and publisher filters through, paged as usual", () => {
 		const query = toBookQuery(
-			filter({ tagIds: [4, 7], publisherIds: [5] }),
+			filter({ tagIds: [4], publisherIds: [5] }),
 			2,
 			50,
 		);
-		expect(query.tag_ids).toEqual([4, 7]);
+		expect(query.tag_ids).toEqual([4]);
 		expect(query.publisher_ids).toEqual([5]);
 		expect(query.limit).toBe(50);
 		expect(query.offset).toBe(100);
+	});
+
+	it("passes language, format, sequence and read state through", () => {
+		const query = toBookQuery(
+			filter({
+				languages: ["fra"],
+				formats: ["EPUB"],
+				sequence: "FirstInSeries",
+				readState: "Unread",
+			}),
+			1,
+			50,
+		);
+		expect(query).toMatchObject({
+			languages: ["fra"],
+			formats: ["EPUB"],
+			sequence: "FirstInSeries",
+			read_state: "Unread",
+			limit: 50,
+			offset: 50,
+		});
+		expect(toBookQuery(ALL_BOOKS_FILTER, 0)).toMatchObject({
+			languages: [],
+			formats: [],
+			sequence: null,
+			read_state: null,
+		});
 	});
 
 	it("fetches a whole series as one unbounded page", () => {
@@ -436,5 +528,88 @@ describe("compareBySeriesIndex", () => {
 			"a",
 			"z",
 		]);
+	});
+});
+
+describe("samePlace", () => {
+	const key = (overrides: Partial<BookGridFilter>) =>
+		serializeBookFilter({ ...ALL_BOOKS_FILTER, ...overrides });
+
+	it("matches filters and searches within one place", () => {
+		expect(
+			samePlace(
+				key({ authorIds: ["a1"], bySeries: true }),
+				key({ authorIds: ["a1"], bySeries: true, hideRead: true, text: "x" }),
+			),
+		).toBe(true);
+		expect(samePlace(key({}), key({ languages: ["fra"] }))).toBe(true);
+	});
+
+	it("tells places apart", () => {
+		expect(
+			samePlace(
+				key({ authorIds: ["a1"], bySeries: true }),
+				key({ seriesIds: [3] }),
+			),
+		).toBe(false);
+		expect(samePlace(key({ seriesIds: [3] }), key({ seriesIds: [4] }))).toBe(
+			false,
+		);
+		expect(samePlace(key({}), key({ authorIds: ["a1"] }))).toBe(false);
+	});
+});
+
+describe("rules in cache keys and queries", () => {
+	const rules = {
+		match: "any" as const,
+		items: [
+			{
+				kind: "condition" as const,
+				field: "tags" as const,
+				verb: "anyOf" as const,
+				values: [2, 1],
+			},
+		],
+	};
+	const reordered = {
+		match: "any" as const,
+		items: [
+			{
+				kind: "condition" as const,
+				field: "tags" as const,
+				verb: "anyOf" as const,
+				values: [1, 2],
+			},
+		],
+	};
+
+	it("keeps flat cache keys unchanged", () => {
+		expect(serializeBookFilter(filter({ tagIds: [1] }))).toBe(
+			serializeBookFilter(filter({ tagIds: [1], rules: null })),
+		);
+	});
+
+	it("includes a canonical form only when rules are present", () => {
+		const base = serializeBookFilter(filter({ tagIds: [1] }));
+		expect(serializeBookFilter(filter({ tagIds: [1], rules }))).not.toBe(base);
+		expect(serializeBookFilter(filter({ tagIds: [1], rules }))).toBe(
+			serializeBookFilter(filter({ tagIds: [1], rules: reordered })),
+		);
+	});
+
+	it("sends rules as the binding's FilterExpression", () => {
+		expect(toBookQuery(filter({ rules }), 0).rules).toEqual({
+			match: "Any",
+			items: [
+				{
+					kind: "Condition",
+					field: "List",
+					list: "Tags",
+					operator: "AnyOf",
+					values: [2, 1],
+					none: false,
+				},
+			],
+		});
 	});
 });

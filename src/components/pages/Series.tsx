@@ -1,5 +1,4 @@
 import { NamedCountList } from "@/components/organisms/NamedCountList";
-import { placeLink } from "@/lib/book-page";
 import { useSeriesList, useSeriesLoading } from "@/stores/library/store";
 
 const SERIES_NOUN = ["series", "series"] as const;
@@ -19,7 +18,7 @@ export const Series = () => {
 			items={seriesList}
 			kind="series"
 			noun={SERIES_NOUN}
-			toLink={(series) => placeLink({ kind: "series", id: series.id })}
+			placeOf={(series) => ({ kind: "series", id: series.id })}
 		/>
 	);
 };
