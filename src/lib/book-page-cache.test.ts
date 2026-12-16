@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { LibraryBook } from "@/bindings";
+import { bookCoverProps } from "@/lib/covers/book-cover";
 import {
 	ALL_BOOKS_FILTER,
 	advanceSnapshot,
@@ -254,6 +255,14 @@ describe("toBookQuery", () => {
 });
 
 describe("pagesCoveringRange", () => {
+	it("keeps an initial desktop viewport inside one 150-book page", () => {
+		expect(BOOK_PAGE_SIZE).toBe(150);
+		expect(toBookQuery(ALL_BOOKS_FILTER, 0).limit).toBe(150);
+		// A 1440x900 viewport with 5 rows of overscan each side.
+		expect(pagesCoveringRange(0, 149)).toEqual([0]);
+		expect(pagesCoveringRange(150, 150)).toEqual([1]);
+	});
+
 	it("maps an index range to the pages containing it", () => {
 		expect(pagesCoveringRange(0, 99, 100)).toEqual([0]);
 		expect(pagesCoveringRange(99, 100, 100)).toEqual([0, 1]);
@@ -286,7 +295,7 @@ describe("cacheForKey", () => {
 		expect(cacheForKey(cache, "a")).toBe(cache);
 	});
 
-	it("starts an empty cache under the next generation for a new key", () => {
+	it("starts an empty cache under the same generation for a new key", () => {
 		const cache = applyBookPage(emptyBookCache("a", 1), {
 			key: "a",
 			generation: 1,
@@ -296,7 +305,7 @@ describe("cacheForKey", () => {
 		});
 		const next = cacheForKey(cache, "b");
 		expect(next.key).toBe("b");
-		expect(next.generation).toBe(2);
+		expect(next.generation).toBe(1);
 		expect(next.total).toBeNull();
 		expect(next.pages.size).toBe(0);
 	});
@@ -556,6 +565,44 @@ describe("samePlace", () => {
 			false,
 		);
 		expect(samePlace(key({}), key({ authorIds: ["a1"] }))).toBe(false);
+	});
+});
+
+describe("grid cover props while thumbnails load", () => {
+	const withCover = book("1", {
+		cover_image: {
+			kind: "Remote",
+			local_path: null,
+			url: "https://citadel.test/api/books/1/cover",
+		},
+	});
+
+	it("shows a placeholder instead of the full cover URL before a thumbnail lands", () => {
+		expect(bookCoverProps(withCover).src).toBeUndefined();
+	});
+
+	it("uses the thumbnail descriptor once it arrives", () => {
+		const thumb = {
+			book_id: "1",
+			url: "https://citadel.test/api/covers/thumb-1.jpg",
+			width: 300,
+			height: 450,
+			cover_colors: {
+				palette: null,
+				thumbhash: "abc",
+			},
+		};
+		expect(bookCoverProps(withCover, thumb)).toMatchObject({
+			src: thumb.url,
+			sizeHint: thumb,
+			coverColors: thumb.cover_colors,
+		});
+	});
+
+	it("lets full-cover views fall back to the full-resolution URL", () => {
+		expect(bookCoverProps(withCover, undefined, { fullCover: true }).src).toBe(
+			"https://citadel.test/api/books/1/cover",
+		);
 	});
 });
 

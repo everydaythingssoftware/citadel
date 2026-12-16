@@ -27,6 +27,8 @@ import {
 } from "@/lib/filter-menu";
 import {
 	optionEntries,
+	pickerAnswerKey,
+	pickerScope,
 	SEARCH_DELAY_MS,
 	serverSearch,
 } from "@/lib/filter-values";
@@ -101,18 +103,21 @@ export const useValuePicker = (
 	// The books in view as the picker opened: ticking a value narrows the
 	// page, but the list holds still under the pointer until it closes.
 	const [values] = useState(() => filters.values);
+	// The scope path is frozen for the lifetime of this open picker: ticking
+	// a value inside a group changes the expression's next path, but must
+	// not key or scope a fresh listFilterValues request.
+	const [scope] = useState(() => pickerScope(at));
 	const listField = isListField(field) ? field : null;
 	const search = listField === null ? null : serverSearch(query);
-	const atKey = at === null ? null : JSON.stringify(at);
 	const key =
 		listField === null
 			? null
-			: JSON.stringify([values.key, field, search, atKey]);
+			: pickerAnswerKey(values.key, field, search, scope);
 	const answer = useLatestAnswer(
 		key,
 		async () => {
 			if (listField === null) return null;
-			const page = await values.list(listField, search, PICKER_LIMIT, at);
+			const page = await values.list(listField, search, PICKER_LIMIT, scope.at);
 			return {
 				entries: optionEntries(listField, page, values.place, search),
 				more: page.more,

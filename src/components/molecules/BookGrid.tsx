@@ -72,12 +72,11 @@ const LIST_SIZE = listSize({ coverHeight: 96, padding: 8 });
 const COMPACT_LIST_SIZE = listSize({ coverHeight: 64, padding: 6 });
 /** Wide enough for a long title beside its date, as a Finder list's columns are. */
 const LIST_MAX_WIDTH = 960;
-// Rows pre-mounted beyond the viewport on each side. Cells are cheap since
-// covers became 300px thumbnails with reserved boxes, so a deep overscan
-// (~1.5 viewports each way) buys fling-scroll headroom. Deep overscan taxes
-// update paths instead (every mounted card re-renders on a result-set swap),
-// so don't raise it past where fling tests stop improving.
-const OVERSCAN_ROWS = 10;
+// Rows pre-mounted beyond the viewport on each side. Kept small so an
+// initial desktop viewport (with overscan) stays inside page 0; a deep
+// overscan taxes update paths because every mounted card re-renders on a
+// result-set swap.
+const OVERSCAN_ROWS = 5;
 
 type CoverThumbs = ReturnType<typeof useCoverThumbsMap>;
 

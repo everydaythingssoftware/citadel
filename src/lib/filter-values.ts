@@ -5,6 +5,7 @@ import type {
 	LibraryBookQuery,
 } from "@/bindings";
 import { type BookGridFilter, toBookQuery } from "@/lib/book-page-cache";
+import type { FilterPath } from "@/lib/filter-expression";
 import {
 	type FilterOptionEntry,
 	type FilterValue,
@@ -95,6 +96,24 @@ export const filterScope = (filter: BookGridFilter): LibraryBookQuery => ({
  */
 export const scopeKey = (scope: LibraryBookQuery, generation: number): string =>
 	JSON.stringify([scope, generation]);
+
+/** The scope path a picker opened with, frozen for its lifetime. */
+export interface PickerScope {
+	readonly at: FilterPath | null;
+	readonly atKey: string | null;
+}
+
+export const pickerScope = (at: FilterPath | null): PickerScope => ({
+	at,
+	atKey: at === null ? null : JSON.stringify(at),
+});
+
+export const pickerAnswerKey = (
+	valuesKey: string,
+	field: string,
+	search: string | null,
+	scope: PickerScope,
+): string => JSON.stringify([valuesKey, field, search, scope.atKey]);
 
 /** How long typing rests before the menu or a picker searches the server. */
 export const SEARCH_DELAY_MS = 120;

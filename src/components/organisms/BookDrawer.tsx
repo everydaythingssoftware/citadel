@@ -135,7 +135,7 @@ export const BookDrawer = ({ book, onClose }: BookDrawerProps) => {
 				<div className={styles.backdrop} aria-hidden="true" />
 				<div className={styles.cover}>
 					<BookCover
-						{...bookCoverProps(book)}
+						{...bookCoverProps(book, undefined, { fullCover: true })}
 						coverColors={thumb?.cover_colors}
 						finished={false}
 					/>

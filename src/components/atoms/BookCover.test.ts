@@ -63,6 +63,22 @@ it("paints the cover colours placeholder behind the image", () => {
 	expect(html).toContain('data-placeholder=""');
 });
 
+it("does not request the full cover for a grid tile without a thumbnail", () => {
+	const withCover = {
+		...book,
+		cover_image: {
+			kind: "Remote" as const,
+			local_path: null,
+			url: "/api/books/1/cover",
+		},
+	} satisfies LibraryBook;
+	const html = renderToStaticMarkup(
+		createElement(BookCover, bookCoverProps(withCover)),
+	);
+	expect(html).not.toContain("/api/books/1/cover");
+	expect(html).toContain("A title");
+});
+
 it("uses the titled fallback for a missing metadata image", () => {
 	const html = renderToStaticMarkup(
 		createElement(BookCover, {

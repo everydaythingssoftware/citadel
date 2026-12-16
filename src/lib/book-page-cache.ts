@@ -27,11 +27,12 @@ import type {
 } from "@/lib/platform/settings/types";
 
 /**
- * Books fetched per page. 100 covers is 10–25 virtualized shelf rows
- * (4–10 columns per row), i.e. several viewports of scrolling per fetch,
- * while one page of fully hydrated books stays a small IPC payload.
+ * Books fetched per page. 150 covers is 15–37 virtualized shelf rows
+ * (4–10 columns per row), so an initial desktop viewport (with overscan)
+ * stays inside page 0, while one page of fully hydrated books stays a
+ * small IPC payload.
  */
-export const BOOK_PAGE_SIZE = 100;
+export const BOOK_PAGE_SIZE = 150;
 
 /** The grid's filter state; one cache key per distinct combination. */
 export interface BookGridFilter {
@@ -307,8 +308,9 @@ export interface PagedBookCache {
 	/** Serialized [`BookGridFilter`] the pages belong to. */
 	key: string;
 	/**
-	 * Monotonic stamp. Fetch results may only land while the generation they
-	 * started under is still current; mutations bump it to drop stale pages.
+	 * Monotonic stamp for library writes and reloads. Fetch results may only
+	 * land while their key is current and the generation they started under
+	 * is still current; mutations and reloads bump it to drop stale pages.
 	 */
 	generation: number;
 	/** Total matches for the filter; null until the first page lands. */
@@ -332,13 +334,15 @@ export const emptyBookCache = (
 
 /**
  * The cache to use for a (possibly new) filter key: the same cache when the
- * key matches, otherwise a fresh empty cache under the next generation.
+ * key matches, otherwise a fresh empty cache under the same generation.
+ * Generation is reserved for library writes and reloads, not filter-key
+ * switches; results for a retired key are already dropped by key.
  */
 export const cacheForKey = (
 	cache: PagedBookCache,
 	key: string,
 ): PagedBookCache =>
-	cache.key === key ? cache : emptyBookCache(key, cache.generation + 1);
+	cache.key === key ? cache : emptyBookCache(key, cache.generation);
 
 /**
  * Marks every fetched page stale and bumps the generation (cancelling
