@@ -535,7 +535,7 @@ export const Books = ({ route: incomingRoute, shelfId }: BookSearchOptions) => {
 		place === undefined ? null : (cache.baseFacets ?? cache.facets);
 	const placeBaselineTotal =
 		place === undefined
-			? null
+			? libraryTotal
 			: (cache.baseTotal ??
 				cache.baseFacets?.total ??
 				cache.facets?.total ??

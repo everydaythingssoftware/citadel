@@ -336,7 +336,8 @@ describe("remote library initialization", () => {
 		expect(initClient).toHaveBeenCalledWith(options);
 		expect(useLibraryStore.getState().libraryState).toBe(LibraryState.ready);
 		expect(useLibraryStore.getState().library).toBe(remote.library);
-		expect(remote.fake.queryBooks).toHaveBeenCalled();
+		expect(remote.fake.queryBookView).toHaveBeenCalled();
+		expect(remote.fake.queryBooks).not.toHaveBeenCalled();
 	});
 });
 
@@ -615,6 +616,7 @@ describe("viewport book page scheduling", () => {
 			const { actions } = useLibraryStore.getState();
 			// Start at page 0 (already loaded), then step to page 1 (immediate).
 			actions.setVisibleBookRange(0, 20);
+			vi.advanceTimersByTime(150);
 			actions.setVisibleBookRange(150, 170);
 			const page1Flight = pendingByOffset.get(150);
 			expect(page1Flight?.signal?.aborted).toBe(false);

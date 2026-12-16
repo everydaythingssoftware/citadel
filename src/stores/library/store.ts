@@ -911,6 +911,8 @@ export const useLibraryStore = create<LibraryStoreState>((set, get) => {
 					// today — only an open failure fails the whole initialize.
 					// Seeding the cached thumbnail index here means frame 1 of
 					// the grid already has every known ThumbHash and sizeHint.
+					const isAllBooksStart =
+						keyAtStart === serializeBookFilter(ALL_BOOKS_FILTER);
 					const [authors, series, totalCount, firstPage, seededThumbs] =
 						await Promise.all([
 							settleWithMessage(
@@ -918,13 +920,15 @@ export const useLibraryStore = create<LibraryStoreState>((set, get) => {
 								"Failed to load authors",
 							),
 							settleWithMessage(library.listSeries(), "Failed to load series"),
-							settleWithMessage(
-								library.queryBooks({
-									...toBookQuery(ALL_BOOKS_FILTER, 0),
-									limit: 0,
-								}),
-								"Failed to load library total",
-							),
+							isAllBooksStart
+								? Promise.resolve({ value: null, error: null })
+								: settleWithMessage(
+										library.queryBooks({
+											...toBookQuery(ALL_BOOKS_FILTER, 0),
+											limit: 0,
+										}),
+										"Failed to load library total",
+									),
 							settleWithMessage(
 								library.queryBookView(
 									toBookViewQuery(filterAtStart, 0, {
@@ -987,7 +991,9 @@ export const useLibraryStore = create<LibraryStoreState>((set, get) => {
 						bookCache: cache,
 						staleBookSnapshot: advanceSnapshot(cache, null),
 						coverThumbs: seededCoverThumbs,
-						libraryTotal: totalCount.value?.total ?? null,
+						libraryTotal: isAllBooksStart
+							? (firstPage.value?.total ?? null)
+							: (totalCount.value?.total ?? null),
 						coversSeeded: true,
 						authors: authors.value ? authors.value.sort(sortAuthors) : [],
 						authorsLoading: false,

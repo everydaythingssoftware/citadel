@@ -45,16 +45,35 @@ const createHarness = (options?: {
 };
 
 describe("splitViewportPages", () => {
-	it("splits visible pages and adjacent ±1 padding pages clamped to bounds", () => {
+	it("holds padding while total is unknown so page 1 is not fetched blindly", () => {
+		expect(splitViewportPages(0, 29, 150, null)).toEqual({
+			visible: [0],
+			padding: [],
+		});
+		expect(splitViewportPages(0, 120, 150, null)).toEqual({
+			visible: [0],
+			padding: [],
+		});
+	});
+
+	it("prefetches adjacent pages only within half a page of the boundary", () => {
 		expect(splitViewportPages(0, 29, 100, 500)).toEqual({
+			visible: [0],
+			padding: [],
+		});
+		expect(splitViewportPages(0, 60, 100, 500)).toEqual({
 			visible: [0],
 			padding: [1],
 		});
 		expect(splitViewportPages(190, 220, 100, 500)).toEqual({
 			visible: [1, 2],
+			padding: [],
+		});
+		expect(splitViewportPages(140, 260, 100, 500)).toEqual({
+			visible: [1, 2],
 			padding: [0, 3],
 		});
-		expect(splitViewportPages(480, 499, 100, 500)).toEqual({
+		expect(splitViewportPages(420, 460, 100, 500)).toEqual({
 			visible: [4],
 			padding: [3],
 		});
