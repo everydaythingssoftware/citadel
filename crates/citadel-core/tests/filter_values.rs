@@ -8,12 +8,14 @@ use std::collections::HashMap;
 
 use citadel_core::{
     contracts::{
-        BookListField, FilterCondition, FilterExpression, FilterGroup, FilterItem, FilterMatch,
-        FilterPath, FilterValue, FilterValueId, FilterValuePage, FilterValuesQuery,
-        LibraryBookFilter, LibraryBookQuery, ListOperator,
+        BookListField, BookSortOrder, BookViewInclude, BookViewQuery, FilterCondition,
+        FilterExpression, FilterGroup, FilterItem, FilterMatch, FilterPath, FilterValue,
+        FilterValueId, FilterValuePage, FilterValuesQuery, LibraryBookFilter, LibraryBookQuery,
+        ListOperator, SubjectViewKind, SubjectViewQuery,
     },
+    error::LibraryErrorCode,
     filter_values::{scope_for, with_no_value, FilterValueCache},
-    library::LibraryService,
+    library::{BookPageCache, LibraryService},
     AssetUrlBuilder,
 };
 use libcalibre::{
@@ -1398,4 +1400,287 @@ fn library_service_facets_route_through_the_filter_cache() {
             .map(|tag| tag.count),
         Some(2)
     );
+}
+
+impl Fixture {
+    fn view(
+        &mut self,
+        pages: &BookPageCache,
+        query: LibraryBookQuery,
+        base_query: Option<LibraryBookFilter>,
+        cursor: Option<String>,
+        include: Vec<BookViewInclude>,
+    ) -> citadel_core::contracts::BookViewResponse {
+        LibraryService::new(&mut self.library, &AssetUrlBuilder)
+            .query_book_view(
+                &self.cache,
+                pages,
+                BookViewQuery {
+                    query,
+                    base_query,
+                    cursor,
+                    include,
+                },
+            )
+            .unwrap()
+    }
+}
+
+#[test]
+fn cursor_scroll_omits_facets() {
+    let mut f = fixture();
+    let pages = BookPageCache::new();
+    let query = LibraryBookQuery {
+        sort: BookSortOrder::TitleAsc,
+        limit: Some(2),
+        offset: 0,
+        ..LibraryBookQuery::default()
+    };
+    let first = f.view(
+        &pages,
+        query.clone(),
+        None,
+        None,
+        vec![BookViewInclude::Facets, BookViewInclude::FilterFields],
+    );
+    assert_eq!(
+        first
+            .items
+            .iter()
+            .map(|book| book.title.as_str())
+            .collect::<Vec<_>>(),
+        ["Caliban's War", "Deep Work"]
+    );
+    assert_eq!(first.total, 5);
+    let next = first.next_cursor.expect("page 0 has another page");
+    let facets = first.facets.expect("facets requested");
+    assert_eq!(facets.total, 5);
+    assert!(first.filter_fields.is_some());
+    assert!(first.base_total.is_none());
+    assert!(first.base_facets.is_none());
+
+    let second = f.view(&pages, query.clone(), None, Some(next.clone()), Vec::new());
+    assert_eq!(
+        second
+            .items
+            .iter()
+            .map(|book| book.title.as_str())
+            .collect::<Vec<_>>(),
+        ["The Dragon's Path", "Leviathan Wakes"]
+    );
+    assert!(second.facets.is_none());
+    assert!(second.filter_fields.is_none());
+    assert!(second.base_total.is_none());
+    assert!(second.base_facets.is_none());
+    assert_eq!(second.total, 5);
+    let last_cursor = second.next_cursor.expect("page 1 has a last page");
+    let third = f.view(&pages, query.clone(), None, Some(last_cursor), Vec::new());
+    assert_eq!(
+        third
+            .items
+            .iter()
+            .map(|book| book.title.as_str())
+            .collect::<Vec<_>>(),
+        ["The Long Way"]
+    );
+    assert!(third.next_cursor.is_none());
+
+    // Offset still works for random jumps without a cursor.
+    let jumped = f.view(
+        &pages,
+        LibraryBookQuery {
+            offset: 2,
+            ..query.clone()
+        },
+        None,
+        None,
+        Vec::new(),
+    );
+    assert_eq!(
+        jumped
+            .items
+            .iter()
+            .map(|book| book.title.as_str())
+            .collect::<Vec<_>>(),
+        ["The Dragon's Path", "Leviathan Wakes"]
+    );
+
+    // A cursor from another filter or sort is rejected with the shared 400
+    // error before any page is returned.
+    let wrong_filter = LibraryService::new(&mut f.library, &AssetUrlBuilder)
+        .query_book_view(
+            &f.cache,
+            &pages,
+            BookViewQuery {
+                query: LibraryBookQuery {
+                    text: Some("Leviathan".into()),
+                    ..query.clone()
+                },
+                base_query: None,
+                cursor: Some(next.clone()),
+                include: Vec::new(),
+            },
+        )
+        .err()
+        .unwrap();
+    assert_eq!(wrong_filter.code, LibraryErrorCode::InvalidArgument);
+    assert_eq!(wrong_filter.message, "Cursor does not match query");
+    let wrong_sort = LibraryService::new(&mut f.library, &AssetUrlBuilder)
+        .query_book_view(
+            &f.cache,
+            &pages,
+            BookViewQuery {
+                query: LibraryBookQuery {
+                    sort: BookSortOrder::AuthorAsc,
+                    ..query
+                },
+                base_query: None,
+                cursor: Some(next),
+                include: Vec::new(),
+            },
+        )
+        .err()
+        .unwrap();
+    assert_eq!(wrong_sort.code, LibraryErrorCode::InvalidArgument);
+    assert_eq!(wrong_sort.message, "Cursor does not match query");
+}
+
+#[test]
+fn shelf_view_batched_response() {
+    let mut f = fixture();
+    let pages = BookPageCache::new();
+    let sf = f.tag("sf");
+    let base = LibraryBookFilter {
+        tag_ids: vec![sf],
+        ..LibraryBookFilter::default()
+    };
+    let query = LibraryBookQuery {
+        tag_ids: vec![sf],
+        narrow: Some(LibraryBookFilter {
+            text: Some("Caliban".into()),
+            ..LibraryBookFilter::default()
+        }),
+        sort: BookSortOrder::TitleAsc,
+        limit: Some(10),
+        offset: 0,
+        ..LibraryBookQuery::default()
+    };
+    let view = f.view(
+        &pages,
+        query,
+        Some(base),
+        None,
+        vec![
+            BookViewInclude::Facets,
+            BookViewInclude::BaseTotal,
+            BookViewInclude::BaseFacets,
+            BookViewInclude::FilterFields,
+        ],
+    );
+    assert_eq!(
+        view.items
+            .iter()
+            .map(|book| book.title.as_str())
+            .collect::<Vec<_>>(),
+        ["Caliban's War"]
+    );
+    assert_eq!(view.total, 1);
+    assert_eq!(
+        (
+            view.base_total,
+            view.facets.unwrap().total,
+            view.base_facets.unwrap().total
+        ),
+        (Some(3), 1, 3)
+    );
+    assert!(view.filter_fields.is_some());
+    assert!(view.next_cursor.is_none());
+    // The baseline is independent of the narrowed query.
+    let authors = f.view(
+        &pages,
+        LibraryBookQuery {
+            tag_ids: vec![sf],
+            limit: Some(10),
+            ..LibraryBookQuery::default()
+        },
+        Some(LibraryBookFilter {
+            tag_ids: vec![sf],
+            ..LibraryBookFilter::default()
+        }),
+        None,
+        vec![BookViewInclude::BaseTotal],
+    );
+    assert_eq!(authors.total, 3);
+    assert_eq!(authors.base_total, Some(3));
+    assert!(authors.facets.is_none());
+    assert!(authors.base_facets.is_none());
+}
+
+#[test]
+fn subject_view_returns_subjects() {
+    let mut f = fixture();
+    let mut service = LibraryService::new(&mut f.library, &AssetUrlBuilder);
+    let authors = service
+        .query_subject_view(SubjectViewQuery {
+            kind: Some(SubjectViewKind::Authors),
+            ..SubjectViewQuery::default()
+        })
+        .unwrap();
+    let corey = authors
+        .authors
+        .iter()
+        .find(|author| author.name == "James S. A. Corey")
+        .expect("author listed");
+    assert_eq!(corey.book_count, 2);
+    assert!(authors.series.is_empty() && authors.tags.is_empty() && authors.publishers.is_empty());
+
+    let series = service
+        .query_subject_view(SubjectViewQuery {
+            kind: Some(SubjectViewKind::Series),
+            ..SubjectViewQuery::default()
+        })
+        .unwrap();
+    let expanse = series
+        .series
+        .iter()
+        .find(|series| series.name == "The Expanse")
+        .expect("series listed");
+    assert_eq!(expanse.book_count, 2);
+    let tags = service
+        .query_subject_view(SubjectViewQuery {
+            kind: Some(SubjectViewKind::Tags),
+            search: Some("SF".into()),
+            ..SubjectViewQuery::default()
+        })
+        .unwrap();
+    assert_eq!(
+        tags.tags
+            .iter()
+            .map(|tag| (tag.name.as_str(), tag.book_count))
+            .collect::<Vec<_>>(),
+        [("sf", 3)]
+    );
+    let publishers = service
+        .query_subject_view(SubjectViewQuery {
+            kind: Some(SubjectViewKind::Publishers),
+            ..SubjectViewQuery::default()
+        })
+        .unwrap();
+    assert!(publishers.authors.is_empty() && publishers.publishers.is_empty());
+
+    // Omitting kind batches all four lists in one response.
+    let all = service
+        .query_subject_view(SubjectViewQuery::default())
+        .unwrap();
+    assert!(!all.authors.is_empty() && !all.series.is_empty() && !all.tags.is_empty());
+    let limited = service
+        .query_subject_view(SubjectViewQuery {
+            kind: None,
+            limit: Some(1),
+            ..SubjectViewQuery::default()
+        })
+        .unwrap();
+    assert_eq!(limited.series.len(), 1);
+    assert_eq!(limited.authors.len(), 1);
+    assert_eq!(limited.tags.len(), 1);
 }

@@ -4125,3 +4125,314 @@ async fn concurrent_reads_stay_fresh_and_see_a_mutation_at_once() {
     read_concurrently("Updated Contract", "Edited").await;
     service.stop().await;
 }
+
+async fn views_fixture() -> (tempfile::TempDir, OpdsService, Router, String) {
+    let directory = tempfile::tempdir().unwrap();
+    let mut library = Library::create_library_at(directory.path().to_str().unwrap()).unwrap();
+    for (title, author, tags, series, publisher, language) in [
+        (
+            "Alpha",
+            "Ann Author",
+            vec!["sf", "space"],
+            Some("Saga"),
+            Some("Orbit"),
+            "eng",
+        ),
+        (
+            "Beta",
+            "Bob Writer",
+            vec!["sf"],
+            Some("Saga"),
+            Some("Orbit"),
+            "fra",
+        ),
+        ("Gamma", "Ann Author", vec!["fantasy"], None, None, "eng"),
+        (
+            "Delta",
+            "Cara Reader",
+            vec!["sf"],
+            Some("Other"),
+            Some("Penguin"),
+            "eng",
+        ),
+        ("Epsilon", "Dan Writer", vec!["fantasy"], None, None, "fra"),
+    ] {
+        library
+            .add_book(BookAdd {
+                title: title.into(),
+                author_names: vec![author.into()],
+                tags: Some(tags.into_iter().map(String::from).collect()),
+                series: series.map(String::from),
+                series_index: Some(1.0),
+                publisher: publisher.map(String::from),
+                publication_date: None,
+                rating: None,
+                description: None,
+                identifiers: Default::default(),
+                language: Some(language.into()),
+                file_paths: vec![],
+            })
+            .unwrap();
+    }
+    drop(library);
+    let source = Arc::new(CalibreCatalogSource::open(directory.path()).unwrap());
+    let (_, access) = access(directory.path(), &source);
+    let service = OpdsService::with_ephemeral_credentials(
+        source.clone(),
+        vec![DeviceKeyVerifier::new("kobo", "reader", "secret")],
+        Arc::new(InProcessHost::default()),
+    );
+    service
+        .start(OpdsStartConfig {
+            port: 8080,
+            authentication_enabled: true,
+            target: OpdsBindTarget::Addresses {
+                addresses: vec!["127.0.0.1".into()],
+            },
+        })
+        .await
+        .unwrap();
+    let staging = api::Staging::open(
+        directory.path().join("state/uploads"),
+        api::UploadConfig::default(),
+    )
+    .unwrap();
+    let router = through_proxy(api::router(
+        source,
+        &service,
+        access,
+        None,
+        staging,
+        metadata(),
+    ));
+    let (status, cookie, _) = sign_in(&router, "reader", "secret-password").await;
+    assert_eq!(status, StatusCode::OK);
+    (directory, service, router, cookie.unwrap())
+}
+
+#[tokio::test]
+async fn cursor_scroll_omits_facets() {
+    let (_directory, service, router, cookie) = views_fixture().await;
+    let mut first_query = query(json!(2));
+    first_query["offset"] = json!(0);
+    let first_body = json!({
+        "query": first_query,
+        "base_query": null,
+        "cursor": null,
+        "include": ["Facets", "FilterFields"],
+    });
+    let (status, _, first) = request(
+        &router,
+        "POST",
+        "/api/v0/views/books",
+        first_body.to_string(),
+        Some(&cookie),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{first}");
+    assert_eq!(
+        first["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|book| book["title"].as_str().unwrap())
+            .collect::<Vec<_>>(),
+        ["Alpha", "Beta"]
+    );
+    assert_eq!(first["total"], 2 + 3);
+    let next_cursor = first["next_cursor"]
+        .as_str()
+        .expect("page 0 returns a cursor")
+        .to_string();
+    assert_eq!(first["facets"]["total"], 5);
+    assert!(first["filter_fields"].is_array());
+    assert!(first["base_total"].is_null());
+    assert!(first["base_facets"].is_null());
+
+    let second_body = json!({
+        "query": {
+            "text": null,
+            "hide_read": false,
+            "sort": "TitleAsc",
+            "limit": 2,
+            "offset": 999,
+        },
+        "base_query": null,
+        "cursor": next_cursor,
+        "include": [],
+    });
+    let (status, _, second) = request(
+        &router,
+        "POST",
+        "/api/v0/views/books",
+        second_body.to_string(),
+        Some(&cookie),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{second}");
+    assert_eq!(
+        second["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|book| book["title"].as_str().unwrap())
+            .collect::<Vec<_>>(),
+        ["Delta", "Epsilon"]
+    );
+    assert_eq!(second["total"], 5);
+    assert!(second["facets"].is_null());
+    assert!(second["filter_fields"].is_null());
+    assert!(second["base_total"].is_null());
+    assert!(second["base_facets"].is_null());
+    assert!(second["next_cursor"].is_string());
+
+    // Changing the filter or sort invalidates the cursor with 400.
+    let mut mismatch_query = query(json!(2));
+    mismatch_query["tag_ids"] = json!([1]);
+    let mismatch_body = json!({
+        "query": mismatch_query,
+        "base_query": null,
+        "cursor": second_body["cursor"].clone(),
+        "include": [],
+    });
+    let (status, _, error) = request(
+        &router,
+        "POST",
+        "/api/v0/views/books",
+        mismatch_body.to_string(),
+        Some(&cookie),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{error}");
+    assert_eq!(error["code"], "invalidArgument");
+    assert_eq!(error["message"], "Cursor does not match query");
+
+    let mut bad_cursor = second_body.clone();
+    bad_cursor["cursor"] = json!("not-base64!");
+    let (status, _, error) = request(
+        &router,
+        "POST",
+        "/api/v0/views/books",
+        bad_cursor.to_string(),
+        Some(&cookie),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{error}");
+    assert_eq!(error["message"], "Cursor does not match query");
+    service.stop().await;
+}
+
+#[tokio::test]
+async fn shelf_view_batched_response() {
+    let (_directory, service, router, cookie) = views_fixture().await;
+    let (status, _, tags) =
+        request(&router, "GET", "/api/v0/tags", String::new(), Some(&cookie)).await;
+    assert_eq!(status, StatusCode::OK);
+    let sf = tags
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|tag| tag["name"] == "sf")
+        .unwrap()["id"]
+        .as_i64()
+        .unwrap();
+    let base_query = json!({ "tag_ids": [sf] });
+    let mut query = query(json!(10));
+    query["tag_ids"] = json!([sf]);
+    query["narrow"] = json!({ "text": "Alpha" });
+    let body = json!({
+        "query": query,
+        "base_query": base_query,
+        "cursor": null,
+        "include": ["Facets", "BaseTotal", "BaseFacets", "FilterFields"],
+    });
+    let (status, _, view) = request(
+        &router,
+        "POST",
+        "/api/v0/views/books",
+        body.to_string(),
+        Some(&cookie),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{view}");
+    assert_eq!(
+        view["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|book| book["title"].as_str().unwrap())
+            .collect::<Vec<_>>(),
+        ["Alpha"]
+    );
+    assert_eq!(view["total"], 1);
+    assert_eq!(view["base_total"], 3);
+    assert_eq!(view["facets"]["total"], 1);
+    assert_eq!(view["base_facets"]["total"], 3);
+    assert!(view["filter_fields"].is_array());
+    assert!(view["next_cursor"].is_null());
+    service.stop().await;
+}
+
+#[tokio::test]
+async fn subject_view_returns_subjects() {
+    let (_directory, service, router, cookie) = views_fixture().await;
+    let (status, _, all) = request(
+        &router,
+        "POST",
+        "/api/v0/views/subjects",
+        "{}".to_string(),
+        Some(&cookie),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{all}");
+    let ann = all["authors"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|author| author["name"] == "Ann Author")
+        .expect("Ann Author listed");
+    assert_eq!(ann["book_count"], 2);
+    assert_eq!(
+        all["series"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|series| series["name"] == "Saga")
+            .unwrap()["book_count"],
+        2
+    );
+    assert_eq!(
+        all["tags"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|tag| tag["name"] == "sf")
+            .unwrap()["book_count"],
+        3
+    );
+    assert_eq!(
+        all["publishers"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|publisher| publisher["name"] == "Orbit")
+            .unwrap()["book_count"],
+        2
+    );
+
+    // A single kind only fills its own list.
+    let (status, _, authors) = request(
+        &router,
+        "POST",
+        "/api/v0/views/subjects",
+        json!({"kind": "Authors"}).to_string(),
+        Some(&cookie),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{authors}");
+    assert_eq!(authors["authors"].as_array().unwrap().len(), 4);
+    assert!(authors["series"].as_array().unwrap().is_empty());
+    assert!(authors["tags"].as_array().unwrap().is_empty());
+    assert!(authors["publishers"].as_array().unwrap().is_empty());
+    service.stop().await;
+}

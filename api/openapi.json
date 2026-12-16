@@ -4186,6 +4186,178 @@
           }
         }
       }
+    },
+    "/api/v0/views/books": {
+      "post": {
+        "description": "One batched book view: a sorted page of books plus only the requested sidecars (facets, base total, base facets, filter fields). Pass the previous response's next_cursor with empty include to scroll sequentially, or offset for random jumps; a cursor whose query hash does not match is rejected with 400. HTTP requires an explicit limit between 0 and 200.",
+        "operationId": "queryBookView",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BookViewQuery"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookViewResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/v0/views/subjects": {
+      "post": {
+        "description": "A batched listing of subject values (authors, series, tags, publishers) with their book counts. Choose one kind or omit kind for all four in one response.",
+        "operationId": "querySubjectView",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubjectViewQuery"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubjectViewResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
     }
   },
   "components": {
@@ -4552,7 +4724,9 @@
           "AuthorAsc",
           "AuthorDesc",
           "AddedDesc",
-          "AddedAsc"
+          "AddedAsc",
+          "PublishedDesc",
+          "PublishedAsc"
         ]
       },
       "BookUpdate": {
@@ -4631,6 +4805,123 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "BookViewInclude": {
+        "type": "string",
+        "description": "Opt-in sidecar sections of a [`BookViewQuery`]. Empty means books, total\nand next_cursor only.",
+        "enum": [
+          "Facets",
+          "BaseTotal",
+          "BaseFacets",
+          "FilterFields",
+          "Thumbnails"
+        ]
+      },
+      "BookViewQuery": {
+        "type": "object",
+        "description": "The request of `POST /api/v0/views/books` and `clb_query_book_view`:\none filtered, sorted page of books plus opt-in sidecars.",
+        "required": [
+          "query"
+        ],
+        "properties": {
+          "base_query": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LibraryBookFilter",
+                "description": "The shelf or place baseline whose total (`base_total`) and facets\n(`base_facets`) can be requested alongside the narrowed result."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "cursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A stateless base64url keyset cursor from a previous response's\n`next_cursor`. When present it takes precedence over `query.offset`."
+          },
+          "include": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BookViewInclude"
+            },
+            "description": "Sidecar sections to compute; empty returns books, total and\n`next_cursor` only."
+          },
+          "query": {
+            "$ref": "#/components/schemas/LibraryBookQuery",
+            "description": "The effective filter, sort, limit and offset of the view. A shelf or\nplace baseline is represented the same way as everywhere else in the\nquery model: its filters are in the query (or its `narrow`) while\ntemporary filters narrow it."
+          }
+        }
+      },
+      "BookViewResponse": {
+        "type": "object",
+        "description": "One batched book view response, shared by HTTP and desktop IPC.",
+        "required": [
+          "items",
+          "total"
+        ],
+        "properties": {
+          "base_facets": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LibraryBookFacets",
+                "description": "Counts of `base_query`, when `BaseFacets` was requested with a baseline."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "base_total": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "The baseline's total, when `BaseTotal` was requested with `base_query`.",
+            "minimum": 0
+          },
+          "facets": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LibraryBookFacets",
+                "description": "Counts of the effective query, when `Facets` was requested."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "filter_fields": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/BookListField"
+            },
+            "description": "Filter fields with values in the effective query, when `FilterFields`\nwas requested."
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LibraryBook"
+            }
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Opaque cursor for the next sorted page, when another page exists."
+          },
+          "total": {
+            "type": "integer",
+            "description": "Books matching the effective query, ignoring limit, offset and cursor.",
+            "minimum": 0
           }
         }
       },
@@ -7058,6 +7349,91 @@
             "type": "integer",
             "format": "int64",
             "minimum": 0
+          }
+        }
+      },
+      "SubjectViewKind": {
+        "type": "string",
+        "description": "The subject lists a [`SubjectViewQuery`] can return.",
+        "enum": [
+          "Authors",
+          "Series",
+          "Tags",
+          "Publishers"
+        ]
+      },
+      "SubjectViewQuery": {
+        "type": "object",
+        "description": "The request of `POST /api/v0/views/subjects` and\n`clb_query_subject_view`: a clean batched listing of subject values with\ntheir book counts.",
+        "properties": {
+          "kind": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SubjectViewKind",
+                "description": "Which subject list to return. `None` returns all four lists in one\nbatched response."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "limit": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "At most this many subjects per returned list. `None` returns all.",
+            "minimum": 0
+          },
+          "offset": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Subjects to skip in each returned list.",
+            "minimum": 0
+          },
+          "search": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Only subjects whose name contains this text, ignoring case."
+          }
+        }
+      },
+      "SubjectViewResponse": {
+        "type": "object",
+        "description": "The subject lists a [`SubjectViewQuery`] selected, each with its counts.\nLists that were not requested are empty.",
+        "required": [
+          "authors",
+          "series",
+          "tags",
+          "publishers"
+        ],
+        "properties": {
+          "authors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LibraryAuthor"
+            }
+          },
+          "publishers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LibraryPublisher"
+            }
+          },
+          "series": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LibrarySeries"
+            }
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LibraryTag"
+            }
           }
         }
       },

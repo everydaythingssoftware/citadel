@@ -86,6 +86,11 @@ pub enum CalibreError {
     #[error("Invalid rating {0}: ratings run from 0 to 10")]
     InvalidRating(i32),
 
+    /// A keyset cursor's sort key is malformed or does not fit the sort
+    /// order.
+    #[error("Invalid cursor: {0}")]
+    InvalidCursor(String),
+
     /// Not currently returned by libcalibre.
     #[error("Library not initialized")]
     LibraryNotInitialized,

@@ -3,9 +3,9 @@ use std::path::Path;
 use citadel_core::{
     contracts::{
         custom_columns::{BookCustomValue, CustomColumnDef},
-        BookCandidate, BookListField, BookMatch, FilterValuePage, FilterValuesQuery,
-        LibraryBookFacets, LibraryBookPage, LibraryBookQuery, LibraryPublisher, LibrarySeries,
-        LibraryTag,
+        BookCandidate, BookListField, BookMatch, BookViewQuery, BookViewResponse, FilterValuePage,
+        FilterValuesQuery, LibraryBookFacets, LibraryBookPage, LibraryBookQuery, LibraryPublisher,
+        LibrarySeries, LibraryTag, SubjectViewQuery, SubjectViewResponse,
     },
     error::LibraryError,
     LibraryAuthor, LibraryBook,
@@ -61,6 +61,26 @@ pub fn clb_query_books(
     query: LibraryBookQuery,
 ) -> Result<LibraryBookPage, LibraryError> {
     state.with_library_service(|service| service.query_books_cached(state.book_pages(), query))
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn clb_query_book_view(
+    state: tauri::State<CitadelState>,
+    request: BookViewQuery,
+) -> Result<BookViewResponse, LibraryError> {
+    state.with_library_service(|service| {
+        service.query_book_view(state.filter_values(), state.book_pages(), request)
+    })
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn clb_query_subject_view(
+    state: tauri::State<CitadelState>,
+    request: SubjectViewQuery,
+) -> Result<SubjectViewResponse, LibraryError> {
+    state.with_library_service(|service| service.query_subject_view(request))
 }
 
 #[tauri::command]

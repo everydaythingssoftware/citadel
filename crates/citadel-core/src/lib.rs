@@ -38,3 +38,4 @@ pub mod pdf_cover;
 pub mod staging;
 pub mod store;
 pub mod vault;
+mod view;
