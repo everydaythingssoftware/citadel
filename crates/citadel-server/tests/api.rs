@@ -8,7 +8,10 @@ use axum::{
 };
 use base64::{engine::general_purpose::STANDARD, Engine};
 use citadel_core::store::{CitadelStore, DeviceKeyVerifier, LibraryPermission};
-use citadel_core::{contracts::LibraryBookQuery, library::LibraryService, HttpUrlBuilder};
+use citadel_core::{
+    contracts::LibraryBookQuery, filter_values::FilterValueCache, library::LibraryService,
+    HttpUrlBuilder,
+};
 use citadel_host::InProcessHost;
 use citadel_opds::{OpdsBindTarget, OpdsService, OpdsStartConfig};
 use citadel_server::{api, CalibreCatalogSource};
@@ -283,6 +286,7 @@ async fn http_reads_match_shared_operations_without_changing_database() {
     let before = std::fs::read(&database_path).unwrap();
     let mut library = Library::open_read_only(directory.path()).unwrap();
     let urls = HttpUrlBuilder::new("");
+    let core_cache = FilterValueCache::new();
     let mut core = LibraryService::new(&mut library, &urls);
     let input = query(json!(50));
     let expected = core
@@ -301,7 +305,10 @@ async fn http_reads_match_shared_operations_without_changing_database() {
     let mut facet_query = query(Value::Null);
     facet_query["languages"] = json!(["fra"]);
     let expected = core
-        .query_book_facets(serde_json::from_value::<LibraryBookQuery>(facet_query.clone()).unwrap())
+        .query_book_facets(
+            &core_cache,
+            serde_json::from_value::<LibraryBookQuery>(facet_query.clone()).unwrap(),
+        )
         .unwrap();
     let (status, _, actual) = request(
         &router,
@@ -3885,5 +3892,95 @@ async fn filter_values_follow_the_query_and_the_latest_edit() {
     )
     .await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
+    service.stop().await;
+}
+
+#[tokio::test]
+async fn concurrent_reads_stay_fresh_and_see_a_mutation_at_once() {
+    let (_directory, service, router, id, cookie) = fixture_opened(
+        CalibreCatalogSource::open_writable,
+        api::UploadConfig::default(),
+    )
+    .await;
+    let filter_values = |field: &str| json!({"query": query(Value::Null), "field": field, "search": null, "limit": 10});
+    let checks = vec![
+        ("POST", "/api/books/query".to_string(), query(json!(50))),
+        ("POST", "/api/books/facets".to_string(), query(Value::Null)),
+        (
+            "POST",
+            "/api/books/filter-values".to_string(),
+            filter_values("Tags"),
+        ),
+        (
+            "POST",
+            "/api/books/filter-fields".to_string(),
+            query(Value::Null),
+        ),
+        ("GET", format!("/api/books/{id}"), Value::Null),
+        ("GET", "/api/tags".to_string(), Value::Null),
+    ];
+
+    let read_concurrently = |title: &'static str, tag: &'static str| {
+        let router = router.clone();
+        let cookie = cookie.clone();
+        let checks = checks.clone();
+        async move {
+            let requests = (0..12).map(|at| {
+                let router = router.clone();
+                let cookie = cookie.clone();
+                let check = checks[at % checks.len()].clone();
+                async move {
+                    let (status, body) = send(&router, &cookie, check.0, &check.1, check.2).await;
+                    assert_eq!(status, StatusCode::OK, "{}: {body}", check.1);
+                    match check.1.as_str() {
+                        "/api/books/query" => {
+                            assert_eq!(body["total"], 1);
+                            assert_eq!(body["items"][0]["title"], title);
+                        }
+                        "/api/books/facets" => {
+                            assert_eq!(body["total"], 1);
+                            let tags = body["tags"].as_array().unwrap();
+                            assert_eq!(tags.len(), 1, "{body}");
+                            assert_eq!(tags[0]["name"], tag);
+                            assert_eq!(tags[0]["count"], 1);
+                        }
+                        "/api/books/filter-values" => {
+                            let values = body["values"].as_array().unwrap();
+                            assert_eq!(values.len(), 1, "{body}");
+                            assert_eq!(values[0]["name"], tag);
+                        }
+                        "/api/books/filter-fields" => {
+                            let fields = body.as_array().unwrap();
+                            assert!(fields.contains(&json!("Tags")), "{body}");
+                        }
+                        "/api/tags" => {
+                            let tags = body.as_array().unwrap();
+                            assert_eq!(tags.len(), 1, "{body}");
+                            assert_eq!(tags[0]["name"], tag);
+                        }
+                        _ => assert_eq!(body["title"], title),
+                    }
+                }
+            });
+            futures_util::future::join_all(requests).await;
+        }
+    };
+
+    // Populate the warm page and filter caches with concurrent reads.
+    read_concurrently("Shared Contract", "Reference").await;
+
+    let (status, body) = send(
+        &router,
+        &cookie,
+        "PATCH",
+        &format!("/api/books/{id}"),
+        json!({"title": "Updated Contract", "tag_list": ["Edited"]}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+
+    // Every concurrent reader, page cache and facet index included, sees the
+    // committed change immediately rather than an old snapshot.
+    read_concurrently("Updated Contract", "Edited").await;
     service.stop().await;
 }

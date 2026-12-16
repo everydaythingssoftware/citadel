@@ -4,11 +4,12 @@ use citadel_core::{
         LibraryBookQuery, MatchReason, ReadState,
     },
     error::LibraryErrorCode,
+    filter_values::FilterValueCache,
     library::LibraryService,
     staging::{AddTo, CommitUpload},
     Actor, AssetUrlBuilder, BookFile, HttpUrlBuilder,
 };
-use libcalibre::{BookAdd, Library};
+use libcalibre::{BookAdd, BookId, BookUpdate as LibraryBookUpdate, Library};
 
 fn actor() -> Actor {
     Actor::User {
@@ -120,6 +121,7 @@ fn included_and_excluded_books_reach_the_library() {
 fn exclusions_and_any_of_reach_the_library() {
     let (_directory, mut library, _id) = fixture();
     let mut service = LibraryService::new(&mut library, &AssetUrlBuilder);
+    let cache = FilterValueCache::new();
     let tags = service.list_tags().unwrap();
     let contract = tags.iter().find(|tag| tag.name == "contract").unwrap().id;
 
@@ -148,15 +150,21 @@ fn exclusions_and_any_of_reach_the_library() {
     assert_eq!(both.total, 0);
 
     let not_pdf = service
-        .query_book_facets(LibraryBookQuery {
-            excluded_formats: vec!["pdf".into()],
-            excluded_languages: vec!["fra".into()],
-            ..query(None)
-        })
+        .query_book_facets(
+            &cache,
+            LibraryBookQuery {
+                excluded_formats: vec!["pdf".into()],
+                excluded_languages: vec!["fra".into()],
+                ..query(None)
+            },
+        )
         .unwrap();
     assert_eq!(not_pdf.total, 1);
 
-    let author = &service.query_book_facets(query(None)).unwrap().authors[0];
+    let author = &service
+        .query_book_facets(&cache, query(None))
+        .unwrap()
+        .authors[0];
     let without_author = service
         .query_books(LibraryBookQuery {
             excluded_author_ids: vec![author.id.clone()],
@@ -176,6 +184,7 @@ fn exclusions_and_any_of_reach_the_library() {
 fn facets_count_books_by_dimension_as_filters_combine() {
     let (_directory, mut library, _id) = fixture();
     let mut service = LibraryService::new(&mut library, &AssetUrlBuilder);
+    let cache = FilterValueCache::new();
     let english = service
         .query_books(LibraryBookQuery {
             languages: vec!["eng".into()],
@@ -188,10 +197,13 @@ fn facets_count_books_by_dimension_as_filters_combine() {
     assert_eq!(english.total, 1);
 
     let facets = service
-        .query_book_facets(LibraryBookQuery {
-            languages: vec!["fra".into()],
-            ..query(Some(0))
-        })
+        .query_book_facets(
+            &cache,
+            LibraryBookQuery {
+                languages: vec!["fra".into()],
+                ..query(Some(0))
+            },
+        )
         .unwrap();
     assert_eq!(facets.total, 0);
     // French and anything else together match nothing here.
@@ -199,7 +211,7 @@ fn facets_count_books_by_dimension_as_filters_combine() {
     assert!(facets.formats.is_empty());
     assert_eq!((facets.in_series, facets.first_in_series), (0, 0));
 
-    let facets = service.query_book_facets(query(None)).unwrap();
+    let facets = service.query_book_facets(&cache, query(None)).unwrap();
     assert_eq!(facets.total, 1);
     assert_eq!(
         facets.formats,
@@ -420,4 +432,77 @@ fn invalid_identifiers_and_missing_books_have_shared_error_codes() {
         service.query_books(invalid).err().unwrap().code,
         LibraryErrorCode::InvalidArgument
     );
+}
+
+#[test]
+fn warm_all_books_page_zero_stays_fresh_after_writes() {
+    use citadel_core::library::BookPageCache;
+    let (_directory, mut library, id) = fixture();
+    let pages = BookPageCache::new();
+    let cached_query = query(Some(50));
+    let first = LibraryService::new(&mut library, &AssetUrlBuilder)
+        .query_books_cached(&pages, cached_query.clone())
+        .unwrap();
+    assert_eq!(first.items[0].title, "Contract Book");
+    assert_eq!(pages.len(), 1);
+    let again = LibraryService::new(&mut library, &AssetUrlBuilder)
+        .query_books_cached(&pages, cached_query.clone())
+        .unwrap();
+    assert_eq!(again.items[0].title, "Contract Book");
+    assert_eq!(pages.len(), 1);
+
+    // A write by the same handle changes the token, so the page is rebuilt.
+    LibraryService::new(&mut library, &AssetUrlBuilder)
+        .update_book(
+            &actor(),
+            &id,
+            serde_json::from_value(serde_json::json!({"title": "Changed Contract"})).unwrap(),
+        )
+        .unwrap();
+    let changed = LibraryService::new(&mut library, &AssetUrlBuilder)
+        .query_books_cached(&pages, cached_query.clone())
+        .unwrap();
+    assert_eq!(changed.items[0].title, "Changed Contract");
+
+    // An edit by another connection (Calibre) also invalidates the page.
+    let mut other = Library::open(library.library_path()).unwrap();
+    other
+        .update_book(
+            BookId(id.parse().unwrap()),
+            LibraryBookUpdate {
+                title: Some("External Contract".into()),
+                ..LibraryBookUpdate::default()
+            },
+        )
+        .unwrap();
+    drop(other);
+    let external = LibraryService::new(&mut library, &AssetUrlBuilder)
+        .query_books_cached(&pages, cached_query)
+        .unwrap();
+    assert_eq!(external.items[0].title, "External Contract");
+
+    // A filtered query is never served from the All Books cache.
+    let filtered = LibraryService::new(&mut library, &AssetUrlBuilder)
+        .query_books_cached(
+            &pages,
+            LibraryBookQuery {
+                text: Some("no such book".into()),
+                ..query(None)
+            },
+        )
+        .unwrap();
+    assert_eq!(filtered.total, 0);
+
+    // A different sort and limit is its own cache key.
+    let descending = LibraryBookQuery {
+        sort: BookSortOrder::TitleDesc,
+        limit: Some(1),
+        ..LibraryBookQuery::default()
+    };
+    let page = LibraryService::new(&mut library, &AssetUrlBuilder)
+        .query_books_cached(&pages, descending)
+        .unwrap();
+    assert_eq!(page.items.len(), 1);
+    assert_eq!(page.items[0].title, "External Contract");
+    assert!(pages.len() >= 1);
 }

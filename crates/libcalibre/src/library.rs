@@ -18,7 +18,10 @@ use crate::{
     entities::book_file::NewBookFile,
     matching::{Candidate, DuplicateMatch, MatchProfile},
     operations,
-    persistence::{establish_connection, establish_read_only_connection},
+    persistence::{
+        establish_connection, establish_read_only_connection,
+        establish_read_only_connection_with_busy_timeout,
+    },
     queries::{authors as author_queries, book_files, books as book_queries},
     schema_versions::{self, SchemaUpgrade},
     sorting,
@@ -474,6 +477,16 @@ pub struct ValueFacet {
     pub book_count: u64,
 }
 
+impl ValueFacet {
+    /// A language or format count.
+    pub fn new(value: impl Into<String>, book_count: u64) -> Self {
+        Self {
+            value: value.into(),
+            book_count,
+        }
+    }
+}
+
 /// A tag and how many books are linked to it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
@@ -486,6 +499,17 @@ pub struct TagFacet {
     pub book_count: u64,
 }
 
+impl TagFacet {
+    /// A tag count.
+    pub fn new(id: i32, name: impl Into<String>, book_count: u64) -> Self {
+        Self {
+            id,
+            name: name.into(),
+            book_count,
+        }
+    }
+}
+
 /// An author and how many books are linked to them.
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
@@ -496,6 +520,36 @@ pub struct AuthorFacet {
     pub name: String,
     /// Number of matching books.
     pub book_count: u64,
+}
+
+impl AuthorFacet {
+    /// An author count.
+    pub fn new(id: AuthorId, name: impl Into<String>, book_count: u64) -> Self {
+        Self {
+            id,
+            name: name.into(),
+            book_count,
+        }
+    }
+}
+
+impl BookFacets {
+    /// Facets with no matching books, for a query whose filters match none.
+    pub fn empty(has_read_column: bool) -> Self {
+        Self {
+            total: 0,
+            has_read_column,
+            read: 0,
+            unread: 0,
+            first_in_series: 0,
+            in_series: 0,
+            standalone: 0,
+            languages: Vec::new(),
+            formats: Vec::new(),
+            tags: Vec::new(),
+            authors: Vec::new(),
+        }
+    }
 }
 
 /// One page of results from [`Library::query_books`].
@@ -601,6 +655,28 @@ impl Library {
     pub fn open_read_only(library_root: impl AsRef<Path>) -> Result<Self, CalibreError> {
         let db_path = ValidDbPath::locate(library_root.as_ref())?;
         let mut conn = establish_read_only_connection(&db_path.database_path)?;
+        schema_versions::supported_version(&mut conn)?;
+        Ok(Self {
+            db_path,
+            conn,
+            read_only: true,
+            read_column: Some(DEFAULT_READ_COLUMN.to_string()),
+            serial: book_links::next_connection_serial(),
+            journal: None,
+        })
+    }
+
+    /// Like [`Library::open_read_only`], waiting up to `busy_timeout_ms`
+    /// milliseconds for a lock before SQLite reports the database busy.
+    pub fn open_read_only_with_busy_timeout(
+        library_root: impl AsRef<Path>,
+        busy_timeout_ms: i32,
+    ) -> Result<Self, CalibreError> {
+        let db_path = ValidDbPath::locate(library_root.as_ref())?;
+        let mut conn = establish_read_only_connection_with_busy_timeout(
+            &db_path.database_path,
+            busy_timeout_ms,
+        )?;
         schema_versions::supported_version(&mut conn)?;
         Ok(Self {
             db_path,
@@ -1529,19 +1605,7 @@ impl Library {
     /// limit and offset.
     pub fn query_book_facets(&mut self, query: BookQuery) -> Result<BookFacets, CalibreError> {
         let Some(filters) = self.page_filters(&query)? else {
-            return Ok(BookFacets {
-                total: 0,
-                has_read_column: self.find_read_column()?.is_some(),
-                read: 0,
-                unread: 0,
-                first_in_series: 0,
-                in_series: 0,
-                standalone: 0,
-                languages: Vec::new(),
-                formats: Vec::new(),
-                tags: Vec::new(),
-                authors: Vec::new(),
-            });
+            return Ok(BookFacets::empty(self.find_read_column()?.is_some()));
         };
         book_queries::query_facets(&mut self.conn, &filters)
     }

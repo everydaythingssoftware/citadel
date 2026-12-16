@@ -114,6 +114,15 @@ pub fn establish_connection(
 pub fn establish_read_only_connection(
     db_path: impl AsRef<std::path::Path>,
 ) -> Result<SqliteConnection, CalibreError> {
+    establish_read_only_connection_with_busy_timeout(db_path, 3000)
+}
+
+/// Like [`establish_read_only_connection`], with an explicit SQLite
+/// `busy_timeout` in milliseconds.
+pub fn establish_read_only_connection_with_busy_timeout(
+    db_path: impl AsRef<std::path::Path>,
+    busy_timeout_ms: i32,
+) -> Result<SqliteConnection, CalibreError> {
     let path = db_path.as_ref();
     let path = if path.is_absolute() {
         path.to_path_buf()
@@ -139,7 +148,9 @@ pub fn establish_read_only_connection(
     }
     uri.push_str("?mode=ro");
     let mut connection = SqliteConnection::establish(&uri).map_err(CalibreError::database)?;
-    connection.batch_execute("PRAGMA query_only = ON; PRAGMA busy_timeout = 3000;")?;
+    connection.batch_execute(&format!(
+        "PRAGMA query_only = ON; PRAGMA busy_timeout = {busy_timeout_ms};"
+    ))?;
     register_sql_functions(&mut connection)?;
     Ok(connection)
 }

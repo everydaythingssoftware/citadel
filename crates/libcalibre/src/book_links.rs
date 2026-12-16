@@ -50,6 +50,18 @@ impl ChangeToken {
     pub(crate) fn total_changes(&self) -> i64 {
         self.total_changes
     }
+
+    /// Whether a cache built at `self` still describes the database at
+    /// `now`. For the same handle every own write moves `total_changes`;
+    /// for two handles on the same database, equal `data_version` and
+    /// `schema_version` mean no commit changed it between them.
+    pub fn covers(&self, now: &ChangeToken) -> bool {
+        if self.connection == now.connection {
+            self == now
+        } else {
+            self.data_version == now.data_version && self.schema_version == now.schema_version
+        }
+    }
 }
 
 #[derive(QueryableByName)]
