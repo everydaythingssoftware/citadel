@@ -25,7 +25,9 @@ export interface ViewportPages {
 
 /**
  * Splits a visible item range into the pages covering the visible viewport and
- * the ±1 prefetch padding pages around it.
+ * adjacent prefetch padding pages once the viewport is within half a page of a
+ * page boundary. Returns no padding while `total` is unknown so initial loads
+ * and filter changes never fire a speculative page-1 fetch before page 0 lands.
  */
 export const splitViewportPages = (
 	start: number,
@@ -34,9 +36,13 @@ export const splitViewportPages = (
 	total: number | null = null,
 ): ViewportPages => {
 	const visible = pagesCoveringRange(start, end, pageSize, total);
+	if (total === null) {
+		return { visible, padding: [] };
+	}
+	const prefetchMargin = Math.ceil(pageSize / 2);
 	const padded = pagesCoveringRange(
-		start - pageSize,
-		end + pageSize,
+		start - prefetchMargin,
+		end + prefetchMargin,
 		pageSize,
 		total,
 	);
