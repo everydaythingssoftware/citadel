@@ -47,6 +47,7 @@ struct CachedBookPage {
 #[derive(Default)]
 pub struct BookPageCache {
     entries: Mutex<Vec<CachedBookPage>>,
+    epoch: std::sync::atomic::AtomicU64,
 }
 
 const MAX_CACHED_BOOK_PAGES: usize = 8;
@@ -57,10 +58,15 @@ impl BookPageCache {
     }
 
     pub fn clear(&self) {
+        self.epoch.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         self.entries
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
             .clear();
+    }
+
+    fn epoch(&self) -> u64 {
+        self.epoch.load(std::sync::atomic::Ordering::SeqCst)
     }
 
     /// How many pages are cached.
@@ -100,6 +106,7 @@ impl BookPageCache {
 
     fn store(
         &self,
+        epoch: u64,
         path: PathBuf,
         token: ChangeToken,
         sort: libcalibre::BookSortOrder,
@@ -111,6 +118,9 @@ impl BookPageCache {
             .entries
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if self.epoch.load(std::sync::atomic::Ordering::SeqCst) != epoch {
+            return;
+        }
         entries.retain(|entry| entry.path == path && entry.token.covers(&token));
         entries.retain(|entry| !(entry.path == path && entry.sort == sort && entry.limit == limit));
         if entries.len() >= MAX_CACHED_BOOK_PAGES {
@@ -179,6 +189,7 @@ impl<'a> LibraryService<'a> {
             return self.query_books_with_next(query, None);
         }
         let path = self.library.library_path().to_path_buf();
+        let epoch = cache.epoch();
         let token = self.library.change_token()?;
         let sort = query.sort;
         let limit = query.limit;
@@ -188,7 +199,15 @@ impl<'a> LibraryService<'a> {
         let (page, next) = self.query_books_with_next(query, None)?;
         let after = self.library.change_token()?;
         if token == after {
-            cache.store(path, token, sort.into(), limit, page.clone(), next.clone());
+            cache.store(
+                epoch,
+                path,
+                token,
+                sort.into(),
+                limit,
+                page.clone(),
+                next.clone(),
+            );
         }
         Ok((page, next))
     }
