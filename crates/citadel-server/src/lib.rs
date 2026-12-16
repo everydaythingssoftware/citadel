@@ -427,7 +427,13 @@ impl CalibreCatalogSource {
     ) -> Result<T, CalibreError> {
         let opened = self.opened().ok_or(CalibreError::LibraryNotInitialized)?;
         let mut writer = opened.writer_lock();
-        operation(&mut writer)
+        let before = writer.change_token().ok();
+        let result = operation(&mut writer);
+        if writer.change_token().ok() != before {
+            opened.pages.clear();
+            opened.filter_values.clear();
+        }
+        result
     }
 
     /// Runs a read-only `operation` on a pooled read-only connection.
@@ -448,7 +454,13 @@ impl CalibreCatalogSource {
     ) -> Result<T, LibraryError> {
         let opened = self.opened().ok_or_else(served::no_library_yet)?;
         let mut writer = opened.writer_lock();
-        operation(&mut writer)
+        let before = writer.change_token().ok();
+        let result = operation(&mut writer);
+        if writer.change_token().ok() != before {
+            opened.pages.clear();
+            opened.filter_values.clear();
+        }
+        result
     }
 
     /// The API's read-only view: runs on a pooled read-only connection.
