@@ -1072,7 +1072,7 @@ const EditBookForm = ({
 			<div className={styles.layout}>
 				<div className={styles.sideColumn}>
 					<BookCover
-						{...bookCoverProps(book)}
+						{...bookCoverProps(book, undefined, { fullCover: true })}
 						finished={false}
 						sizeHint={coverSize ?? coverThumb}
 					/>

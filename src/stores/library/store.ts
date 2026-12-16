@@ -488,7 +488,12 @@ export const useLibraryStore = create<LibraryStoreState>((set, get) => {
 					toBookQuery(filter, pageIndex),
 					signal ? { signal } : undefined,
 				);
-				if (signal?.aborted || !canCommitActive(generation)) return null;
+				if (
+					signal?.aborted ||
+					!canCommitActive(generation) ||
+					get().bookCache.key !== key
+				)
+					return null;
 				// A series reads in series order unless sorted otherwise; the
 				// backend only sorts by title/author, so the (single,
 				// unbounded) series page is sorted by series_index here.
@@ -501,7 +506,8 @@ export const useLibraryStore = create<LibraryStoreState>((set, get) => {
 				if (
 					signal?.aborted ||
 					isAbortError(error) ||
-					!canCommitActive(generation)
+					!canCommitActive(generation) ||
+					get().bookCache.key !== key
 				) {
 					return null;
 				}
@@ -913,6 +919,9 @@ export const useLibraryStore = create<LibraryStoreState>((set, get) => {
 					>();
 					for (const thumb of seededThumbs.value ?? []) {
 						seededCoverThumbs.set(thumb.book_id, thumb);
+						// Already-described thumbnails need no ensure POST when
+						// page 0 (or a later page) tries to fetch their covers.
+						requestedThumbIds.add(thumb.book_id);
 					}
 					set({
 						library,

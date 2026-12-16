@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { SmartShelfFilter } from "./platform/settings/types";
-import { serializeBookFilter, toBookQuery } from "./book-page-cache";
+import {
+	BOOK_PAGE_SIZE,
+	serializeBookFilter,
+	toBookQuery,
+} from "./book-page-cache";
 import { filterScope } from "./filter-values";
 import {
 	filterChips,
@@ -65,7 +69,7 @@ describe("a shelf's grid query", () => {
 			include_book_ids: ["40", "41"],
 			exclude_book_ids: ["42"],
 			sort: "TitleAsc",
-			offset: 200,
+			offset: 2 * BOOK_PAGE_SIZE,
 		});
 		// ...and the layer's filters and find text narrow all of it.
 		expect(query.narrow).toEqual(

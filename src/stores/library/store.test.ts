@@ -316,7 +316,58 @@ describe("remote library initialization", () => {
 	});
 });
 
+describe("setBookFilter", () => {
+	beforeEach(() => {
+		initClient.mockReset();
+	});
+
+	it("switches the key without bumping the library generation", async () => {
+		const { useLibraryStore } = await bootOnA();
+		const before = useLibraryStore.getState();
+		const nextFilter = { ...before.bookFilter, tagIds: [4] };
+		before.actions.setBookFilter(nextFilter);
+		const after = useLibraryStore.getState();
+		expect(after.bookCache.key).not.toBe(before.bookCache.key);
+		expect(after.bookCache.generation).toBe(before.bookCache.generation);
+		expect(after.bookFilter).toBe(nextFilter);
+	});
+});
+
 describe("initial browser thumbnails", () => {
+	it("seeds requested thumbnails from listCoverThumbnails without re-POSTing them", async () => {
+		initClient.mockReset();
+		const { useLibraryStore } = await importStore();
+		const remote = fakeLibrary();
+		const book = {
+			id: "7",
+			cover_image: {
+				kind: "Remote",
+				local_path: null,
+				url: "https://citadel.example/api/books/7/cover",
+			},
+		};
+		const thumb = {
+			book_id: "7",
+			url: "https://citadel.example/api/covers/7",
+			width: 300,
+			height: 450,
+			cover_colors: null,
+		};
+		remote.fake.queryBooks.mockResolvedValue({
+			items: [book] as never[],
+			total: 1,
+		});
+		remote.fake.listCoverThumbnails.mockResolvedValue([thumb] as never[]);
+		initClient.mockResolvedValueOnce(remote.library);
+		await useLibraryStore.getState().actions.initialize({
+			libraryType: "calibre",
+			connectionType: "remote",
+			url: "https://citadel.example",
+		});
+		expect(remote.fake.ensureCoverThumbnails).not.toHaveBeenCalled();
+		expect(useLibraryStore.getState().coverThumbs.get("7")).toEqual(thumb);
+	});
+
 	it("requests thumbnails for covers in the page inserted during initialization", async () => {
 		initClient.mockReset();
 		const { useLibraryStore } = await importStore();
@@ -397,8 +448,8 @@ describe("viewport book page scheduling", () => {
 			const { actions } = useLibraryStore.getState();
 			// Start at page 0 (already loaded), then step to page 1 (immediate).
 			actions.setVisibleBookRange(0, 20);
-			actions.setVisibleBookRange(100, 120);
-			const page1Flight = pendingByOffset.get(100);
+			actions.setVisibleBookRange(150, 170);
+			const page1Flight = pendingByOffset.get(150);
 			expect(page1Flight?.signal?.aborted).toBe(false);
 
 			// Jump to the bottom: page 1 should abort immediately and not set an error.

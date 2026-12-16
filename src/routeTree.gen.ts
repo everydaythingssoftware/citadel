@@ -14,13 +14,14 @@ import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as SeriesRouteImport } from './routes/series'
 import { Route as PublishersRouteImport } from './routes/publishers'
 import { Route as AuthorsRouteImport } from './routes/authors'
-import { Route as IndexRouteImport } from './routes/index'
-import { Route as TagsTagIdRouteImport } from './routes/tags_.$tagId'
-import { Route as ShelvesShelfIdRouteImport } from './routes/shelves_.$shelfId'
-import { Route as SeriesSeriesIdRouteImport } from './routes/series_.$seriesId'
-import { Route as PublishersPublisherIdRouteImport } from './routes/publishers_.$publisherId'
+import { Route as BooksRouteImport } from './routes/_books'
+import { Route as BooksIndexRouteImport } from './routes/_books.index'
 import { Route as BooksBookIdRouteImport } from './routes/books.$bookId'
-import { Route as AuthorsAuthorIdRouteImport } from './routes/authors_.$authorId'
+import { Route as BooksTagsTagIdRouteImport } from './routes/_books.tags_.$tagId'
+import { Route as BooksShelvesShelfIdRouteImport } from './routes/_books.shelves_.$shelfId'
+import { Route as BooksSeriesSeriesIdRouteImport } from './routes/_books.series_.$seriesId'
+import { Route as BooksPublishersPublisherIdRouteImport } from './routes/_books.publishers_.$publisherId'
+import { Route as BooksAuthorsAuthorIdRouteImport } from './routes/_books.authors_.$authorId'
 
 const TagsRoute = TagsRouteImport.update({
   id: '/tags',
@@ -47,84 +48,90 @@ const AuthorsRoute = AuthorsRouteImport.update({
   path: '/authors',
   getParentRoute: () => rootRouteImport,
 } as any)
-const IndexRoute = IndexRouteImport.update({
+const BooksRoute = BooksRouteImport.update({
+  id: '/_books',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const BooksIndexRoute = BooksIndexRouteImport.update({
   id: '/',
   path: '/',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const TagsTagIdRoute = TagsTagIdRouteImport.update({
-  id: '/tags_/$tagId',
-  path: '/tags/$tagId',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ShelvesShelfIdRoute = ShelvesShelfIdRouteImport.update({
-  id: '/shelves_/$shelfId',
-  path: '/shelves/$shelfId',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const SeriesSeriesIdRoute = SeriesSeriesIdRouteImport.update({
-  id: '/series_/$seriesId',
-  path: '/series/$seriesId',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const PublishersPublisherIdRoute = PublishersPublisherIdRouteImport.update({
-  id: '/publishers_/$publisherId',
-  path: '/publishers/$publisherId',
-  getParentRoute: () => rootRouteImport,
+  getParentRoute: () => BooksRoute,
 } as any)
 const BooksBookIdRoute = BooksBookIdRouteImport.update({
   id: '/books/$bookId',
   path: '/books/$bookId',
   getParentRoute: () => rootRouteImport,
 } as any)
-const AuthorsAuthorIdRoute = AuthorsAuthorIdRouteImport.update({
+const BooksTagsTagIdRoute = BooksTagsTagIdRouteImport.update({
+  id: '/tags_/$tagId',
+  path: '/tags/$tagId',
+  getParentRoute: () => BooksRoute,
+} as any)
+const BooksShelvesShelfIdRoute = BooksShelvesShelfIdRouteImport.update({
+  id: '/shelves_/$shelfId',
+  path: '/shelves/$shelfId',
+  getParentRoute: () => BooksRoute,
+} as any)
+const BooksSeriesSeriesIdRoute = BooksSeriesSeriesIdRouteImport.update({
+  id: '/series_/$seriesId',
+  path: '/series/$seriesId',
+  getParentRoute: () => BooksRoute,
+} as any)
+const BooksPublishersPublisherIdRoute =
+  BooksPublishersPublisherIdRouteImport.update({
+    id: '/publishers_/$publisherId',
+    path: '/publishers/$publisherId',
+    getParentRoute: () => BooksRoute,
+  } as any)
+const BooksAuthorsAuthorIdRoute = BooksAuthorsAuthorIdRouteImport.update({
   id: '/authors_/$authorId',
   path: '/authors/$authorId',
-  getParentRoute: () => rootRouteImport,
+  getParentRoute: () => BooksRoute,
 } as any)
 
 export interface FileRoutesByFullPath {
-  '/': typeof IndexRoute
+  '/': typeof BooksIndexRoute
   '/authors': typeof AuthorsRoute
   '/publishers': typeof PublishersRoute
   '/series': typeof SeriesRoute
   '/settings': typeof SettingsRoute
   '/tags': typeof TagsRoute
-  '/authors/$authorId': typeof AuthorsAuthorIdRoute
   '/books/$bookId': typeof BooksBookIdRoute
-  '/publishers/$publisherId': typeof PublishersPublisherIdRoute
-  '/series/$seriesId': typeof SeriesSeriesIdRoute
-  '/shelves/$shelfId': typeof ShelvesShelfIdRoute
-  '/tags/$tagId': typeof TagsTagIdRoute
+  '/authors/$authorId': typeof BooksAuthorsAuthorIdRoute
+  '/publishers/$publisherId': typeof BooksPublishersPublisherIdRoute
+  '/series/$seriesId': typeof BooksSeriesSeriesIdRoute
+  '/shelves/$shelfId': typeof BooksShelvesShelfIdRoute
+  '/tags/$tagId': typeof BooksTagsTagIdRoute
 }
 export interface FileRoutesByTo {
-  '/': typeof IndexRoute
   '/authors': typeof AuthorsRoute
   '/publishers': typeof PublishersRoute
   '/series': typeof SeriesRoute
   '/settings': typeof SettingsRoute
   '/tags': typeof TagsRoute
-  '/authors/$authorId': typeof AuthorsAuthorIdRoute
   '/books/$bookId': typeof BooksBookIdRoute
-  '/publishers/$publisherId': typeof PublishersPublisherIdRoute
-  '/series/$seriesId': typeof SeriesSeriesIdRoute
-  '/shelves/$shelfId': typeof ShelvesShelfIdRoute
-  '/tags/$tagId': typeof TagsTagIdRoute
+  '/': typeof BooksIndexRoute
+  '/authors/$authorId': typeof BooksAuthorsAuthorIdRoute
+  '/publishers/$publisherId': typeof BooksPublishersPublisherIdRoute
+  '/series/$seriesId': typeof BooksSeriesSeriesIdRoute
+  '/shelves/$shelfId': typeof BooksShelvesShelfIdRoute
+  '/tags/$tagId': typeof BooksTagsTagIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
-  '/': typeof IndexRoute
+  '/_books': typeof BooksRouteWithChildren
   '/authors': typeof AuthorsRoute
   '/publishers': typeof PublishersRoute
   '/series': typeof SeriesRoute
   '/settings': typeof SettingsRoute
   '/tags': typeof TagsRoute
-  '/authors_/$authorId': typeof AuthorsAuthorIdRoute
   '/books/$bookId': typeof BooksBookIdRoute
-  '/publishers_/$publisherId': typeof PublishersPublisherIdRoute
-  '/series_/$seriesId': typeof SeriesSeriesIdRoute
-  '/shelves_/$shelfId': typeof ShelvesShelfIdRoute
-  '/tags_/$tagId': typeof TagsTagIdRoute
+  '/_books/': typeof BooksIndexRoute
+  '/_books/authors_/$authorId': typeof BooksAuthorsAuthorIdRoute
+  '/_books/publishers_/$publisherId': typeof BooksPublishersPublisherIdRoute
+  '/_books/series_/$seriesId': typeof BooksSeriesSeriesIdRoute
+  '/_books/shelves_/$shelfId': typeof BooksShelvesShelfIdRoute
+  '/_books/tags_/$tagId': typeof BooksTagsTagIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -135,55 +142,51 @@ export interface FileRouteTypes {
     | '/series'
     | '/settings'
     | '/tags'
-    | '/authors/$authorId'
     | '/books/$bookId'
+    | '/authors/$authorId'
     | '/publishers/$publisherId'
     | '/series/$seriesId'
     | '/shelves/$shelfId'
     | '/tags/$tagId'
   fileRoutesByTo: FileRoutesByTo
   to:
-    | '/'
     | '/authors'
     | '/publishers'
     | '/series'
     | '/settings'
     | '/tags'
-    | '/authors/$authorId'
     | '/books/$bookId'
+    | '/'
+    | '/authors/$authorId'
     | '/publishers/$publisherId'
     | '/series/$seriesId'
     | '/shelves/$shelfId'
     | '/tags/$tagId'
   id:
     | '__root__'
-    | '/'
+    | '/_books'
     | '/authors'
     | '/publishers'
     | '/series'
     | '/settings'
     | '/tags'
-    | '/authors_/$authorId'
     | '/books/$bookId'
-    | '/publishers_/$publisherId'
-    | '/series_/$seriesId'
-    | '/shelves_/$shelfId'
-    | '/tags_/$tagId'
+    | '/_books/'
+    | '/_books/authors_/$authorId'
+    | '/_books/publishers_/$publisherId'
+    | '/_books/series_/$seriesId'
+    | '/_books/shelves_/$shelfId'
+    | '/_books/tags_/$tagId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
-  IndexRoute: typeof IndexRoute
+  BooksRoute: typeof BooksRouteWithChildren
   AuthorsRoute: typeof AuthorsRoute
   PublishersRoute: typeof PublishersRoute
   SeriesRoute: typeof SeriesRoute
   SettingsRoute: typeof SettingsRoute
   TagsRoute: typeof TagsRoute
-  AuthorsAuthorIdRoute: typeof AuthorsAuthorIdRoute
   BooksBookIdRoute: typeof BooksBookIdRoute
-  PublishersPublisherIdRoute: typeof PublishersPublisherIdRoute
-  SeriesSeriesIdRoute: typeof SeriesSeriesIdRoute
-  ShelvesShelfIdRoute: typeof ShelvesShelfIdRoute
-  TagsTagIdRoute: typeof TagsTagIdRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -223,40 +226,19 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthorsRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/': {
-      id: '/'
+    '/_books': {
+      id: '/_books'
+      path: ''
+      fullPath: '/'
+      preLoaderRoute: typeof BooksRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/_books/': {
+      id: '/_books/'
       path: '/'
       fullPath: '/'
-      preLoaderRoute: typeof IndexRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/tags_/$tagId': {
-      id: '/tags_/$tagId'
-      path: '/tags/$tagId'
-      fullPath: '/tags/$tagId'
-      preLoaderRoute: typeof TagsTagIdRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/shelves_/$shelfId': {
-      id: '/shelves_/$shelfId'
-      path: '/shelves/$shelfId'
-      fullPath: '/shelves/$shelfId'
-      preLoaderRoute: typeof ShelvesShelfIdRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/series_/$seriesId': {
-      id: '/series_/$seriesId'
-      path: '/series/$seriesId'
-      fullPath: '/series/$seriesId'
-      preLoaderRoute: typeof SeriesSeriesIdRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/publishers_/$publisherId': {
-      id: '/publishers_/$publisherId'
-      path: '/publishers/$publisherId'
-      fullPath: '/publishers/$publisherId'
-      preLoaderRoute: typeof PublishersPublisherIdRouteImport
-      parentRoute: typeof rootRouteImport
+      preLoaderRoute: typeof BooksIndexRouteImport
+      parentRoute: typeof BooksRoute
     }
     '/books/$bookId': {
       id: '/books/$bookId'
@@ -265,29 +247,72 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof BooksBookIdRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/authors_/$authorId': {
-      id: '/authors_/$authorId'
+    '/_books/tags_/$tagId': {
+      id: '/_books/tags_/$tagId'
+      path: '/tags/$tagId'
+      fullPath: '/tags/$tagId'
+      preLoaderRoute: typeof BooksTagsTagIdRouteImport
+      parentRoute: typeof BooksRoute
+    }
+    '/_books/shelves_/$shelfId': {
+      id: '/_books/shelves_/$shelfId'
+      path: '/shelves/$shelfId'
+      fullPath: '/shelves/$shelfId'
+      preLoaderRoute: typeof BooksShelvesShelfIdRouteImport
+      parentRoute: typeof BooksRoute
+    }
+    '/_books/series_/$seriesId': {
+      id: '/_books/series_/$seriesId'
+      path: '/series/$seriesId'
+      fullPath: '/series/$seriesId'
+      preLoaderRoute: typeof BooksSeriesSeriesIdRouteImport
+      parentRoute: typeof BooksRoute
+    }
+    '/_books/publishers_/$publisherId': {
+      id: '/_books/publishers_/$publisherId'
+      path: '/publishers/$publisherId'
+      fullPath: '/publishers/$publisherId'
+      preLoaderRoute: typeof BooksPublishersPublisherIdRouteImport
+      parentRoute: typeof BooksRoute
+    }
+    '/_books/authors_/$authorId': {
+      id: '/_books/authors_/$authorId'
       path: '/authors/$authorId'
       fullPath: '/authors/$authorId'
-      preLoaderRoute: typeof AuthorsAuthorIdRouteImport
-      parentRoute: typeof rootRouteImport
+      preLoaderRoute: typeof BooksAuthorsAuthorIdRouteImport
+      parentRoute: typeof BooksRoute
     }
   }
 }
 
+interface BooksRouteChildren {
+  BooksIndexRoute: typeof BooksIndexRoute
+  BooksAuthorsAuthorIdRoute: typeof BooksAuthorsAuthorIdRoute
+  BooksPublishersPublisherIdRoute: typeof BooksPublishersPublisherIdRoute
+  BooksSeriesSeriesIdRoute: typeof BooksSeriesSeriesIdRoute
+  BooksShelvesShelfIdRoute: typeof BooksShelvesShelfIdRoute
+  BooksTagsTagIdRoute: typeof BooksTagsTagIdRoute
+}
+
+const BooksRouteChildren: BooksRouteChildren = {
+  BooksIndexRoute: BooksIndexRoute,
+  BooksAuthorsAuthorIdRoute: BooksAuthorsAuthorIdRoute,
+  BooksPublishersPublisherIdRoute: BooksPublishersPublisherIdRoute,
+  BooksSeriesSeriesIdRoute: BooksSeriesSeriesIdRoute,
+  BooksShelvesShelfIdRoute: BooksShelvesShelfIdRoute,
+  BooksTagsTagIdRoute: BooksTagsTagIdRoute,
+}
+
+const BooksRouteWithChildren = BooksRoute._addFileChildren(BooksRouteChildren)
+
 const rootRouteChildren: RootRouteChildren = {
-  IndexRoute: IndexRoute,
+  BooksRoute: BooksRouteWithChildren,
   AuthorsRoute: AuthorsRoute,
   PublishersRoute: PublishersRoute,
   SeriesRoute: SeriesRoute,
   SettingsRoute: SettingsRoute,
   TagsRoute: TagsRoute,
-  AuthorsAuthorIdRoute: AuthorsAuthorIdRoute,
   BooksBookIdRoute: BooksBookIdRoute,
-  PublishersPublisherIdRoute: PublishersPublisherIdRoute,
-  SeriesSeriesIdRoute: SeriesSeriesIdRoute,
-  ShelvesShelfIdRoute: ShelvesShelfIdRoute,
-  TagsTagIdRoute: TagsTagIdRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
