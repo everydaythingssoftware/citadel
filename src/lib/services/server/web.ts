@@ -31,7 +31,9 @@ export const createWebServerService = (
 	const client = createCitadelHttpClient(options);
 	return {
 		update: async () => {
-			const { data, error, response } = await client.GET("/api/server/update");
+			const { data, error, response } = await client.GET(
+				"/api/v0/server/update",
+			);
 			if (response.status === 401) return null;
 			if (error || !data)
 				throw new Error(
@@ -51,7 +53,7 @@ export const createWebServerService = (
 		},
 		addresses: async () => {
 			const { data, error, response } = await client.GET(
-				"/api/server/addresses",
+				"/api/v0/server/addresses",
 			);
 			if (error || !data)
 				throw new Error(

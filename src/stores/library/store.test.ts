@@ -343,12 +343,12 @@ describe("initial browser thumbnails", () => {
 			cover_image: {
 				kind: "Remote",
 				local_path: null,
-				url: "https://citadel.example/api/books/7/cover",
+				url: "https://citadel.example/api/v0/books/7/cover",
 			},
 		};
 		const thumb = {
 			book_id: "7",
-			url: "https://citadel.example/api/covers/7",
+			url: "https://citadel.example/api/v0/covers/7",
 			width: 300,
 			height: 450,
 			cover_colors: null,
@@ -377,7 +377,7 @@ describe("initial browser thumbnails", () => {
 			cover_image: {
 				kind: "Remote",
 				local_path: null,
-				url: "https://citadel.example/api/books/7/cover",
+				url: "https://citadel.example/api/v0/books/7/cover",
 			},
 		};
 		remote.fake.queryBooks.mockResolvedValue({

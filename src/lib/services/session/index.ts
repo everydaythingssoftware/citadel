@@ -79,35 +79,35 @@ export const createBrowserSession = (origin: string): BrowserSession => {
 	});
 	return {
 		current: async () => {
-			const { data, error, response } = await client.GET("/api/session");
+			const { data, error, response } = await client.GET("/api/v0/session");
 			if (response.status === 401) return null;
 			if (error || !data)
 				throw failure(error, response, "Could not reach Citadel");
 			return data;
 		},
 		signIn: async (username, password) => {
-			const { data, error, response } = await client.POST("/api/session", {
+			const { data, error, response } = await client.POST("/api/v0/session", {
 				body: { username, password },
 			});
 			if (error || !data) throw failure(error, response, "Could not sign in");
 			return data;
 		},
 		signOut: async () => {
-			const { error, response } = await client.DELETE("/api/session");
+			const { error, response } = await client.DELETE("/api/v0/session");
 			if (error || !response.ok)
 				throw new Error(
 					error?.message ?? `Could not sign out (${response.status})`,
 				);
 		},
 		setupStatus: async () => {
-			const { data, error, response } = await client.GET("/api/setup");
+			const { data, error, response } = await client.GET("/api/v0/setup");
 			if (error || !data)
 				throw failure(error, response, "Could not reach Citadel");
 			return data;
 		},
 		createAdministrator: async (setupCode, username, password) => {
 			const { data, error, response } = await client.POST(
-				"/api/setup/administrator",
+				"/api/v0/setup/administrator",
 				{ body: { setupCode, username, password } },
 			);
 			if (error || !data)

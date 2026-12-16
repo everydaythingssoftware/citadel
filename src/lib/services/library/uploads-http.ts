@@ -82,18 +82,20 @@ export const createHttpUploads = (
 	return {
 		list: async () => {
 			const { uploads, maxFileBytes, chunkBytes, reviewSeconds } = await settle(
-				client.GET("/api/uploads"),
+				client.GET("/api/v0/uploads"),
 			);
 			return { limits: { maxFileBytes, chunkBytes, reviewSeconds }, uploads };
 		},
 		create: ({ name, size }) =>
-			settle(client.POST("/api/uploads", { body: { fileName: name, size } })),
+			settle(
+				client.POST("/api/v0/uploads", { body: { fileName: name, size } }),
+			),
 		status: (uploadId) =>
-			settle(client.GET("/api/uploads/{upload_id}", path(uploadId))),
+			settle(client.GET("/api/v0/uploads/{upload_id}", path(uploadId))),
 		sendChunk: async ({ uploadId, ...chunk }) => {
 			const response = await sendUploadChunk({
 				...chunk,
-				url: url(`/api/uploads/${encodeURIComponent(uploadId)}/content`),
+				url: url(`/api/v0/uploads/${encodeURIComponent(uploadId)}/content`),
 			});
 			switch (response.kind) {
 				case "ok":
@@ -110,11 +112,11 @@ export const createHttpUploads = (
 			}
 		},
 		coverUrl: (uploadId) =>
-			url(`/api/uploads/${encodeURIComponent(uploadId)}/cover`),
+			url(`/api/v0/uploads/${encodeURIComponent(uploadId)}/cover`),
 		commit: async (uploadId, book) =>
 			rememberBook(
 				(await settle(
-					client.POST("/api/uploads/{upload_id}/commit", {
+					client.POST("/api/v0/uploads/{upload_id}/commit", {
 						...path(uploadId),
 						body: book,
 					}),
@@ -122,14 +124,14 @@ export const createHttpUploads = (
 			),
 		findMatches: async (candidate) =>
 			(await settle(
-				client.POST("/api/books/matches", { body: candidate }),
+				client.POST("/api/v0/books/matches", { body: candidate }),
 			)) as BookMatch[],
 		cancel: async (uploadId) => {
 			let response: Response;
 			let error: { code: LibraryErrorCode; message: string } | undefined;
 			try {
 				({ response, error } = await client.DELETE(
-					"/api/uploads/{upload_id}",
+					"/api/v0/uploads/{upload_id}",
 					path(uploadId),
 				));
 			} catch {

@@ -157,7 +157,7 @@ async fn bootstrap(router: &Router) -> String {
     let (status, headers, session) = request(
         router,
         "POST",
-        "/api/setup/administrator",
+        "/api/v0/setup/administrator",
         Some(json!({"setupCode": SETUP_CODE, "username": "phil", "password": "a long password"})),
         None,
     )
@@ -172,7 +172,7 @@ async fn bootstrap(router: &Router) -> String {
 async fn a_fresh_server_bootstraps_its_administrator_with_the_setup_code() {
     let directory = tempfile::tempdir().unwrap();
     let server = fresh(directory.path(), Some(SETUP_CODE));
-    let (status, _, setup) = request(&server.router, "GET", "/api/setup", None, None).await;
+    let (status, _, setup) = request(&server.router, "GET", "/api/v0/setup", None, None).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(
         setup,
@@ -182,7 +182,7 @@ async fn a_fresh_server_bootstraps_its_administrator_with_the_setup_code() {
     let (status, _, error) = request(
         &server.router,
         "POST",
-        "/api/setup/administrator",
+        "/api/v0/setup/administrator",
         Some(json!({"setupCode": "WRONG-CODE-HERE", "username": "phil", "password": "a long password"})),
         None,
     )
@@ -194,7 +194,7 @@ async fn a_fresh_server_bootstraps_its_administrator_with_the_setup_code() {
     let (status, _, error) = request(
         &server.router,
         "POST",
-        "/api/setup/administrator",
+        "/api/v0/setup/administrator",
         Some(json!({"setupCode": "k7qd m2xv h9rw", "username": "phil", "password": "short"})),
         None,
     )
@@ -205,24 +205,36 @@ async fn a_fresh_server_bootstraps_its_administrator_with_the_setup_code() {
     assert!(server.accounts.administrator_exists().unwrap());
     assert!(server.accounts.user("phil").unwrap().is_administrator());
 
-    let (_, _, setup) = request(&server.router, "GET", "/api/setup", None, None).await;
+    let (_, _, setup) = request(&server.router, "GET", "/api/v0/setup", None, None).await;
     assert_eq!(setup["administratorExists"], true);
     let (status, _, error) = request(
         &server.router,
         "POST",
-        "/api/setup/administrator",
+        "/api/v0/setup/administrator",
         Some(json!({"setupCode": SETUP_CODE, "username": "again", "password": "a long password"})),
         None,
     )
     .await;
     assert_eq!(status, StatusCode::CONFLICT, "{error}");
 
-    let (status, _, session) =
-        request(&server.router, "GET", "/api/session", None, Some(&cookie)).await;
+    let (status, _, session) = request(
+        &server.router,
+        "GET",
+        "/api/v0/session",
+        None,
+        Some(&cookie),
+    )
+    .await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(session["administrator"], true);
-    let (status, _, error) =
-        request(&server.router, "GET", "/api/library", None, Some(&cookie)).await;
+    let (status, _, error) = request(
+        &server.router,
+        "GET",
+        "/api/v0/library",
+        None,
+        Some(&cookie),
+    )
+    .await;
     assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
     assert_eq!(error["message"], "No library is set up on this server yet");
 }
@@ -235,7 +247,7 @@ async fn wrong_setup_codes_are_limited_per_address() {
     let attempt = |client: &str, code: &str| {
         let request = Request::builder()
             .method("POST")
-            .uri("/api/setup/administrator")
+            .uri("/api/v0/setup/administrator")
             .header("origin", PUBLIC_URL)
             .header("x-forwarded-for", client)
             .header("content-type", "application/json")
@@ -278,7 +290,7 @@ async fn a_server_without_a_setup_code_has_an_administrator_already() {
     let (status, _, _) = request(
         &server.router,
         "POST",
-        "/api/setup/administrator",
+        "/api/v0/setup/administrator",
         Some(json!({"setupCode": SETUP_CODE, "username": "phil", "password": "a long password"})),
         None,
     )
@@ -295,7 +307,7 @@ async fn the_administrator_creates_a_library_and_the_server_serves_it() {
     let (status, _, setup) = request(
         &server.router,
         "GET",
-        "/api/setup/library",
+        "/api/v0/setup/library",
         None,
         Some(&cookie),
     )
@@ -309,7 +321,7 @@ async fn the_administrator_creates_a_library_and_the_server_serves_it() {
         request(
             &server.router,
             "POST",
-            "/api/setup/library/inspect",
+            "/api/v0/setup/library/inspect",
             Some(json!({"path": path})),
             Some(&cookie),
         )
@@ -345,7 +357,7 @@ async fn the_administrator_creates_a_library_and_the_server_serves_it() {
     let (status, _, info) = request(
         &server.router,
         "POST",
-        "/api/setup/library",
+        "/api/v0/setup/library",
         Some(json!({"mode": "create", "path": books.to_string_lossy(), "name": " Shelf "})),
         Some(&cookie),
     )
@@ -364,21 +376,34 @@ async fn the_administrator_creates_a_library_and_the_server_serves_it() {
     let phil = server.accounts.user("phil").unwrap();
     assert!(server.accounts.can_access(&phil.id, &active.id).unwrap());
 
-    let (status, _, library) =
-        request(&server.router, "GET", "/api/library", None, Some(&cookie)).await;
+    let (status, _, library) = request(
+        &server.router,
+        "GET",
+        "/api/v0/library",
+        None,
+        Some(&cookie),
+    )
+    .await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(library["name"], "Shelf");
     assert_eq!(library["id"], active.id);
-    let (_, _, session) = request(&server.router, "GET", "/api/session", None, Some(&cookie)).await;
+    let (_, _, session) = request(
+        &server.router,
+        "GET",
+        "/api/v0/session",
+        None,
+        Some(&cookie),
+    )
+    .await;
     assert_eq!(session["libraryAccess"], true);
-    let (_, _, setup) = request(&server.router, "GET", "/api/setup", None, None).await;
+    let (_, _, setup) = request(&server.router, "GET", "/api/v0/setup", None, None).await;
     assert_eq!(setup["libraryConfigured"], true);
     assert_eq!(setup["libraryAvailable"], true);
 
     let (status, _, error) = request(
         &server.router,
         "POST",
-        "/api/setup/library",
+        "/api/v0/setup/library",
         Some(json!({"mode": "create", "path": directory.path().join("Other").to_string_lossy()})),
         Some(&cookie),
     )
@@ -389,7 +414,7 @@ async fn the_administrator_creates_a_library_and_the_server_serves_it() {
         &server.router,
         "GET",
         &format!(
-            "/api/setup/directories?path={}",
+            "/api/v0/setup/directories?path={}",
             urlencoding::encode(&directory.path().to_string_lossy())
         ),
         None,
@@ -419,7 +444,7 @@ async fn the_administrator_creates_a_library_and_the_server_serves_it() {
     let (status, _, _) = request(
         &server.router,
         "GET",
-        "/api/setup/directories",
+        "/api/v0/setup/directories",
         None,
         Some(&cookie),
     )
@@ -439,7 +464,7 @@ async fn readers_never_reach_the_setup_routes() {
     let (status, headers, _) = request(
         &server.router,
         "POST",
-        "/api/session",
+        "/api/v0/session",
         Some(json!({"username": "reader", "password": "reader-password"})),
         None,
     )
@@ -447,21 +472,21 @@ async fn readers_never_reach_the_setup_routes() {
     assert_eq!(status, StatusCode::OK);
     let reader = cookie(&headers);
     for (method, path, body) in [
-        ("GET", "/api/setup/library", None),
-        ("GET", "/api/setup/directories", None),
+        ("GET", "/api/v0/setup/library", None),
+        ("GET", "/api/v0/setup/directories", None),
         (
             "POST",
-            "/api/setup/library/inspect",
+            "/api/v0/setup/library/inspect",
             Some(json!({"path": "/"})),
         ),
         (
             "POST",
-            "/api/setup/library",
+            "/api/v0/setup/library",
             Some(json!({"mode": "adopt", "path": "/"})),
         ),
-        ("POST", "/api/setup/library/upgrade", None),
-        ("GET", "/api/server/addresses", None),
-        ("POST", "/api/setup/library/reopen", None),
+        ("POST", "/api/v0/setup/library/upgrade", None),
+        ("GET", "/api/v0/server/addresses", None),
+        ("POST", "/api/v0/setup/library/reopen", None),
     ] {
         let (status, _, error) =
             request(&server.router, method, path, body.clone(), Some(&reader)).await;
@@ -498,7 +523,7 @@ async fn adopting_an_older_library_offers_and_runs_calibres_upgrade() {
     let (_, _, inspection) = request(
         &server.router,
         "POST",
-        "/api/setup/library/inspect",
+        "/api/v0/setup/library/inspect",
         Some(json!({"path": old.to_string_lossy()})),
         Some(&cookie),
     )
@@ -513,7 +538,7 @@ async fn adopting_an_older_library_offers_and_runs_calibres_upgrade() {
     let (status, _, info) = request(
         &server.router,
         "POST",
-        "/api/setup/library",
+        "/api/v0/setup/library",
         Some(json!({"mode": "adopt", "path": old.to_string_lossy()})),
         Some(&cookie),
     )
@@ -526,7 +551,7 @@ async fn adopting_an_older_library_offers_and_runs_calibres_upgrade() {
     let (status, _, upgrade) = request(
         &server.router,
         "POST",
-        "/api/setup/library/upgrade",
+        "/api/v0/setup/library/upgrade",
         None,
         Some(&cookie),
     )
@@ -540,7 +565,7 @@ async fn adopting_an_older_library_offers_and_runs_calibres_upgrade() {
     let (_, _, setup) = request(
         &server.router,
         "GET",
-        "/api/setup/library",
+        "/api/v0/setup/library",
         None,
         Some(&cookie),
     )
@@ -553,7 +578,7 @@ async fn adopting_an_older_library_offers_and_runs_calibres_upgrade() {
     let (status, _, _) = request(
         &server.router,
         "POST",
-        "/api/setup/library/upgrade",
+        "/api/v0/setup/library/upgrade",
         None,
         Some(&cookie),
     )
@@ -571,7 +596,7 @@ async fn adopt_can_upgrade_first_and_refuses_unsupported_or_missing_libraries() 
     let (status, _, error) = request(
         &server.router,
         "POST",
-        "/api/setup/library",
+        "/api/v0/setup/library",
         Some(json!({"mode": "adopt", "path": directory.path().join("Nowhere").to_string_lossy()})),
         Some(&cookie),
     )
@@ -584,7 +609,7 @@ async fn adopt_can_upgrade_first_and_refuses_unsupported_or_missing_libraries() 
     let (_, _, inspection) = request(
         &server.router,
         "POST",
-        "/api/setup/library/inspect",
+        "/api/v0/setup/library/inspect",
         Some(json!({"path": ancient.to_string_lossy()})),
         Some(&cookie),
     )
@@ -597,7 +622,7 @@ async fn adopt_can_upgrade_first_and_refuses_unsupported_or_missing_libraries() 
     let (status, _, error) = request(
         &server.router,
         "POST",
-        "/api/setup/library",
+        "/api/v0/setup/library",
         Some(json!({"mode": "adopt", "path": ancient.to_string_lossy(), "upgrade": true})),
         Some(&cookie),
     )
@@ -608,7 +633,7 @@ async fn adopt_can_upgrade_first_and_refuses_unsupported_or_missing_libraries() 
     let (status, _, info) = request(
         &server.router,
         "POST",
-        "/api/setup/library",
+        "/api/v0/setup/library",
         Some(json!({"mode": "adopt", "path": old.to_string_lossy(), "upgrade": true})),
         Some(&cookie),
     )
@@ -641,7 +666,7 @@ async fn the_chosen_library_survives_restart_and_a_missing_folder_is_reported() 
         let (status, _, _) = request(
             &server.router,
             "POST",
-            "/api/setup/library",
+            "/api/v0/setup/library",
             Some(json!({"mode": "create", "path": books.to_string_lossy()})),
             Some(&cookie),
         )
@@ -678,22 +703,29 @@ async fn the_chosen_library_survives_restart_and_a_missing_folder_is_reported() 
     let (status, headers, _) = request(
         &broken.router,
         "POST",
-        "/api/session",
+        "/api/v0/session",
         Some(json!({"username": "phil", "password": "a long password"})),
         None,
     )
     .await;
     assert_eq!(status, StatusCode::OK);
     let cookie = cookie(&headers);
-    let (_, _, setup) = request(&broken.router, "GET", "/api/setup", None, None).await;
+    let (_, _, setup) = request(&broken.router, "GET", "/api/v0/setup", None, None).await;
     assert_eq!(setup["libraryConfigured"], true);
     assert_eq!(setup["libraryAvailable"], false);
-    let (status, _, _) = request(&broken.router, "GET", "/api/library", None, Some(&cookie)).await;
+    let (status, _, _) = request(
+        &broken.router,
+        "GET",
+        "/api/v0/library",
+        None,
+        Some(&cookie),
+    )
+    .await;
     assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
     let (_, _, setup) = request(
         &broken.router,
         "GET",
-        "/api/setup/library",
+        "/api/v0/setup/library",
         None,
         Some(&cookie),
     )
@@ -706,7 +738,7 @@ async fn the_chosen_library_survives_restart_and_a_missing_folder_is_reported() 
     let (status, _, error) = request(
         &broken.router,
         "POST",
-        "/api/setup/library",
+        "/api/v0/setup/library",
         Some(json!({"mode": "adopt", "path": other.to_string_lossy()})),
         Some(&cookie),
     )
@@ -720,7 +752,7 @@ async fn the_chosen_library_survives_restart_and_a_missing_folder_is_reported() 
     let (status, _, info) = request(
         &broken.router,
         "POST",
-        "/api/setup/library",
+        "/api/v0/setup/library",
         Some(json!({"mode": "adopt", "path": moved.to_string_lossy()})),
         Some(&cookie),
     )
@@ -731,7 +763,14 @@ async fn the_chosen_library_survives_restart_and_a_missing_folder_is_reported() 
         info["path"].as_str().unwrap(),
         resolve(&moved).to_string_lossy()
     );
-    let (status, _, _) = request(&broken.router, "GET", "/api/library", None, Some(&cookie)).await;
+    let (status, _, _) = request(
+        &broken.router,
+        "GET",
+        "/api/v0/library",
+        None,
+        Some(&cookie),
+    )
+    .await;
     assert_eq!(status, StatusCode::OK);
 
     broken.source.close();
@@ -739,7 +778,7 @@ async fn the_chosen_library_survives_restart_and_a_missing_folder_is_reported() 
     let (status, _, info) = request(
         &broken.router,
         "POST",
-        "/api/setup/library/reopen",
+        "/api/v0/setup/library/reopen",
         None,
         Some(&cookie),
     )
@@ -753,7 +792,7 @@ async fn the_chosen_library_survives_restart_and_a_missing_folder_is_reported() 
     let (_, _, info) = request(
         &broken.router,
         "POST",
-        "/api/setup/library/reopen",
+        "/api/v0/setup/library/reopen",
         None,
         Some(&cookie),
     )
@@ -766,7 +805,7 @@ async fn every_answer_names_the_build_and_the_version_is_public() {
     let directory = tempfile::tempdir().unwrap();
     let server = fresh(directory.path(), Some(SETUP_CODE));
     let (status, headers, version) =
-        request(&server.router, "GET", "/api/version", None, None).await;
+        request(&server.router, "GET", "/api/v0/version", None, None).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(version["version"], citadel_server::release::VERSION);
     assert_eq!(version["commit"], citadel_server::release::COMMIT);
@@ -774,8 +813,8 @@ async fn every_answer_names_the_build_and_the_version_is_public() {
     assert_eq!(headers["citadel-build"], citadel_server::release::BUILD);
     // Refusals carry it too: a stale page learns from any answer.
     for (path, expected) in [
-        ("/api/books", StatusCode::UNAUTHORIZED),
-        ("/api/setup", StatusCode::OK),
+        ("/api/v0/books", StatusCode::UNAUTHORIZED),
+        ("/api/v0/setup", StatusCode::OK),
     ] {
         let (status, headers, _) = request(&server.router, "GET", path, None, None).await;
         assert_eq!(status, expected, "{path}");
@@ -791,13 +830,13 @@ async fn every_answer_names_the_build_and_the_version_is_public() {
 async fn administrators_see_whether_updates_are_checked_and_readers_see_the_version() {
     let directory = tempfile::tempdir().unwrap();
     let server = fresh(directory.path(), Some(SETUP_CODE));
-    let (status, _, _) = request(&server.router, "GET", "/api/server/update", None, None).await;
+    let (status, _, _) = request(&server.router, "GET", "/api/v0/server/update", None, None).await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
     let administrator = bootstrap(&server.router).await;
     let (status, _, update) = request(
         &server.router,
         "GET",
-        "/api/server/update",
+        "/api/v0/server/update",
         None,
         Some(&administrator),
     )
@@ -819,7 +858,7 @@ async fn administrators_see_whether_updates_are_checked_and_readers_see_the_vers
     let (_, headers, _) = request(
         &server.router,
         "POST",
-        "/api/session",
+        "/api/v0/session",
         Some(json!({"username": "reader", "password": "reader-password"})),
         None,
     )
@@ -828,7 +867,7 @@ async fn administrators_see_whether_updates_are_checked_and_readers_see_the_vers
     let (status, _, update) = request(
         &server.router,
         "GET",
-        "/api/server/update",
+        "/api/v0/server/update",
         None,
         Some(&reader),
     )
@@ -879,7 +918,7 @@ async fn setup_offers_each_library_in_the_mounted_folders_once() {
     let (status, _, setup) = request(
         &server.router,
         "GET",
-        "/api/setup/library",
+        "/api/v0/setup/library",
         None,
         Some(&administrator),
     )
@@ -907,7 +946,7 @@ async fn setup_offers_each_library_in_the_mounted_folders_once() {
     let (status, _, info) = request(
         &server.router,
         "POST",
-        "/api/setup/library",
+        "/api/v0/setup/library",
         Some(json!({"mode": "adopt", "path": single.to_string_lossy()})),
         Some(&administrator),
     )
@@ -930,7 +969,7 @@ async fn a_library_can_be_served_read_only_and_stays_so_after_a_restart() {
     let (status, _, refused) = request(
         &server.router,
         "POST",
-        "/api/setup/library",
+        "/api/v0/setup/library",
         Some(json!({"mode": "adopt", "path": library.to_string_lossy(), "readOnly": true, "upgrade": true})),
         Some(&administrator),
     )
@@ -939,7 +978,7 @@ async fn a_library_can_be_served_read_only_and_stays_so_after_a_restart() {
     let (status, _, info) = request(
         &server.router,
         "POST",
-        "/api/setup/library",
+        "/api/v0/setup/library",
         Some(json!({"mode": "adopt", "path": library.to_string_lossy(), "readOnly": true})),
         Some(&administrator),
     )
@@ -1042,14 +1081,14 @@ async fn without_public_urls_every_address_is_answered() {
     let administrator = bootstrap(&server.router).await;
     for origin in ["http://nas.local:8081", "http://192.168.1.20:8081"] {
         let (status, _) =
-            from_address(&server.router, origin, "GET", "/api/setup", None, None).await;
+            from_address(&server.router, origin, "GET", "/api/v0/setup", None, None).await;
         assert_eq!(status, StatusCode::OK, "{origin}");
     }
     let (status, listed) = from_address(
         &server.router,
         "http://nas.local:8081",
         "GET",
-        "/api/server/addresses",
+        "/api/v0/server/addresses",
         None,
         Some(&administrator),
     )
@@ -1067,9 +1106,9 @@ async fn without_public_urls_every_address_is_answered() {
     );
     // Nothing in the browser sets or keeps an address.
     for path in [
-        "/api/setup/address",
-        "/api/server/addresses",
-        "/api/server/addresses/remove",
+        "/api/v0/setup/address",
+        "/api/v0/server/addresses",
+        "/api/v0/server/addresses/remove",
     ] {
         let (status, _) = from_address(
             &server.router,
@@ -1098,7 +1137,7 @@ async fn configured_public_urls_refuse_every_other_address() {
         &server.router,
         "http://nas.local:8081",
         "GET",
-        "/api/setup",
+        "/api/v0/setup",
         None,
         None,
     )
@@ -1110,14 +1149,14 @@ async fn configured_public_urls_refuse_every_other_address() {
     // This machine's own names always work, and health checks anywhere.
     for origin in ["http://localhost:8081", "http://127.0.0.1:8081"] {
         let (status, _) =
-            from_address(&server.router, origin, "GET", "/api/setup", None, None).await;
+            from_address(&server.router, origin, "GET", "/api/v0/setup", None, None).await;
         assert_eq!(status, StatusCode::OK, "{origin}");
     }
     let (status, _) = from_address(
         &server.router,
         "http://nas.local:8081",
         "GET",
-        "/api/version",
+        "/api/v0/version",
         None,
         None,
     )
@@ -1128,7 +1167,7 @@ async fn configured_public_urls_refuse_every_other_address() {
         &server.router,
         PUBLIC_URL,
         "GET",
-        "/api/server/addresses",
+        "/api/v0/server/addresses",
         None,
         Some(&administrator),
     )
@@ -1160,7 +1199,7 @@ async fn sign_in_cookies_follow_the_address_used() {
             .oneshot(
                 Request::builder()
                     .method("POST")
-                    .uri("/api/session")
+                    .uri("/api/v0/session")
                     .header("host", host)
                     .header("x-forwarded-proto", scheme)
                     .header("origin", origin)
@@ -1186,7 +1225,7 @@ async fn sign_in_cookies_follow_the_address_used() {
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri("/api/session")
+                .uri("/api/v0/session")
                 .header("host", "nas.local:8081")
                 .header("x-forwarded-proto", "http")
                 .header("origin", PUBLIC_URL)
@@ -1266,7 +1305,7 @@ async fn health_answers_anywhere_and_explains_itself_only_to_administrators() {
     let (status, _, _) = request(
         &server.router,
         "POST",
-        "/api/setup/library",
+        "/api/v0/setup/library",
         Some(json!({"mode": "adopt", "path": books.to_string_lossy(), "readOnly": true})),
         Some(&administrator),
     )
@@ -1326,7 +1365,7 @@ async fn a_library_the_server_cant_write_is_served_read_only_with_the_reason() {
     let (status, _, info) = request(
         &server.router,
         "POST",
-        "/api/setup/library",
+        "/api/v0/setup/library",
         Some(json!({"mode": "adopt", "path": library.to_string_lossy()})),
         Some(&administrator),
     )

@@ -28,7 +28,7 @@ const remote: BookFormatRow = {
 	kind: "download",
 	key: "r",
 	label: "PDF",
-	url: "https://books.example/api/books/1/files/PDF/The%20Child%20%26%20Tchaikovsky.pdf",
+	url: "https://books.example/api/v0/books/1/files/PDF/The%20Child%20%26%20Tchaikovsky.pdf",
 };
 
 describe("bookFileName", () => {

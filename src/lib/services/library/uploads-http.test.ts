@@ -88,7 +88,7 @@ describe("HTTP uploads", () => {
 			requests.push(request);
 			if (request.method === "DELETE") return json(null, 204);
 			if (request.method === "POST") return json(staged, 201);
-			return request.url.endsWith("/api/uploads")
+			return request.url.endsWith("/api/v0/uploads")
 				? json({
 						maxFileBytes: 100,
 						chunkBytes: 10,
@@ -109,11 +109,11 @@ describe("HTTP uploads", () => {
 			size: 6,
 		});
 		expect(await uploads.status("abc")).toEqual(staged);
-		expect(requests[2]?.url).toBe("https://citadel.test/api/uploads/abc");
+		expect(requests[2]?.url).toBe("https://citadel.test/api/v0/uploads/abc");
 		await uploads.cancel("abc");
 		expect(requests[3]?.method).toBe("DELETE");
 		expect(uploads.coverUrl("abc")).toBe(
-			"https://citadel.test/api/uploads/abc/cover",
+			"https://citadel.test/api/v0/uploads/abc/cover",
 		);
 	});
 
@@ -140,7 +140,7 @@ describe("HTTP uploads", () => {
 					cover_image: {
 						kind: "Remote",
 						local_path: null,
-						url: "/api/books/9/cover",
+						url: "/api/v0/books/9/cover",
 					},
 					identifier_list: [],
 					description: null,
@@ -159,7 +159,7 @@ describe("HTTP uploads", () => {
 		});
 		expect(body).toEqual({ title: "Reviewed", authorNames: ["A"] });
 		expect(book.cover_image?.url).toBe(
-			"https://citadel.test/api/books/9/cover",
+			"https://citadel.test/api/v0/books/9/cover",
 		);
 	});
 
@@ -203,7 +203,7 @@ describe("HTTP uploads", () => {
 		const chunk = { uploadId: "a b", offset: 0, body: new Blob(["abcdef"]) };
 		expect((await uploads.sendChunk(chunk)).receivedBytes).toBe(6);
 		expect(sent[0]).toEqual({
-			url: "https://citadel.test/api/uploads/a%20b/content",
+			url: "https://citadel.test/api/v0/uploads/a%20b/content",
 			headers: {
 				"Upload-Offset": "0",
 				"Content-Type": "application/octet-stream",

@@ -67,7 +67,7 @@ describe("upload runner", () => {
 			uploadId: finished,
 			phase: UploadPhase.ready,
 			name: "Finished (read)",
-			coverUrl: `https://citadel.test/api/uploads/${finished}/cover`,
+			coverUrl: `https://citadel.test/api/v0/uploads/${finished}/cover`,
 		});
 		expect([...queue.fake.staged.keys()]).toEqual([finished]);
 	});

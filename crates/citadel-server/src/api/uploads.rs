@@ -502,7 +502,7 @@ fn file_name(raw: &str) -> Result<(String, String, MimeType), ApiFailure> {
     Ok((name.to_string(), extension, format))
 }
 
-#[utoipa::path(get, path = "/api/uploads", operation_id = "listUploads",
+#[utoipa::path(get, path = "/api/v0/uploads", operation_id = "listUploads",
     responses((status = 200, body = UploadList), (status = 401, body = LibraryError)),
     security(("session" = [])))]
 pub(super) async fn list(
@@ -528,7 +528,7 @@ pub(super) async fn list(
     }))
 }
 
-#[utoipa::path(post, path = "/api/uploads", operation_id = "createUpload",
+#[utoipa::path(post, path = "/api/v0/uploads", operation_id = "createUpload",
     request_body = CreateUpload,
     responses((status = 201, body = StagedUpload), (status = 400, body = LibraryError),
         (status = 401, body = LibraryError), (status = 403, body = LibraryError), (status = 413, body = LibraryError),
@@ -597,7 +597,7 @@ pub(super) async fn create(
     Ok((StatusCode::CREATED, Json(view)))
 }
 
-#[utoipa::path(get, path = "/api/uploads/{upload_id}", operation_id = "getUpload",
+#[utoipa::path(get, path = "/api/v0/uploads/{upload_id}", operation_id = "getUpload",
     params(("upload_id" = String, Path, description = "Upload ID")),
     responses((status = 200, body = StagedUpload), (status = 401, body = LibraryError),
         (status = 404, body = LibraryError)),
@@ -615,7 +615,7 @@ pub(super) async fn get(
     Ok(Json(view))
 }
 
-#[utoipa::path(delete, path = "/api/uploads/{upload_id}", operation_id = "cancelUpload",
+#[utoipa::path(delete, path = "/api/v0/uploads/{upload_id}", operation_id = "cancelUpload",
     params(("upload_id" = String, Path, description = "Upload ID")),
     responses((status = 204, description = "Upload cancelled"), (status = 401, body = LibraryError),
         (status = 404, body = LibraryError), (status = 409, body = LibraryError)),
@@ -650,7 +650,7 @@ pub(super) async fn cancel(
     Ok(StatusCode::NO_CONTENT)
 }
 
-#[utoipa::path(get, path = "/api/uploads/{upload_id}/cover", operation_id = "getUploadCover",
+#[utoipa::path(get, path = "/api/v0/uploads/{upload_id}/cover", operation_id = "getUploadCover",
     params(("upload_id" = String, Path, description = "Upload ID")),
     responses((status = 200, content_type = "image/jpeg", body = Vec<u8>),
         (status = 401, body = LibraryError), (status = 404, body = LibraryError)),
@@ -751,7 +751,7 @@ impl Staging {
     }
 }
 
-#[utoipa::path(post, path = "/api/uploads/{upload_id}/commit", operation_id = "commitUpload",
+#[utoipa::path(post, path = "/api/v0/uploads/{upload_id}/commit", operation_id = "commitUpload",
     params(("upload_id" = String, Path, description = "Upload ID")),
     request_body = CommitUpload,
     description = "Add a finished upload, and the uploads named in `also`, to the library: as one new book with the reviewed metadata, or (with `addTo` an existing book) as further formats of that book, replacing any it has. All are added or none. A possible duplicate is never refused.",
@@ -832,7 +832,7 @@ impl Drop for Receiving {
     }
 }
 
-#[utoipa::path(patch, path = "/api/uploads/{upload_id}/content", operation_id = "sendUploadChunk",
+#[utoipa::path(patch, path = "/api/v0/uploads/{upload_id}/content", operation_id = "sendUploadChunk",
     params(("upload_id" = String, Path, description = "Upload ID"),
         ("Upload-Offset" = u64, Header, description = "Byte offset of this chunk; must equal receivedBytes")),
     request_body(content = Vec<u8>, content_type = "application/octet-stream",
@@ -1115,7 +1115,7 @@ async fn read_book(
     let path = path.to_path_buf();
     let cover_path = staging.cover_path(id);
     let rendered_cover_path = staging.rendered_cover_path(id);
-    let cover_url = format!("/api/uploads/{id}/cover");
+    let cover_url = format!("/api/v0/uploads/{id}/cover");
     tokio::task::spawn_blocking(move || {
         let _permit = permit;
         let mut read = read_book_file(&path, &file_name, extension, pdf_cover::pdftoppm)?;

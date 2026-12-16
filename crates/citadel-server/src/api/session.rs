@@ -270,7 +270,7 @@ fn device_cookie(origin: Option<&RequestOrigin>, value: &str) -> HeaderValue {
     let secure = origin.is_some_and(|RequestOrigin(origin)| origin.secure);
     let secure = if secure { "; Secure" } else { "" };
     HeaderValue::from_str(&format!(
-        "{DEVICE_COOKIE}={value}; Path=/api/session; HttpOnly; SameSite=Lax; Max-Age={}{secure}",
+        "{DEVICE_COOKIE}={value}; Path=/api/v0/session; HttpOnly; SameSite=Lax; Max-Age={}{secure}",
         DEVICE_COOKIE_LIFETIME.as_secs()
     ))
     .expect("device cookies are ASCII")
@@ -408,7 +408,7 @@ pub(super) async fn require_session(
     }
 }
 
-#[utoipa::path(get, path = "/api/session", operation_id = "getSession",
+#[utoipa::path(get, path = "/api/v0/session", operation_id = "getSession",
     description = "The signed-in user, or 401 when the browser has no valid session.",
     responses((status = 200, body = SessionInfo), (status = 401, body = LibraryError),
         (status = 503, body = LibraryError), (status = 500, body = LibraryError)))]
@@ -425,7 +425,7 @@ async fn get_session(
     )))
 }
 
-#[utoipa::path(post, path = "/api/session", operation_id = "signIn",
+#[utoipa::path(post, path = "/api/v0/session", operation_id = "signIn",
     request_body = SignInRequest,
     description = "Sign in with a Citadel username and password. Sets an HttpOnly session cookie.",
     responses((status = 200, body = SessionInfo), (status = 400, body = LibraryError),
@@ -527,7 +527,7 @@ async fn sign_in(
     response
 }
 
-#[utoipa::path(delete, path = "/api/session", operation_id = "signOut",
+#[utoipa::path(delete, path = "/api/v0/session", operation_id = "signOut",
     description = "End this browser's session and clear its cookie.",
     responses((status = 204), (status = 403, body = LibraryError),
         (status = 503, body = LibraryError), (status = 500, body = LibraryError)))]
@@ -618,7 +618,7 @@ mod tests {
         let cookie = cookie.to_str().unwrap();
         for attribute in [
             "citadel_device=value",
-            "Path=/api/session",
+            "Path=/api/v0/session",
             "HttpOnly",
             "SameSite=Lax",
             "Secure",

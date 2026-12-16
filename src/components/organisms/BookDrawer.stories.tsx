@@ -80,7 +80,7 @@ const webPlatform = (os: OperatingSystem): PlatformAdapter => ({
 
 const LOCAL_DIR =
 	"/Users/reader/Calibre Library/Kathryn Siveyer/The Child & Tchaikovsky (412)";
-const SERVER = "https://books.example/api/books/412/files";
+const SERVER = "https://books.example/api/v0/books/412/files";
 const BASE_NAME =
 	"The Child & Tchaikovsky_ A Memoir of Practice and Patience - Kathryn Siveyer";
 

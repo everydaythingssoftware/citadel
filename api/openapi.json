@@ -14,7 +14,33 @@
     "version": "1"
   },
   "paths": {
-    "/api/account/provider-credentials": {
+    "/api/health": {
+      "get": {
+        "description": "How each part of the server is doing. 200 while it can serve, 503 when it can't. Answers at any address; the reasons are for signed-in administrators only. Without a session cookie the answer is at most two seconds old and is served even while the server is busy.",
+        "operationId": "getHealth",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v0/account/provider-credentials": {
       "get": {
         "description": "The signed-in user's saved provider keys. Keys themselves are never returned.",
         "operationId": "listProviderCredentials",
@@ -57,7 +83,7 @@
         ]
       }
     },
-    "/api/account/provider-credentials/{provider}": {
+    "/api/v0/account/provider-credentials/{provider}": {
       "put": {
         "description": "Check a provider key with the provider, then save it for the signed-in user, replacing any earlier key.",
         "operationId": "saveProviderCredential",
@@ -186,7 +212,7 @@
         ]
       }
     },
-    "/api/authors": {
+    "/api/v0/authors": {
       "get": {
         "operationId": "listAuthors",
         "responses": {
@@ -315,7 +341,7 @@
         ]
       }
     },
-    "/api/authors/{author_id}": {
+    "/api/v0/authors/{author_id}": {
       "delete": {
         "description": "Delete an author with no books. Deleting an author that doesn't exist succeeds: it's already gone.",
         "operationId": "deleteAuthor",
@@ -481,7 +507,7 @@
         ]
       }
     },
-    "/api/books/delete": {
+    "/api/v0/books/delete": {
       "post": {
         "description": "Permanently delete books and their files; this can't be undone. Nothing is deleted if any ID is unknown. Folders that could not be removed are listed, relative to the library, in folder_failures.",
         "operationId": "deleteBooks",
@@ -576,7 +602,7 @@
         ]
       }
     },
-    "/api/books/facets": {
+    "/api/v0/books/facets": {
       "post": {
         "description": "Count the books a query matches by read state, series, language, format, tag and author. Each count leaves out the query's own filter on that dimension. Sort, limit and offset are ignored.",
         "operationId": "queryBookFacets",
@@ -662,7 +688,7 @@
         ]
       }
     },
-    "/api/books/filter-fields": {
+    "/api/v0/books/filter-fields": {
       "post": {
         "description": "The filter fields with at least one value among the books a query keeps, each scoped as listFilterValues scopes it, in the Filter menu's order. Sort, limit and offset are ignored.",
         "operationId": "listFilterFields",
@@ -751,7 +777,7 @@
         ]
       }
     },
-    "/api/books/filter-values": {
+    "/api/v0/books/filter-values": {
       "post": {
         "description": "The values of one filter field (authors, series, tags, publishers, languages or formats) that the books a query keeps have, for the Filter menu. A field whose values combine by any of leaves its own included values out of the scope, so it can widen; one combining by all of keeps them. An optional search keeps values whose name contains it, best matches first. HTTP requires a limit between 1 and 1000. Sort, limit and offset of the book query are ignored.",
         "operationId": "listFilterValues",
@@ -837,7 +863,7 @@
         ]
       }
     },
-    "/api/books/matches": {
+    "/api/v0/books/matches": {
       "post": {
         "description": "Books the library may already hold for a book about to be added, strongest match first (at most five): the same ISBN, the same title with an author in common, or the same title where one has no author. Matches only inform; adding is never refused.",
         "operationId": "findBookMatches",
@@ -908,7 +934,7 @@
         ]
       }
     },
-    "/api/books/query": {
+    "/api/v0/books/query": {
       "post": {
         "description": "Query the configured library. HTTP requires an explicit limit between 0 and 200; zero returns only the total. No arbitrary library paths are accepted.",
         "operationId": "queryBooks",
@@ -994,7 +1020,7 @@
         ]
       }
     },
-    "/api/books/{book_id}": {
+    "/api/v0/books/{book_id}": {
       "get": {
         "operationId": "getBook",
         "parameters": [
@@ -1167,7 +1193,7 @@
         ]
       }
     },
-    "/api/books/{book_id}/cover": {
+    "/api/v0/books/{book_id}/cover": {
       "get": {
         "operationId": "getBookCover",
         "parameters": [
@@ -1458,7 +1484,7 @@
         ]
       }
     },
-    "/api/books/{book_id}/custom-values": {
+    "/api/v0/books/{book_id}/custom-values": {
       "get": {
         "operationId": "getCustomValues",
         "parameters": [
@@ -1537,7 +1563,7 @@
         ]
       }
     },
-    "/api/books/{book_id}/custom-values/{column_id}": {
+    "/api/v0/books/{book_id}/custom-values/{column_id}": {
       "put": {
         "operationId": "setCustomValue",
         "parameters": [
@@ -1553,7 +1579,7 @@
           {
             "name": "column_id",
             "in": "path",
-            "description": "A custom column ID from /api/custom-columns",
+            "description": "A custom column ID from /api/v0/custom-columns",
             "required": true,
             "schema": {
               "type": "integer",
@@ -1635,7 +1661,7 @@
         ]
       }
     },
-    "/api/books/{book_id}/files/{format}/{filename}": {
+    "/api/v0/books/{book_id}/files/{format}/{filename}": {
       "get": {
         "operationId": "downloadBookFile",
         "parameters": [
@@ -1769,7 +1795,7 @@
         ]
       }
     },
-    "/api/books/{book_id}/genres": {
+    "/api/v0/books/{book_id}/genres": {
       "post": {
         "description": "Add genres to the ones a book already has. The library's genre column is created the first time any book gets one.",
         "operationId": "addBookGenres",
@@ -1858,7 +1884,7 @@
         ]
       }
     },
-    "/api/books/{book_id}/identifiers": {
+    "/api/v0/books/{book_id}/identifiers": {
       "post": {
         "description": "Add an identifier (such as an ISBN) to a book, or replace one of its identifiers. A book has at most one identifier of each type (ignoring case), so adding a second is refused with 409.",
         "operationId": "upsertBookIdentifier",
@@ -1956,7 +1982,7 @@
         ]
       }
     },
-    "/api/books/{book_id}/identifiers/{identifier_id}": {
+    "/api/v0/books/{book_id}/identifiers/{identifier_id}": {
       "delete": {
         "operationId": "deleteBookIdentifier",
         "parameters": [
@@ -2044,7 +2070,7 @@
         ]
       }
     },
-    "/api/books/{book_id}/thumbnail": {
+    "/api/v0/books/{book_id}/thumbnail": {
       "get": {
         "operationId": "getCoverThumbnail",
         "parameters": [
@@ -2052,6 +2078,15 @@
             "name": "book_id",
             "in": "path",
             "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "v",
+            "in": "query",
+            "description": "Cover version token; when present the thumbnail may be cached immutably",
+            "required": false,
             "schema": {
               "type": "string"
             }
@@ -2125,7 +2160,7 @@
         ]
       }
     },
-    "/api/covers/thumbnails": {
+    "/api/v0/covers/thumbnails": {
       "get": {
         "description": "Cached thumbnails only. The bounded in-memory index is rebuilt on demand after a restart.",
         "operationId": "listCoverThumbnails",
@@ -2236,7 +2271,7 @@
         ]
       }
     },
-    "/api/custom-columns": {
+    "/api/v0/custom-columns": {
       "get": {
         "operationId": "listCustomColumns",
         "responses": {
@@ -2287,33 +2322,7 @@
         ]
       }
     },
-    "/api/health": {
-      "get": {
-        "description": "How each part of the server is doing. 200 while it can serve, 503 when it can't. Answers at any address; the reasons are for signed-in administrators only. Without a session cookie the answer is at most two seconds old and is served even while the server is busy.",
-        "operationId": "getHealth",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Health"
-                }
-              }
-            }
-          },
-          "503": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Health"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/library": {
+    "/api/v0/library": {
       "get": {
         "operationId": "getLibrary",
         "responses": {
@@ -2361,7 +2370,7 @@
         ]
       }
     },
-    "/api/metadata/covers/{cover_id}/prefetch": {
+    "/api/v0/metadata/covers/{cover_id}/prefetch": {
       "post": {
         "description": "Start fetching a chosen cover at full size so applying it is quick.",
         "operationId": "prefetchMetadataCover",
@@ -2422,7 +2431,7 @@
         ]
       }
     },
-    "/api/metadata/covers/{cover_id}/preview": {
+    "/api/v0/metadata/covers/{cover_id}/preview": {
       "get": {
         "description": "A small JPEG of a result's cover, fetched by the server from the provider. 410 when the ID has expired; search again.",
         "operationId": "previewMetadataCover",
@@ -2497,7 +2506,7 @@
         ]
       }
     },
-    "/api/metadata/isbn/{isbn}": {
+    "/api/v0/metadata/isbn/{isbn}": {
       "get": {
         "description": "Look one provider up by ISBN. No match is an empty list, not an error.",
         "operationId": "lookUpMetadataByIsbn",
@@ -2578,7 +2587,7 @@
         ]
       }
     },
-    "/api/metadata/providers": {
+    "/api/v0/metadata/providers": {
       "get": {
         "description": "Metadata providers and whether the signed-in user can use each. Keyless providers are always available.",
         "operationId": "listMetadataProviders",
@@ -2612,7 +2621,7 @@
         ]
       }
     },
-    "/api/metadata/providers/{provider}/test": {
+    "/api/v0/metadata/providers/{provider}/test": {
       "post": {
         "description": "Check that the server can reach a provider, with the user's own key when it needs one.",
         "operationId": "testMetadataProvider",
@@ -2672,7 +2681,7 @@
         ]
       }
     },
-    "/api/metadata/search": {
+    "/api/v0/metadata/search": {
       "get": {
         "description": "Free-text search one provider. No results is an empty list, not an error. Answers are cached briefly; uncached lookups count against a per-user rate limit.",
         "operationId": "searchMetadata",
@@ -2753,7 +2762,7 @@
         ]
       }
     },
-    "/api/publishers": {
+    "/api/v0/publishers": {
       "get": {
         "operationId": "listPublishers",
         "responses": {
@@ -2804,7 +2813,7 @@
         ]
       }
     },
-    "/api/series": {
+    "/api/v0/series": {
       "get": {
         "operationId": "listSeries",
         "responses": {
@@ -2855,7 +2864,7 @@
         ]
       }
     },
-    "/api/server/addresses": {
+    "/api/v0/server/addresses": {
       "get": {
         "description": "The public URLs browsers may reach Citadel at, where they are set, and the address this request used. Read-only: only the server's configuration sets them, and with none Citadel answers at any address. Administrators only.",
         "operationId": "getServerAddresses",
@@ -2895,7 +2904,7 @@
         ]
       }
     },
-    "/api/server/update": {
+    "/api/v0/server/update": {
       "get": {
         "description": "Which Citadel this server runs, and for administrators whether a newer release is out. The server asks GitHub once a day.",
         "operationId": "getServerUpdate",
@@ -2926,7 +2935,7 @@
         ]
       }
     },
-    "/api/session": {
+    "/api/v0/session": {
       "get": {
         "description": "The signed-in user, or 401 when the browser has no valid session.",
         "operationId": "getSession",
@@ -3083,7 +3092,7 @@
         }
       }
     },
-    "/api/setup": {
+    "/api/v0/setup": {
       "get": {
         "description": "Whether an administrator exists and a library is set up. Public, so the sign-in page knows which form to show.",
         "operationId": "getSetupStatus",
@@ -3118,7 +3127,7 @@
         }
       }
     },
-    "/api/setup/administrator": {
+    "/api/v0/setup/administrator": {
       "post": {
         "description": "Create the first administrator with the setup code the server printed, and sign them in. Refused once an administrator exists.",
         "operationId": "createAdministrator",
@@ -3208,7 +3217,7 @@
         }
       }
     },
-    "/api/setup/directories": {
+    "/api/v0/setup/directories": {
       "get": {
         "description": "Subfolders of a server folder (dotfolders hidden), one level at a time, for choosing a library location. Administrators only.",
         "operationId": "listDirectories",
@@ -3295,7 +3304,7 @@
         ]
       }
     },
-    "/api/setup/library": {
+    "/api/v0/setup/library": {
       "get": {
         "description": "The served library, if one was chosen, and where the directory browser starts. Administrators only.",
         "operationId": "getLibrarySetup",
@@ -3446,7 +3455,7 @@
         ]
       }
     },
-    "/api/setup/library/inspect": {
+    "/api/v0/setup/library/inspect": {
       "post": {
         "description": "What is at an absolute server path: a library (with its size and schema version), an empty folder, something else, or a reason it can't be used. Administrators only.",
         "operationId": "inspectPath",
@@ -3523,7 +3532,7 @@
         ]
       }
     },
-    "/api/setup/library/reopen": {
+    "/api/v0/setup/library/reopen": {
       "post": {
         "description": "Try the registered library's folder again after it was unreachable. Administrators only.",
         "operationId": "reopenLibrary",
@@ -3581,7 +3590,7 @@
         ]
       }
     },
-    "/api/setup/library/upgrade": {
+    "/api/v0/setup/library/upgrade": {
       "post": {
         "description": "Bring the served library to Calibre's current database format, after backing its database up beside it. Administrators only.",
         "operationId": "upgradeLibrary",
@@ -3648,7 +3657,7 @@
         ]
       }
     },
-    "/api/tags": {
+    "/api/v0/tags": {
       "get": {
         "operationId": "listTags",
         "responses": {
@@ -3699,7 +3708,7 @@
         ]
       }
     },
-    "/api/uploads": {
+    "/api/v0/uploads": {
       "get": {
         "operationId": "listUploads",
         "responses": {
@@ -3803,7 +3812,7 @@
         ]
       }
     },
-    "/api/uploads/{upload_id}": {
+    "/api/v0/uploads/{upload_id}": {
       "get": {
         "operationId": "getUpload",
         "parameters": [
@@ -3904,7 +3913,7 @@
         ]
       }
     },
-    "/api/uploads/{upload_id}/commit": {
+    "/api/v0/uploads/{upload_id}/commit": {
       "post": {
         "description": "Add a finished upload, and the uploads named in `also`, to the library: as one new book with the reviewed metadata, or (with `addTo` an existing book) as further formats of that book, replacing any it has. All are added or none. A possible duplicate is never refused.",
         "operationId": "commitUpload",
@@ -3992,7 +4001,7 @@
         ]
       }
     },
-    "/api/uploads/{upload_id}/content": {
+    "/api/v0/uploads/{upload_id}/content": {
       "patch": {
         "operationId": "sendUploadChunk",
         "parameters": [
@@ -4106,7 +4115,7 @@
         ]
       }
     },
-    "/api/uploads/{upload_id}/cover": {
+    "/api/v0/uploads/{upload_id}/cover": {
       "get": {
         "operationId": "getUploadCover",
         "parameters": [
@@ -4161,7 +4170,7 @@
         ]
       }
     },
-    "/api/version": {
+    "/api/v0/version": {
       "get": {
         "description": "Which Citadel this server is. Public.",
         "operationId": "getServerVersion",

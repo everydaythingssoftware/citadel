@@ -36,7 +36,7 @@ done
 [ "$health" = healthy ] || fail "not healthy after 60s ($health)"
 echo "healthy"
 
-version=$(curl -fsS "http://127.0.0.1:$port/api/version")
+version=$(curl -fsS "http://127.0.0.1:$port/api/v0/version")
 echo "version: $version"
 curl -fsS -H 'accept: text/html' "http://127.0.0.1:$port/books/1" | grep -q '<div id="root">' \
 	|| fail "the web app isn't served"
@@ -59,10 +59,10 @@ echo "CLI works through docker exec as PUID"
 api="http://127.0.0.1:$port"
 cookies=$(mktemp)
 curl -fsS -c "$cookies" -H "Origin: $api" -H 'content-type: application/json' \
-	-d '{"username":"smoke","password":"a long password"}' "$api/api/session" >/dev/null \
+	-d '{"username":"smoke","password":"a long password"}' "$api/api/v0/session" >/dev/null \
 	|| fail "the administrator couldn't sign in"
 curl -fsS -b "$cookies" -H "Origin: $api" -H 'content-type: application/json' \
-	-d '{"mode":"create","path":"/var/lib/citadel/Books"}' "$api/api/setup/library" >/dev/null \
+	-d '{"mode":"create","path":"/var/lib/citadel/Books"}' "$api/api/v0/setup/library" >/dev/null \
 	|| fail "the browser couldn't create a library"
 echo "library created in the browser"
 

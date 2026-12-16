@@ -44,13 +44,14 @@ const staged = (overrides: Partial<StagedUpload> = {}): StagedUpload => ({
 		language: "en",
 		tags: ["Sea"],
 		publicationDate: "1851-10-18",
-		coverUrl: "/api/uploads/s1/cover",
+		coverUrl: "/api/v0/uploads/s1/cover",
 		matchKeys: { isbn: null, titleAuthors: null },
 	},
 	matches: [],
 	...overrides,
 });
-const coverUrl = (id: string) => `https://citadel.test/api/uploads/${id}/cover`;
+const coverUrl = (id: string) =>
+	`https://citadel.test/api/v0/uploads/${id}/cover`;
 
 describe("upload queue", () => {
 	it("names files without their extension", () => {
@@ -158,7 +159,7 @@ describe("upload queue", () => {
 		expect(state.items[0]).toMatchObject({
 			phase: UploadPhase.ready,
 			name: "Moby-Dick; or, The Whale",
-			coverUrl: "https://citadel.test/api/uploads/s1/cover",
+			coverUrl: "https://citadel.test/api/v0/uploads/s1/cover",
 			expiresAt: "2026-10-31T12:00:00Z",
 		});
 		expect(readyItems(state)).toHaveLength(1);

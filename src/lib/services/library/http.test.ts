@@ -25,11 +25,11 @@ const book: LibraryBook = {
 	author_list: [],
 	tag_list: [],
 	sortable_title: null,
-	file_list: [{ Remote: { url: "/api/books/7/files/epub/A%20book.epub" } }],
+	file_list: [{ Remote: { url: "/api/v0/books/7/files/epub/A%20book.epub" } }],
 	cover_image: {
 		kind: "Remote",
 		local_path: null,
-		url: "/api/books/7/cover",
+		url: "/api/v0/books/7/cover",
 	},
 	identifier_list: [],
 	description: null,
@@ -76,24 +76,24 @@ describe("HTTP Library", () => {
 			},
 		});
 		const page = await library.queryBooks(query);
-		expect(requests[0]?.url).toBe("https://citadel.test/api/books/query");
+		expect(requests[0]?.url).toBe("https://citadel.test/api/v0/books/query");
 		expect(await requests[0]?.json()).toEqual(query);
 		expect(page.total).toBe(300);
 		expect(page.items[0]?.cover_image?.url).toBe(
-			"https://citadel.test/api/books/7/cover",
+			"https://citadel.test/api/v0/books/7/cover",
 		);
 		expect(page.items[0]?.file_list[0]).toEqual({
 			Remote: {
-				url: "https://citadel.test/api/books/7/files/epub/A%20book.epub",
+				url: "https://citadel.test/api/v0/books/7/files/epub/A%20book.epub",
 			},
 		});
 		expect(library.getCoverUrlForBook("7")).toBe(
-			"https://citadel.test/api/books/7/cover",
+			"https://citadel.test/api/v0/books/7/cover",
 		);
 		expect(library.getCoverPathForBook("7")).toBeUndefined();
 		expect(library.getDefaultFilePathForBook("7")).toBeUndefined();
 		await library.getBook("7");
-		expect(requests[1]?.url).toBe("https://citadel.test/api/books/7");
+		expect(requests[1]?.url).toBe("https://citadel.test/api/v0/books/7");
 		expect(library.getCoverUrlForBook("7")).toBeUndefined();
 	});
 
@@ -201,7 +201,7 @@ describe("HTTP Library", () => {
 		expect(await library.queryBookFacets(facetQuery)).toEqual(facets);
 		expect(requests).toHaveLength(1);
 		expect(requests[0]?.method).toBe("POST");
-		expect(requests[0]?.url).toBe("https://citadel.test/api/books/facets");
+		expect(requests[0]?.url).toBe("https://citadel.test/api/v0/books/facets");
 		expect(await requests[0]?.json()).toEqual(facetQuery);
 	});
 
@@ -221,12 +221,12 @@ describe("HTTP Library", () => {
 		await library.listCustomColumns();
 		await library.getCustomValuesForBook("7");
 		expect(paths).toEqual([
-			"/api/authors",
-			"/api/series",
-			"/api/tags",
-			"/api/publishers",
-			"/api/custom-columns",
-			"/api/books/7/custom-values",
+			"/api/v0/authors",
+			"/api/v0/series",
+			"/api/v0/tags",
+			"/api/v0/publishers",
+			"/api/v0/custom-columns",
+			"/api/v0/books/7/custom-values",
 		]);
 	});
 
@@ -241,7 +241,7 @@ describe("HTTP Library", () => {
 				return json(
 					book_ids.map((id) => ({
 						book_id: id,
-						url: `/api/books/${id}/thumbnail`,
+						url: `/api/v0/books/${id}/thumbnail`,
 						width: 200,
 						height: 300,
 					})),
@@ -253,7 +253,9 @@ describe("HTTP Library", () => {
 		);
 		expect(batches.map((batch) => batch.length)).toEqual([200, 1]);
 		expect(thumbs).toHaveLength(201);
-		expect(thumbs[0]?.url).toBe("https://citadel.test/api/books/1/thumbnail");
+		expect(thumbs[0]?.url).toBe(
+			"https://citadel.test/api/v0/books/1/thumbnail",
+		);
 		expect(await library.listCoverThumbnails()).toEqual([]);
 		expect(await library.warmCoverThumbnails()).toEqual([]);
 	});
@@ -297,7 +299,7 @@ describe("HTTP Library", () => {
 				baseUrl: "https://citadel.test",
 				fetch: async (request) => {
 					requests.push(request.clone());
-					return request.url.endsWith("/api/authors")
+					return request.url.endsWith("/api/v0/authors")
 						? json([
 								{ id: "9", name: "New", sortable_name: "New", book_count: 0 },
 							])
@@ -343,41 +345,41 @@ describe("HTTP Library", () => {
 			})),
 		);
 		expect(sent).toEqual([
-			{ method: "PATCH", path: "/api/books/7", body: update },
+			{ method: "PATCH", path: "/api/v0/books/7", body: update },
 			{
 				method: "PATCH",
-				path: "/api/authors/9",
+				path: "/api/v0/authors/9",
 				body: { full_name: "Renamed", sortable_name: null, external_url: null },
 			},
 			{
 				method: "POST",
-				path: "/api/authors",
+				path: "/api/v0/authors",
 				body: { authors: [{ name: "New", sortable_name: null }] },
 			},
 			{
 				method: "POST",
-				path: "/api/books/7/identifiers",
+				path: "/api/v0/books/7/identifiers",
 				body: { label: "isbn", value: "9780000000002", existing_id: null },
 			},
 			{
 				method: "POST",
-				path: "/api/books/7/identifiers",
+				path: "/api/v0/books/7/identifiers",
 				body: { label: "isbn", value: "9780000000019", existing_id: 4 },
 			},
-			{ method: "DELETE", path: "/api/books/7/identifiers/4", body: null },
+			{ method: "DELETE", path: "/api/v0/books/7/identifiers/4", body: null },
 			{
 				method: "PUT",
-				path: "/api/books/7/custom-values/3",
+				path: "/api/v0/books/7/custom-values/3",
 				body: { value: { Text: "Signed" } },
 			},
 			{
 				method: "PUT",
-				path: "/api/books/7/custom-values/3",
+				path: "/api/v0/books/7/custom-values/3",
 				body: { value: null },
 			},
 			{
 				method: "POST",
-				path: "/api/books/7/genres",
+				path: "/api/v0/books/7/genres",
 				body: { genres: ["Fiction"] },
 			},
 		]);
@@ -479,7 +481,9 @@ describe("HTTP Library", () => {
 			"POST",
 			"PUT",
 		]);
-		expect(new URL(requests[0]?.url ?? "").pathname).toBe("/api/books/7/cover");
+		expect(new URL(requests[0]?.url ?? "").pathname).toBe(
+			"/api/v0/books/7/cover",
+		);
 		expect(await requests[0]?.json()).toEqual({ coverId: "cover-1" });
 		const upload = requests[2];
 		expect(upload?.headers.get("content-type")).toBe("image/jpeg");
@@ -505,11 +509,11 @@ describe("HTTP Library", () => {
 			folder_failures: ["Author/Book (8): busy"],
 		});
 		expect(requests[0]?.method).toBe("POST");
-		expect(requests[0]?.url).toBe("https://citadel.test/api/books/delete");
+		expect(requests[0]?.url).toBe("https://citadel.test/api/v0/books/delete");
 		expect(await requests[0]?.json()).toEqual({ book_ids: ["7", "8"] });
 		await library.deleteAuthor("3");
 		expect(requests[1]?.method).toBe("DELETE");
-		expect(requests[1]?.url).toBe("https://citadel.test/api/authors/3");
+		expect(requests[1]?.url).toBe("https://citadel.test/api/v0/authors/3");
 	});
 
 	it("reports a read-only library's refusal to delete", async () => {

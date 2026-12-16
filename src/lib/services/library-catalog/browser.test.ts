@@ -64,7 +64,7 @@ describe("browser library catalog", () => {
 			"fetch",
 			vi.fn(async (request: Request) => {
 				requests.push(request);
-				return new URL(request.url).pathname === "/api/library"
+				return new URL(request.url).pathname === "/api/v0/library"
 					? json({
 							id: "configured-library",
 							name: "Library",
@@ -84,7 +84,7 @@ describe("browser library catalog", () => {
 
 		const library = await webLibraryCatalog.open(remote());
 		expect(requests).toHaveLength(1);
-		expect(requests[0]?.url).toBe("https://citadel.test/api/library");
+		expect(requests[0]?.url).toBe("https://citadel.test/api/v0/library");
 		expect(requests[0]?.credentials).toBe("same-origin");
 		expect(library.readOnly).toBe(true);
 		expect(library.uploads).toBeUndefined();
@@ -96,7 +96,7 @@ describe("browser library catalog", () => {
 				book_count: 1,
 			},
 		]);
-		expect(requests[1]?.url).toBe("https://citadel.test/api/authors");
+		expect(requests[1]?.url).toBe("https://citadel.test/api/v0/authors");
 		expect(requests[1]?.credentials).toBe("same-origin");
 	});
 
@@ -193,10 +193,12 @@ describe("browser library catalog", () => {
 		expect(bodies[0]).toEqual({ path: "/srv/books" });
 		expect(await setup.listDirectory("/srv")).toEqual(listing);
 		expect(requests[2]?.url).toBe(
-			"https://citadel.test/api/setup/directories?path=%2Fsrv",
+			"https://citadel.test/api/v0/setup/directories?path=%2Fsrv",
 		);
 		await setup.listDirectory();
-		expect(requests[3]?.url).toBe("https://citadel.test/api/setup/directories");
+		expect(requests[3]?.url).toBe(
+			"https://citadel.test/api/v0/setup/directories",
+		);
 		expect(
 			await setup.choose({
 				mode: "create",

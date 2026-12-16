@@ -7,14 +7,14 @@ describe("remote book downloads", () => {
 			remoteBookDownloads([
 				{
 					Remote: {
-						url: "https://books.example/api/books/1/files/EPUB/A%20Book.epub",
+						url: "https://books.example/api/v0/books/1/files/EPUB/A%20Book.epub",
 					},
 				},
 				{ Remote: { url: "https://books.example/file" } },
 			]),
 		).toEqual([
 			{
-				url: "https://books.example/api/books/1/files/EPUB/A%20Book.epub",
+				url: "https://books.example/api/v0/books/1/files/EPUB/A%20Book.epub",
 				label: "EPUB",
 			},
 			{ url: "https://books.example/file", label: "File" },
@@ -37,7 +37,11 @@ describe("remote book downloads", () => {
 describe("bookFormatRows", () => {
 	it("opens local files and downloads remote ones, sorted by format", () => {
 		const rows = bookFormatRows([
-			{ Remote: { url: "https://example.org/api/books/1/files/PDF/book.pdf" } },
+			{
+				Remote: {
+					url: "https://example.org/api/v0/books/1/files/PDF/book.pdf",
+				},
+			},
 			{
 				Local: {
 					path: "/lib/Author/Book (1)/Book.epub",

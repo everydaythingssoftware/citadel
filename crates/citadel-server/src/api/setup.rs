@@ -154,7 +154,7 @@ async fn served<T: Send + 'static>(
     .map_err(Into::into)
 }
 
-#[utoipa::path(get, path = "/api/setup", operation_id = "getSetupStatus",
+#[utoipa::path(get, path = "/api/v0/setup", operation_id = "getSetupStatus",
     description = "Whether an administrator exists and a library is set up. Public, so the sign-in page knows which form to show.",
     responses((status = 200, body = SetupStatus), (status = 503, body = LibraryError), (status = 500, body = LibraryError)))]
 async fn status(State(state): State<ApiState>) -> Result<Json<SetupStatus>, ApiFailure> {
@@ -167,7 +167,7 @@ async fn status(State(state): State<ApiState>) -> Result<Json<SetupStatus>, ApiF
     }))
 }
 
-#[utoipa::path(post, path = "/api/setup/administrator", operation_id = "createAdministrator",
+#[utoipa::path(post, path = "/api/v0/setup/administrator", operation_id = "createAdministrator",
     request_body = CreateAdministrator,
     description = "Create the first administrator with the setup code the server printed, and sign them in. Refused once an administrator exists.",
     responses((status = 200, body = SessionInfo), (status = 400, body = LibraryError),
@@ -256,7 +256,7 @@ async fn create_administrator(
     response
 }
 
-#[utoipa::path(get, path = "/api/setup/library", operation_id = "getLibrarySetup",
+#[utoipa::path(get, path = "/api/v0/setup/library", operation_id = "getLibrarySetup",
     description = "The served library, if one was chosen, and where the directory browser starts. Administrators only.",
     responses((status = 200, body = LibrarySetup), (status = 401, body = LibraryError), (status = 403, body = LibraryError),
         (status = 503, body = LibraryError), (status = 500, body = LibraryError)), security(("session" = [])))]
@@ -273,7 +273,7 @@ async fn library_setup(State(state): State<ApiState>) -> Result<Json<LibrarySetu
     ))
 }
 
-#[utoipa::path(post, path = "/api/setup/library/inspect", operation_id = "inspectPath",
+#[utoipa::path(post, path = "/api/v0/setup/library/inspect", operation_id = "inspectPath",
     request_body = InspectPath,
     description = "What is at an absolute server path: a library (with its size and schema version), an empty folder, something else, or a reason it can't be used. Administrators only.",
     responses((status = 200, body = Inspection), (status = 400, body = LibraryError), (status = 401, body = LibraryError),
@@ -289,7 +289,7 @@ async fn inspect(
     ))
 }
 
-#[utoipa::path(get, path = "/api/setup/directories", operation_id = "listDirectories",
+#[utoipa::path(get, path = "/api/v0/setup/directories", operation_id = "listDirectories",
     params(ListDirectory),
     description = "Subfolders of a server folder (dotfolders hidden), one level at a time, for choosing a library location. Administrators only.",
     responses((status = 200, body = DirectoryListing), (status = 400, body = LibraryError), (status = 401, body = LibraryError),
@@ -307,7 +307,7 @@ async fn directories(
     ))
 }
 
-#[utoipa::path(post, path = "/api/setup/library", operation_id = "chooseLibrary",
+#[utoipa::path(post, path = "/api/v0/setup/library", operation_id = "chooseLibrary",
     request_body = ChooseLibrary,
     description = "Create a new library or adopt an existing one at a server path, register it, grant the administrator access and start serving it. 409 while a library is already served. Administrators only.",
     responses((status = 200, body = ServedLibraryInfo), (status = 400, body = LibraryError), (status = 401, body = LibraryError),
@@ -335,7 +335,7 @@ async fn choose_library(
     ))
 }
 
-#[utoipa::path(post, path = "/api/setup/library/reopen", operation_id = "reopenLibrary",
+#[utoipa::path(post, path = "/api/v0/setup/library/reopen", operation_id = "reopenLibrary",
     description = "Try the registered library's folder again after it was unreachable. Administrators only.",
     responses((status = 200, body = ServedLibraryInfo), (status = 401, body = LibraryError), (status = 403, body = LibraryError),
         (status = 503, body = LibraryError), (status = 500, body = LibraryError)), security(("session" = [])))]
@@ -343,7 +343,7 @@ async fn reopen(State(state): State<ApiState>) -> Result<Json<ServedLibraryInfo>
     Ok(Json(served(&state, |served| served.reopen()).await?))
 }
 
-#[utoipa::path(post, path = "/api/setup/library/upgrade", operation_id = "upgradeLibrary",
+#[utoipa::path(post, path = "/api/v0/setup/library/upgrade", operation_id = "upgradeLibrary",
     description = "Bring the served library to Calibre's current database format, after backing its database up beside it. Administrators only.",
     responses((status = 200, body = SchemaUpgradeInfo), (status = 401, body = LibraryError), (status = 403, body = LibraryError),
         (status = 409, body = LibraryError), (status = 503, body = LibraryError), (status = 500, body = LibraryError)),

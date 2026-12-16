@@ -9,7 +9,7 @@ use crate::book::{BookFile, LocalFile, LocalOrRemote, LocalOrRemoteUrl, RemoteFi
 /// The URL scheme is the only thing that differs between deployments, so it is
 /// injected here rather than hardcoded: the Tauri app passes an
 /// [`AssetUrlBuilder`] (`asset://`), a future `citadel-server` passes an
-/// [`HttpUrlBuilder`] (`https://…/api/…`). Both receive the same `libcalibre`
+/// [`HttpUrlBuilder`] (`https://…/api/v0/…`). Both receive the same `libcalibre`
 /// book and the absolute on-host path; each decides URL, kind, and whether to
 /// retain the local path.
 pub trait BookUrlBuilder {
@@ -80,7 +80,7 @@ impl BookUrlBuilder for AssetUrlBuilder {
     }
 }
 
-/// Builds `https://…/api/…` URLs for a client/server deployment, where the
+/// Builds `https://…/api/v0/…` URLs for a client/server deployment, where the
 /// browser fetches covers and files over HTTP rather than from the local disk.
 /// Emits `Remote` DTOs (no `local_path`).
 pub struct HttpUrlBuilder {
@@ -104,7 +104,7 @@ impl BookUrlBuilder for HttpUrlBuilder {
         cover_path: &Path,
         cache_bust: bool,
     ) -> LocalOrRemoteUrl {
-        let mut url = format!("{}/api/books/{}/cover", self.base_url, book.id.as_i32());
+        let mut url = format!("{}/api/v0/books/{}/cover", self.base_url, book.id.as_i32());
         // Browsers cache the cover by URL too, so a single book's cover is
         // versioned by its mtime, as the desktop's asset URLs are.
         if cache_bust {
@@ -127,7 +127,7 @@ impl BookUrlBuilder for HttpUrlBuilder {
     ) -> BookFile {
         BookFile::Remote(RemoteFile {
             url: format!(
-                "{}/api/books/{}/files/{}/{}",
+                "{}/api/v0/books/{}/files/{}/{}",
                 self.base_url,
                 book.id.as_i32(),
                 urlencoding::encode(&file.format.to_lowercase()),
@@ -212,7 +212,7 @@ mod tests {
         };
         assert_eq!(
             remote.url,
-            "/api/books/1/files/epub/Caf%C3%A9%20%231%3F%20%2F%20title.epub"
+            "/api/v0/books/1/files/epub/Caf%C3%A9%20%231%3F%20%2F%20title.epub"
         );
         assert!(!remote.url.contains("/private"));
     }
@@ -268,14 +268,17 @@ mod tests {
 
         let single = LibraryBook::from_library_book(&book, root, &HashMap::new(), &builder, true);
         let url = single.cover_image.expect("cover").url;
-        assert!(url.starts_with("/api/books/1/cover?v="), "{url}");
+        assert!(url.starts_with("/api/v0/books/1/cover?v="), "{url}");
 
         let listed = LibraryBook::from_library_book(&book, root, &HashMap::new(), &builder, false);
-        assert_eq!(listed.cover_image.expect("cover").url, "/api/books/1/cover");
+        assert_eq!(
+            listed.cover_image.expect("cover").url,
+            "/api/v0/books/1/cover"
+        );
     }
 
     /// The acceptance criterion: the same `Book` serialized through the two
-    /// builders produces local `asset://` shapes vs remote `https://…/api/…`
+    /// builders produces local `asset://` shapes vs remote `https://…/api/v0/…`
     /// shapes, with identical book metadata otherwise.
     #[test]
     fn asset_and_http_builders_diverge_only_on_urls() {
@@ -311,7 +314,7 @@ mod tests {
         assert!(remote_cover.local_path.is_none());
         assert_eq!(
             remote_cover.url,
-            "https://example.com/api/books/1/cover".to_string()
+            "https://example.com/api/v0/books/1/cover".to_string()
         );
 
         // File list: Local(LocalFile) vs Remote(RemoteFile).
@@ -326,7 +329,7 @@ mod tests {
             BookFile::Remote(f) => {
                 assert_eq!(
                     f.url,
-                    "https://example.com/api/books/1/files/epub/Title%20-%20Author.epub"
+                    "https://example.com/api/v0/books/1/files/epub/Title%20-%20Author.epub"
                         .to_string()
                 );
             }

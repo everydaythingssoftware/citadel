@@ -34,34 +34,34 @@ export const createWebLibrarySetup = (
 	return {
 		status: async () =>
 			unwrap(
-				await client.GET("/api/setup/library"),
+				await client.GET("/api/v0/setup/library"),
 				"Could not read the library setup",
 			),
 		inspect: async (path) =>
 			unwrap(
-				await client.POST("/api/setup/library/inspect", { body: { path } }),
+				await client.POST("/api/v0/setup/library/inspect", { body: { path } }),
 				"Could not inspect that folder",
 			),
 		listDirectory: async (path) =>
 			unwrap(
-				await client.GET("/api/setup/directories", {
+				await client.GET("/api/v0/setup/directories", {
 					params: { query: path === undefined ? {} : { path } },
 				}),
 				"Could not list that folder",
 			),
 		choose: async (request) =>
 			unwrap(
-				await client.POST("/api/setup/library", { body: request }),
+				await client.POST("/api/v0/setup/library", { body: request }),
 				"Could not set the library up",
 			),
 		reopen: async () =>
 			unwrap(
-				await client.POST("/api/setup/library/reopen"),
+				await client.POST("/api/v0/setup/library/reopen"),
 				"Could not reopen the library",
 			),
 		upgrade: async () =>
 			unwrap(
-				await client.POST("/api/setup/library/upgrade"),
+				await client.POST("/api/v0/setup/library/upgrade"),
 				"Could not upgrade the library",
 			),
 	};
@@ -78,7 +78,7 @@ export const webLibraryCatalog: LibraryCatalog = {
 		)
 			throw new Error("Invalid Citadel server URL");
 		const client = createCitadelHttpClient(clientOptions(url.origin));
-		const { data, error, response } = await client.GET("/api/library");
+		const { data, error, response } = await client.GET("/api/v0/library");
 		if (error || !response.ok || !data)
 			throw new Error(
 				error?.message ?? `Could not connect to Citadel (${response.status})`,

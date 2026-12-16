@@ -33,7 +33,7 @@ pub(super) struct ServerVersion {
     build: String,
 }
 
-#[utoipa::path(get, path = "/api/version", operation_id = "getServerVersion",
+#[utoipa::path(get, path = "/api/v0/version", operation_id = "getServerVersion",
     description = "Which Citadel this server is. Public.",
     responses((status = 200, body = ServerVersion)))]
 async fn version() -> Json<ServerVersion> {
@@ -48,7 +48,7 @@ pub(super) fn version_json() -> Json<ServerVersion> {
     })
 }
 
-#[utoipa::path(get, path = "/api/server/update", operation_id = "getServerUpdate",
+#[utoipa::path(get, path = "/api/v0/server/update", operation_id = "getServerUpdate",
     description = "Which Citadel this server runs, and for administrators whether a newer release is out. The server asks GitHub once a day.",
     responses((status = 200, body = UpdateStatus), (status = 401, body = LibraryError)),
     security(("session" = [])))]
@@ -107,7 +107,7 @@ fn listing(state: &ApiState, origin: Option<&RequestOrigin>) -> ServerAddresses 
     }
 }
 
-#[utoipa::path(get, path = "/api/server/addresses", operation_id = "getServerAddresses",
+#[utoipa::path(get, path = "/api/v0/server/addresses", operation_id = "getServerAddresses",
     description = "The public URLs browsers may reach Citadel at, where they are set, and the address this request used. Read-only: only the server's configuration sets them, and with none Citadel answers at any address. Administrators only.",
     responses((status = 200, body = ServerAddresses), (status = 401, body = LibraryError), (status = 403, body = LibraryError)),
     security(("session" = [])))]
