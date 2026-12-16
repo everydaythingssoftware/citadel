@@ -1062,3 +1062,153 @@ fn catalog_counts_only_downloadable_books_and_reads_do_not_create_columns() {
     assert_eq!(authors[0].name, "Writer");
     assert_eq!(authors[0].book_count, 1);
 }
+
+#[test]
+fn cursor_pages_tile_every_supported_sort_order() {
+    let (_temp, mut lib) = setup_with_library();
+    let books = [
+        ("Alpha", "Zed Author"),
+        ("Beta", "Ann Author"),
+        ("Gamma", "Ann Author"),
+        ("Delta", "Bob Author"),
+        ("Epsilon", "Ann Author"),
+        ("Zeta", "Zed Author"),
+        ("Eta", "Bob Author"),
+    ];
+    for (title, author) in books {
+        lib.add_book(book(title, &[author])).unwrap();
+    }
+    let mut conn = libcalibre::__internals::establish_connection(lib.database_path()).unwrap();
+    for (title, timestamp, pubdate, modified) in [
+        (
+            "Alpha",
+            "2021-01-01 00:00:00",
+            "2001-05-01 00:00:00",
+            "2024-03-01 00:00:00",
+        ),
+        (
+            "Beta",
+            "2022-01-01 00:00:00",
+            "2003-01-01 00:00:00",
+            "2024-02-01 00:00:00",
+        ),
+        (
+            "Gamma",
+            "2022-01-01 00:00:00",
+            "2001-05-01 00:00:00",
+            "2024-01-01 00:00:00",
+        ),
+        (
+            "Delta",
+            "2020-01-01 00:00:00",
+            "2005-01-01 00:00:00",
+            "2024-05-01 00:00:00",
+        ),
+        (
+            "Epsilon",
+            "2024-01-01 00:00:00",
+            "2003-01-01 00:00:00",
+            "2024-04-01 00:00:00",
+        ),
+        (
+            "Zeta",
+            "2023-01-01 00:00:00",
+            "2000-01-01 00:00:00",
+            "2024-06-01 00:00:00",
+        ),
+        (
+            "Eta",
+            "2025-01-01 00:00:00",
+            "2001-05-01 00:00:00",
+            "2024-07-01 00:00:00",
+        ),
+    ] {
+        sql_query("UPDATE books SET timestamp = ?, pubdate = ?, last_modified = ? WHERE title = ?")
+            .bind::<Text, _>(timestamp)
+            .bind::<Text, _>(pubdate)
+            .bind::<Text, _>(modified)
+            .bind::<Text, _>(title)
+            .execute(&mut conn)
+            .unwrap();
+    }
+    drop(conn);
+
+    for sort in [
+        BookSortOrder::TitleAsc,
+        BookSortOrder::TitleDesc,
+        BookSortOrder::AuthorAsc,
+        BookSortOrder::AuthorDesc,
+        BookSortOrder::AddedDesc,
+        BookSortOrder::AddedAsc,
+        BookSortOrder::PublishedDesc,
+        BookSortOrder::PublishedAsc,
+        BookSortOrder::UpdatedDesc,
+    ] {
+        let full = titles(&query(
+            &mut lib,
+            BookQuery {
+                sort,
+                ..BookQuery::default()
+            },
+        ));
+        assert_eq!(full.len(), books.len());
+
+        let offset_tiled: Vec<String> = (0..4)
+            .flat_map(|page| {
+                titles(&query(
+                    &mut lib,
+                    BookQuery {
+                        sort,
+                        limit: Some(2),
+                        offset: page * 2,
+                        ..BookQuery::default()
+                    },
+                ))
+            })
+            .collect();
+        assert_eq!(offset_tiled, full, "{sort:?} offset tiling");
+
+        let mut cursor_tiled = Vec::new();
+        let mut next = None;
+        let mut first = true;
+        loop {
+            let page = lib
+                .query_books_with_cursor(
+                    BookQuery {
+                        sort,
+                        limit: Some(2),
+                        offset: if first { 0 } else { 999 },
+                        ..BookQuery::default()
+                    },
+                    next.take(),
+                )
+                .unwrap();
+            first = false;
+            cursor_tiled.extend(page.page.items.iter().map(|book| book.title.clone()));
+            match page.next {
+                Some(cursor) => next = Some(cursor),
+                None => break,
+            }
+        }
+        assert_eq!(cursor_tiled, full, "{sort:?} cursor tiling");
+    }
+}
+
+#[test]
+fn cursor_for_an_unknown_sort_key_is_invalid() {
+    let (_temp, mut lib) = setup_with_library();
+    lib.add_book(book("Only", &[])).unwrap();
+    let error = lib
+        .query_books_with_cursor(
+            BookQuery {
+                limit: Some(1),
+                ..BookQuery::default()
+            },
+            Some(libcalibre::BookCursor {
+                sort_key: "bogus".into(),
+                last_book_id: BookId(1),
+            }),
+        )
+        .unwrap_err();
+    assert!(matches!(error, libcalibre::CalibreError::InvalidCursor(_)));
+}

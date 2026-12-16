@@ -62,6 +62,8 @@ fn command_builder() -> Builder<tauri::Wry> {
             // Book query commands
             library::query::clb_query_search_books,
             library::query::clb_query_books,
+            library::query::clb_query_book_view,
+            library::query::clb_query_subject_view,
             library::query::clb_query_book_facets,
             library::query::clb_query_filter_values,
             library::query::clb_query_filter_fields,

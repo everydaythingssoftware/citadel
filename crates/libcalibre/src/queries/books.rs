@@ -4,13 +4,16 @@
 //! All functions use type-safe IDs and accept a mutable SQLite connection.
 
 use diesel::prelude::*;
-use diesel::sql_types::{BigInt, Integer, Text};
+use diesel::sql_types::{BigInt, Integer, Nullable, Text};
 use diesel::sqlite::Sqlite;
-use diesel::{sql_query, QueryDsl, QueryableByName, RunQueryDsl, SqliteConnection};
+use diesel::{
+    sql_query, OptionalExtension, QueryDsl, QueryableByName, RunQueryDsl, SqliteConnection,
+};
 
 use crate::book_links::FieldValue;
 use crate::library::{
-    AuthorFacet, BookFacets, BookListField, BookSequence, BookSortOrder, TagFacet, ValueFacet,
+    AuthorFacet, BookCursor, BookFacets, BookListField, BookSequence, BookSortOrder, TagFacet,
+    ValueFacet,
 };
 use crate::types::AuthorId;
 use crate::{types::BookId, CalibreError};
@@ -699,11 +702,168 @@ fn order_by_sql(sort: BookSortOrder) -> String {
         BookSortOrder::AuthorDesc => format!("{AUTHOR_SORT} DESC, books.id DESC"),
         BookSortOrder::AddedDesc => "books.timestamp DESC, books.id DESC".to_string(),
         BookSortOrder::AddedAsc => "books.timestamp ASC, books.id ASC".to_string(),
+        BookSortOrder::PublishedDesc => "books.pubdate DESC, books.id DESC".to_string(),
+        BookSortOrder::PublishedAsc => "books.pubdate ASC, books.id ASC".to_string(),
         BookSortOrder::UpdatedDesc => "books.last_modified DESC, books.id DESC".to_string(),
         BookSortOrder::SeriesIndexAsc => format!(
             "books.series_index IS NULL ASC, books.series_index ASC, {TITLE_SORT} ASC, books.id ASC"
         ),
     }
+}
+
+/// The expressions a keyset cursor compares for one sort order.
+struct CursorSort {
+    /// The bare column or subquery holding the sort value.
+    base: &'static str,
+    /// The comparison expression over `base`.
+    key: String,
+    /// The expression producing the raw sort key stored in the cursor.
+    raw: &'static str,
+    /// Whether the comparison uses `collation_key` (text sorts) or plain
+    /// text (timestamp sorts).
+    collation: bool,
+    ascending: bool,
+}
+
+impl CursorSort {
+    fn for_order(sort: BookSortOrder) -> Result<Self, CalibreError> {
+        const AUTHOR_BASE: &str = "(SELECT a.sort FROM books_authors_link bal \
+             JOIN authors a ON a.id = bal.author \
+             WHERE bal.book = books.id ORDER BY bal.id LIMIT 1)";
+        let collation = |base: &'static str, ascending: bool| CursorSort {
+            base,
+            key: format!("collation_key({base})"),
+            raw: base,
+            collation: true,
+            ascending,
+        };
+        let text = |base: &'static str, ascending: bool| CursorSort {
+            base,
+            key: format!("CAST({base} AS TEXT)"),
+            raw: "",
+            collation: false,
+            ascending,
+        };
+        Ok(match sort {
+            BookSortOrder::TitleAsc => collation("books.sort", true),
+            BookSortOrder::TitleDesc => collation("books.sort", false),
+            BookSortOrder::AuthorAsc => collation(AUTHOR_BASE, true),
+            BookSortOrder::AuthorDesc => collation(AUTHOR_BASE, false),
+            BookSortOrder::AddedDesc => CursorSort {
+                raw: "CAST(books.timestamp AS TEXT)",
+                ..text("books.timestamp", false)
+            },
+            BookSortOrder::AddedAsc => CursorSort {
+                raw: "CAST(books.timestamp AS TEXT)",
+                ..text("books.timestamp", true)
+            },
+            BookSortOrder::PublishedDesc => CursorSort {
+                raw: "CAST(books.pubdate AS TEXT)",
+                ..text("books.pubdate", false)
+            },
+            BookSortOrder::PublishedAsc => CursorSort {
+                raw: "CAST(books.pubdate AS TEXT)",
+                ..text("books.pubdate", true)
+            },
+            BookSortOrder::UpdatedDesc => CursorSort {
+                raw: "CAST(books.last_modified AS TEXT)",
+                ..text("books.last_modified", false)
+            },
+            BookSortOrder::SeriesIndexAsc => {
+                return Err(CalibreError::InvalidCursor(
+                    "series order does not support cursors".into(),
+                ))
+            }
+        })
+    }
+}
+
+fn encode_cursor_key(key: Option<&str>) -> String {
+    match key {
+        None => "null".to_string(),
+        Some(key) => format!("s:{key}"),
+    }
+}
+
+fn decode_cursor_key(key: &str) -> Result<Option<&str>, CalibreError> {
+    if key == "null" {
+        Ok(None)
+    } else if let Some(key) = key.strip_prefix("s:") {
+        Ok(Some(key))
+    } else {
+        Err(CalibreError::InvalidCursor("malformed sort key".into()))
+    }
+}
+
+fn cursor_condition(
+    spec: &CursorSort,
+    cursor: &BookCursor,
+) -> Result<(String, Vec<String>), CalibreError> {
+    let key = decode_cursor_key(&cursor.sort_key)?;
+    let id = cursor.last_book_id.as_i32();
+    let base = spec.base;
+    let key_expr = &spec.key;
+    let mut binds = Vec::new();
+    let clause = match (key, spec.ascending) {
+        (Some(value), true) => {
+            binds.extend([value.to_string(), value.to_string()]);
+            if spec.collation {
+                format!(
+                    "({base} IS NOT NULL AND ({key_expr} > collation_key(?) \
+                     OR ({key_expr} = collation_key(?) AND books.id > {id})))"
+                )
+            } else {
+                format!(
+                    "({base} IS NOT NULL AND ({key_expr} > ? \
+                     OR ({key_expr} = ? AND books.id > {id})))"
+                )
+            }
+        }
+        (Some(value), false) => {
+            binds.extend([value.to_string(), value.to_string()]);
+            if spec.collation {
+                format!(
+                    "({base} IS NULL OR {key_expr} < collation_key(?) \
+                     OR ({key_expr} = collation_key(?) AND books.id < {id}))"
+                )
+            } else {
+                format!(
+                    "({base} IS NULL OR {key_expr} < ? \
+                     OR ({key_expr} = ? AND books.id < {id}))"
+                )
+            }
+        }
+        (None, true) => {
+            format!("({base} IS NOT NULL OR ({base} IS NULL AND books.id > {id}))")
+        }
+        (None, false) => format!("({base} IS NULL AND books.id < {id})"),
+    };
+    Ok((clause, binds))
+}
+
+#[derive(QueryableByName)]
+struct CursorKeyRow {
+    #[diesel(sql_type = Nullable<Text>)]
+    key: Option<String>,
+}
+
+/// The opaque sort key of one book under `sort`, for a next-page cursor.
+pub(crate) fn cursor_for_book(
+    conn: &mut SqliteConnection,
+    sort: BookSortOrder,
+    book_id: BookId,
+) -> Result<String, CalibreError> {
+    let spec = CursorSort::for_order(sort)?;
+    let sql = format!(
+        "SELECT {} AS key FROM books WHERE books.id = {}",
+        spec.raw,
+        book_id.as_i32()
+    );
+    let row: Option<CursorKeyRow> = sql_query(sql)
+        .get_result(conn)
+        .optional()
+        .map_err(CalibreError::from)?;
+    Ok(encode_cursor_key(row.and_then(|row| row.key).as_deref()))
 }
 
 /// One page of matching book ids, in sorted order. `limit: None` returns all
@@ -715,19 +875,40 @@ pub(crate) fn query_page(
     limit: Option<i64>,
     offset: i64,
 ) -> Result<Vec<BookId>, CalibreError> {
+    query_page_with_cursor(conn, filters, sort, limit, offset, None)
+}
+
+/// One page of matching book ids, in sorted order, optionally seeking after
+/// `cursor` instead of paging by offset.
+pub(crate) fn query_page_with_cursor(
+    conn: &mut SqliteConnection,
+    filters: &BookPageFilters,
+    sort: BookSortOrder,
+    limit: Option<i64>,
+    offset: i64,
+    cursor: Option<&BookCursor>,
+) -> Result<Vec<BookId>, CalibreError> {
     let filter = FilterSql::new(filters);
     let order_sql = order_by_sql(sort);
     // SQLite treats a negative LIMIT as "no limit"; OFFSET still applies.
     let limit = limit.map(|l| l.max(0)).unwrap_or(-1);
     let offset = offset.max(0);
+    let (cursor_sql, cursor_binds) = match cursor {
+        Some(cursor) => {
+            let spec = CursorSort::for_order(sort)?;
+            let (clause, binds) = cursor_condition(&spec, cursor)?;
+            (format!(" AND ({clause})"), binds)
+        }
+        None => (String::new(), Vec::new()),
+    };
 
     let sql = format!(
-        "SELECT books.id FROM books WHERE {} \
+        "SELECT books.id FROM books WHERE {}{cursor_sql} \
          ORDER BY {order_sql} LIMIT {limit} OFFSET {offset}",
         filter.sql
     );
 
-    let rows: Vec<IdRow> = filter.load(conn, sql)?;
+    let rows: Vec<IdRow> = filter.load_with(conn, sql, &cursor_binds)?;
     Ok(rows.into_iter().map(|row| BookId(row.id)).collect())
 }
 

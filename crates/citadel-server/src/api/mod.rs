@@ -12,8 +12,9 @@ use axum::{
 };
 use citadel_core::{
     contracts::{
-        BookCandidate, BookListField, BookMatch, DeleteBooksOutcome, FilterValuePage,
-        FilterValuesQuery, LibraryBookFacets, LibraryBookPage, LibraryBookQuery,
+        BookCandidate, BookListField, BookMatch, BookViewQuery, BookViewResponse,
+        DeleteBooksOutcome, FilterValuePage, FilterValuesQuery, LibraryBookFacets, LibraryBookPage,
+        LibraryBookQuery, SubjectViewQuery, SubjectViewResponse,
     },
     error::{LibraryError, LibraryErrorCode},
     filter_values::FilterValueCache,
@@ -265,6 +266,48 @@ async fn query_books(
             service.query_books_cached(pages, query)
         })
         .await?,
+    ))
+}
+
+#[utoipa::path(post, path = "/api/v0/views/books", operation_id = "queryBookView",
+    request_body = BookViewQuery,
+    description = "One batched book view: a sorted page of books plus only the requested sidecars (facets, base total, base facets, filter fields). Pass the previous response's next_cursor with empty include to scroll sequentially, or offset for random jumps; a cursor whose query hash does not match is rejected with 400. HTTP requires an explicit limit between 0 and 200.",
+    responses((status = 200, body = BookViewResponse), (status = 400, body = LibraryError),
+        (status = 401, body = LibraryError), (status = 429, body = LibraryError), (status = 413, body = LibraryError),
+        (status = 503, body = LibraryError), (status = 500, body = LibraryError)),
+    security(("session" = [])))]
+async fn query_book_view(
+    State(state): State<ApiState>,
+    request: Result<Json<BookViewQuery>, JsonRejection>,
+) -> Result<Json<BookViewResponse>, ApiFailure> {
+    let Json(request) = request.map_err(|_| LibraryError::invalid("Invalid book view JSON"))?;
+    if !matches!(request.query.limit, Some(0..=200)) {
+        return Err(
+            LibraryError::invalid("HTTP book queries require a limit between 0 and 200").into(),
+        );
+    }
+    Ok(Json(
+        run_read_resources(state, move |service, filter_values, pages| {
+            service.query_book_view(filter_values, pages, request)
+        })
+        .await?,
+    ))
+}
+
+#[utoipa::path(post, path = "/api/v0/views/subjects", operation_id = "querySubjectView",
+    request_body = SubjectViewQuery,
+    description = "A batched listing of subject values (authors, series, tags, publishers) with their book counts. Choose one kind or omit kind for all four in one response.",
+    responses((status = 200, body = SubjectViewResponse), (status = 400, body = LibraryError),
+        (status = 401, body = LibraryError), (status = 429, body = LibraryError), (status = 413, body = LibraryError),
+        (status = 503, body = LibraryError), (status = 500, body = LibraryError)),
+    security(("session" = [])))]
+async fn query_subject_view(
+    State(state): State<ApiState>,
+    request: Result<Json<SubjectViewQuery>, JsonRejection>,
+) -> Result<Json<SubjectViewResponse>, ApiFailure> {
+    let Json(request) = request.map_err(|_| LibraryError::invalid("Invalid subject view JSON"))?;
+    Ok(Json(
+        run_read(state, move |service| service.query_subject_view(request)).await?,
     ))
 }
 
@@ -607,6 +650,8 @@ async fn set_cover_from_file(
 fn routes() -> OpenApiRouter<ApiState> {
     OpenApiRouter::new()
         .routes(routes!(query_books))
+        .routes(routes!(query_book_view))
+        .routes(routes!(query_subject_view))
         .routes(routes!(query_book_facets))
         .routes(routes!(list_filter_values))
         .routes(routes!(list_filter_fields))

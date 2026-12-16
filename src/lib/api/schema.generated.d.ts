@@ -807,6 +807,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v0/views/books": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description One batched book view: a sorted page of books plus only the requested sidecars (facets, base total, base facets, filter fields). Pass the previous response's next_cursor with empty include to scroll sequentially, or offset for random jumps; a cursor whose query hash does not match is rejected with 400. HTTP requires an explicit limit between 0 and 200. */
+        post: operations["queryBookView"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v0/views/subjects": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description A batched listing of subject values (authors, series, tags, publishers) with their book counts. Choose one kind or omit kind for all four in one response. */
+        post: operations["querySubjectView"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -920,7 +954,7 @@ export interface components {
          */
         BookSequence: "FirstInSeries" | "InSeries" | "Standalone";
         /** @enum {string} */
-        BookSortOrder: "TitleAsc" | "TitleDesc" | "AuthorAsc" | "AuthorDesc" | "AddedDesc" | "AddedAsc";
+        BookSortOrder: "TitleAsc" | "TitleDesc" | "AuthorAsc" | "AuthorDesc" | "AddedDesc" | "AddedAsc" | "PublishedDesc" | "PublishedAsc";
         BookUpdate: {
             author_id_list?: string[] | null;
             description?: string | null;
@@ -944,6 +978,53 @@ export interface components {
             /** Format: date-time */
             timestamp?: string | null;
             title?: string | null;
+        };
+        /**
+         * @description Opt-in sidecar sections of a [`BookViewQuery`]. Empty means books, total
+         *     and next_cursor only.
+         * @enum {string}
+         */
+        BookViewInclude: "Facets" | "BaseTotal" | "BaseFacets" | "FilterFields" | "Thumbnails";
+        /**
+         * @description The request of `POST /api/v0/views/books` and `clb_query_book_view`:
+         *     one filtered, sorted page of books plus opt-in sidecars.
+         */
+        BookViewQuery: {
+            base_query?: components["schemas"]["LibraryBookFilter"] | null;
+            /**
+             * @description A stateless base64url keyset cursor from a previous response's
+             *     `next_cursor`. When present it takes precedence over `query.offset`.
+             */
+            cursor?: string | null;
+            /**
+             * @description Sidecar sections to compute; empty returns books, total and
+             *     `next_cursor` only.
+             */
+            include?: components["schemas"]["BookViewInclude"][];
+            /**
+             * @description The effective filter, sort, limit and offset of the view. A shelf or
+             *     place baseline is represented the same way as everywhere else in the
+             *     query model: its filters are in the query (or its `narrow`) while
+             *     temporary filters narrow it.
+             */
+            query: components["schemas"]["LibraryBookQuery"];
+        };
+        /** @description One batched book view response, shared by HTTP and desktop IPC. */
+        BookViewResponse: {
+            base_facets?: components["schemas"]["LibraryBookFacets"] | null;
+            /** @description The baseline's total, when `BaseTotal` was requested with `base_query`. */
+            base_total?: number | null;
+            facets?: components["schemas"]["LibraryBookFacets"] | null;
+            /**
+             * @description Filter fields with values in the effective query, when `FilterFields`
+             *     was requested.
+             */
+            filter_fields?: components["schemas"]["BookListField"][] | null;
+            items: components["schemas"]["LibraryBook"][];
+            /** @description Opaque cursor for the next sorted page, when another page exists. */
+            next_cursor?: string | null;
+            /** @description Books matching the effective query, ignoring limit, offset and cursor. */
+            total: number;
         };
         ChooseLibrary: {
             mode: components["schemas"]["SetupMode"];
@@ -1753,6 +1834,41 @@ export interface components {
             receivedBytes: number;
             /** Format: int64 */
             size: number;
+        };
+        /**
+         * @description The subject lists a [`SubjectViewQuery`] can return.
+         * @enum {string}
+         */
+        SubjectViewKind: "Authors" | "Series" | "Tags" | "Publishers";
+        /**
+         * @description The request of `POST /api/v0/views/subjects` and
+         *     `clb_query_subject_view`: a clean batched listing of subject values with
+         *     their book counts.
+         */
+        SubjectViewQuery: {
+            kind?: components["schemas"]["SubjectViewKind"] | null;
+            /**
+             * Format: int32
+             * @description At most this many subjects per returned list. `None` returns all.
+             */
+            limit?: number | null;
+            /**
+             * Format: int32
+             * @description Subjects to skip in each returned list.
+             */
+            offset?: number;
+            /** @description Only subjects whose name contains this text, ignoring case. */
+            search?: string | null;
+        };
+        /**
+         * @description The subject lists a [`SubjectViewQuery`] selected, each with its counts.
+         *     Lists that were not requested are empty.
+         */
+        SubjectViewResponse: {
+            authors: components["schemas"]["LibraryAuthor"][];
+            publishers: components["schemas"]["LibraryPublisher"][];
+            series: components["schemas"]["LibrarySeries"][];
+            tags: components["schemas"]["LibraryTag"][];
         };
         ThumbnailQuery: {
             book_ids: string[];
@@ -5286,6 +5402,148 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ServerVersion"];
+                };
+            };
+        };
+    };
+    queryBookView: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BookViewQuery"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BookViewResponse"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryError"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryError"];
+                };
+            };
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryError"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryError"];
+                };
+            };
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryError"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryError"];
+                };
+            };
+        };
+    };
+    querySubjectView: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubjectViewQuery"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubjectViewResponse"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryError"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryError"];
+                };
+            };
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryError"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryError"];
+                };
+            };
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryError"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryError"];
                 };
             };
         };

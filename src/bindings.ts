@@ -159,6 +159,22 @@ async clbQueryBooks(query: LibraryBookQuery) : Promise<Result<LibraryBookPage, L
     else return { status: "error", error: e  as any };
 }
 },
+async clbQueryBookView(request: BookViewQuery) : Promise<Result<BookViewResponse, LibraryError>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("clb_query_book_view", { request }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async clbQuerySubjectView(request: SubjectViewQuery) : Promise<Result<SubjectViewResponse, LibraryError>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("clb_query_subject_view", { request }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 async clbQueryBookFacets(query: LibraryBookQuery) : Promise<Result<LibraryBookFacets, LibraryError>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("clb_query_book_facets", { query }) };
@@ -760,7 +776,7 @@ slug: string | null }
  * index of 1, so a prequel numbered 0 or 0.5 is not the start.
  */
 export type BookSequence = "FirstInSeries" | "InSeries" | "Standalone"
-export type BookSortOrder = "TitleAsc" | "TitleDesc" | "AuthorAsc" | "AuthorDesc" | "AddedDesc" | "AddedAsc"
+export type BookSortOrder = "TitleAsc" | "TitleDesc" | "AuthorAsc" | "AuthorDesc" | "AddedDesc" | "AddedAsc" | "PublishedDesc" | "PublishedAsc"
 export type BookUpdate = { author_id_list: string[] | null; tag_list: string[] | null; title: string | null; timestamp: string | null; publication_date: string | null; is_read: boolean | null; description: string | null; 
 /**
  * An empty (or whitespace) name unlinks the book from its series;
@@ -773,6 +789,90 @@ series: string | null; series_index: number | null;
  * languages; `None` leaves them unchanged.
  */
 language_list: string[] | null }
+/**
+ * Opt-in sidecar sections of a [`BookViewQuery`]. Empty means books, total
+ * and next_cursor only.
+ */
+export type BookViewInclude = 
+/**
+ * Counts of the narrowed query by dimension, from the filter index.
+ */
+"Facets" | 
+/**
+ * Total count of the shelf or place baseline (`base_query`), ignoring
+ * its own limit and offset and the narrowing query's filters.
+ */
+"BaseTotal" | 
+/**
+ * Facet counts for the shelf or place baseline (`base_query`).
+ */
+"BaseFacets" | 
+/**
+ * The filter fields with at least one value in the narrowed query.
+ */
+"FilterFields" | 
+/**
+ * Requested thumbnails for the returned books. Hosts may answer this
+ * from their thumbnail cache; the core response leaves thumbnails to
+ * the existing thumbnail endpoint.
+ */
+"Thumbnails"
+/**
+ * The request of `POST /api/v0/views/books` and `clb_query_book_view`:
+ * one filtered, sorted page of books plus opt-in sidecars.
+ */
+export type BookViewQuery = { 
+/**
+ * The effective filter, sort, limit and offset of the view. A shelf or
+ * place baseline is represented the same way as everywhere else in the
+ * query model: its filters are in the query (or its `narrow`) while
+ * temporary filters narrow it.
+ */
+query: LibraryBookQuery; 
+/**
+ * The shelf or place baseline whose total (`base_total`) and facets
+ * (`base_facets`) can be requested alongside the narrowed result.
+ */
+base_query?: LibraryBookFilter | null; 
+/**
+ * A stateless base64url keyset cursor from a previous response's
+ * `next_cursor`. When present it takes precedence over `query.offset`.
+ */
+cursor?: string | null; 
+/**
+ * Sidecar sections to compute; empty returns books, total and
+ * `next_cursor` only.
+ */
+include?: BookViewInclude[] }
+/**
+ * One batched book view response, shared by HTTP and desktop IPC.
+ */
+export type BookViewResponse = { items: LibraryBook[]; 
+/**
+ * Books matching the effective query, ignoring limit, offset and cursor.
+ */
+total: number; 
+/**
+ * Opaque cursor for the next sorted page, when another page exists.
+ */
+next_cursor: string | null; 
+/**
+ * The baseline's total, when `BaseTotal` was requested with `base_query`.
+ */
+base_total: number | null; 
+/**
+ * Counts of the effective query, when `Facets` was requested.
+ */
+facets: LibraryBookFacets | null; 
+/**
+ * Counts of `base_query`, when `BaseFacets` was requested with a baseline.
+ */
+base_facets: LibraryBookFacets | null; 
+/**
+ * Filter fields with values in the effective query, when `FilterFields`
+ * was requested.
+ */
+filter_fields: BookListField[] | null }
 export type CalibreClientConfig = { library_path: string }
 /**
  * The metadata the user reviewed, to add the upload to the library with.
@@ -1377,6 +1477,38 @@ export type StagedFile = { id: string; fileName: string; size: number; book: Sta
  * when there are none or the library couldn't be read.
  */
 matches: BookMatch[] }
+/**
+ * The subject lists a [`SubjectViewQuery`] can return.
+ */
+export type SubjectViewKind = "Authors" | "Series" | "Tags" | "Publishers"
+/**
+ * The request of `POST /api/v0/views/subjects` and
+ * `clb_query_subject_view`: a clean batched listing of subject values with
+ * their book counts.
+ */
+export type SubjectViewQuery = { 
+/**
+ * Which subject list to return. `None` returns all four lists in one
+ * batched response.
+ */
+kind?: SubjectViewKind | null; 
+/**
+ * Only subjects whose name contains this text, ignoring case.
+ */
+search?: string | null; 
+/**
+ * At most this many subjects per returned list. `None` returns all.
+ */
+limit?: number | null; 
+/**
+ * Subjects to skip in each returned list.
+ */
+offset?: number }
+/**
+ * The subject lists a [`SubjectViewQuery`] selected, each with its counts.
+ * Lists that were not requested are empty.
+ */
+export type SubjectViewResponse = { authors: LibraryAuthor[]; series: LibrarySeries[]; tags: LibraryTag[]; publishers: LibraryPublisher[] }
 /**
  * Best-effort cloud-sync verdict for a candidate library path. Informational
  * only — the UX warns, it never blocks. Unknown providers (Seafile, Syncthing,

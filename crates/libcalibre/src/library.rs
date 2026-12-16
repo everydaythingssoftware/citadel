@@ -280,6 +280,10 @@ pub enum BookSortOrder {
     AddedDesc,
     /// Oldest added (`timestamp`) first.
     AddedAsc,
+    /// Most recently published (`pubdate`) first.
+    PublishedDesc,
+    /// Oldest publication date (`pubdate`) first.
+    PublishedAsc,
     /// Most recently modified (`last_modified`) first.
     UpdatedDesc,
     /// By series index, lowest first, then by title sort.
@@ -560,6 +564,27 @@ pub struct BookPage {
     /// Total number of books matching the query's filters, ignoring
     /// limit/offset.
     pub total: u64,
+}
+
+/// A keyset pagination position: the sort key and id of the last book a page
+/// returned, as produced by [`Library::query_books_with_cursor`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BookCursor {
+    /// An opaque sort key for the book, valid only for the sort order and
+    /// query that produced it.
+    pub sort_key: String,
+    /// The id of the last book on the previous page.
+    pub last_book_id: BookId,
+}
+
+/// One page of results from [`Library::query_books_with_cursor`], with the
+/// cursor to continue after it when more books match.
+#[derive(Clone, Debug)]
+pub struct BookCursorPage {
+    /// The page of books and total match count.
+    pub page: BookPage,
+    /// The next page's cursor, when more books match.
+    pub next: Option<BookCursor>,
 }
 
 /// One series in the library, with its linked-book count. Returned by
@@ -1598,6 +1623,72 @@ impl Library {
         let items = self.get_books_with_read_states(book_ids)?;
 
         Ok(BookPage { items, total })
+    }
+
+    /// Like [`Library::query_books`], seeking with a keyset `cursor` when one
+    /// is given and returning the cursor for the following page.
+    ///
+    /// A cursor takes precedence over the query's offset; without one the
+    /// query pages by offset as usual. The query's sort order must be one of
+    /// `TitleAsc`/`TitleDesc`, `AuthorAsc`/`AuthorDesc`, `AddedAsc`/`AddedDesc`,
+    /// `PublishedAsc`/`PublishedDesc` or `UpdatedDesc` when a cursor is given.
+    pub fn query_books_with_cursor(
+        &mut self,
+        query: BookQuery,
+        cursor: Option<BookCursor>,
+    ) -> Result<BookCursorPage, CalibreError> {
+        let Some(filters) = self.page_filters(&query)? else {
+            return Ok(BookCursorPage {
+                page: BookPage {
+                    items: Vec::new(),
+                    total: 0,
+                },
+                next: None,
+            });
+        };
+
+        let total = book_queries::query_count(&mut self.conn, &filters)?;
+        let limit = query.limit.map(|limit| limit.max(0));
+        let fetch_limit = limit.map(|limit| limit.saturating_add(1));
+        let offset = if cursor.is_some() {
+            0
+        } else {
+            query.offset.max(0)
+        };
+        let mut book_ids = book_queries::query_page_with_cursor(
+            &mut self.conn,
+            &filters,
+            query.sort,
+            fetch_limit,
+            offset,
+            cursor.as_ref(),
+        )?;
+        let has_more = limit.is_some_and(|limit| book_ids.len() as i64 > limit);
+        if let Some(limit) = limit {
+            book_ids.truncate(usize::try_from(limit).unwrap_or(usize::MAX));
+        }
+        let next = if has_more {
+            book_ids
+                .last()
+                .copied()
+                .map(|last| {
+                    book_queries::cursor_for_book(&mut self.conn, query.sort, last).map(
+                        |sort_key| BookCursor {
+                            sort_key,
+                            last_book_id: last,
+                        },
+                    )
+                })
+                .transpose()?
+        } else {
+            None
+        };
+        let items = self.get_books_with_read_states(book_ids)?;
+
+        Ok(BookCursorPage {
+            page: BookPage { items, total },
+            next,
+        })
     }
 
     /// Count the books `query` matches by language, format, series, read

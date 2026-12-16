@@ -1,4 +1,4 @@
-use crate::LibraryBook;
+use crate::{LibraryAuthor, LibraryBook};
 use serde::{Deserialize, Serialize};
 
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
@@ -11,6 +11,8 @@ pub enum BookSortOrder {
     AuthorDesc,
     AddedDesc,
     AddedAsc,
+    PublishedDesc,
+    PublishedAsc,
 }
 
 impl From<BookSortOrder> for libcalibre::BookSortOrder {
@@ -22,6 +24,8 @@ impl From<BookSortOrder> for libcalibre::BookSortOrder {
             BookSortOrder::AuthorDesc => libcalibre::BookSortOrder::AuthorDesc,
             BookSortOrder::AddedDesc => libcalibre::BookSortOrder::AddedDesc,
             BookSortOrder::AddedAsc => libcalibre::BookSortOrder::AddedAsc,
+            BookSortOrder::PublishedDesc => libcalibre::BookSortOrder::PublishedDesc,
+            BookSortOrder::PublishedAsc => libcalibre::BookSortOrder::PublishedAsc,
         }
     }
 }
@@ -486,4 +490,110 @@ pub struct FilterValuePage {
     /// scope, whatever the search; for authors, normally false.
     #[serde(default)]
     pub has_empty: bool,
+}
+
+/// Opt-in sidecar sections of a [`BookViewQuery`]. Empty means books, total
+/// and next_cursor only.
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[derive(Serialize, Deserialize, specta::Type, Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BookViewInclude {
+    /// Counts of the narrowed query by dimension, from the filter index.
+    Facets,
+    /// Total count of the shelf or place baseline (`base_query`), ignoring
+    /// its own limit and offset and the narrowing query's filters.
+    BaseTotal,
+    /// Facet counts for the shelf or place baseline (`base_query`).
+    BaseFacets,
+    /// The filter fields with at least one value in the narrowed query.
+    FilterFields,
+    /// Requested thumbnails for the returned books. Hosts may answer this
+    /// from their thumbnail cache; the core response leaves thumbnails to
+    /// the existing thumbnail endpoint.
+    Thumbnails,
+}
+
+/// The request of `POST /api/v0/views/books` and `clb_query_book_view`:
+/// one filtered, sorted page of books plus opt-in sidecars.
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[derive(Serialize, Deserialize, specta::Type, Clone, Debug)]
+pub struct BookViewQuery {
+    /// The effective filter, sort, limit and offset of the view. A shelf or
+    /// place baseline is represented the same way as everywhere else in the
+    /// query model: its filters are in the query (or its `narrow`) while
+    /// temporary filters narrow it.
+    pub query: LibraryBookQuery,
+    /// The shelf or place baseline whose total (`base_total`) and facets
+    /// (`base_facets`) can be requested alongside the narrowed result.
+    #[serde(default)]
+    pub base_query: Option<LibraryBookFilter>,
+    /// A stateless base64url keyset cursor from a previous response's
+    /// `next_cursor`. When present it takes precedence over `query.offset`.
+    #[serde(default)]
+    pub cursor: Option<String>,
+    /// Sidecar sections to compute; empty returns books, total and
+    /// `next_cursor` only.
+    #[serde(default)]
+    pub include: Vec<BookViewInclude>,
+}
+
+/// One batched book view response, shared by HTTP and desktop IPC.
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[derive(Serialize, Deserialize, specta::Type, Clone)]
+pub struct BookViewResponse {
+    pub items: Vec<LibraryBook>,
+    /// Books matching the effective query, ignoring limit, offset and cursor.
+    pub total: usize,
+    /// Opaque cursor for the next sorted page, when another page exists.
+    pub next_cursor: Option<String>,
+    /// The baseline's total, when `BaseTotal` was requested with `base_query`.
+    pub base_total: Option<usize>,
+    /// Counts of the effective query, when `Facets` was requested.
+    pub facets: Option<LibraryBookFacets>,
+    /// Counts of `base_query`, when `BaseFacets` was requested with a baseline.
+    pub base_facets: Option<LibraryBookFacets>,
+    /// Filter fields with values in the effective query, when `FilterFields`
+    /// was requested.
+    pub filter_fields: Option<Vec<BookListField>>,
+}
+
+/// The subject lists a [`SubjectViewQuery`] can return.
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[derive(Serialize, Deserialize, specta::Type, Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SubjectViewKind {
+    Authors,
+    Series,
+    Tags,
+    Publishers,
+}
+
+/// The request of `POST /api/v0/views/subjects` and
+/// `clb_query_subject_view`: a clean batched listing of subject values with
+/// their book counts.
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[derive(Serialize, Deserialize, specta::Type, Clone, Debug, Default)]
+pub struct SubjectViewQuery {
+    /// Which subject list to return. `None` returns all four lists in one
+    /// batched response.
+    #[serde(default)]
+    pub kind: Option<SubjectViewKind>,
+    /// Only subjects whose name contains this text, ignoring case.
+    #[serde(default)]
+    pub search: Option<String>,
+    /// At most this many subjects per returned list. `None` returns all.
+    #[serde(default)]
+    pub limit: Option<u32>,
+    /// Subjects to skip in each returned list.
+    #[serde(default)]
+    pub offset: u32,
+}
+
+/// The subject lists a [`SubjectViewQuery`] selected, each with its counts.
+/// Lists that were not requested are empty.
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[derive(Serialize, Deserialize, specta::Type, Clone)]
+pub struct SubjectViewResponse {
+    pub authors: Vec<LibraryAuthor>,
+    pub series: Vec<LibrarySeries>,
+    pub tags: Vec<LibraryTag>,
+    pub publishers: Vec<LibraryPublisher>,
 }

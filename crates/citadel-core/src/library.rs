@@ -7,18 +7,19 @@ use std::sync::Mutex;
 use crate::{
     contracts::{
         custom_columns::{BookCustomValue, CustomColumnDef, CustomValueDto},
-        AuthorUpdate, BookCandidate, BookListField, BookMatch, BookUpdate, FacetAuthor,
-        FacetEntity, FacetValue, FilterCondition, FilterExpression, FilterItem, FilterMatch,
-        FilterValue, FilterValueId, FilterValuePage, FilterValuesQuery, LibraryBookFacets,
-        LibraryBookPage, LibraryBookQuery, LibraryPublisher, LibrarySeries, LibraryTag,
-        ListOperator, MatchReason, NewAuthor,
+        AuthorUpdate, BookCandidate, BookListField, BookMatch, BookUpdate, BookViewInclude,
+        BookViewQuery, BookViewResponse, FacetAuthor, FacetEntity, FacetValue, FilterCondition,
+        FilterExpression, FilterItem, FilterMatch, FilterValue, FilterValueId, FilterValuePage,
+        FilterValuesQuery, LibraryBookFacets, LibraryBookPage, LibraryBookQuery, LibraryPublisher,
+        LibrarySeries, LibraryTag, ListOperator, MatchReason, NewAuthor, SubjectViewKind,
+        SubjectViewQuery, SubjectViewResponse,
     },
     error::{LibraryError, LibraryErrorCode},
-    filter_values::{FilterValueCache, ValuePage},
+    filter_values::{FilterIndex, FilterValueCache, ValuePage},
     staging::{AddTo, CommitUpload},
-    Actor, BookUrlBuilder, LibraryAuthor, LibraryBook,
+    view, Actor, BookUrlBuilder, LibraryAuthor, LibraryBook,
 };
-use libcalibre::{BookId, ChangeToken, Library};
+use libcalibre::{BookCursor, BookId, ChangeToken, Library};
 
 mod delete;
 pub use delete::{remove_permanently, DeletedBooks};
@@ -36,6 +37,7 @@ struct CachedBookPage {
     sort: libcalibre::BookSortOrder,
     limit: Option<u32>,
     page: LibraryBookPage,
+    next: Option<BookCursor>,
 }
 
 /// A lightweight cache of warmed All Books page-0 results, keyed by the
@@ -80,7 +82,7 @@ impl BookPageCache {
         token: &ChangeToken,
         sort: libcalibre::BookSortOrder,
         limit: Option<u32>,
-    ) -> Option<LibraryBookPage> {
+    ) -> Option<(LibraryBookPage, Option<BookCursor>)> {
         let mut entries = self
             .entries
             .lock()
@@ -89,7 +91,7 @@ impl BookPageCache {
             .iter()
             .position(|entry| entry.path == path && entry.sort == sort && entry.limit == limit)?;
         if entries[at].token.covers(token) {
-            Some(entries[at].page.clone())
+            Some((entries[at].page.clone(), entries[at].next.clone()))
         } else {
             entries.remove(at);
             None
@@ -103,6 +105,7 @@ impl BookPageCache {
         sort: libcalibre::BookSortOrder,
         limit: Option<u32>,
         page: LibraryBookPage,
+        next: Option<BookCursor>,
     ) {
         let mut entries = self
             .entries
@@ -119,6 +122,7 @@ impl BookPageCache {
             sort,
             limit,
             page,
+            next,
         });
     }
 }
@@ -143,22 +147,50 @@ impl<'a> LibraryService<'a> {
         cache: &BookPageCache,
         query: LibraryBookQuery,
     ) -> Result<LibraryBookPage> {
+        Ok(self.query_books_cached_with_next(cache, query)?.0)
+    }
+
+    fn query_books_with_next(
+        &mut self,
+        query: LibraryBookQuery,
+        cursor: Option<BookCursor>,
+    ) -> Result<(LibraryBookPage, Option<BookCursor>)> {
+        let query = calibre_query(query)?;
+        let page = self
+            .library
+            .query_books_with_cursor(query, cursor)
+            .map_err(cursor_error)?;
+        let items = self.books(&page.page.items, false)?;
+        Ok((
+            LibraryBookPage {
+                items,
+                total: count(page.page.total),
+            },
+            page.next,
+        ))
+    }
+
+    fn query_books_cached_with_next(
+        &mut self,
+        cache: &BookPageCache,
+        query: LibraryBookQuery,
+    ) -> Result<(LibraryBookPage, Option<BookCursor>)> {
         if !is_all_books_page_zero(&query) {
-            return self.query_books(query);
+            return self.query_books_with_next(query, None);
         }
         let path = self.library.library_path().to_path_buf();
         let token = self.library.change_token()?;
         let sort = query.sort;
         let limit = query.limit;
-        if let Some(page) = cache.get(&path, &token, sort.into(), limit) {
-            return Ok(page);
+        if let Some(cached) = cache.get(&path, &token, sort.into(), limit) {
+            return Ok(cached);
         }
-        let page = self.query_books(query)?;
+        let (page, next) = self.query_books_with_next(query, None)?;
         let after = self.library.change_token()?;
         if token == after {
-            cache.store(path, token, sort.into(), limit, page.clone());
+            cache.store(path, token, sort.into(), limit, page.clone(), next.clone());
         }
-        Ok(page)
+        Ok((page, next))
     }
 
     pub fn query_book_facets(
@@ -175,6 +207,230 @@ impl<'a> LibraryService<'a> {
             Err(_) => self.library.query_book_facets(query)?,
         };
         Ok(book_facets(facets))
+    }
+
+    /// One batched book view: a page of the narrowed query plus only the
+    /// requested sidecars. Facets and filter fields share one `FilterIndex`
+    /// snapshot, and the default All Books page 0 reuses the warm page cache.
+    pub fn query_book_view(
+        &mut self,
+        filter_values: &FilterValueCache,
+        pages: &BookPageCache,
+        request: BookViewQuery,
+    ) -> Result<BookViewResponse> {
+        let BookViewQuery {
+            query,
+            base_query,
+            cursor,
+            include,
+        } = request;
+        let query_hash = view::query_hash(&query);
+        let cursor = match cursor {
+            Some(raw) => {
+                let decoded =
+                    view::decode_cursor(&raw, &query_hash).map_err(LibraryError::invalid)?;
+                Some(BookCursor {
+                    sort_key: decoded.sort_key,
+                    last_book_id: BookId::from(decoded.last_book_id),
+                })
+            }
+            None => None,
+        };
+        let wants = |flag: BookViewInclude| include.contains(&flag);
+        let wants_facets = wants(BookViewInclude::Facets);
+        let wants_base_total = wants(BookViewInclude::BaseTotal);
+        let wants_base_facets = wants(BookViewInclude::BaseFacets);
+        let wants_filter_fields = wants(BookViewInclude::FilterFields);
+
+        let (page, next) = if cursor.is_none() && is_all_books_page_zero(&query) {
+            self.query_books_cached_with_next(pages, query.clone())?
+        } else {
+            self.query_books_with_next(query.clone(), cursor)?
+        };
+
+        let needs_index =
+            wants_facets || wants_base_total || wants_base_facets || wants_filter_fields;
+        let index = if needs_index {
+            filter_values.index(self.library).ok()
+        } else {
+            None
+        };
+        let needs_calibre =
+            wants_facets || wants_base_total || wants_base_facets || wants_filter_fields;
+        let calibre = if needs_calibre {
+            Some(calibre_query(query.clone())?)
+        } else {
+            None
+        };
+        let base_calibre = if (wants_base_total || wants_base_facets) && base_query.is_some() {
+            Some(calibre_query(LibraryBookQuery::from(
+                base_query.clone().expect("checked above"),
+            ))?)
+        } else {
+            None
+        };
+
+        let facets = if wants_facets {
+            let query = calibre.as_ref().expect("built for facets");
+            let facets = match index.as_deref().and_then(|index| index.facets_for(query)) {
+                Some(facets) => facets,
+                None => self.library.query_book_facets(query.clone())?,
+            };
+            Some(book_facets(facets))
+        } else {
+            None
+        };
+
+        let base_facets = if wants_base_facets {
+            match base_calibre.as_ref() {
+                Some(query) => {
+                    let facets = match index.as_deref().and_then(|index| index.facets_for(query)) {
+                        Some(facets) => facets,
+                        None => self.library.query_book_facets(query.clone())?,
+                    };
+                    Some(book_facets(facets))
+                }
+                None => None,
+            }
+        } else {
+            None
+        };
+
+        let base_total = if wants_base_total {
+            if let Some(facets) = &base_facets {
+                Some(facets.total as usize)
+            } else if let Some(query) = base_calibre.as_ref() {
+                if let Some(matched) = index.as_deref().and_then(|index| index.matching(query)) {
+                    Some(matched.len())
+                } else {
+                    let mut counted = query.clone();
+                    counted.limit = Some(0);
+                    counted.offset = 0;
+                    Some(
+                        usize::try_from(self.library.query_books(counted)?.total)
+                            .unwrap_or(usize::MAX),
+                    )
+                }
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+
+        let filter_fields = if wants_filter_fields {
+            let query = calibre.as_ref().expect("built for filter fields");
+            Some(self.filter_fields_with_index(index.as_deref(), query)?)
+        } else {
+            None
+        };
+
+        let next_cursor = next.map(|next| {
+            view::encode_cursor(&next.sort_key, next.last_book_id.as_i32(), &query_hash)
+        });
+        Ok(BookViewResponse {
+            items: page.items,
+            total: usize::try_from(page.total).unwrap_or(usize::MAX),
+            next_cursor,
+            base_total,
+            facets,
+            base_facets,
+            filter_fields,
+        })
+    }
+
+    /// A clean batched listing of subject values with their book counts.
+    pub fn query_subject_view(&mut self, request: SubjectViewQuery) -> Result<SubjectViewResponse> {
+        let needle = request
+            .search
+            .as_deref()
+            .map(str::trim)
+            .filter(|search| !search.is_empty())
+            .map(libcalibre::fold_case);
+        let matches = |name: &str| {
+            needle
+                .as_deref()
+                .is_none_or(|needle| libcalibre::fold_case(name).contains(needle))
+        };
+        let requested =
+            |kind: SubjectViewKind| request.kind.is_none_or(|requested| requested == kind);
+        let offset = usize::try_from(request.offset).unwrap_or(usize::MAX);
+        let limit = request
+            .limit
+            .map(|limit| usize::try_from(limit).unwrap_or(usize::MAX))
+            .unwrap_or(usize::MAX);
+        let authors = if requested(SubjectViewKind::Authors) {
+            let mut items: Vec<LibraryAuthor> = self
+                .list_authors()?
+                .into_iter()
+                .filter(|author| matches(&author.name))
+                .collect();
+            items = paginate(items, offset, limit);
+            items
+        } else {
+            Vec::new()
+        };
+        let series = if requested(SubjectViewKind::Series) {
+            let mut items: Vec<LibrarySeries> = self
+                .list_series()?
+                .into_iter()
+                .filter(|series| matches(&series.name))
+                .collect();
+            items = paginate(items, offset, limit);
+            items
+        } else {
+            Vec::new()
+        };
+        let tags = if requested(SubjectViewKind::Tags) {
+            let mut items: Vec<LibraryTag> = self
+                .list_tags()?
+                .into_iter()
+                .filter(|tag| matches(&tag.name))
+                .collect();
+            items = paginate(items, offset, limit);
+            items
+        } else {
+            Vec::new()
+        };
+        let publishers = if requested(SubjectViewKind::Publishers) {
+            let mut items: Vec<LibraryPublisher> = self
+                .list_publishers()?
+                .into_iter()
+                .filter(|publisher| matches(&publisher.name))
+                .collect();
+            items = paginate(items, offset, limit);
+            items
+        } else {
+            Vec::new()
+        };
+        Ok(SubjectViewResponse {
+            authors,
+            series,
+            tags,
+            publishers,
+        })
+    }
+
+    fn filter_fields_with_index(
+        &mut self,
+        index: Option<&FilterIndex>,
+        query: &libcalibre::BookQuery,
+    ) -> Result<Vec<BookListField>> {
+        if let Some(fields) = index.and_then(|index| index.fields_with_values(query)) {
+            return Ok(fields.into_iter().map(Into::into).collect());
+        }
+        let mut fields = Vec::new();
+        for field in crate::filter_values::VALUE_FIELDS {
+            let scope = crate::filter_values::scope_for_field(query, field);
+            if !self
+                .library
+                .query_field_values(&scope, field, None, Some(1))?
+                .is_empty()
+            {
+                fields.push(field);
+            }
+        }
+        Ok(fields.into_iter().map(Into::into).collect())
     }
 
     /// The values of one filter field among the books in scope; see
@@ -259,24 +515,7 @@ impl<'a> LibraryService<'a> {
     ) -> Result<Vec<BookListField>> {
         let query = calibre_query(query)?;
         let index = cache.index(self.library)?;
-        let fields = match index.fields_with_values(&query) {
-            Some(fields) => fields,
-            None => {
-                let mut fields = Vec::new();
-                for field in crate::filter_values::VALUE_FIELDS {
-                    let scope = crate::filter_values::scope_for_field(&query, field);
-                    if !self
-                        .library
-                        .query_field_values(&scope, field, None, Some(1))?
-                        .is_empty()
-                    {
-                        fields.push(field);
-                    }
-                }
-                fields
-            }
-        };
-        Ok(fields.into_iter().map(Into::into).collect())
+        self.filter_fields_with_index(Some(&index), &query)
     }
 
     pub fn get_book(&mut self, id: &str) -> Result<LibraryBook> {
@@ -1096,4 +1335,17 @@ fn calibre_condition(condition: FilterCondition) -> Result<libcalibre::BookQuery
 
 fn count(value: impl TryInto<u32>) -> u32 {
     value.try_into().unwrap_or(u32::MAX)
+}
+
+fn cursor_error(error: libcalibre::CalibreError) -> LibraryError {
+    match error {
+        libcalibre::CalibreError::InvalidCursor(_) => {
+            LibraryError::invalid("Cursor does not match query")
+        }
+        other => other.into(),
+    }
+}
+
+fn paginate<T>(items: Vec<T>, offset: usize, limit: usize) -> Vec<T> {
+    items.into_iter().skip(offset).take(limit).collect()
 }

@@ -43,11 +43,11 @@ pub use create::{create_target_blocker, CreateTargetBlocker};
 pub use custom_columns::{CustomColumn, CustomColumnKind, CustomColumnSpec, CustomValue};
 pub use error::CalibreError;
 pub use library::{
-    Author, AuthorAdd, AuthorFacet, AuthorUpdate, Book, BookAdd, BookFacets, BookFileInfo,
-    BookIdentifier, BookListField, BookPage, BookQuery, BookRules, BookSequence, BookSortOrder,
-    BookUpdate, CatalogFacetKind, CatalogFacetSummary, CustomValueFilter, CustomValueSummary,
-    Library, PublisherSummary, ReadState, ResolvedBookAsset, SeriesSummary, TagFacet, TagSummary,
-    ValueFacet, DEFAULT_READ_COLUMN, MAX_DUPLICATES,
+    Author, AuthorAdd, AuthorFacet, AuthorUpdate, Book, BookAdd, BookCursor, BookCursorPage,
+    BookFacets, BookFileInfo, BookIdentifier, BookListField, BookPage, BookQuery, BookRules,
+    BookSequence, BookSortOrder, BookUpdate, CatalogFacetKind, CatalogFacetSummary,
+    CustomValueFilter, CustomValueSummary, Library, PublisherSummary, ReadState, ResolvedBookAsset,
+    SeriesSummary, TagFacet, TagSummary, ValueFacet, DEFAULT_READ_COLUMN, MAX_DUPLICATES,
 };
 pub use schema_versions::{
     backups as upgrade_backups, peek_schema_version, SchemaUpgrade, MINIMUM_SCHEMA_VERSION,

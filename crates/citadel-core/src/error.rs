@@ -94,7 +94,8 @@ impl From<libcalibre::CalibreError> for LibraryError {
             | CalibreError::InvalidCustomColumn(_)
             | CalibreError::InvalidCustomValue(_)
             | CalibreError::UnsupportedCustomColumn(_)
-            | CalibreError::AuthorHasAssociatedBooks(_) => LibraryErrorCode::InvalidArgument,
+            | CalibreError::AuthorHasAssociatedBooks(_)
+            | CalibreError::InvalidCursor(_) => LibraryErrorCode::InvalidArgument,
             CalibreError::LibraryNotInitialized => LibraryErrorCode::Unavailable,
             _ => LibraryErrorCode::Internal,
         };
