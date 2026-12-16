@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type {
+	BookViewQuery,
 	LibraryBook,
 	LibraryBookFacets,
 	LibraryBookQuery,
@@ -203,6 +204,118 @@ describe("HTTP Library", () => {
 		expect(requests[0]?.method).toBe("POST");
 		expect(requests[0]?.url).toBe("https://citadel.test/api/v0/books/facets");
 		expect(await requests[0]?.json()).toEqual(facetQuery);
+	});
+
+	it("posts batched book views and subject views and remembers view covers", async () => {
+		const requests: Request[] = [];
+		const view = {
+			items: [book],
+			total: 1,
+			next_cursor: "cursor-1",
+			base_total: 2,
+			facets,
+			base_facets: facets,
+			filter_fields: ["Tags"],
+		};
+		const subjects = {
+			authors: [
+				{ id: "1", name: "Someone", sortable_name: "Someone", book_count: 1 },
+			],
+			series: [],
+			tags: [],
+			publishers: [],
+		};
+		const library = createHttpLibrary({
+			baseUrl: "https://citadel.test",
+			fetch: async (request) => {
+				requests.push(request);
+				return json(
+					new URL(request.url).pathname.endsWith("/books") ? view : subjects,
+				);
+			},
+		});
+		const request: BookViewQuery = {
+			query: { ...query, limit: 150 },
+			base_query: { tag_ids: [2] },
+			include: ["Facets", "BaseTotal", "BaseFacets", "FilterFields"],
+		};
+		const result = await library.queryBookView(request);
+		expect(result.total).toBe(view.total);
+		expect(result.next_cursor).toBe(view.next_cursor);
+		expect(result.base_total).toBe(view.base_total);
+		expect(result.facets).toEqual(view.facets);
+		expect(result.base_facets).toEqual(view.base_facets);
+		expect(result.filter_fields).toEqual(view.filter_fields);
+		expect(result.items[0]?.cover_image?.url).toBe(
+			"https://citadel.test/api/v0/books/7/cover",
+		);
+		expect(result.items[0]?.file_list[0]).toMatchObject({
+			Remote: {
+				url: "https://citadel.test/api/v0/books/7/files/epub/A%20book.epub",
+			},
+		});
+		expect(library.getCoverUrlForBook("7")).toBe(
+			"https://citadel.test/api/v0/books/7/cover",
+		);
+		expect(await requests[0]?.json()).toEqual(request);
+		const subjectRequest = {
+			kind: "Authors" as const,
+			search: "Some",
+			limit: 5,
+			offset: 1,
+		};
+		expect(await library.querySubjectView(subjectRequest)).toEqual(subjects);
+		expect(requests.map((request) => new URL(request.url).pathname)).toEqual([
+			"/api/v0/views/books",
+			"/api/v0/views/subjects",
+		]);
+		expect(await requests[1]?.json()).toEqual(subjectRequest);
+	});
+
+	it("pages an unbounded view request in HTTP-sized chunks", async () => {
+		const bodies: BookViewQuery[] = [];
+		const library = createHttpLibrary({
+			baseUrl: "https://citadel.test",
+			fetch: async (request) => {
+				const body = (await request.json()) as BookViewQuery;
+				bodies.push(body);
+				const offset = body.query.offset ?? 0;
+				const limit = body.query.limit ?? 0;
+				const length = Math.min(limit, 451 - offset);
+				return json({
+					items: Array.from({ length }, (_, index) => ({
+						...book,
+						id: String(offset + index + 1),
+					})),
+					total: 451,
+					next_cursor: "ignored",
+					base_total: null,
+					facets,
+					base_facets: null,
+					filter_fields: ["Tags"],
+				});
+			},
+		});
+		const result = await library.queryBookView({
+			query: { ...query, series_ids: [8], limit: null, offset: 1 },
+			include: ["Facets", "FilterFields"],
+		});
+		expect(result.total).toBe(451);
+		expect(result.items).toHaveLength(450);
+		expect(result.facets).toEqual(facets);
+		expect(result.filter_fields).toEqual(["Tags"]);
+		expect(result.next_cursor).toBeNull();
+		expect(
+			bodies.map(({ query, include }) => ({
+				limit: query.limit,
+				offset: query.offset,
+				include,
+			})),
+		).toEqual([
+			{ limit: 200, offset: 1, include: ["Facets", "FilterFields"] },
+			{ limit: 200, offset: 201, include: [] },
+			{ limit: 200, offset: 401, include: [] },
+		]);
 	});
 
 	it("routes facet and custom-field reads through the generated HTTP contract", async () => {

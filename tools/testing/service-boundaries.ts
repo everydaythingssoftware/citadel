@@ -7,6 +7,8 @@ export const commandsByAdapter: Record<string, readonly string[]> = {
 		"clbQueryFilterValues",
 		"clbQueryFilterFields",
 		"clbQueryBooks",
+		"clbQueryBookView",
+		"clbQuerySubjectView",
 		"clbQuerySearchBooks",
 		"clbCmdEnsureCoverThumbnails",
 		"clbQueryListCoverThumbnails",

@@ -106,6 +106,21 @@ export const createTauriLibrary = (): Library => {
 			url: undefined;
 		}
 	>();
+	const rememberBooks = (books: LibraryBook[]): void => {
+		for (const book of books) {
+			bookCoverCache.set(book.id.toString(), {
+				localPath: book.cover_image?.local_path ?? "",
+				url: book.cover_image?.url ?? "",
+			});
+			const primaryFile = book.file_list[0];
+			if (primaryFile !== undefined && "Local" in primaryFile) {
+				bookFilePath.set(book.id.toString(), {
+					localPath: primaryFile.Local.path,
+					url: undefined,
+				});
+			}
+		}
+	};
 
 	return {
 		readOnly: false,
@@ -170,20 +185,22 @@ export const createTauriLibrary = (): Library => {
 				throw new Error(results.error.message);
 			}
 
-			for (const book of results.data.items) {
-				bookCoverCache.set(book.id.toString(), {
-					localPath: book.cover_image?.local_path ?? "",
-					url: book.cover_image?.url ?? "",
-				});
-				const primaryFile = book.file_list[0];
-				if (primaryFile !== undefined && "Local" in primaryFile) {
-					bookFilePath.set(book.id.toString(), {
-						localPath: primaryFile.Local.path,
-						url: undefined,
-					});
-				}
+			rememberBooks(results.data.items);
+			return results.data;
+		},
+		queryBookView: async (request) => {
+			const results = await commands.clbQueryBookView(request);
+			if (results.status === "error") {
+				throw new Error(results.error.message);
 			}
-
+			rememberBooks(results.data.items);
+			return results.data;
+		},
+		querySubjectView: async (request) => {
+			const results = await commands.clbQuerySubjectView(request);
+			if (results.status === "error") {
+				throw new Error(results.error.message);
+			}
 			return results.data;
 		},
 		ensureCoverThumbnails: async (bookIds) => {
@@ -214,18 +231,7 @@ export const createTauriLibrary = (): Library => {
 			}
 
 			const book = result.data;
-			bookCoverCache.set(book.id.toString(), {
-				localPath: book.cover_image?.local_path ?? "",
-				url: book.cover_image?.url ?? "",
-			});
-			const primaryFile = book.file_list[0];
-			if (primaryFile !== undefined && "Local" in primaryFile) {
-				bookFilePath.set(book.id.toString(), {
-					localPath: primaryFile.Local.path,
-					url: undefined,
-				});
-			}
-
+			rememberBooks([book]);
 			return book;
 		},
 		listAuthors: async () => {

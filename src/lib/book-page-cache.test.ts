@@ -6,6 +6,8 @@ import {
 	advanceSnapshot,
 	applyBookPage,
 	BOOK_PAGE_SIZE,
+	bookViewPageIncludes,
+	bookViewRequestKey,
 	type BookGridFilter,
 	cacheForKey,
 	compareBySeriesIndex,
@@ -17,6 +19,8 @@ import {
 	serializeBookFilter,
 	sparseBookItems,
 	toBookQuery,
+	toBookViewQuery,
+	withBaseFilter,
 } from "./book-page-cache";
 
 const book = (id: string, extra: Partial<LibraryBook> = {}): LibraryBook => ({
@@ -658,5 +662,51 @@ describe("rules in cache keys and queries", () => {
 				},
 			],
 		});
+	});
+});
+
+describe("book view queries", () => {
+	it("requests sidecars and the baseline only on page zero with a cursor", () => {
+		const base = filter({ tagIds: [4] });
+		const narrowed = { ...base, narrow: filter({ hideRead: true }) };
+		const view = withBaseFilter(narrowed, base);
+		expect(view.baseFilter).toBe(base);
+		expect(bookViewPageIncludes(view)).toEqual([
+			"Facets",
+			"FilterFields",
+			"BaseTotal",
+			"BaseFacets",
+		]);
+		const first = toBookViewQuery(view, 0, {
+			include: bookViewPageIncludes(view),
+		});
+		expect(first.base_query).toMatchObject({ tag_ids: [4] });
+		expect(first.cursor).toBeUndefined();
+		const scroll = toBookViewQuery(view, 1, {
+			cursor: "cursor-1",
+			include: [],
+		});
+		expect(scroll).toMatchObject({ cursor: "cursor-1", include: [] });
+		expect(scroll.base_query).toBeUndefined();
+		expect(scroll.query.offset).toBe(BOOK_PAGE_SIZE);
+	});
+
+	it("derives the shelf baseline from narrow without an explicit base", () => {
+		const narrowed = filter({
+			tagIds: [4],
+			narrow: filter({ hideRead: true }),
+		});
+		expect(
+			toBookViewQuery(narrowed, 0, {
+				include: bookViewPageIncludes(narrowed),
+			}).base_query,
+		).toMatchObject({ tag_ids: [4], hide_read: false });
+	});
+
+	it("canonicalizes the request key independent of property order", () => {
+		const query = toBookQuery(filter(), 0);
+		expect(bookViewRequestKey({ query, include: [] })).toBe(
+			bookViewRequestKey({ include: [], query }),
+		);
 	});
 });

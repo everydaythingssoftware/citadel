@@ -20,6 +20,7 @@ import {
 	samePlace,
 	serializeBookFilter,
 	shownBookItems,
+	withBaseFilter,
 } from "@/lib/book-page-cache";
 import {
 	booksSeriesOrder,
@@ -50,7 +51,6 @@ import {
 	hiddenByFilters,
 } from "@/lib/hidden-by-filters";
 import { useBookFilters } from "@/lib/hooks/use-book-filters";
-import { useBookFacets } from "@/lib/hooks/use-book-facets";
 import { useBooksBulk } from "@/lib/hooks/use-books-bulk";
 import { useBooksShelfChips } from "@/lib/hooks/use-books-shelf-chips";
 import { useBooksViewport } from "@/lib/hooks/use-books-viewport";
@@ -358,19 +358,6 @@ export const Books = ({ route: incomingRoute, shelfId }: BookSearchOptions) => {
 			manualShelf,
 		],
 	);
-	// Books from before stand in while new ones load, but only another view
-	// of the same place: another place's would land in the wrong layout.
-	const staleSnapshot =
-		lastSnapshot !== null &&
-		samePlace(lastSnapshot.key, serializeBookFilter(filter))
-			? lastSnapshot
-			: null;
-
-	useEffect(() => {
-		if (!libraryReady) return;
-		actions.setBookFilter(filter);
-	}, [libraryReady, filter, actions]);
-
 	// On a shelf with filters laid over it, the shelf as it is, books added
 	// by hand and all: what the filters hide is measured against it.
 	const shelfOnly = useMemo<BookGridFilter | null>(
@@ -385,6 +372,31 @@ export const Books = ({ route: incomingRoute, shelfId }: BookSearchOptions) => {
 				: null,
 		[layered, shown, members, bySeries, manualShelf],
 	);
+	// The place before any filter or search: its quick language chip, and a
+	// series' authors for its trail and byline, hold still while those change.
+	const placeOnly = useMemo<BookGridFilter>(
+		() => placeOnlyFilter(place),
+		[place],
+	);
+	const baseFilter = shelfOnly ?? (place !== undefined ? placeOnly : null);
+	// One BookView request carries the effective filters plus the shelf or
+	// place baseline for its sidecars.
+	const viewFilter = useMemo<BookGridFilter>(
+		() => withBaseFilter(filter, baseFilter),
+		[filter, baseFilter],
+	);
+	// Books from before stand in while new ones load, but only another view
+	// of the same place: another place's would land in the wrong layout.
+	const staleSnapshot =
+		lastSnapshot !== null &&
+		samePlace(lastSnapshot.key, serializeBookFilter(viewFilter))
+			? lastSnapshot
+			: null;
+
+	useEffect(() => {
+		if (!libraryReady) return;
+		actions.setBookFilter(viewFilter);
+	}, [libraryReady, viewFilter, actions]);
 
 	// Stale-while-revalidate: while the new query's first page is in flight
 	// (cache.total === null), show the previous snapshot so the grid never
@@ -437,7 +449,7 @@ export const Books = ({ route: incomingRoute, shelfId }: BookSearchOptions) => {
 	useBookSelectionSync({
 		books,
 		resetKey: cache.key,
-		viewKey: serializeBookFilter(filter),
+		viewKey: serializeBookFilter(viewFilter),
 		entryKey,
 	});
 	const { selectedCount, isSelected } = useBookSelection();
@@ -464,7 +476,7 @@ export const Books = ({ route: incomingRoute, shelfId }: BookSearchOptions) => {
 	} = useBooksViewport({
 		libraryReady,
 		cache,
-		filter,
+		filter: viewFilter,
 		queryResolved,
 		scrollRegion,
 		books,
@@ -517,15 +529,23 @@ export const Books = ({ route: incomingRoute, shelfId }: BookSearchOptions) => {
 			showSeriesShelves: shelves.isSome,
 		});
 
-	const facets = useBookFacets(filter);
-	// The place before any filter or search: its quick language chip, and a
-	// series' authors for its trail and byline, hold still while those change.
-	const placeOnly = useMemo<BookGridFilter>(
-		() => placeOnlyFilter(place),
-		[place],
-	);
-	const placeFacets = useBookFacets(placeOnly);
-	const shelfFacets = useBookFacets(shelfOnly);
+	// Facets, baseline total and filter fields ride the single keyed BookView.
+	const facets = cache.facets;
+	const placeFacets =
+		place === undefined ? null : (cache.baseFacets ?? cache.facets);
+	const placeBaselineTotal =
+		place === undefined
+			? null
+			: (cache.baseTotal ??
+				cache.baseFacets?.total ??
+				cache.facets?.total ??
+				null);
+	const shelfBaselineTotal = layered
+		? (cache.baseTotal ??
+			cache.baseFacets?.total ??
+			cache.facets?.total ??
+			null)
+		: null;
 	const seriesAuthorFacets =
 		series_id === undefined ? [] : (placeFacets?.authors ?? []);
 	const soleAuthor =
@@ -544,12 +564,31 @@ export const Books = ({ route: incomingRoute, shelfId }: BookSearchOptions) => {
 				: filterScope(filter),
 		[editMode.chrome.members, manualShelf, filter],
 	);
+	const viewFields = useMemo(
+		() =>
+			editMode.chrome.members && manualShelf
+				? undefined
+				: {
+						fields:
+							cache.key === serializeBookFilter(viewFilter)
+								? cache.filterFields
+								: null,
+					},
+		[
+			editMode.chrome.members,
+			manualShelf,
+			cache.key,
+			cache.filterFields,
+			viewFilter,
+		],
+	);
 	const filters = useBookFilters({
 		route: routeFilters,
 		query: filterQuery,
 		placeFacets,
 		seriesPage: series_id !== undefined,
 		layer: layerShelfId === null ? null : { shelfId: layerShelfId, layer },
+		viewFields,
 	});
 	// Clear empties a shelf's View filters and returns to its clean URL;
 	// elsewhere it empties the page's filters.
@@ -571,10 +610,10 @@ export const Books = ({ route: incomingRoute, shelfId }: BookSearchOptions) => {
 	const hidden = hiddenByFilters({
 		shown: queryResolved ? cache.total : null,
 		baseline: layered
-			? (shelfFacets?.total ?? null)
+			? shelfBaselineTotal
 			: openShelf.isSome
 				? null
-				: (placeFacets?.total ?? null),
+				: placeBaselineTotal,
 		filtering:
 			layered ||
 			(!openShelf.isSome &&
@@ -694,7 +733,7 @@ export const Books = ({ route: incomingRoute, shelfId }: BookSearchOptions) => {
 		filters.setMenuOpen(true);
 	};
 	const emptyManualShelf =
-		manualShelf && (!layered || (shelfFacets?.total ?? 0) === 0);
+		manualShelf && (!layered || (shelfBaselineTotal ?? 0) === 0);
 	const hiddenHint = allHiddenHint(
 		hidden,
 		layered

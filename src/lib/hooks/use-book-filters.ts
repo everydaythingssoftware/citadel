@@ -1,6 +1,7 @@
 import { useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type {
+	BookListField,
 	FilterValuePage,
 	LibraryBookFacets,
 	LibraryBookQuery,
@@ -344,6 +345,11 @@ export const inRules = (
 	valueOn(rules, field, value, polarity) &&
 	!valueOn(state, field, value, polarity);
 
+/** The filter fields already returned by the page's batched BookView query. */
+export interface FilterViewFields {
+	fields: BookListField[] | null;
+}
+
 /**
  * The Filter menu's values for the books in view: those `scope` (the
  * page's own grid query) matches, listed again when it changes or the
@@ -353,6 +359,7 @@ export const inRules = (
 export const useFilterValues = (
 	scope: LibraryBookQuery,
 	place: PlaceValue | null,
+	viewFields?: FilterViewFields,
 ): {
 	source: FilterValueSource;
 	fields: ListField[] | null;
@@ -385,10 +392,18 @@ export const useFilterValues = (
 		}),
 		[key, placeKey, actions],
 	);
-	const fields = useLatestAnswer(ready ? key : null, async () => {
+	const fromView = viewFields !== undefined;
+	const viewFieldsKey = fromView
+		? viewFields.fields === null
+			? null
+			: `${key}:view:${JSON.stringify(viewFields.fields)}`
+		: `${key}:list`;
+	const fields = useLatestAnswer(ready ? viewFieldsKey : null, async () => {
 		const placeField = place === null ? null : BOOK_LIST_FIELD[place.field];
 		const [withValues, placeValues] = await Promise.all([
-			actions.listFilterFields(scope),
+			fromView && viewFields.fields !== null
+				? Promise.resolve(viewFields.fields)
+				: actions.listFilterFields(scope),
 			placeField === null
 				? Promise.resolve(null)
 				: actions.listFilterValues(scope, placeField, null, 2),
@@ -481,6 +496,7 @@ export const useBookFilters = ({
 	placeFacets,
 	seriesPage,
 	layer,
+	viewFields,
 }: {
 	route: BookRouteFilters;
 	/** The page's own grid query: the books whose values the menu offers. */
@@ -489,6 +505,8 @@ export const useBookFilters = ({
 	seriesPage: boolean;
 	/** The open shelf's layer, when filters go there and not to its rules. */
 	layer: { shelfId: string; layer: ShelfLayer } | null;
+	/** The BookView query's filter fields, when it covers `query`. */
+	viewFields?: FilterViewFields;
 }): BookFilters => {
 	const navigate = useNavigate();
 	const hideRead = useLibraryView((s) => s.hideRead);
@@ -521,7 +539,7 @@ export const useBookFilters = ({
 	const routeKey = JSON.stringify(currentRoute);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: routeKey stands for currentRoute
 	const place = useMemo(() => placeValue(currentRoute), [routeKey]);
-	const values = useFilterValues(query, place);
+	const values = useFilterValues(query, place, viewFields);
 	const pageView = useMemo<ViewFilterState>(
 		() => ({
 			hideRead,

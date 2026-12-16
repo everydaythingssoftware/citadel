@@ -11,7 +11,10 @@ import type {
 	BookListField,
 	BookSequence,
 	BookSortOrder,
+	BookViewInclude,
+	BookViewQuery,
 	LibraryBook,
+	LibraryBookFacets,
 	LibraryBookFilter,
 	LibraryBookQuery,
 	ReadState,
@@ -80,6 +83,8 @@ export interface BookGridFilter {
 	 * its filters are read: not its sort, its book lists or its own narrow.
 	 */
 	narrow?: BookGridFilter | null;
+	/** Baseline shelf or place for BookView sidecars (base_total, base_facets). */
+	baseFilter?: BookGridFilter | null;
 }
 
 export const ALL_BOOKS_FILTER: BookGridFilter = {
@@ -181,6 +186,16 @@ export const serializeBookFilter = (filter: BookGridFilter): string =>
 			? []
 			: [{ narrow: serializeBookFilter({ ...filter.narrow, narrow: null }) }]),
 		...(filter.onlyIncluded === true ? [true] : []),
+		...(filter.baseFilter === undefined || filter.baseFilter === null
+			? []
+			: [
+					{
+						base: serializeBookFilter({
+							...filter.baseFilter,
+							baseFilter: null,
+						}),
+					},
+				]),
 	]);
 
 const hasBookIds = (filter: BookGridFilter): boolean =>
@@ -280,6 +295,88 @@ export const fetchedWhole = (filter: BookGridFilter): boolean =>
 	filter.seriesIds.length > 0 || filter.bySeries === true;
 
 /**
+ * Attaches the shelf or place baseline when the current filter narrows it.
+ * Without narrowing, facets of the query are already the baseline's.
+ */
+export const withBaseFilter = (
+	filter: BookGridFilter,
+	base: BookGridFilter | null,
+): BookGridFilter => {
+	if (base === null) return filter;
+	const same =
+		filter.narrow === undefined || filter.narrow === null
+			? JSON.stringify(toBookFilter(filter)) ===
+				JSON.stringify(toBookFilter(base))
+			: false;
+	return same ? filter : { ...filter, baseFilter: base };
+};
+
+/** The shelf or place baseline a view's sidecars count against. */
+const viewBaseFilter = (filter: BookGridFilter): BookGridFilter | null => {
+	if (filter.baseFilter !== undefined && filter.baseFilter !== null)
+		return filter.baseFilter;
+	return filter.narrow !== undefined && filter.narrow !== null
+		? { ...filter, narrow: null, baseFilter: null }
+		: null;
+};
+
+/** The opt-in sidecars requested on a view's first page. */
+export const bookViewPageIncludes = (
+	filter: BookGridFilter,
+): BookViewInclude[] => {
+	const include: BookViewInclude[] = ["Facets", "FilterFields"];
+	if (viewBaseFilter(filter) !== null) {
+		include.push("BaseTotal", "BaseFacets");
+	}
+	return include;
+};
+
+export interface BookViewPageOptions {
+	/** The previous page's next_cursor for sequential scrolling. */
+	cursor?: string | null;
+	include?: BookViewInclude[];
+	pageSize?: number;
+}
+
+/** One BookView request: a page of books plus only the requested sidecars. */
+export const toBookViewQuery = (
+	filter: BookGridFilter,
+	pageIndex: number,
+	{
+		cursor = null,
+		include = [],
+		pageSize = BOOK_PAGE_SIZE,
+	}: BookViewPageOptions = {},
+): BookViewQuery => {
+	const base = viewBaseFilter(filter);
+	const wantsBase =
+		base !== null &&
+		(include.includes("BaseTotal") || include.includes("BaseFacets"));
+	return {
+		query: toBookQuery(filter, pageIndex, pageSize),
+		...(wantsBase && base !== null ? { base_query: toBookFilter(base) } : {}),
+		...(cursor !== null && cursor.length > 0 ? { cursor } : {}),
+		include,
+	};
+};
+
+const canonicalJson = (value: unknown): string => {
+	if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
+	if (value !== null && typeof value === "object") {
+		const entries = Object.entries(value as Record<string, unknown>)
+			.filter(([, entry]) => entry !== undefined)
+			.sort(([left], [right]) => left.localeCompare(right))
+			.map(([key, entry]) => `${JSON.stringify(key)}:${canonicalJson(entry)}`);
+		return `{${entries.join(",")}}`;
+	}
+	return JSON.stringify(value) ?? "null";
+};
+
+/** A canonical key for coalescing identical in-flight BookView requests. */
+export const bookViewRequestKey = (request: BookViewQuery): string =>
+	canonicalJson(request);
+
+/**
  * Page indices covering the inclusive item-index range [start, end].
  * The range is clamped to [0, total) when the total is known; an unknown
  * total (nothing fetched yet) clamps nothing so page 0 can be requested.
@@ -303,7 +400,7 @@ export const pagesCoveringRange = (
 	return pages;
 };
 
-/** One filter combination's pages. */
+/** One filter combination's pages and the BookView sidecars from its page 0. */
 export interface PagedBookCache {
 	/** Serialized [`BookGridFilter`] the pages belong to. */
 	key: string;
@@ -319,6 +416,16 @@ export interface PagedBookCache {
 	pages: ReadonlyMap<number, LibraryBook[]>;
 	/** Pages still shown from before an invalidation, waiting to refetch. */
 	stale: ReadonlySet<number>;
+	/** Facet counts of the effective query, from page 0. */
+	facets: LibraryBookFacets | null;
+	/** Facet counts of the shelf/place baseline, from page 0. */
+	baseFacets: LibraryBookFacets | null;
+	/** Total matches of the shelf/place baseline, from page 0. */
+	baseTotal: number | null;
+	/** Filter fields with values in the effective query, from page 0. */
+	filterFields: BookListField[] | null;
+	/** Each fetched page's opaque next_cursor, when the server sent one. */
+	nextCursors: ReadonlyMap<number, string | null>;
 }
 
 export const emptyBookCache = (
@@ -330,6 +437,11 @@ export const emptyBookCache = (
 	total: null,
 	pages: new Map(),
 	stale: new Set(),
+	facets: null,
+	baseFacets: null,
+	baseTotal: null,
+	filterFields: null,
+	nextCursors: new Map(),
 });
 
 /**
@@ -355,6 +467,11 @@ export const invalidateBookCache = (cache: PagedBookCache): PagedBookCache => ({
 	total: cache.total,
 	pages: cache.pages,
 	stale: new Set(cache.pages.keys()),
+	facets: cache.facets,
+	baseFacets: cache.baseFacets,
+	baseTotal: cache.baseTotal,
+	filterFields: cache.filterFields,
+	nextCursors: new Map(),
 });
 
 /** Pages of `wanted` that need fetching: never fetched, or stale. */
@@ -372,6 +489,11 @@ export interface FetchedBookPage {
 	pageIndex: number;
 	items: LibraryBook[];
 	total: number;
+	nextCursor?: string | null;
+	facets?: LibraryBookFacets | null;
+	baseFacets?: LibraryBookFacets | null;
+	baseTotal?: number | null;
+	filterFields?: BookListField[] | null;
 }
 
 /**
@@ -389,7 +511,27 @@ export const applyBookPage = (
 	pages.set(fetched.pageIndex, fetched.items);
 	const stale = new Set(cache.stale);
 	stale.delete(fetched.pageIndex);
-	return { ...cache, total: fetched.total, pages, stale };
+	const nextCursors = new Map(cache.nextCursors);
+	if (fetched.nextCursor !== undefined) {
+		nextCursors.set(fetched.pageIndex, fetched.nextCursor);
+	}
+	return {
+		...cache,
+		total: fetched.total,
+		pages,
+		stale,
+		nextCursors,
+		...(fetched.facets !== undefined ? { facets: fetched.facets } : {}),
+		...(fetched.baseFacets !== undefined
+			? { baseFacets: fetched.baseFacets }
+			: {}),
+		...(fetched.baseTotal !== undefined
+			? { baseTotal: fetched.baseTotal }
+			: {}),
+		...(fetched.filterFields !== undefined
+			? { filterFields: fetched.filterFields }
+			: {}),
+	};
 };
 
 /**
