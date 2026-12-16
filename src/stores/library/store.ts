@@ -15,6 +15,8 @@ import type {
 	LibraryBook,
 	LibraryBookFacets,
 	LibraryBookQuery,
+	BookViewQuery,
+	BookViewResponse,
 	LibraryPublisher,
 	LibrarySeries,
 	LibraryTag,
@@ -25,6 +27,8 @@ import {
 	advanceSnapshot,
 	applyBookPage,
 	BOOK_PAGE_SIZE,
+	bookViewPageIncludes,
+	bookViewRequestKey,
 	type BookGridFilter,
 	type BookSnapshot,
 	type FetchedBookPage,
@@ -38,6 +42,7 @@ import {
 	pagesToFetch,
 	serializeBookFilter,
 	toBookQuery,
+	toBookViewQuery,
 } from "@/lib/book-page-cache";
 import {
 	createBookPageScheduler,
@@ -255,6 +260,9 @@ const localLibraryFromPath = (path: string): Options => ({
 	libraryType: "calibre",
 	connectionType: "local",
 });
+
+const isCursorMismatch = (error: unknown): boolean =>
+	error instanceof Error && /cursor/i.test(error.message);
 
 // In-flight de-dupe (module scope: promises are not store state).
 const inFlightBookPages = new Map<string, Promise<FetchedBookPage | null>>();
@@ -478,16 +486,40 @@ export const useLibraryStore = create<LibraryStoreState>((set, get) => {
 		pageIndex: number,
 		signal?: AbortSignal,
 	): Promise<FetchedBookPage | null> => {
-		const flightKey = `${generation}:${pageIndex}:${key}`;
+		const cache = get().bookCache;
+		const prevCursor =
+			pageIndex > 0 && cache.key === key && cache.generation === generation
+				? (cache.nextCursors.get(pageIndex - 1) ?? null)
+				: null;
+		const include = pageIndex === 0 ? bookViewPageIncludes(filter) : [];
+		const request = toBookViewQuery(filter, pageIndex, {
+			cursor: prevCursor,
+			include,
+		});
+		const flightKey = `${generation}:${bookViewRequestKey(request)}`;
 		const existing = inFlightBookPages.get(flightKey);
 		if (existing) return existing;
 
+		const read = (body: BookViewQuery): Promise<BookViewResponse> =>
+			library.queryBookView(body, signal ? { signal } : undefined);
+
 		const flight = (async (): Promise<FetchedBookPage | null> => {
 			try {
-				const page = await library.queryBooks(
-					toBookQuery(filter, pageIndex),
-					signal ? { signal } : undefined,
-				);
+				let response: BookViewResponse;
+				try {
+					response = await read(request);
+				} catch (error) {
+					if (
+						prevCursor === null ||
+						signal?.aborted ||
+						!isCursorMismatch(error)
+					)
+						throw error;
+					// A stale cursor falls back cleanly to the offset page.
+					response = await read(
+						toBookViewQuery(filter, pageIndex, { include }),
+					);
+				}
 				if (
 					signal?.aborted ||
 					!canCommitActive(generation) ||
@@ -499,9 +531,24 @@ export const useLibraryStore = create<LibraryStoreState>((set, get) => {
 				// unbounded) series page is sorted by series_index here.
 				const items =
 					filter.seriesIds.length > 0 && filter.bySeries !== false
-						? [...page.items].sort(compareBySeriesIndex)
-						: page.items;
-				return { key, generation, pageIndex, items, total: page.total };
+						? [...response.items].sort(compareBySeriesIndex)
+						: response.items;
+				return {
+					key,
+					generation,
+					pageIndex,
+					items,
+					total: response.total,
+					nextCursor: response.next_cursor ?? null,
+					...(pageIndex === 0
+						? {
+								facets: response.facets ?? null,
+								baseFacets: response.base_facets ?? null,
+								baseTotal: response.base_total ?? null,
+								filterFields: response.filter_fields ?? null,
+							}
+						: {}),
+				};
 			} catch (error) {
 				if (
 					signal?.aborted ||
@@ -517,14 +564,10 @@ export const useLibraryStore = create<LibraryStoreState>((set, get) => {
 				});
 				return null;
 			} finally {
-				if (!signal) {
-					inFlightBookPages.delete(flightKey);
-				}
+				inFlightBookPages.delete(flightKey);
 			}
 		})();
-		if (!signal) {
-			inFlightBookPages.set(flightKey, flight);
-		}
+		inFlightBookPages.set(flightKey, flight);
 		return flight;
 	};
 
@@ -788,6 +831,8 @@ export const useLibraryStore = create<LibraryStoreState>((set, get) => {
 				if (get().tags !== null) void get().actions.loadTags();
 				if (get().publishers !== null) void get().actions.loadPublishers();
 				void refreshLibraryTotal();
+				// Refresh page 0's sidecars even when scrolled past it.
+				void get().actions.ensureBookRange(0, 0);
 				// No full re-sweep here: visible pages refetch lazily and the
 				// prefetch padding covers normal scrolling. The open-time sweep
 				// guarantee degrades only for a scrollbar yank in the seconds
@@ -881,7 +926,11 @@ export const useLibraryStore = create<LibraryStoreState>((set, get) => {
 								"Failed to load library total",
 							),
 							settleWithMessage(
-								library.queryBooks(toBookQuery(filterAtStart, 0)),
+								library.queryBookView(
+									toBookViewQuery(filterAtStart, 0, {
+										include: bookViewPageIncludes(filterAtStart),
+									}),
+								),
 								"Failed to load books",
 							),
 							settleWithMessage(
@@ -898,12 +947,14 @@ export const useLibraryStore = create<LibraryStoreState>((set, get) => {
 					// store) is intentionally untouched, matching the old
 					// initialize.
 					const shadowPages = new Map<number, LibraryBook[]>();
+					const shadowNextCursors = new Map<number, string | null>();
 					if (firstPage.value !== null) {
 						const items =
 							filterAtStart.seriesIds.length > 0
 								? [...firstPage.value.items].sort(compareBySeriesIndex)
 								: firstPage.value.items;
 						shadowPages.set(0, items);
+						shadowNextCursors.set(0, firstPage.value.next_cursor ?? null);
 					}
 					const shadowCache: PagedBookCache = {
 						key: keyAtStart,
@@ -911,6 +962,11 @@ export const useLibraryStore = create<LibraryStoreState>((set, get) => {
 						total: firstPage.value?.total ?? null,
 						pages: shadowPages,
 						stale: new Set(),
+						facets: firstPage.value?.facets ?? null,
+						baseFacets: firstPage.value?.base_facets ?? null,
+						baseTotal: firstPage.value?.base_total ?? null,
+						filterFields: firstPage.value?.filter_fields ?? null,
+						nextCursors: shadowNextCursors,
 					};
 					const cache = cacheForKey(shadowCache, get().bookCache.key);
 					const seededCoverThumbs = new Map<

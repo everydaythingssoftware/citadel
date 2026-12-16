@@ -3,6 +3,7 @@ import type { CoverThumbnail, LibraryBook } from "@/bindings";
 import { createCitadelHttpClient, errorBodyMessage } from "@/lib/api/client";
 import {
 	BookDeletion,
+	type BookViewResponse,
 	CoverExpiredError,
 	filterValuesRequest,
 	type Library,
@@ -32,6 +33,30 @@ const unwrap = async <T>(
 		throw new Error(failureMessage(error, response.status));
 	return data;
 };
+
+interface RawBookView {
+	items: LibraryBook[];
+	total: number;
+	next_cursor?: string | null;
+	base_total?: number | null;
+	facets?: BookViewResponse["facets"];
+	base_facets?: BookViewResponse["base_facets"];
+	filter_fields?: BookViewResponse["filter_fields"];
+}
+
+/** Normalizes openapi-fetch's optional schema fields into the typed contract. */
+const normalizeView = (
+	view: RawBookView,
+	rememberBook: (book: LibraryBook) => LibraryBook,
+): BookViewResponse => ({
+	items: view.items.map(rememberBook),
+	total: view.total,
+	next_cursor: view.next_cursor ?? null,
+	base_total: view.base_total ?? null,
+	facets: view.facets ?? null,
+	base_facets: view.base_facets ?? null,
+	filter_fields: view.filter_fields ?? null,
+});
 
 /** For writes that answer 204 No Content, where openapi-fetch has no data. */
 const succeed = async (
@@ -76,6 +101,59 @@ export const createHttpLibrary = (
 			: undefined,
 		queryBookFacets: (query) =>
 			unwrap(client.POST("/api/v0/books/facets", { body: query })),
+		queryBookView: async (request, viewOptions) => {
+			const signal = viewOptions?.signal;
+			if (request.query.limit === null) {
+				const items: LibraryBook[] = [];
+				let offset = request.query.offset ?? 0;
+				let total = 0;
+				let sidecars: Pick<
+					BookViewResponse,
+					"base_total" | "facets" | "base_facets" | "filter_fields"
+				> | null = null;
+				while (true) {
+					const first: boolean = sidecars === null;
+					const view: RawBookView = await unwrap(
+						client.POST("/api/v0/views/books", {
+							body: {
+								...request,
+								...(first ? {} : { include: [], base_query: null }),
+								cursor: null,
+								query: { ...request.query, limit: 200, offset },
+							},
+							signal,
+						}),
+					);
+					if (sidecars === null) {
+						sidecars = {
+							base_total: view.base_total ?? null,
+							facets: view.facets ?? null,
+							base_facets: view.base_facets ?? null,
+							filter_fields: view.filter_fields ?? null,
+						};
+					}
+					total = view.total;
+					items.push(...view.items.map(rememberBook));
+					offset += view.items.length;
+					if (view.items.length === 0 || offset >= total) break;
+				}
+				return {
+					items,
+					total,
+					next_cursor: null,
+					base_total: sidecars?.base_total ?? null,
+					facets: sidecars?.facets ?? null,
+					base_facets: sidecars?.base_facets ?? null,
+					filter_fields: sidecars?.filter_fields ?? null,
+				};
+			}
+			const view: RawBookView = await unwrap(
+				client.POST("/api/v0/views/books", { body: request, signal }),
+			);
+			return normalizeView(view, rememberBook);
+		},
+		querySubjectView: (request) =>
+			unwrap(client.POST("/api/v0/views/subjects", { body: request })),
 		listFilterValues: (query, field, search, limit, at) =>
 			unwrap(
 				client.POST("/api/v0/books/filter-values", {

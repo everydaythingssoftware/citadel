@@ -1,4 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { BookViewResponse, LibraryBookFacets } from "@/bindings";
+import { ALL_BOOKS_FILTER, type BookGridFilter } from "@/lib/book-page-cache";
 import type { Library, Options } from "@/lib/services/library";
 
 const initClient = vi.fn<(options: Options) => Promise<Library>>();
@@ -33,6 +35,19 @@ const openedPaths = () =>
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
+const bookViewResponse = (
+	overrides: Partial<BookViewResponse> = {},
+): BookViewResponse => ({
+	items: [],
+	total: 0,
+	next_cursor: null,
+	base_total: null,
+	facets: null,
+	base_facets: null,
+	filter_fields: null,
+	...overrides,
+});
+
 const fakeLibrary = () => {
 	const fake = {
 		listCustomColumns: vi.fn(async () => []),
@@ -48,6 +63,15 @@ const fakeLibrary = () => {
 		queryBooks: vi.fn<Library["queryBooks"]>(async () => ({
 			items: [],
 			total: 250,
+		})),
+		queryBookView: vi.fn<Library["queryBookView"]>(async () =>
+			bookViewResponse({ total: 250 }),
+		),
+		querySubjectView: vi.fn<Library["querySubjectView"]>(async () => ({
+			authors: [],
+			series: [],
+			tags: [],
+			publishers: [],
 		})),
 		listAuthors: vi.fn(async () => []),
 		listSeries: vi.fn(async () => []),
@@ -333,6 +357,148 @@ describe("setBookFilter", () => {
 	});
 });
 
+describe("shelf book views", () => {
+	beforeEach(() => {
+		initClient.mockReset();
+	});
+
+	it("shelf_view_single_batched_request", async () => {
+		const { useLibraryStore, a } = await bootOnA();
+		a.fake.queryBookView.mockClear();
+		const facets: LibraryBookFacets = {
+			total: 1,
+			has_read_column: true,
+			read: 1,
+			unread: 0,
+			first_in_series: 0,
+			in_series: 1,
+			standalone: 0,
+			languages: [{ value: "fra", count: 1 }],
+			formats: [{ value: "EPUB", count: 1 }],
+			tags: [{ id: 4, name: "Fantasy", count: 1 }],
+			authors: [],
+		};
+		const baseFacets: LibraryBookFacets = {
+			...facets,
+			total: 3,
+			unread: 3,
+		};
+		const shelfBase: BookGridFilter = {
+			...ALL_BOOKS_FILTER,
+			tagIds: [4],
+			includeBookIds: ["1"],
+			sortOrder: "nameAz",
+		};
+		const shelfFilter: BookGridFilter = {
+			...shelfBase,
+			narrow: { ...ALL_BOOKS_FILTER, hideRead: true, sortOrder: "nameAz" },
+			baseFilter: shelfBase,
+		};
+		a.fake.queryBookView.mockResolvedValueOnce(
+			bookViewResponse({
+				items: [{ id: "1" } as never],
+				total: 300,
+				next_cursor: "cursor-page-1",
+				base_total: 420,
+				facets,
+				base_facets: baseFacets,
+				filter_fields: ["Tags", "Languages"],
+			}),
+		);
+		useLibraryStore.getState().actions.setBookFilter(shelfFilter);
+		const { actions } = useLibraryStore.getState();
+
+		await Promise.all([
+			actions.ensureBookRange(0, 149),
+			actions.ensureBookRange(0, 149),
+		]);
+
+		expect(a.fake.queryBookView).toHaveBeenCalledTimes(1);
+		const [request] = a.fake.queryBookView.mock.calls[0] ?? [];
+		if (request === undefined) throw new Error("missing book view request");
+		expect(request.query).toMatchObject({
+			tag_ids: [4],
+			include_book_ids: ["1"],
+			narrow: expect.objectContaining({ hide_read: true }),
+		});
+		expect(request.base_query).toMatchObject({
+			tag_ids: [4],
+		});
+		expect(request.include).toEqual(
+			expect.arrayContaining([
+				"Facets",
+				"BaseTotal",
+				"BaseFacets",
+				"FilterFields",
+			]),
+		);
+		expect(request.cursor).toBeUndefined();
+		const cache = useLibraryStore.getState().bookCache;
+		expect(cache.facets).toEqual(facets);
+		expect(cache.baseFacets).toEqual(baseFacets);
+		expect(cache.baseTotal).toBe(420);
+		expect(cache.filterFields).toEqual(["Tags", "Languages"]);
+		expect(cache.nextCursors.get(0)).toBe("cursor-page-1");
+
+		a.fake.queryBookView.mockResolvedValueOnce(
+			bookViewResponse({
+				items: [{ id: "2" } as never],
+				total: 300,
+				next_cursor: null,
+			}),
+		);
+		await actions.ensureBookRange(150, 299);
+
+		expect(a.fake.queryBookView).toHaveBeenCalledTimes(2);
+		const [pageRequest] = a.fake.queryBookView.mock.calls[1] ?? [];
+		if (pageRequest === undefined)
+			throw new Error("missing book view page request");
+		expect(pageRequest.cursor).toBe("cursor-page-1");
+		expect(pageRequest.include).toEqual([]);
+		expect(pageRequest.base_query).toBeUndefined();
+		expect(pageRequest.query.offset).toBe(150);
+	});
+
+	it("falls back to offset when the server rejects a cursor", async () => {
+		const { useLibraryStore, a } = await bootOnA();
+		a.fake.queryBookView.mockClear();
+		const filter: BookGridFilter = {
+			...ALL_BOOKS_FILTER,
+			sortOrder: "nameAz",
+		};
+		useLibraryStore.getState().actions.setBookFilter(filter);
+		a.fake.queryBookView.mockResolvedValueOnce(
+			bookViewResponse({
+				items: [{ id: "1" } as never],
+				total: 300,
+				next_cursor: "stale-cursor",
+			}),
+		);
+		await useLibraryStore.getState().actions.ensureBookRange(0, 149);
+
+		a.fake.queryBookView.mockRejectedValueOnce(
+			new Error("Cursor does not match query"),
+		);
+		a.fake.queryBookView.mockResolvedValueOnce(
+			bookViewResponse({
+				items: [{ id: "151" } as never],
+				total: 300,
+			}),
+		);
+		await useLibraryStore.getState().actions.ensureBookRange(150, 299);
+
+		const calls = a.fake.queryBookView.mock.calls;
+		expect(calls).toHaveLength(3);
+		expect(calls[1]?.[0].cursor).toBe("stale-cursor");
+		expect(calls[1]?.[0].include).toEqual([]);
+		expect(calls[2]?.[0].cursor).toBeUndefined();
+		expect(calls[2]?.[0].query.offset).toBe(150);
+		expect(useLibraryStore.getState().bookCache.pages.get(1)?.[0]?.id).toBe(
+			"151",
+		);
+	});
+});
+
 describe("initial browser thumbnails", () => {
 	it("seeds requested thumbnails from listCoverThumbnails without re-POSTing them", async () => {
 		initClient.mockReset();
@@ -353,10 +519,9 @@ describe("initial browser thumbnails", () => {
 			height: 450,
 			cover_colors: null,
 		};
-		remote.fake.queryBooks.mockResolvedValue({
-			items: [book] as never[],
-			total: 1,
-		});
+		remote.fake.queryBookView.mockResolvedValue(
+			bookViewResponse({ items: [book] as never[], total: 1 }),
+		);
 		remote.fake.listCoverThumbnails.mockResolvedValue([thumb] as never[]);
 		initClient.mockResolvedValueOnce(remote.library);
 		await useLibraryStore.getState().actions.initialize({
@@ -380,10 +545,9 @@ describe("initial browser thumbnails", () => {
 				url: "https://citadel.example/api/v0/books/7/cover",
 			},
 		};
-		remote.fake.queryBooks.mockResolvedValue({
-			items: [book] as never[],
-			total: 1,
-		});
+		remote.fake.queryBookView.mockResolvedValue(
+			bookViewResponse({ items: [book] as never[], total: 1 }),
+		);
 		initClient.mockResolvedValueOnce(remote.library);
 		await useLibraryStore.getState().actions.initialize({
 			libraryType: "calibre",
@@ -399,10 +563,12 @@ describe("the page read on opening", () => {
 		initClient.mockReset();
 		const { useLibraryStore } = await importStore();
 		const opened = fakeLibrary();
-		opened.fake.queryBooks.mockResolvedValue({
-			items: [{ id: "1" }, { id: "2" }] as never[],
-			total: 2,
-		});
+		opened.fake.queryBookView.mockResolvedValue(
+			bookViewResponse({
+				items: [{ id: "1" }, { id: "2" }] as never[],
+				total: 2,
+			}),
+		);
 		initClient.mockResolvedValueOnce(opened.library);
 		await useLibraryStore.getState().actions.initialize(PATH_A);
 		const snapshot = useLibraryStore.getState().staleBookSnapshot;
@@ -423,9 +589,10 @@ describe("viewport book page scheduling", () => {
 				number,
 				{ signal?: AbortSignal; reject: (error: unknown) => void }
 			>();
-			remote.fake.queryBooks.mockImplementation(async (query, options) => {
+			remote.fake.queryBookView.mockImplementation(async (request, options) => {
+				const query = request.query;
 				if (query.limit === 0 || query.offset === 0) {
-					return { items: [], total: 55_000 };
+					return bookViewResponse({ total: 55_000 });
 				}
 				return new Promise((_, reject) => {
 					pendingByOffset.set(query.offset, {

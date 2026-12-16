@@ -3,6 +3,9 @@ import type {
 	BookCustomValue,
 	BookListField,
 	BookUpdate,
+	BookViewInclude,
+	BookViewQuery,
+	BookViewResponse,
 	CoverThumbnail,
 	CustomColumnDef,
 	CustomValueDto,
@@ -19,7 +22,17 @@ import type {
 	LibrarySeries,
 	LibraryTag,
 	NewAuthor,
+	SubjectViewQuery,
+	SubjectViewResponse,
 } from "@/bindings";
+
+export type {
+	BookViewInclude,
+	BookViewQuery,
+	BookViewResponse,
+	SubjectViewQuery,
+	SubjectViewResponse,
+};
 import type { components } from "@/lib/api/schema.generated";
 
 /** How many values a filter field lists unless told otherwise. */
@@ -169,6 +182,10 @@ export interface QueryBooksOptions {
 	signal?: AbortSignal;
 }
 
+export interface QueryBookViewOptions {
+	signal?: AbortSignal;
+}
+
 export interface Library {
 	readonly readOnly: boolean;
 	readonly bookDeletion: TBookDeletion;
@@ -210,6 +227,18 @@ export interface Library {
 	 * ignored.
 	 */
 	queryBookFacets(query: LibraryBookQuery): Promise<LibraryBookFacets>;
+	/**
+	 * One batched book view: a sorted page of books plus only the requested
+	 * sidecars (facets, base total, base facets, filter fields).
+	 */
+	queryBookView(
+		request: BookViewQuery,
+		options?: QueryBookViewOptions,
+	): Promise<BookViewResponse>;
+	/**
+	 * A batched listing of subject values with their book counts.
+	 */
+	querySubjectView(request: SubjectViewQuery): Promise<SubjectViewResponse>;
 	/**
 	 * The values of one filter field that occur among the books `query`
 	 * keeps, for the Filter menu: on an author's page only their books'
