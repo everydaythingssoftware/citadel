@@ -495,7 +495,7 @@ impl ValueFacet {
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct TagFacet {
-    /// The tag's id, as taken by [`BookQuery::tag_id`].
+    /// The tag's id, as taken by [`BookQuery::tag_ids`].
     pub id: i32,
     /// The tag's name.
     pub name: String,
@@ -518,7 +518,7 @@ impl TagFacet {
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct AuthorFacet {
-    /// The author's id, as taken by [`BookQuery::author_id`].
+    /// The author's id, as taken by [`BookQuery::author_ids`].
     pub id: AuthorId,
     /// The author's name.
     pub name: String,
@@ -588,7 +588,7 @@ pub struct BookCursorPage {
 }
 
 /// One series in the library, with its linked-book count. Returned by
-/// [`Library::list_series`]; series ids are what [`BookQuery::series_id`]
+/// [`Library::list_series`]; series ids are what [`BookQuery::series_ids`]
 /// filters on.
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
@@ -606,7 +606,7 @@ pub struct SeriesSummary {
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct TagSummary {
-    /// The tag's id, as taken by [`BookQuery::tag_id`].
+    /// The tag's id, as taken by [`BookQuery::tag_ids`].
     pub id: i32,
     /// The tag's name.
     pub name: String,
@@ -616,7 +616,7 @@ pub struct TagSummary {
 
 /// One publisher in the library, with its linked-book count. Returned by
 /// [`Library::list_publishers`]; publisher ids are what
-/// [`BookQuery::publisher_id`] filters on.
+/// [`BookQuery::publisher_ids`] filters on.
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct PublisherSummary {
@@ -1880,7 +1880,7 @@ impl Library {
     }
 
     /// List every series in the library with its linked-book count, sorted
-    /// by name. The returned ids feed [`BookQuery::series_id`].
+    /// by name. The returned ids feed [`BookQuery::series_ids`].
     pub fn list_series(&mut self) -> Result<Vec<SeriesSummary>, CalibreError> {
         crate::queries::series::list_with_book_counts(&mut self.conn)
     }
@@ -1892,7 +1892,7 @@ impl Library {
     }
 
     /// List every publisher with its linked-book count, sorted by name. The
-    /// returned ids feed [`BookQuery::publisher_id`].
+    /// returned ids feed [`BookQuery::publisher_ids`].
     pub fn list_publishers(&mut self) -> Result<Vec<PublisherSummary>, CalibreError> {
         crate::queries::publishers::list_with_book_counts(&mut self.conn)
     }
@@ -1907,7 +1907,7 @@ impl Library {
     /// Every value of the text, series or enumeration custom column
     /// labelled `label`, with its linked-book count, sorted by value. Empty
     /// when the column doesn't exist. The ids feed
-    /// [`BookQuery::custom_value`].
+    /// [`BookQuery::custom_values`].
     pub fn list_custom_column_values(
         &mut self,
         label: &str,
