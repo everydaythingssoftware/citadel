@@ -248,7 +248,7 @@ fn transports_share_book_content_and_preserve_count_only_and_unbounded_desktop_q
     assert_eq!(local.id, remote.id);
     assert!(matches!(local.file_list[0], BookFile::Local(_)));
     assert!(
-        matches!(&remote.file_list[0], BookFile::Remote(file) if file.url.starts_with("/api/books/"))
+        matches!(&remote.file_list[0], BookFile::Remote(file) if file.url.starts_with("/api/v0/books/"))
     );
     let mut local = serde_json::to_value(local).unwrap();
     let mut remote = serde_json::to_value(remote).unwrap();

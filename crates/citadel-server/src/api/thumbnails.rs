@@ -5,7 +5,7 @@ use std::{
 };
 
 use axum::{
-    extract::{rejection::JsonRejection, Path, State},
+    extract::{rejection::JsonRejection, Path, Query, State},
     http::header,
     response::{IntoResponse, Response},
     Json,
@@ -46,7 +46,12 @@ pub(super) struct ThumbnailQuery {
     book_ids: Vec<String>,
 }
 
-#[utoipa::path(post, path = "/api/covers/thumbnails", operation_id = "ensureCoverThumbnails",
+#[derive(Deserialize, Default)]
+pub(super) struct ThumbnailVersion {
+    v: Option<String>,
+}
+
+#[utoipa::path(post, path = "/api/v0/covers/thumbnails", operation_id = "ensureCoverThumbnails",
     request_body = ThumbnailQuery,
     responses((status = 200, body = Vec<CoverThumbnail>), (status = 400, body = LibraryError),
         (status = 401, body = LibraryError), (status = 503, body = LibraryError), (status = 500, body = LibraryError)),
@@ -73,7 +78,7 @@ pub(super) async fn ensure(
     Ok(Json(thumbnails))
 }
 
-#[utoipa::path(get, path = "/api/covers/thumbnails", operation_id = "listCoverThumbnails",
+#[utoipa::path(get, path = "/api/v0/covers/thumbnails", operation_id = "listCoverThumbnails",
     description = "Cached thumbnails only. The bounded in-memory index is rebuilt on demand after a restart.",
     responses((status = 200, body = Vec<CoverThumbnail>), (status = 401, body = LibraryError), (status = 503, body = LibraryError)),
     security(("session" = [])))]
@@ -92,8 +97,9 @@ pub(super) async fn list(
     Ok(Json(descriptors))
 }
 
-#[utoipa::path(get, path = "/api/books/{book_id}/thumbnail", operation_id = "getCoverThumbnail",
-    params(("book_id" = String, Path)),
+#[utoipa::path(get, path = "/api/v0/books/{book_id}/thumbnail", operation_id = "getCoverThumbnail",
+    params(("book_id" = String, Path),
+        ("v" = Option<String>, Query, description = "Cover version token; when present the thumbnail may be cached immutably")),
     responses((status = 200, body = Vec<u8>, content_type = "image/jpeg"),
         (status = 400, body = LibraryError), (status = 401, body = LibraryError),
         (status = 404, body = LibraryError), (status = 503, body = LibraryError), (status = 500, body = LibraryError)),
@@ -101,12 +107,18 @@ pub(super) async fn list(
 pub(super) async fn image(
     State(state): State<ApiState>,
     Path(id): Path<String>,
+    Query(version): Query<ThumbnailVersion>,
 ) -> Result<Response, ApiFailure> {
     let thumbnail = generate(state, id).await?;
+    let cache_control = if version.v.is_some() {
+        "public, max-age=31536000, immutable"
+    } else {
+        "private, max-age=300"
+    };
     Ok((
         [
             (header::CONTENT_TYPE, "image/jpeg"),
-            (header::CACHE_CONTROL, "private, max-age=300"),
+            (header::CACHE_CONTROL, cache_control),
         ],
         thumbnail.bytes,
     )
@@ -168,7 +180,7 @@ async fn generate(state: ApiState, id: String) -> Result<CachedThumbnail, ApiFai
             version: version.clone(),
             descriptor: CoverThumbnail {
                 book_id: id.clone(),
-                url: format!("/api/books/{id}/thumbnail?v={version}"),
+                url: format!("/api/v0/books/{id}/thumbnail?v={version}"),
                 width: thumb.width(),
                 height: thumb.height(),
                 cover_colors: Some(cover_colors(&thumb)),

@@ -31,20 +31,20 @@ export const createWebMetadataService = (
 		credentials: CREDENTIAL_HOME.server,
 		search: (provider, q) =>
 			unwrap(
-				client.GET("/api/metadata/search", {
+				client.GET("/api/v0/metadata/search", {
 					params: { query: { provider, q } },
 				}),
 			),
 		byIsbn: (provider, isbn) =>
 			unwrap(
-				client.GET("/api/metadata/isbn/{isbn}", {
+				client.GET("/api/v0/metadata/isbn/{isbn}", {
 					params: { path: { isbn }, query: { provider } },
 				}),
 			),
 		test: async (provider) => {
 			try {
 				const status = await unwrap(
-					client.POST("/api/metadata/providers/{provider}/test", {
+					client.POST("/api/v0/metadata/providers/{provider}/test", {
 						params: { path: { provider } },
 					}),
 				);
@@ -58,19 +58,19 @@ export const createWebMetadataService = (
 		},
 		coverPreviewUrl: (coverId) =>
 			new URL(
-				`/api/metadata/covers/${encodeURIComponent(coverId)}/preview`,
+				`/api/v0/metadata/covers/${encodeURIComponent(coverId)}/preview`,
 				options.baseUrl,
 			).toString(),
 		prefetchCover: async (coverId) => {
 			const { error, response } = await client.POST(
-				"/api/metadata/covers/{cover_id}/prefetch",
+				"/api/v0/metadata/covers/{cover_id}/prefetch",
 				{ params: { path: { cover_id: coverId } } },
 			);
 			if (error || !response.ok)
 				throw new Error(failureMessage(error, response.status));
 		},
 		availability: async () =>
-			(await unwrap(client.GET("/api/metadata/providers"))).map((info) => ({
+			(await unwrap(client.GET("/api/v0/metadata/providers"))).map((info) => ({
 				provider: info.provider,
 				available: info.available,
 				reason: info.unavailableReason ?? null,

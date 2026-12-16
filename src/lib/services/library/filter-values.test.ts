@@ -139,8 +139,8 @@ describe("HTTP Library filter values", () => {
 		expect(await library.listFilterValues(authorPage, "Series")).toEqual(page);
 		expect(await library.listFilterFields(authorPage)).toEqual(["Series"]);
 		expect(requests.map((request) => request.url)).toEqual([
-			"https://citadel.test/api/books/filter-values",
-			"https://citadel.test/api/books/filter-fields",
+			"https://citadel.test/api/v0/books/filter-values",
+			"https://citadel.test/api/v0/books/filter-fields",
 		]);
 		expect(await requests[0]?.json()).toEqual({
 			query: authorPage,

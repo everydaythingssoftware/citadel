@@ -4,7 +4,7 @@ type StagedUpload = components["schemas"]["StagedUpload"];
 type LibraryError = components["schemas"]["LibraryError"];
 
 export interface ChunkRequest {
-	/** Absolute URL of `PATCH /api/uploads/{upload_id}/content`. */
+	/** Absolute URL of `PATCH /api/v0/uploads/{upload_id}/content`. */
 	url: string;
 	/** Must equal the upload's `receivedBytes`. */
 	offset: number;

@@ -45,13 +45,13 @@ export const createWebAccountService = (
 	const client = createCitadelHttpClient(options);
 	return {
 		listProviderCredentials: async () =>
-			(await unwrap(client.GET("/api/account/provider-credentials"))).map(
+			(await unwrap(client.GET("/api/v0/account/provider-credentials"))).map(
 				toSummary,
 			),
 		saveProviderCredential: async (provider, secret) =>
 			toSummary(
 				await unwrap(
-					client.PUT("/api/account/provider-credentials/{provider}", {
+					client.PUT("/api/v0/account/provider-credentials/{provider}", {
 						params: { path: { provider } },
 						body: { secret },
 					}),
@@ -59,7 +59,7 @@ export const createWebAccountService = (
 			),
 		removeProviderCredential: async (provider) => {
 			const { error, response } = await client.DELETE(
-				"/api/account/provider-credentials/{provider}",
+				"/api/v0/account/provider-credentials/{provider}",
 				{ params: { path: { provider } } },
 			);
 			if ((error || !response.ok) && response.status !== 404)
@@ -68,7 +68,7 @@ export const createWebAccountService = (
 		testProviderCredential: async (provider) => {
 			try {
 				const status = await unwrap(
-					client.POST("/api/metadata/providers/{provider}/test", {
+					client.POST("/api/v0/metadata/providers/{provider}/test", {
 						params: { path: { provider } },
 					}),
 				);

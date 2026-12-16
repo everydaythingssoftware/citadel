@@ -204,7 +204,7 @@ fn forwarded(headers: &HeaderMap, header: ForwardedHeader) -> Forwarded {
 }
 
 /// Refuses API requests for hosts Citadel isn't set up for, and records the
-/// address each request used. `/api/version` and `/api/health` answer
+/// address each request used. `/api/v0/version` and `/api/health` answer
 /// anywhere, for health checks and monitors; the web app's files too, so the
 /// refusal can be explained.
 pub(super) async fn check_address(
@@ -216,8 +216,7 @@ pub(super) async fn check_address(
     let addresses = &state.access.addresses;
     let origin = addresses.origin_of(request.headers(), request.uri(), peer);
     let path = request.uri().path();
-    let checked = (path == "/api" || path.starts_with("/api/"))
-        && !matches!(path, "/api/version" | "/api/health");
+    let checked = path.starts_with("/api/v0/") && path != "/api/v0/version";
     if checked {
         match &origin {
             Some(origin) if addresses.standing(origin) == Standing::Refused => {

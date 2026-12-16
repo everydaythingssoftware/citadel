@@ -56,7 +56,7 @@ describe("Metadata transport", () => {
 			fetch: async (request) => {
 				requests.push(request);
 				const url = new URL(request.url);
-				if (url.pathname === "/api/metadata/providers")
+				if (url.pathname === "/api/v0/metadata/providers")
 					return json([
 						{
 							provider: "hardcover",
@@ -87,12 +87,12 @@ describe("Metadata transport", () => {
 			{ provider: "hardcover", available: false, reason: "Not set up" },
 		]);
 		const urls = requests.map((request) => new URL(request.url));
-		expect(urls[0]?.pathname).toBe("/api/metadata/search");
+		expect(urls[0]?.pathname).toBe("/api/v0/metadata/search");
 		expect(urls[0]?.searchParams.get("provider")).toBe("openlibrary");
-		expect(urls[1]?.pathname).toBe("/api/metadata/isbn/9781234567890");
+		expect(urls[1]?.pathname).toBe("/api/v0/metadata/isbn/9781234567890");
 		for (const url of urls) expect(url.search).not.toContain("ignored");
 		expect(web.coverPreviewUrl("abc/def")).toBe(
-			"https://citadel.test/api/metadata/covers/abc%2Fdef/preview",
+			"https://citadel.test/api/v0/metadata/covers/abc%2Fdef/preview",
 		);
 		for (const method of Object.values(ipc))
 			expect(method).not.toHaveBeenCalled();

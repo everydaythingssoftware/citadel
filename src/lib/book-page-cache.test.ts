@@ -573,7 +573,7 @@ describe("grid cover props while thumbnails load", () => {
 		cover_image: {
 			kind: "Remote",
 			local_path: null,
-			url: "https://citadel.test/api/books/1/cover",
+			url: "https://citadel.test/api/v0/books/1/cover",
 		},
 	});
 
@@ -584,7 +584,7 @@ describe("grid cover props while thumbnails load", () => {
 	it("uses the thumbnail descriptor once it arrives", () => {
 		const thumb = {
 			book_id: "1",
-			url: "https://citadel.test/api/covers/thumb-1.jpg",
+			url: "https://citadel.test/api/v0/covers/thumb-1.jpg",
 			width: 300,
 			height: 450,
 			cover_colors: {
@@ -601,7 +601,7 @@ describe("grid cover props while thumbnails load", () => {
 
 	it("lets full-cover views fall back to the full-resolution URL", () => {
 		expect(bookCoverProps(withCover, undefined, { fullCover: true }).src).toBe(
-			"https://citadel.test/api/books/1/cover",
+			"https://citadel.test/api/v0/books/1/cover",
 		);
 	});
 });

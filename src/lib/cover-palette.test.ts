@@ -38,7 +38,7 @@ describe("coverWash", () => {
 		cover_colors: CoverThumbnail["cover_colors"],
 	): CoverThumbnail => ({
 		book_id: "1",
-		url: "/api/books/1/thumbnail?v=1",
+		url: "/api/v0/books/1/thumbnail?v=1",
 		width: 300,
 		height: 450,
 		cover_colors,

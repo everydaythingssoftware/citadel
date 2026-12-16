@@ -523,7 +523,7 @@ fn invalid_query(_: QueryRejection) -> MetadataFailure {
     LibraryError::invalid("Invalid metadata query: provider must be a known provider ID").into()
 }
 
-#[utoipa::path(get, path = "/api/metadata/providers", operation_id = "listMetadataProviders",
+#[utoipa::path(get, path = "/api/v0/metadata/providers", operation_id = "listMetadataProviders",
     description = "Metadata providers and whether the signed-in user can use each. Keyless providers are always available.",
     responses((status = 200, body = Vec<MetadataProviderInfo>), (status = 401, body = LibraryError)),
     security(("session" = [])))]
@@ -545,7 +545,7 @@ pub(super) async fn providers(
     Json(providers)
 }
 
-#[utoipa::path(get, path = "/api/metadata/search", operation_id = "searchMetadata",
+#[utoipa::path(get, path = "/api/v0/metadata/search", operation_id = "searchMetadata",
     params(SearchParams),
     description = "Free-text search one provider. No results is an empty list, not an error. Answers are cached briefly; uncached lookups count against a per-user rate limit.",
     responses((status = 200, body = Vec<BookMetadata>), (status = 400, body = LibraryError),
@@ -579,7 +579,7 @@ pub(super) async fn search(
     ))
 }
 
-#[utoipa::path(get, path = "/api/metadata/isbn/{isbn}", operation_id = "lookUpMetadataByIsbn",
+#[utoipa::path(get, path = "/api/v0/metadata/isbn/{isbn}", operation_id = "lookUpMetadataByIsbn",
     params(("isbn" = String, Path, description = "ISBN-10 or ISBN-13, hyphens allowed"), ProviderParams),
     description = "Look one provider up by ISBN. No match is an empty list, not an error.",
     responses((status = 200, body = Vec<BookMetadata>), (status = 400, body = LibraryError),
@@ -602,7 +602,7 @@ pub(super) async fn by_isbn(
     ))
 }
 
-#[utoipa::path(post, path = "/api/metadata/providers/{provider}/test", operation_id = "testMetadataProvider",
+#[utoipa::path(post, path = "/api/v0/metadata/providers/{provider}/test", operation_id = "testMetadataProvider",
     params(("provider" = MetadataProvider, Path, description = "Provider ID")),
     description = "Check that the server can reach a provider, with the user's own key when it needs one.",
     responses((status = 200, body = ProviderStatus), (status = 400, body = LibraryError),
@@ -638,7 +638,7 @@ pub(super) async fn test(
     }))
 }
 
-#[utoipa::path(get, path = "/api/metadata/covers/{cover_id}/preview", operation_id = "previewMetadataCover",
+#[utoipa::path(get, path = "/api/v0/metadata/covers/{cover_id}/preview", operation_id = "previewMetadataCover",
     params(("cover_id" = String, Path, description = "A `cover_id` from a metadata result")),
     description = "A small JPEG of a result's cover, fetched by the server from the provider. 410 when the ID has expired; search again.",
     responses((status = 200, description = "Cover preview", content_type = "image/jpeg", body = Vec<u8>),
@@ -661,7 +661,7 @@ pub(super) async fn cover_preview(
         .into_response())
 }
 
-#[utoipa::path(post, path = "/api/metadata/covers/{cover_id}/prefetch", operation_id = "prefetchMetadataCover",
+#[utoipa::path(post, path = "/api/v0/metadata/covers/{cover_id}/prefetch", operation_id = "prefetchMetadataCover",
     params(("cover_id" = String, Path, description = "A `cover_id` from a metadata result")),
     description = "Start fetching a chosen cover at full size so applying it is quick.",
     responses((status = 204), (status = 401, body = LibraryError), (status = 410, body = LibraryError),

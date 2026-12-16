@@ -75,20 +75,20 @@ export const createHttpLibrary = (
 			? createHttpUploads(client, options.baseUrl, rememberBook)
 			: undefined,
 		queryBookFacets: (query) =>
-			unwrap(client.POST("/api/books/facets", { body: query })),
+			unwrap(client.POST("/api/v0/books/facets", { body: query })),
 		listFilterValues: (query, field, search, limit, at) =>
 			unwrap(
-				client.POST("/api/books/filter-values", {
+				client.POST("/api/v0/books/filter-values", {
 					body: filterValuesRequest(query, field, search, limit, at),
 				}),
 			),
 		listFilterFields: (query) =>
-			unwrap(client.POST("/api/books/filter-fields", { body: query })),
+			unwrap(client.POST("/api/v0/books/filter-fields", { body: query })),
 		queryBooks: async (query, queryOptions) => {
 			const signal = queryOptions?.signal;
 			if (query.limit !== null && query.limit <= 200) {
 				const page = await unwrap(
-					client.POST("/api/books/query", { body: query, signal }),
+					client.POST("/api/v0/books/query", { body: query, signal }),
 				);
 				return { ...page, items: page.items.map(rememberBook) };
 			}
@@ -99,7 +99,7 @@ export const createHttpLibrary = (
 			let total = 0;
 			while (items.length < requestedLimit) {
 				const page = await unwrap(
-					client.POST("/api/books/query", {
+					client.POST("/api/v0/books/query", {
 						body: {
 							...query,
 							limit: Math.min(200, requestedLimit - items.length),
@@ -117,19 +117,19 @@ export const createHttpLibrary = (
 		getBook: async (bookId) =>
 			rememberBook(
 				await unwrap(
-					client.GET("/api/books/{book_id}", {
+					client.GET("/api/v0/books/{book_id}", {
 						params: { path: { book_id: bookId } },
 					}),
 				),
 			),
-		listAuthors: () => unwrap(client.GET("/api/authors")),
-		listSeries: () => unwrap(client.GET("/api/series")),
-		listTags: () => unwrap(client.GET("/api/tags")),
-		listPublishers: () => unwrap(client.GET("/api/publishers")),
-		listCustomColumns: () => unwrap(client.GET("/api/custom-columns")),
+		listAuthors: () => unwrap(client.GET("/api/v0/authors")),
+		listSeries: () => unwrap(client.GET("/api/v0/series")),
+		listTags: () => unwrap(client.GET("/api/v0/tags")),
+		listPublishers: () => unwrap(client.GET("/api/v0/publishers")),
+		listCustomColumns: () => unwrap(client.GET("/api/v0/custom-columns")),
 		getCustomValuesForBook: (bookId) =>
 			unwrap(
-				client.GET("/api/books/{book_id}/custom-values", {
+				client.GET("/api/v0/books/{book_id}/custom-values", {
 					params: { path: { book_id: bookId } },
 				}),
 			),
@@ -139,7 +139,7 @@ export const createHttpLibrary = (
 				result.push(
 					...thumbnails(
 						await unwrap(
-							client.POST("/api/covers/thumbnails", {
+							client.POST("/api/v0/covers/thumbnails", {
 								body: { book_ids: bookIds.slice(start, start + 200) },
 							}),
 						),
@@ -149,7 +149,7 @@ export const createHttpLibrary = (
 			return result;
 		},
 		listCoverThumbnails: async () =>
-			thumbnails(await unwrap(client.GET("/api/covers/thumbnails"))),
+			thumbnails(await unwrap(client.GET("/api/v0/covers/thumbnails"))),
 		// HTTP clients request thumbnails for visible pages, not the entire server library.
 		warmCoverThumbnails: async () => [],
 		getCoverUrlForBook: (id) => covers.get(id),
@@ -157,21 +157,21 @@ export const createHttpLibrary = (
 		getDefaultFilePathForBook: () => undefined,
 		setCustomValue: (bookId, columnId, value) =>
 			succeed(
-				client.PUT("/api/books/{book_id}/custom-values/{column_id}", {
+				client.PUT("/api/v0/books/{book_id}/custom-values/{column_id}", {
 					params: { path: { book_id: bookId, column_id: columnId } },
 					body: { value },
 				}),
 			),
 		addBookGenres: (bookId, genres) =>
 			succeed(
-				client.POST("/api/books/{book_id}/genres", {
+				client.POST("/api/v0/books/{book_id}/genres", {
 					params: { path: { book_id: bookId } },
 					body: { genres },
 				}),
 			),
 		setBookCoverFromMetadata: async (bookId, coverId) => {
 			const { error, response } = await client.POST(
-				"/api/books/{book_id}/cover",
+				"/api/v0/books/{book_id}/cover",
 				{
 					params: { path: { book_id: bookId } },
 					body: { coverId },
@@ -186,7 +186,7 @@ export const createHttpLibrary = (
 		},
 		setBookCoverFromFile: async (bookId, image) => {
 			const { error, response } = await client.PUT(
-				"/api/books/{book_id}/cover",
+				"/api/v0/books/{book_id}/cover",
 				{
 					params: { path: { book_id: bookId } },
 					body: image as unknown as number[],
@@ -198,34 +198,36 @@ export const createHttpLibrary = (
 				throw new Error(failureMessage(error, response.status));
 		},
 		createAuthors: (authors) =>
-			unwrap(client.POST("/api/authors", { body: { authors } })),
+			unwrap(client.POST("/api/v0/authors", { body: { authors } })),
 		// Devices and local files are on the desktop's side; a browser has no path to name.
 		sendToDevice: unsupported,
 		updateBook: (bookId, updates) =>
 			succeed(
-				client.PATCH("/api/books/{book_id}", {
+				client.PATCH("/api/v0/books/{book_id}", {
 					params: { path: { book_id: bookId } },
 					body: updates,
 				}),
 			),
 		updateAuthor: (authorId, updates) =>
 			succeed(
-				client.PATCH("/api/authors/{author_id}", {
+				client.PATCH("/api/v0/authors/{author_id}", {
 					params: { path: { author_id: authorId } },
 					body: updates,
 				}),
 			),
 		deleteAuthor: (authorId) =>
 			succeed(
-				client.DELETE("/api/authors/{author_id}", {
+				client.DELETE("/api/v0/authors/{author_id}", {
 					params: { path: { author_id: authorId } },
 				}),
 			),
 		deleteBooks: (bookIds) =>
-			unwrap(client.POST("/api/books/delete", { body: { book_ids: bookIds } })),
+			unwrap(
+				client.POST("/api/v0/books/delete", { body: { book_ids: bookIds } }),
+			),
 		deleteBookIdentifier: (bookId, identifierId) =>
 			succeed(
-				client.DELETE("/api/books/{book_id}/identifiers/{identifier_id}", {
+				client.DELETE("/api/v0/books/{book_id}/identifiers/{identifier_id}", {
 					params: {
 						path: { book_id: bookId, identifier_id: identifierId },
 					},
@@ -233,7 +235,7 @@ export const createHttpLibrary = (
 			),
 		upsertBookIdentifier: (bookId, identifierId, label, value) =>
 			succeed(
-				client.POST("/api/books/{book_id}/identifiers", {
+				client.POST("/api/v0/books/{book_id}/identifiers", {
 					params: { path: { book_id: bookId } },
 					body: { label, value, existing_id: identifierId },
 				}),

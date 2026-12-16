@@ -69,13 +69,13 @@ it("does not request the full cover for a grid tile without a thumbnail", () => 
 		cover_image: {
 			kind: "Remote" as const,
 			local_path: null,
-			url: "/api/books/1/cover",
+			url: "/api/v0/books/1/cover",
 		},
 	} satisfies LibraryBook;
 	const html = renderToStaticMarkup(
 		createElement(BookCover, bookCoverProps(withCover)),
 	);
-	expect(html).not.toContain("/api/books/1/cover");
+	expect(html).not.toContain("/api/v0/books/1/cover");
 	expect(html).toContain("A title");
 });
 

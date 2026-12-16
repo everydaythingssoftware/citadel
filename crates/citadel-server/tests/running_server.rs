@@ -308,11 +308,11 @@ addresses = ["127.0.0.1"]
         )
     };
     assert_eq!(
-        api(get("/api/openapi.json"), "").await.0,
+        api(get("/api/v0/openapi.json"), "").await.0,
         StatusCode::UNAUTHORIZED
     );
     let (status, headers, _) = api(
-        Request::post("/api/session")
+        Request::post("/api/v0/session")
             .header(header::CONTENT_TYPE, "application/json")
             .header(header::ORIGIN, api_origin),
         r#"{"username":"reader","password":"reader-password"}"#,
@@ -327,7 +327,7 @@ addresses = ["127.0.0.1"]
         .unwrap()
         .to_string();
     let (status, _, api_book) = api(
-        get(&format!("/api/books/{}", book.id.as_i32())).header(header::COOKIE, &cookie),
+        get(&format!("/api/v0/books/{}", book.id.as_i32())).header(header::COOKIE, &cookie),
         "",
     )
     .await;
@@ -465,7 +465,7 @@ addresses = ["127.0.0.1"]
         )
     };
     let (status, headers, _) = post(
-        "/api/setup/administrator",
+        "/api/v0/setup/administrator",
         serde_json::json!({"setupCode": code, "username": "admin", "password": "a long password"}),
         None,
     )
@@ -480,7 +480,7 @@ addresses = ["127.0.0.1"]
         .to_string();
     let books = directory.path().join("Books");
     let (status, _, body) = post(
-        "/api/setup/library",
+        "/api/v0/setup/library",
         serde_json::json!({"mode": "create", "path": books.to_string_lossy()}),
         Some(&cookie),
     )
@@ -596,7 +596,11 @@ async fn a_database_from_a_newer_citadel_keeps_the_server_answering_with_the_rea
             .unwrap_err();
     assert!(said.contains("health=failing database=failing"), "{said}");
     assert!(said.contains("answered 503 Service Unavailable:"), "{said}");
-    let (status, _, body) = send(&server.api, get("/api/setup").body(Body::empty()).unwrap()).await;
+    let (status, _, body) = send(
+        &server.api,
+        get("/api/v0/setup").body(Body::empty()).unwrap(),
+    )
+    .await;
     assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
     let body: serde_json::Value = serde_json::from_slice(&body).unwrap();
     assert!(

@@ -71,7 +71,7 @@ async fn sign_in(
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri("/api/session")
+                .uri("/api/v0/session")
                 .header("content-type", "application/json")
                 .header("origin", PUBLIC_URL)
                 .body(Body::from(
@@ -295,7 +295,7 @@ async fn http_reads_match_shared_operations_without_changing_database() {
     let (status, _, actual) = request(
         &router,
         "POST",
-        "/api/books/query",
+        "/api/v0/books/query",
         input.to_string(),
         Some(&cookie),
     )
@@ -313,7 +313,7 @@ async fn http_reads_match_shared_operations_without_changing_database() {
     let (status, _, actual) = request(
         &router,
         "POST",
-        "/api/books/facets",
+        "/api/v0/books/facets",
         facet_query.to_string(),
         Some(&cookie),
     )
@@ -333,7 +333,7 @@ async fn http_reads_match_shared_operations_without_changing_database() {
     let (status, _, actual) = request(
         &router,
         "POST",
-        "/api/books/query",
+        "/api/v0/books/query",
         widened.to_string(),
         Some(&cookie),
     )
@@ -343,7 +343,7 @@ async fn http_reads_match_shared_operations_without_changing_database() {
     let (status, _, actual) = request(
         &router,
         "POST",
-        "/api/books/facets",
+        "/api/v0/books/facets",
         query(Value::Null).to_string(),
         Some(&cookie),
     )
@@ -357,7 +357,7 @@ async fn http_reads_match_shared_operations_without_changing_database() {
     let (status, _, actual) = request(
         &router,
         "GET",
-        &format!("/api/books/{id}"),
+        &format!("/api/v0/books/{id}"),
         String::new(),
         Some(&cookie),
     )
@@ -400,7 +400,7 @@ async fn filter_expressions_query_over_http_and_reject_two_levels() {
     let (status, _, page) = request(
         &router,
         "POST",
-        "/api/books/query",
+        "/api/v0/books/query",
         any.to_string(),
         Some(&cookie),
     )
@@ -421,7 +421,7 @@ async fn filter_expressions_query_over_http_and_reject_two_levels() {
     let (status, _, page) = request(
         &router,
         "POST",
-        "/api/books/query",
+        "/api/v0/books/query",
         grouped.to_string(),
         Some(&cookie),
     )
@@ -445,7 +445,7 @@ async fn filter_expressions_query_over_http_and_reject_two_levels() {
     let (status, _, error) = request(
         &router,
         "POST",
-        "/api/books/query",
+        "/api/v0/books/query",
         nested.to_string(),
         Some(&cookie),
     )
@@ -457,7 +457,7 @@ async fn filter_expressions_query_over_http_and_reject_two_levels() {
     let (status, _, schema) = request(
         &router,
         "GET",
-        "/api/openapi.json",
+        "/api/v0/openapi.json",
         String::new(),
         Some(&cookie),
     )
@@ -481,10 +481,23 @@ async fn filter_expressions_query_over_http_and_reject_two_levels() {
 }
 
 #[tokio::test]
+async fn unversioned_api_paths_are_not_found_while_health_stays_unversioned() {
+    let (_directory, service, router, _, cookie) = fixture().await;
+    for path in ["/api/library", "/api/books/query", "/api/openapi.json"] {
+        let (status, _, error) = request(&router, "GET", path, String::new(), Some(&cookie)).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{path}: {error}");
+        assert_eq!(error["code"], "notFound");
+    }
+    let (status, _, _) = request(&router, "GET", "/api/health", String::new(), Some(&cookie)).await;
+    assert_eq!(status, StatusCode::OK);
+    service.stop().await;
+}
+
+#[tokio::test]
 async fn api_auth_errors_bounds_and_schema_are_consistent() {
     let (_directory, service, router, _, cookie) = fixture().await;
     let (status, headers, error) =
-        request(&router, "GET", "/api/openapi.json", String::new(), None).await;
+        request(&router, "GET", "/api/v0/openapi.json", String::new(), None).await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
     // A Basic challenge would make browsers show their own sign-in dialog.
     assert!(!headers.contains_key("www-authenticate"));
@@ -493,7 +506,7 @@ async fn api_auth_errors_bounds_and_schema_are_consistent() {
         .clone()
         .oneshot(
             Request::builder()
-                .uri("/api/library")
+                .uri("/api/v0/library")
                 .header(
                     "authorization",
                     format!("Basic {}", STANDARD.encode("reader:secret-password")),
@@ -507,7 +520,7 @@ async fn api_auth_errors_bounds_and_schema_are_consistent() {
     let (status, _, schema) = request(
         &router,
         "GET",
-        "/api/openapi.json",
+        "/api/v0/openapi.json",
         String::new(),
         Some(&cookie),
     )
@@ -521,43 +534,43 @@ async fn api_auth_errors_bounds_and_schema_are_consistent() {
     for (method, path, body, expected, code) in [
         (
             "GET",
-            "/api/books/bad",
+            "/api/v0/books/bad",
             String::new(),
             400,
             "invalidArgument",
         ),
-        ("GET", "/api/books/99999", String::new(), 404, "notFound"),
+        ("GET", "/api/v0/books/99999", String::new(), 404, "notFound"),
         (
             "POST",
-            "/api/books/query",
+            "/api/v0/books/query",
             "{".into(),
             400,
             "invalidArgument",
         ),
         (
             "POST",
-            "/api/books/query",
+            "/api/v0/books/query",
             query(Value::Null).to_string(),
             400,
             "invalidArgument",
         ),
         (
             "POST",
-            "/api/books/query",
+            "/api/v0/books/query",
             query(json!(201)).to_string(),
             400,
             "invalidArgument",
         ),
         (
             "POST",
-            "/api/books/facets",
+            "/api/v0/books/facets",
             "{".into(),
             400,
             "invalidArgument",
         ),
         (
             "DELETE",
-            "/api/books/1",
+            "/api/v0/books/1",
             String::new(),
             405,
             "invalidArgument",
@@ -570,7 +583,7 @@ async fn api_auth_errors_bounds_and_schema_are_consistent() {
     let (status, _, count) = request(
         &router,
         "POST",
-        "/api/books/query",
+        "/api/v0/books/query",
         query(json!(0)).to_string(),
         Some(&cookie),
     )
@@ -584,7 +597,7 @@ async fn api_auth_errors_bounds_and_schema_are_consistent() {
     let (status, _, _) = request(
         &router,
         "POST",
-        "/api/books/query",
+        "/api/v0/books/query",
         padded.to_string(),
         Some(&cookie),
     )
@@ -593,7 +606,7 @@ async fn api_auth_errors_bounds_and_schema_are_consistent() {
     let (status, _, error) = request(
         &router,
         "POST",
-        "/api/books/query",
+        "/api/v0/books/query",
         "x".repeat(1024 * 1024 + 1),
         Some(&cookie),
     )
@@ -635,13 +648,13 @@ async fn browser_descriptor_facets_and_thumbnail_reads_are_protected_and_path_fr
     let (directory, service, router, id, cookie) = fixture().await;
     let before = std::fs::read(directory.path().join("metadata.db")).unwrap();
     for path in [
-        "/api/library",
-        "/api/authors",
-        "/api/series",
-        "/api/tags",
-        "/api/publishers",
-        "/api/custom-columns",
-        "/api/covers/thumbnails",
+        "/api/v0/library",
+        "/api/v0/authors",
+        "/api/v0/series",
+        "/api/v0/tags",
+        "/api/v0/publishers",
+        "/api/v0/custom-columns",
+        "/api/v0/covers/thumbnails",
     ] {
         let (status, _, _) = request(&router, "GET", path, String::new(), None).await;
         assert_eq!(status, StatusCode::UNAUTHORIZED, "{path}");
@@ -651,14 +664,14 @@ async fn browser_descriptor_facets_and_thumbnail_reads_are_protected_and_path_fr
             .to_string()
             .contains(directory.path().to_str().unwrap()));
         match path {
-            "/api/library" => {
+            "/api/v0/library" => {
                 assert!(value["id"].as_str().is_some_and(|id| !id.is_empty()));
                 assert_eq!(value["readOnly"], true);
             }
-            "/api/authors" => assert_eq!(value[0]["name"], "Test Author"),
-            "/api/series" => assert_eq!(value[0]["name"], "Contracts"),
-            "/api/tags" => assert_eq!(value[0]["name"], "Reference"),
-            "/api/publishers" => assert_eq!(value, json!([])),
+            "/api/v0/authors" => assert_eq!(value[0]["name"], "Test Author"),
+            "/api/v0/series" => assert_eq!(value[0]["name"], "Contracts"),
+            "/api/v0/tags" => assert_eq!(value[0]["name"], "Reference"),
+            "/api/v0/publishers" => assert_eq!(value, json!([])),
             _ => {}
         }
     }
@@ -666,7 +679,7 @@ async fn browser_descriptor_facets_and_thumbnail_reads_are_protected_and_path_fr
     let (status, _, thumbnails) = request(
         &router,
         "POST",
-        "/api/covers/thumbnails",
+        "/api/v0/covers/thumbnails",
         input.to_string(),
         Some(&cookie),
     )
@@ -676,17 +689,35 @@ async fn browser_descriptor_facets_and_thumbnail_reads_are_protected_and_path_fr
     assert_eq!(thumbnails[0]["width"], 300);
     assert_eq!(thumbnails[0]["height"], 450);
     let url = thumbnails[0]["url"].as_str().unwrap();
+    assert!(
+        url.starts_with(&format!("/api/v0/books/{id}/thumbnail?v=")),
+        "{url}"
+    );
     let (status, _, _) = asset_request(&router, "GET", url, None, None).await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
     let (status, headers, bytes) = asset_request(&router, "GET", url, None, Some(&cookie)).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(headers["content-type"], "image/jpeg");
+    assert_eq!(
+        headers["cache-control"],
+        "public, max-age=31536000, immutable"
+    );
     let image = image::load_from_memory(&bytes).unwrap();
     assert_eq!((image.width(), image.height()), (300, 450));
+    let (status, headers, _) = asset_request(
+        &router,
+        "GET",
+        &format!("/api/v0/books/{id}/thumbnail"),
+        None,
+        Some(&cookie),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(headers["cache-control"], "private, max-age=300");
     let (_, _, cached) = request(
         &router,
         "GET",
-        "/api/covers/thumbnails",
+        "/api/v0/covers/thumbnails",
         String::new(),
         Some(&cookie),
     )
@@ -699,7 +730,7 @@ async fn browser_descriptor_facets_and_thumbnail_reads_are_protected_and_path_fr
         let (status, _, _) = request(
             &router,
             "POST",
-            "/api/covers/thumbnails",
+            "/api/v0/covers/thumbnails",
             input.to_string(),
             Some(&cookie),
         )
@@ -709,7 +740,7 @@ async fn browser_descriptor_facets_and_thumbnail_reads_are_protected_and_path_fr
     let (status, _, values) = request(
         &router,
         "GET",
-        &format!("/api/books/{id}/custom-values"),
+        &format!("/api/v0/books/{id}/custom-values"),
         String::new(),
         Some(&cookie),
     )
@@ -719,7 +750,7 @@ async fn browser_descriptor_facets_and_thumbnail_reads_are_protected_and_path_fr
     let (status, _, _) = request(
         &router,
         "GET",
-        "/api/books/99999/custom-values",
+        "/api/v0/books/99999/custom-values",
         String::new(),
         Some(&cookie),
     )
@@ -738,7 +769,7 @@ async fn returned_browser_asset_urls_support_authenticated_downloads_head_and_ra
     let (_, _, book) = request(
         &router,
         "GET",
-        &format!("/api/books/{id}"),
+        &format!("/api/v0/books/{id}"),
         String::new(),
         Some(&cookie),
     )
@@ -773,9 +804,9 @@ async fn returned_browser_asset_urls_support_authenticated_downloads_head_and_ra
     assert_eq!(headers["content-type"], "image/jpeg");
     assert!(image::load_from_memory(&bytes).is_ok());
     for path in [
-        format!("/api/books/{id}/files/%2E%2E/metadata.db"),
-        format!("/api/books/{id}/files/epub/metadata.db"),
-        "/api/books/99999/cover".into(),
+        format!("/api/v0/books/{id}/files/%2E%2E/metadata.db"),
+        format!("/api/v0/books/{id}/files/epub/metadata.db"),
+        "/api/v0/books/99999/cover".into(),
     ] {
         let (status, _, _) = asset_request(&router, "GET", &path, None, Some(&cookie)).await;
         assert!(status.is_client_error(), "{path}: {status}");
@@ -811,7 +842,7 @@ async fn browser_hosting_serves_the_frontend_publicly_and_only_falls_back_for_ht
         ("/books/1", true, 200, Some("<html>Citadel frontend</html>")),
         ("/assets/app.js", false, 200, Some("window.citadel = true;")),
         ("/assets/missing.js", true, 404, None),
-        ("/api/missing", true, 404, None),
+        ("/api/v0/missing", true, 404, None),
         ("/books/1", false, 404, None),
         ("/%2e%2e/metadata.db", true, 404, None),
     ] {
@@ -860,15 +891,21 @@ async fn read_only_library_refuses_deletes_and_keeps_every_byte() {
     let (directory, service, router, id, cookie) = fixture().await;
     let database_path = directory.path().join("metadata.db");
     let before = std::fs::read(&database_path).unwrap();
-    let (status, _, library) =
-        request(&router, "GET", "/api/library", String::new(), Some(&cookie)).await;
+    let (status, _, library) = request(
+        &router,
+        "GET",
+        "/api/v0/library",
+        String::new(),
+        Some(&cookie),
+    )
+    .await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(library["readOnly"], true);
     assert_eq!(library["canEdit"], false);
     let (status, _, error) = request(
         &router,
         "POST",
-        "/api/books/delete",
+        "/api/v0/books/delete",
         json!({"book_ids": [id]}).to_string(),
         Some(&cookie),
     )
@@ -878,7 +915,7 @@ async fn read_only_library_refuses_deletes_and_keeps_every_byte() {
     let (status, _, error) = request(
         &router,
         "DELETE",
-        "/api/authors/1",
+        "/api/v0/authors/1",
         String::new(),
         Some(&cookie),
     )
@@ -888,37 +925,37 @@ async fn read_only_library_refuses_deletes_and_keeps_every_byte() {
     for (method, path, body) in [
         (
             "PATCH",
-            format!("/api/books/{id}"),
+            format!("/api/v0/books/{id}"),
             json!({"title": "Changed"}),
         ),
         (
             "POST",
-            format!("/api/books/{id}/identifiers"),
+            format!("/api/v0/books/{id}/identifiers"),
             json!({"label": "isbn", "value": "9780000000002"}),
         ),
         (
             "DELETE",
-            format!("/api/books/{id}/identifiers/1"),
+            format!("/api/v0/books/{id}/identifiers/1"),
             Value::Null,
         ),
         (
             "PUT",
-            format!("/api/books/{id}/custom-values/1"),
+            format!("/api/v0/books/{id}/custom-values/1"),
             json!({"value": null}),
         ),
         (
             "POST",
-            format!("/api/books/{id}/genres"),
+            format!("/api/v0/books/{id}/genres"),
             json!({"genres": ["Fiction"]}),
         ),
         (
             "POST",
-            "/api/authors".into(),
+            "/api/v0/authors".into(),
             json!({"authors": [{"name": "New", "sortable_name": null}]}),
         ),
         (
             "PATCH",
-            "/api/authors/1".into(),
+            "/api/v0/authors/1".into(),
             json!({"full_name": "Changed"}),
         ),
     ] {
@@ -941,58 +978,58 @@ fn library_writes(id: &str) -> Vec<(&'static str, String, Value)> {
     vec![
         (
             "POST",
-            "/api/books/delete".into(),
+            "/api/v0/books/delete".into(),
             json!({"book_ids": [id]}),
         ),
-        ("DELETE", "/api/authors/1".into(), Value::Null),
+        ("DELETE", "/api/v0/authors/1".into(), Value::Null),
         (
             "PATCH",
-            format!("/api/books/{id}"),
+            format!("/api/v0/books/{id}"),
             json!({"title": "Changed"}),
         ),
         (
             "POST",
-            format!("/api/books/{id}/identifiers"),
+            format!("/api/v0/books/{id}/identifiers"),
             json!({"label": "isbn", "value": "9780000000002"}),
         ),
         (
             "DELETE",
-            format!("/api/books/{id}/identifiers/1"),
+            format!("/api/v0/books/{id}/identifiers/1"),
             Value::Null,
         ),
         (
             "PUT",
-            format!("/api/books/{id}/custom-values/1"),
+            format!("/api/v0/books/{id}/custom-values/1"),
             json!({"value": null}),
         ),
         (
             "POST",
-            format!("/api/books/{id}/genres"),
+            format!("/api/v0/books/{id}/genres"),
             json!({"genres": ["Fiction"]}),
         ),
         (
             "POST",
-            "/api/authors".into(),
+            "/api/v0/authors".into(),
             json!({"authors": [{"name": "New", "sortable_name": null}]}),
         ),
         (
             "PATCH",
-            "/api/authors/1".into(),
+            "/api/v0/authors/1".into(),
             json!({"full_name": "Changed"}),
         ),
         (
             "POST",
-            format!("/api/books/{id}/cover"),
+            format!("/api/v0/books/{id}/cover"),
             json!({"coverId": "expired"}),
         ),
         (
             "PUT",
-            format!("/api/books/{id}/cover"),
+            format!("/api/v0/books/{id}/cover"),
             json!("not an image"),
         ),
         (
             "POST",
-            "/api/uploads".into(),
+            "/api/v0/uploads".into(),
             json!({"fileName": "book.epub", "size": 10}),
         ),
     ]
@@ -1011,14 +1048,26 @@ async fn view_only_grants_read_a_writable_library_but_change_nothing() {
     let (_, viewer, _) = sign_in(&router, "viewer", "viewer-password").await;
     let viewer = viewer.unwrap();
 
-    let (_, _, library) =
-        request(&router, "GET", "/api/library", String::new(), Some(&editor)).await;
+    let (_, _, library) = request(
+        &router,
+        "GET",
+        "/api/v0/library",
+        String::new(),
+        Some(&editor),
+    )
+    .await;
     assert_eq!(
         (library["readOnly"].clone(), library["canEdit"].clone()),
         (json!(false), json!(true))
     );
-    let (status, _, library) =
-        request(&router, "GET", "/api/library", String::new(), Some(&viewer)).await;
+    let (status, _, library) = request(
+        &router,
+        "GET",
+        "/api/v0/library",
+        String::new(),
+        Some(&viewer),
+    )
+    .await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(
         (library["readOnly"].clone(), library["canEdit"].clone()),
@@ -1031,7 +1080,7 @@ async fn view_only_grants_read_a_writable_library_but_change_nothing() {
     let (status, _, page) = request(
         &router,
         "POST",
-        "/api/books/query",
+        "/api/v0/books/query",
         query(json!(10)).to_string(),
         Some(&viewer),
     )
@@ -1040,7 +1089,7 @@ async fn view_only_grants_read_a_writable_library_but_change_nothing() {
     let (status, _, facets) = request(
         &router,
         "POST",
-        "/api/books/facets",
+        "/api/v0/books/facets",
         query(Value::Null).to_string(),
         Some(&viewer),
     )
@@ -1071,7 +1120,7 @@ async fn view_only_grants_read_a_writable_library_but_change_nothing() {
     accounts
         .grant("reader", &library_id, LibraryPermission::View)
         .unwrap();
-    let commit = format!("/api/uploads/{upload}/commit");
+    let commit = format!("/api/v0/uploads/{upload}/commit");
     let (status, error) = send(&router, &editor, "POST", &commit, json!({"title": "Book"})).await;
     assert_eq!(
         (status, error["code"].as_str()),
@@ -1094,8 +1143,14 @@ async fn writable_library_deletes_books_and_their_folders_permanently() {
         api::UploadConfig::default(),
     )
     .await;
-    let (status, _, library) =
-        request(&router, "GET", "/api/library", String::new(), Some(&cookie)).await;
+    let (status, _, library) = request(
+        &router,
+        "GET",
+        "/api/v0/library",
+        String::new(),
+        Some(&cookie),
+    )
+    .await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(library["readOnly"], false);
     let author_dir = directory.path().join("Test Author");
@@ -1104,7 +1159,7 @@ async fn writable_library_deletes_books_and_their_folders_permanently() {
     let (status, _, _) = request(
         &router,
         "POST",
-        "/api/books/delete",
+        "/api/v0/books/delete",
         json!({"book_ids": [id]}).to_string(),
         None,
     )
@@ -1112,7 +1167,7 @@ async fn writable_library_deletes_books_and_their_folders_permanently() {
     assert_eq!(status, StatusCode::UNAUTHORIZED);
     let cross_origin = Request::builder()
         .method("POST")
-        .uri("/api/books/delete")
+        .uri("/api/v0/books/delete")
         .header("content-type", "application/json")
         .header("origin", "https://elsewhere.example.com")
         .header("cookie", &cookie)
@@ -1124,7 +1179,7 @@ async fn writable_library_deletes_books_and_their_folders_permanently() {
     let (status, _, error) = request(
         &router,
         "POST",
-        "/api/books/delete",
+        "/api/v0/books/delete",
         json!({"book_ids": [id, "999999"]}).to_string(),
         Some(&cookie),
     )
@@ -1133,14 +1188,20 @@ async fn writable_library_deletes_books_and_their_folders_permanently() {
     assert_eq!(book_count(directory.path()), 1);
     assert!(author_dir.is_dir());
 
-    let (status, _, authors) =
-        request(&router, "GET", "/api/authors", String::new(), Some(&cookie)).await;
+    let (status, _, authors) = request(
+        &router,
+        "GET",
+        "/api/v0/authors",
+        String::new(),
+        Some(&cookie),
+    )
+    .await;
     assert_eq!(status, StatusCode::OK);
     let author_id = authors[0]["id"].as_str().unwrap().to_string();
     let (status, _, error) = request(
         &router,
         "DELETE",
-        &format!("/api/authors/{author_id}"),
+        &format!("/api/v0/authors/{author_id}"),
         String::new(),
         Some(&cookie),
     )
@@ -1150,7 +1211,7 @@ async fn writable_library_deletes_books_and_their_folders_permanently() {
     let (status, _, outcome) = request(
         &router,
         "POST",
-        "/api/books/delete",
+        "/api/v0/books/delete",
         json!({"book_ids": [id]}).to_string(),
         Some(&cookie),
     )
@@ -1164,14 +1225,20 @@ async fn writable_library_deletes_books_and_their_folders_permanently() {
     let (status, _, body) = request(
         &router,
         "DELETE",
-        &format!("/api/authors/{author_id}"),
+        &format!("/api/v0/authors/{author_id}"),
         String::new(),
         Some(&cookie),
     )
     .await;
     assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
-    let (_, _, authors) =
-        request(&router, "GET", "/api/authors", String::new(), Some(&cookie)).await;
+    let (_, _, authors) = request(
+        &router,
+        "GET",
+        "/api/v0/authors",
+        String::new(),
+        Some(&cookie),
+    )
+    .await;
     assert_eq!(authors, json!([]));
     service.stop().await;
 }
@@ -1197,7 +1264,7 @@ async fn book(router: &Router, cookie: &str, id: &str) -> Value {
         router,
         cookie,
         "GET",
-        &format!("/api/books/{id}"),
+        &format!("/api/v0/books/{id}"),
         Value::Null,
     )
     .await;
@@ -1221,7 +1288,7 @@ async fn writable_library_edits_books_and_authors_like_the_desktop() {
         &router,
         &cookie,
         "PATCH",
-        &format!("/api/books/{id}"),
+        &format!("/api/v0/books/{id}"),
         json!({"title": "Edited Contract", "tag_list": ["Edited"], "is_read": true, "description": "<p>New</p>"}),
     )
     .await;
@@ -1240,7 +1307,7 @@ async fn writable_library_edits_books_and_authors_like_the_desktop() {
         &router,
         &cookie,
         "POST",
-        "/api/authors",
+        "/api/v0/authors",
         json!({"authors": [{"name": "Second Author", "sortable_name": null}]}),
     )
     .await;
@@ -1251,7 +1318,7 @@ async fn writable_library_edits_books_and_authors_like_the_desktop() {
         &router,
         &cookie,
         "PATCH",
-        &format!("/api/books/{id}"),
+        &format!("/api/v0/books/{id}"),
         json!({"author_id_list": [original_author, second]}),
     )
     .await;
@@ -1268,19 +1335,19 @@ async fn writable_library_edits_books_and_authors_like_the_desktop() {
         &router,
         &cookie,
         "PATCH",
-        &format!("/api/authors/{second}"),
+        &format!("/api/v0/authors/{second}"),
         json!({"full_name": "Renamed Author"}),
     )
     .await;
     assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
-    let (_, authors) = send(&router, &cookie, "GET", "/api/authors", Value::Null).await;
+    let (_, authors) = send(&router, &cookie, "GET", "/api/v0/authors", Value::Null).await;
     assert!(authors
         .as_array()
         .unwrap()
         .iter()
         .any(|author| author["name"] == "Renamed Author"));
 
-    let identifiers = format!("/api/books/{id}/identifiers");
+    let identifiers = format!("/api/v0/books/{id}/identifiers");
     let (status, body) = send(
         &router,
         &cookie,
@@ -1322,12 +1389,19 @@ async fn writable_library_edits_books_and_authors_like_the_desktop() {
         &router,
         &cookie,
         "POST",
-        &format!("/api/books/{id}/genres"),
+        &format!("/api/v0/books/{id}/genres"),
         json!({"genres": ["Fiction"]}),
     )
     .await;
     assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
-    let (_, columns) = send(&router, &cookie, "GET", "/api/custom-columns", Value::Null).await;
+    let (_, columns) = send(
+        &router,
+        &cookie,
+        "GET",
+        "/api/v0/custom-columns",
+        Value::Null,
+    )
+    .await;
     let genres = columns
         .as_array()
         .unwrap()
@@ -1335,7 +1409,7 @@ async fn writable_library_edits_books_and_authors_like_the_desktop() {
         .find(|column| column["is_multiple"] == true)
         .expect("a genre column")["column_id"]
         .clone();
-    let values = format!("/api/books/{id}/custom-values");
+    let values = format!("/api/v0/books/{id}/custom-values");
     let genre_value = |values: &Value| {
         values
             .as_array()
@@ -1384,45 +1458,55 @@ async fn edits_refuse_unknown_books_identifiers_and_authors_without_changing_any
         api::UploadConfig::default(),
     )
     .await;
-    let (_, columns_before) =
-        send(&router, &cookie, "GET", "/api/custom-columns", Value::Null).await;
+    let (_, columns_before) = send(
+        &router,
+        &cookie,
+        "GET",
+        "/api/v0/custom-columns",
+        Value::Null,
+    )
+    .await;
     let before = book(&router, &cookie, &id).await;
 
     for (method, path, body) in [
         (
             "PATCH",
-            "/api/books/999".to_owned(),
+            "/api/v0/books/999".to_owned(),
             json!({"title": "Ghost"}),
         ),
         (
             "POST",
-            "/api/books/999/genres".into(),
+            "/api/v0/books/999/genres".into(),
             json!({"genres": ["Fiction"]}),
         ),
         (
             "PUT",
-            "/api/books/999/custom-values/1".into(),
+            "/api/v0/books/999/custom-values/1".into(),
             json!({"value": null}),
         ),
         (
             "POST",
-            "/api/books/999/identifiers".into(),
+            "/api/v0/books/999/identifiers".into(),
             json!({"label": "isbn", "value": "1"}),
         ),
-        ("DELETE", "/api/books/999/identifiers/1".into(), Value::Null),
+        (
+            "DELETE",
+            "/api/v0/books/999/identifiers/1".into(),
+            Value::Null,
+        ),
         (
             "POST",
-            format!("/api/books/{id}/identifiers"),
+            format!("/api/v0/books/{id}/identifiers"),
             json!({"label": "isbn", "value": "1", "existing_id": 999}),
         ),
         (
             "DELETE",
-            format!("/api/books/{id}/identifiers/999"),
+            format!("/api/v0/books/{id}/identifiers/999"),
             Value::Null,
         ),
         (
             "PATCH",
-            "/api/authors/999".into(),
+            "/api/v0/authors/999".into(),
             json!({"full_name": "Ghost"}),
         ),
     ] {
@@ -1436,7 +1520,7 @@ async fn edits_refuse_unknown_books_identifiers_and_authors_without_changing_any
             &router,
             &cookie,
             "PATCH",
-            &format!("/api/books/{id}"),
+            &format!("/api/v0/books/{id}"),
             json!({"title": "Changed", "author_id_list": author_ids}),
         )
         .await;
@@ -1445,14 +1529,14 @@ async fn edits_refuse_unknown_books_identifiers_and_authors_without_changing_any
     }
 
     for (method, path, body) in [
-        ("PATCH", format!("/api/books/{id}"), "{\"title\": 3}"),
-        ("PATCH", format!("/api/books/{id}"), "not json"),
+        ("PATCH", format!("/api/v0/books/{id}"), "{\"title\": 3}"),
+        ("PATCH", format!("/api/v0/books/{id}"), "not json"),
         (
             "POST",
-            format!("/api/books/{id}/genres"),
+            format!("/api/v0/books/{id}/genres"),
             "{\"genres\": [], \"extra\": 1}",
         ),
-        ("PUT", format!("/api/books/{id}/custom-values/1"), "{}"),
+        ("PUT", format!("/api/v0/books/{id}/custom-values/1"), "{}"),
     ] {
         let (status, _, error) = request(&router, method, &path, body.into(), Some(&cookie)).await;
         assert_eq!(
@@ -1462,8 +1546,14 @@ async fn edits_refuse_unknown_books_identifiers_and_authors_without_changing_any
         );
     }
 
-    let (_, columns_after) =
-        send(&router, &cookie, "GET", "/api/custom-columns", Value::Null).await;
+    let (_, columns_after) = send(
+        &router,
+        &cookie,
+        "GET",
+        "/api/v0/custom-columns",
+        Value::Null,
+    )
+    .await;
     assert_eq!(
         columns_after, columns_before,
         "no genre column for a missing book"
@@ -1479,7 +1569,7 @@ async fn author_names_stay_unique_and_blank_names_and_titles_are_refused() {
         api::UploadConfig::default(),
     )
     .await;
-    let (_, before) = send(&router, &cookie, "GET", "/api/authors", Value::Null).await;
+    let (_, before) = send(&router, &cookie, "GET", "/api/v0/authors", Value::Null).await;
     let existing = before[0].clone();
 
     // Someone else already added this name: the existing author comes back.
@@ -1487,7 +1577,7 @@ async fn author_names_stay_unique_and_blank_names_and_titles_are_refused() {
         &router,
         &cookie,
         "POST",
-        "/api/authors",
+        "/api/v0/authors",
         json!({"authors": [{"name": "test author", "sortable_name": null}]}),
     )
     .await;
@@ -1500,7 +1590,7 @@ async fn author_names_stay_unique_and_blank_names_and_titles_are_refused() {
         &router,
         &cookie,
         "POST",
-        "/api/authors",
+        "/api/v0/authors",
         json!({"authors": [{"name": "Second Author", "sortable_name": null}]}),
     )
     .await;
@@ -1509,7 +1599,7 @@ async fn author_names_stay_unique_and_blank_names_and_titles_are_refused() {
         &router,
         &cookie,
         "PATCH",
-        &format!("/api/authors/{other}"),
+        &format!("/api/v0/authors/{other}"),
         json!({"full_name": "TEST AUTHOR"}),
     )
     .await;
@@ -1523,7 +1613,7 @@ async fn author_names_stay_unique_and_blank_names_and_titles_are_refused() {
         &router,
         &cookie,
         "PATCH",
-        &format!("/api/authors/{other}"),
+        &format!("/api/v0/authors/{other}"),
         json!({"full_name": "second author"}),
     )
     .await;
@@ -1532,15 +1622,19 @@ async fn author_names_stay_unique_and_blank_names_and_titles_are_refused() {
     for (method, path, body) in [
         (
             "POST",
-            "/api/authors".to_owned(),
+            "/api/v0/authors".to_owned(),
             json!({"authors": [{"name": "   ", "sortable_name": null}]}),
         ),
         (
             "PATCH",
-            format!("/api/authors/{other}"),
+            format!("/api/v0/authors/{other}"),
             json!({"full_name": " "}),
         ),
-        ("PATCH", format!("/api/books/{id}"), json!({"title": "  "})),
+        (
+            "PATCH",
+            format!("/api/v0/books/{id}"),
+            json!({"title": "  "}),
+        ),
     ] {
         let (status, error) = send(&router, &cookie, method, &path, body).await;
         assert_eq!(status, StatusCode::BAD_REQUEST, "{method} {path}: {error}");
@@ -1552,7 +1646,7 @@ async fn author_names_stay_unique_and_blank_names_and_titles_are_refused() {
         &router,
         &cookie,
         "DELETE",
-        "/api/authors/999999",
+        "/api/v0/authors/999999",
         Value::Null,
     )
     .await;
@@ -1561,7 +1655,7 @@ async fn author_names_stay_unique_and_blank_names_and_titles_are_refused() {
         &router,
         &cookie,
         "DELETE",
-        &format!("/api/authors/{other}"),
+        &format!("/api/v0/authors/{other}"),
         Value::Null,
     )
     .await;
@@ -1570,12 +1664,12 @@ async fn author_names_stay_unique_and_blank_names_and_titles_are_refused() {
         &router,
         &cookie,
         "DELETE",
-        &format!("/api/authors/{other}"),
+        &format!("/api/v0/authors/{other}"),
         Value::Null,
     )
     .await;
     assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
-    let (_, after) = send(&router, &cookie, "GET", "/api/authors", Value::Null).await;
+    let (_, after) = send(&router, &cookie, "GET", "/api/v0/authors", Value::Null).await;
     assert_eq!(after, before);
     service.stop().await;
 }
@@ -1597,7 +1691,7 @@ async fn thumbnail_descriptors_carry_cover_colours_and_thumbhash() {
     let (status, _, thumbnails) = request(
         &router,
         "POST",
-        "/api/covers/thumbnails",
+        "/api/v0/covers/thumbnails",
         json!({"book_ids": [id]}).to_string(),
         Some(&cookie),
     )
@@ -1624,7 +1718,7 @@ async fn thumbnail_descriptors_carry_cover_colours_and_thumbhash() {
     let (_, _, cached) = request(
         &router,
         "GET",
-        "/api/covers/thumbnails",
+        "/api/v0/covers/thumbnails",
         String::new(),
         Some(&cookie),
     )
@@ -1664,7 +1758,7 @@ async fn missing_cover_does_not_fail_other_thumbnails() {
     let (status, _, thumbnails) = request(
         &router,
         "POST",
-        "/api/covers/thumbnails",
+        "/api/v0/covers/thumbnails",
         json!({"book_ids": [valid_id, missing.id.as_i32().to_string()]}).to_string(),
         Some(&cookie),
     )
@@ -1681,7 +1775,7 @@ async fn session_request(
     cookie: Option<&str>,
     origin: Option<&str>,
 ) -> axum::response::Response {
-    let mut request = Request::builder().method(method).uri("/api/session");
+    let mut request = Request::builder().method(method).uri("/api/v0/session");
     if let Some(cookie) = cookie {
         request = request.header("cookie", cookie);
     }
@@ -1703,7 +1797,7 @@ async fn browser_sessions_sign_in_report_the_user_and_sign_out() {
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri("/api/session")
+                .uri("/api/v0/session")
                 .header("content-type", "application/json")
                 .body(Body::from(
                     json!({"username": "Reader", "password": "secret-password"}).to_string(),
@@ -1724,20 +1818,32 @@ async fn browser_sessions_sign_in_report_the_user_and_sign_out() {
         assert!(set_cookie.contains(attribute), "{set_cookie}");
     }
 
-    let (status, _, session) =
-        request(&router, "GET", "/api/session", String::new(), Some(&cookie)).await;
+    let (status, _, session) = request(
+        &router,
+        "GET",
+        "/api/v0/session",
+        String::new(),
+        Some(&cookie),
+    )
+    .await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(session["user"]["username"], "reader");
     assert_eq!(session["libraryAccess"], true);
-    let (_, _, library) =
-        request(&router, "GET", "/api/library", String::new(), Some(&cookie)).await;
+    let (_, _, library) = request(
+        &router,
+        "GET",
+        "/api/v0/library",
+        String::new(),
+        Some(&cookie),
+    )
+    .await;
     let accounts = accounts(directory.path());
     assert_eq!(
         library["id"],
         accounts.active_library().unwrap().unwrap().id
     );
 
-    let (status, _, error) = request(&router, "GET", "/api/session", String::new(), None).await;
+    let (status, _, error) = request(&router, "GET", "/api/v0/session", String::new(), None).await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
     assert_eq!(error["code"], "unauthorized");
     let (status, _, error) = sign_in(&router, "reader", "wrong-password").await;
@@ -1758,8 +1864,14 @@ async fn browser_sessions_sign_in_report_the_user_and_sign_out() {
         .to_str()
         .unwrap()
         .contains("Max-Age=0"));
-    let (status, headers, _) =
-        request(&router, "GET", "/api/library", String::new(), Some(&cookie)).await;
+    let (status, headers, _) = request(
+        &router,
+        "GET",
+        "/api/v0/library",
+        String::new(),
+        Some(&cookie),
+    )
+    .await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
     assert!(headers["set-cookie"]
         .to_str()
@@ -1779,9 +1891,9 @@ async fn users_without_a_grant_cannot_see_the_library_and_cross_origin_sign_in_i
     assert_eq!(session["libraryAccess"], false);
     let cookie = cookie.unwrap();
     for path in [
-        "/api/library".to_string(),
-        format!("/api/books/{id}"),
-        format!("/api/books/{id}/cover"),
+        "/api/v0/library".to_string(),
+        format!("/api/v0/books/{id}"),
+        format!("/api/v0/books/{id}/cover"),
     ] {
         let (status, _, _) = asset_request(&router, "GET", &path, None, Some(&cookie)).await;
         assert_eq!(status, StatusCode::NOT_FOUND, "{path}");
@@ -1792,7 +1904,7 @@ async fn users_without_a_grant_cannot_see_the_library_and_cross_origin_sign_in_i
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri("/api/session")
+                .uri("/api/v0/session")
                 .header("content-type", "application/json")
                 .header("origin", "https://evil.example")
                 .body(Body::from(
@@ -1858,7 +1970,7 @@ async fn send_chunk(
         .oneshot(
             Request::builder()
                 .method("PATCH")
-                .uri(format!("/api/uploads/{id}/content"))
+                .uri(format!("/api/v0/uploads/{id}/content"))
                 .header("cookie", cookie)
                 .header("content-type", "application/octet-stream")
                 .header("upload-offset", offset.to_string())
@@ -1881,7 +1993,7 @@ async fn start_upload(
     let (status, _, body) = request(
         router,
         "POST",
-        "/api/uploads",
+        "/api/v0/uploads",
         json!({"fileName": name, "size": size}).to_string(),
         Some(cookie),
     )
@@ -1895,8 +2007,14 @@ async fn uploads_stream_in_chunks_and_offer_metadata_and_cover_for_review() {
     let epub = epub_bytes();
     assert!(epub.len() > 3 * 4096, "fixture spans several chunks");
 
-    let (status, _, limits) =
-        request(&router, "GET", "/api/uploads", String::new(), Some(&cookie)).await;
+    let (status, _, limits) = request(
+        &router,
+        "GET",
+        "/api/v0/uploads",
+        String::new(),
+        Some(&cookie),
+    )
+    .await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(limits["chunkBytes"], 4096);
     assert_eq!(limits["maxFileBytes"], 1024 * 1024);
@@ -1925,7 +2043,7 @@ async fn uploads_stream_in_chunks_and_offer_metadata_and_cover_for_review() {
         json!(["First Author", "Second Author"])
     );
     assert_eq!(book["identifier"], "urn:isbn:9780000000002");
-    assert_eq!(book["coverUrl"], format!("/api/uploads/{id}/cover"));
+    assert_eq!(book["coverUrl"], format!("/api/v0/uploads/{id}/cover"));
     assert!(!last
         .to_string()
         .contains(directory.path().to_str().unwrap()));
@@ -1934,7 +2052,7 @@ async fn uploads_stream_in_chunks_and_offer_metadata_and_cover_for_review() {
         .clone()
         .oneshot(
             Request::builder()
-                .uri(format!("/api/uploads/{id}/cover"))
+                .uri(format!("/api/v0/uploads/{id}/cover"))
                 .header("cookie", &cookie)
                 .body(Body::empty())
                 .unwrap(),
@@ -1957,7 +2075,7 @@ async fn uploads_stream_in_chunks_and_offer_metadata_and_cover_for_review() {
     let (status, _, _) = request(
         &router,
         "DELETE",
-        &format!("/api/uploads/{id}"),
+        &format!("/api/v0/uploads/{id}"),
         String::new(),
         Some(&cookie),
     )
@@ -1967,7 +2085,7 @@ async fn uploads_stream_in_chunks_and_offer_metadata_and_cover_for_review() {
     let (status, _, _) = request(
         &router,
         "GET",
-        &format!("/api/uploads/{id}"),
+        &format!("/api/v0/uploads/{id}"),
         String::new(),
         Some(&cookie),
     )
@@ -2006,7 +2124,7 @@ async fn chunks_must_continue_at_the_offset_and_fit_the_chunk_size() {
         .oneshot(
             Request::builder()
                 .method("PATCH")
-                .uri(format!("/api/uploads/{id}/content"))
+                .uri(format!("/api/v0/uploads/{id}/content"))
                 .header("cookie", &cookie)
                 .header("upload-offset", "0")
                 .body(Body::from_stream(interrupted))
@@ -2020,7 +2138,7 @@ async fn chunks_must_continue_at_the_offset_and_fit_the_chunk_size() {
     let (_, status_body, current) = request(
         &router,
         "GET",
-        &format!("/api/uploads/{id}"),
+        &format!("/api/v0/uploads/{id}"),
         String::new(),
         Some(&cookie),
     )
@@ -2058,7 +2176,7 @@ async fn a_cancelled_chunk_request_still_rolls_back_and_frees_the_upload() {
     let pending = router.clone().oneshot(
         Request::builder()
             .method("PATCH")
-            .uri(format!("/api/uploads/{id}/content"))
+            .uri(format!("/api/v0/uploads/{id}/content"))
             .header("cookie", &cookie)
             .header("upload-offset", "0")
             .body(Body::from_stream(body))
@@ -2140,7 +2258,7 @@ async fn uploads_reject_unsupported_mislabelled_and_oversized_files() {
     let (status, _, _) = request(
         &router,
         "GET",
-        &format!("/api/uploads/{id}"),
+        &format!("/api/v0/uploads/{id}"),
         String::new(),
         Some(&cookie),
     )
@@ -2198,16 +2316,23 @@ async fn uploads_belong_to_their_user_and_require_a_same_origin_session() {
     let (_, other, _) = sign_in(&router, "other", "other-password").await;
     let other = other.unwrap();
     for (method, path) in [
-        ("GET", format!("/api/uploads/{id}")),
-        ("DELETE", format!("/api/uploads/{id}")),
-        ("GET", format!("/api/uploads/{id}/cover")),
+        ("GET", format!("/api/v0/uploads/{id}")),
+        ("DELETE", format!("/api/v0/uploads/{id}")),
+        ("GET", format!("/api/v0/uploads/{id}/cover")),
     ] {
         let (status, _, _) = request(&router, method, &path, String::new(), Some(&other)).await;
         assert_eq!(status, StatusCode::NOT_FOUND, "{method} {path}");
     }
     let (status, _) = send_chunk(&router, &other, &id, 0, b"hello".to_vec()).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
-    let (_, _, list) = request(&router, "GET", "/api/uploads", String::new(), Some(&other)).await;
+    let (_, _, list) = request(
+        &router,
+        "GET",
+        "/api/v0/uploads",
+        String::new(),
+        Some(&other),
+    )
+    .await;
     assert_eq!(list["uploads"], json!([]));
 
     let (status, _) = send_chunk(&router, "citadel_session=nope", &id, 0, b"hello".to_vec()).await;
@@ -2217,7 +2342,7 @@ async fn uploads_belong_to_their_user_and_require_a_same_origin_session() {
         .oneshot(
             Request::builder()
                 .method("PATCH")
-                .uri(format!("/api/uploads/{id}/content"))
+                .uri(format!("/api/v0/uploads/{id}/content"))
                 .header("cookie", &cookie)
                 .header("origin", "https://elsewhere.example")
                 .header("upload-offset", "0")
@@ -2278,7 +2403,7 @@ async fn committing_an_upload_adds_it_to_the_library_with_the_reviewed_metadata(
     let (status, _, book) = request(
         &router,
         "POST",
-        &format!("/api/uploads/{id}/commit"),
+        &format!("/api/v0/uploads/{id}/commit"),
         commit.to_string(),
         Some(&cookie),
     )
@@ -2296,7 +2421,7 @@ async fn committing_an_upload_adds_it_to_the_library_with_the_reviewed_metadata(
     let (_, _, publishers) = request(
         &router,
         "GET",
-        "/api/publishers",
+        "/api/v0/publishers",
         String::new(),
         Some(&cookie),
     )
@@ -2314,7 +2439,7 @@ async fn committing_an_upload_adds_it_to_the_library_with_the_reviewed_metadata(
     let (status, _, fetched) = request(
         &router,
         "GET",
-        &format!("/api/books/{book_id}"),
+        &format!("/api/v0/books/{book_id}"),
         String::new(),
         Some(&cookie),
     )
@@ -2329,7 +2454,7 @@ async fn committing_an_upload_adds_it_to_the_library_with_the_reviewed_metadata(
         .clone()
         .oneshot(
             Request::builder()
-                .uri(format!("/api/books/{book_id}/cover"))
+                .uri(format!("/api/v0/books/{book_id}/cover"))
                 .header("cookie", &cookie)
                 .body(Body::empty())
                 .unwrap(),
@@ -2346,7 +2471,7 @@ async fn committing_an_upload_adds_it_to_the_library_with_the_reviewed_metadata(
     let (status, _, _) = request(
         &router,
         "GET",
-        &format!("/api/uploads/{id}"),
+        &format!("/api/v0/uploads/{id}"),
         String::new(),
         Some(&cookie),
     )
@@ -2370,8 +2495,14 @@ async fn finished_uploads_wait_a_review_window_and_survive_a_restart() {
             && window <= chrono::Duration::hours(24),
         "{window}"
     );
-    let (status, _, list) =
-        request(&router, "GET", "/api/uploads", String::new(), Some(&cookie)).await;
+    let (status, _, list) = request(
+        &router,
+        "GET",
+        "/api/v0/uploads",
+        String::new(),
+        Some(&cookie),
+    )
+    .await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(list["reviewSeconds"], 24 * 60 * 60);
 
@@ -2391,7 +2522,7 @@ async fn finished_uploads_wait_a_review_window_and_survive_a_restart() {
     let (status, _, restored) = request(
         &restarted,
         "GET",
-        &format!("/api/uploads/{id}"),
+        &format!("/api/v0/uploads/{id}"),
         String::new(),
         Some(&cookie),
     )
@@ -2402,7 +2533,7 @@ async fn finished_uploads_wait_a_review_window_and_survive_a_restart() {
     let (status, _, book) = request(
         &restarted,
         "POST",
-        &format!("/api/uploads/{id}/commit"),
+        &format!("/api/v0/uploads/{id}/commit"),
         json!({"title": "Uploaded Book"}).to_string(),
         Some(&cookie),
     )
@@ -2427,7 +2558,7 @@ async fn possible_duplicates_are_listed_and_never_refused() {
         first["book"]["matchKeys"],
         json!({"isbn": "9780000000002", "titleAuthors": "uploaded book|author first & author second"})
     );
-    let first = format!("/api/uploads/{}/commit", first["id"].as_str().unwrap());
+    let first = format!("/api/v0/uploads/{}/commit", first["id"].as_str().unwrap());
     let reviewed = json!({"title": "Uploaded Book", "authorNames": ["First Author"],
         "identifier": "978-0-00-000000-2"});
     let (status, added) = send(&router, &cookie, "POST", &first, reviewed.clone()).await;
@@ -2435,7 +2566,7 @@ async fn possible_duplicates_are_listed_and_never_refused() {
     let existing = added["id"].as_str().unwrap().to_string();
 
     let staged = upload_whole(&router, &cookie, "uploaded.epub", &epub_bytes()).await;
-    let upload = format!("/api/uploads/{}", staged["id"].as_str().unwrap());
+    let upload = format!("/api/v0/uploads/{}", staged["id"].as_str().unwrap());
     let found = &staged["matches"][0];
     assert_eq!(found["id"], existing.as_str());
     assert_eq!(found["reason"], "isbn");
@@ -2445,14 +2576,14 @@ async fn possible_duplicates_are_listed_and_never_refused() {
     assert!(found["coverUrl"].is_string() && found["added"].is_string());
     let (_, fetched) = send(&router, &cookie, "GET", &upload, Value::Null).await;
     assert_eq!(fetched["matches"][0]["id"], existing.as_str());
-    let (_, listed) = send(&router, &cookie, "GET", "/api/uploads", Value::Null).await;
+    let (_, listed) = send(&router, &cookie, "GET", "/api/v0/uploads", Value::Null).await;
     assert_eq!(listed["uploads"][0]["matches"][0]["reason"], "isbn");
 
     let (status, found) = send(
         &router,
         &cookie,
         "POST",
-        "/api/books/matches",
+        "/api/v0/books/matches",
         json!({"title": "uploaded book!", "authorNames": ["Author, First"]}),
     )
     .await;
@@ -2462,7 +2593,7 @@ async fn possible_duplicates_are_listed_and_never_refused() {
         &router,
         &cookie,
         "POST",
-        "/api/books/matches",
+        "/api/v0/books/matches",
         json!({"title": "Uploaded Book", "authorNames": ["Somebody Else"]}),
     )
     .await;
@@ -2471,7 +2602,7 @@ async fn possible_duplicates_are_listed_and_never_refused() {
         &router,
         &cookie,
         "POST",
-        "/api/books/matches",
+        "/api/v0/books/matches",
         json!({"title": "Uploaded Book", "allowDuplicate": true}),
     )
     .await;
@@ -2505,7 +2636,7 @@ async fn commits_add_several_files_as_one_book_or_to_an_existing_one() {
         &router,
         &cookie,
         "POST",
-        &format!("/api/uploads/{epub}/commit"),
+        &format!("/api/v0/uploads/{epub}/commit"),
         json!({"title": "Two Formats", "also": [text, "0123456789abcdef0123456789abcdef"]}),
     )
     .await;
@@ -2514,7 +2645,7 @@ async fn commits_add_several_files_as_one_book_or_to_an_existing_one() {
         &router,
         &cookie,
         "POST",
-        &format!("/api/uploads/{epub}/commit"),
+        &format!("/api/v0/uploads/{epub}/commit"),
         json!({"title": "Two Formats", "also": [text, epub]}),
     )
     .await;
@@ -2526,7 +2657,7 @@ async fn commits_add_several_files_as_one_book_or_to_an_existing_one() {
         &router,
         &cookie,
         "GET",
-        &format!("/api/uploads/{text}"),
+        &format!("/api/v0/uploads/{text}"),
         Value::Null,
     )
     .await;
@@ -2541,7 +2672,7 @@ async fn commits_add_several_files_as_one_book_or_to_an_existing_one() {
         &cookie,
         "POST",
         &format!(
-            "/api/uploads/{}/commit",
+            "/api/v0/uploads/{}/commit",
             replacement["id"].as_str().unwrap()
         ),
         json!({"also": [pdf["id"]], "addTo": {"kind": "existingBook", "bookId": book_id}}),
@@ -2568,7 +2699,7 @@ async fn commits_add_several_files_as_one_book_or_to_an_existing_one() {
         &router,
         &cookie,
         "POST",
-        &format!("/api/uploads/{}/commit", orphan["id"].as_str().unwrap()),
+        &format!("/api/v0/uploads/{}/commit", orphan["id"].as_str().unwrap()),
         json!({"addTo": {"kind": "existingBook", "bookId": "99999"}}),
     )
     .await;
@@ -2577,7 +2708,7 @@ async fn commits_add_several_files_as_one_book_or_to_an_existing_one() {
         &router,
         &cookie,
         "GET",
-        &format!("/api/uploads/{}", orphan["id"].as_str().unwrap()),
+        &format!("/api/v0/uploads/{}", orphan["id"].as_str().unwrap()),
         Value::Null,
     )
     .await;
@@ -2596,7 +2727,7 @@ async fn commits_need_a_finished_upload_a_title_its_owner_and_a_writable_library
     let (status, _, error) = request(
         &router,
         "POST",
-        &format!("/api/uploads/{partial}/commit"),
+        &format!("/api/v0/uploads/{partial}/commit"),
         commit("Book"),
         Some(&cookie),
     )
@@ -2611,7 +2742,7 @@ async fn commits_need_a_finished_upload_a_title_its_owner_and_a_writable_library
     let (status, _, _) = request(
         &router,
         "POST",
-        &format!("/api/uploads/{id}/commit"),
+        &format!("/api/v0/uploads/{id}/commit"),
         commit("  "),
         Some(&cookie),
     )
@@ -2628,7 +2759,7 @@ async fn commits_need_a_finished_upload_a_title_its_owner_and_a_writable_library
     let (status, _, _) = request(
         &router,
         "POST",
-        &format!("/api/uploads/{id}/commit"),
+        &format!("/api/v0/uploads/{id}/commit"),
         commit("Book"),
         other.as_deref(),
     )
@@ -2639,7 +2770,7 @@ async fn commits_need_a_finished_upload_a_title_its_owner_and_a_writable_library
     let (status, _, book) = request(
         &router,
         "POST",
-        &format!("/api/uploads/{id}/commit"),
+        &format!("/api/v0/uploads/{id}/commit"),
         commit("Book"),
         Some(&cookie),
     )
@@ -2649,8 +2780,14 @@ async fn commits_need_a_finished_upload_a_title_its_owner_and_a_writable_library
 
     let (_directory, service, router, _, cookie) =
         fixture_opened(CalibreCatalogSource::open, small_uploads()).await;
-    let (_, _, library) =
-        request(&router, "GET", "/api/library", String::new(), Some(&cookie)).await;
+    let (_, _, library) = request(
+        &router,
+        "GET",
+        "/api/v0/library",
+        String::new(),
+        Some(&cookie),
+    )
+    .await;
     assert_eq!(library["readOnly"], true);
     let (status, error) = start_upload(&router, &cookie, "whole.epub", epub.len()).await;
     assert_eq!(
@@ -2800,11 +2937,11 @@ async fn metadata_lookups_are_signed_in_cached_and_rate_limited_per_user() {
         async move { request(&router, "GET", &path, String::new(), cookie.as_deref()).await }
     };
 
-    let (status, _, _) = get("/api/metadata/search?provider=openlibrary&q=dune", None).await;
+    let (status, _, _) = get("/api/v0/metadata/search?provider=openlibrary&q=dune", None).await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
 
     let (status, _, books) = get(
-        "/api/metadata/search?provider=openlibrary&q=dune",
+        "/api/v0/metadata/search?provider=openlibrary&q=dune",
         Some(&cookie),
     )
     .await;
@@ -2812,7 +2949,7 @@ async fn metadata_lookups_are_signed_in_cached_and_rate_limited_per_user() {
     assert_eq!(books[0]["title"], "Dune");
     assert_eq!(books[0]["provider"], "openlibrary");
     let (_, _, again) = get(
-        "/api/metadata/search?provider=openlibrary&q=%20DUNE%20",
+        "/api/v0/metadata/search?provider=openlibrary&q=%20DUNE%20",
         Some(&cookie),
     )
     .await;
@@ -2820,7 +2957,7 @@ async fn metadata_lookups_are_signed_in_cached_and_rate_limited_per_user() {
     assert_eq!(hits.load(std::sync::atomic::Ordering::SeqCst), 1, "cached");
 
     let (status, _, books) = get(
-        "/api/metadata/isbn/0-553-10354-7?provider=openlibrary",
+        "/api/v0/metadata/isbn/0-553-10354-7?provider=openlibrary",
         Some(&cookie),
     )
     .await;
@@ -2829,16 +2966,16 @@ async fn metadata_lookups_are_signed_in_cached_and_rate_limited_per_user() {
 
     for (path, expected) in [
         (
-            "/api/metadata/search?provider=nope&q=dune",
+            "/api/v0/metadata/search?provider=nope&q=dune",
             StatusCode::BAD_REQUEST,
         ),
-        ("/api/metadata/search?q=dune", StatusCode::BAD_REQUEST),
+        ("/api/v0/metadata/search?q=dune", StatusCode::BAD_REQUEST),
         (
-            "/api/metadata/isbn/not-an-isbn?provider=loc",
+            "/api/v0/metadata/isbn/not-an-isbn?provider=loc",
             StatusCode::BAD_REQUEST,
         ),
         (
-            "/api/metadata/search?provider=hardcover&q=dune",
+            "/api/v0/metadata/search?provider=hardcover&q=dune",
             StatusCode::BAD_REQUEST,
         ),
     ] {
@@ -2848,7 +2985,7 @@ async fn metadata_lookups_are_signed_in_cached_and_rate_limited_per_user() {
     }
 
     let (status, _, error) = get(
-        "/api/metadata/search?provider=openlibrary&q=broken",
+        "/api/v0/metadata/search?provider=openlibrary&q=broken",
         Some(&cookie),
     )
     .await;
@@ -2856,7 +2993,7 @@ async fn metadata_lookups_are_signed_in_cached_and_rate_limited_per_user() {
     assert!(!error["message"].as_str().unwrap().contains("127.0.0.1"));
 
     let (status, headers, error) = get(
-        "/api/metadata/search?provider=openlibrary&q=fourth",
+        "/api/v0/metadata/search?provider=openlibrary&q=fourth",
         Some(&cookie),
     )
     .await;
@@ -2864,7 +3001,7 @@ async fn metadata_lookups_are_signed_in_cached_and_rate_limited_per_user() {
     assert_eq!(error["code"], "rateLimited");
     assert_eq!(headers["retry-after"], "20");
     let (status, _, _) = get(
-        "/api/metadata/search?provider=openlibrary&q=dune",
+        "/api/v0/metadata/search?provider=openlibrary&q=dune",
         Some(&cookie),
     )
     .await;
@@ -2874,7 +3011,7 @@ async fn metadata_lookups_are_signed_in_cached_and_rate_limited_per_user() {
         "cached answers don't spend the limit"
     );
 
-    let (status, _, providers) = get("/api/metadata/providers", Some(&cookie)).await;
+    let (status, _, providers) = get("/api/v0/metadata/providers", Some(&cookie)).await;
     assert_eq!(status, StatusCode::OK);
     let hardcover = providers
         .as_array()
@@ -2929,7 +3066,7 @@ async fn provider_keys_are_verified_saved_per_user_and_never_returned() {
             .clone()
     };
 
-    let (_, _, providers) = call("GET", "/api/metadata/providers", Value::Null).await;
+    let (_, _, providers) = call("GET", "/api/v0/metadata/providers", Value::Null).await;
     assert_eq!(hardcover(&providers)["available"], false);
     assert!(hardcover(&providers)["unavailableReason"]
         .as_str()
@@ -2937,32 +3074,32 @@ async fn provider_keys_are_verified_saved_per_user_and_never_returned() {
         .contains("under Account in Settings"));
     let (status, _, error) = call(
         "GET",
-        "/api/metadata/search?provider=hardcover&q=dune",
+        "/api/v0/metadata/search?provider=hardcover&q=dune",
         Value::Null,
     )
     .await;
     assert_eq!(status, StatusCode::BAD_REQUEST, "{error}");
 
-    let key_path = "/api/account/provider-credentials/hardcover";
+    let key_path = "/api/v0/account/provider-credentials/hardcover";
     let (status, _, error) = call("PUT", key_path, json!({"secret": "wrong"})).await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
     assert!(error["message"].as_str().unwrap().contains("didn't accept"));
-    let (_, _, listed) = call("GET", "/api/account/provider-credentials", Value::Null).await;
+    let (_, _, listed) = call("GET", "/api/v0/account/provider-credentials", Value::Null).await;
     assert_eq!(listed, json!([]));
 
     let (status, _, saved) = call("PUT", key_path, json!({"secret": " Bearer good "})).await;
     assert_eq!(status, StatusCode::OK, "{saved}");
     assert_eq!(saved["accountName"], "reader-hc");
     assert_eq!(saved["needsReentry"], false);
-    let (_, _, listed) = call("GET", "/api/account/provider-credentials", Value::Null).await;
+    let (_, _, listed) = call("GET", "/api/v0/account/provider-credentials", Value::Null).await;
     assert_eq!(listed.as_array().unwrap().len(), 1);
     assert!(!listed.to_string().contains("good"), "{listed}");
 
-    let (_, _, providers) = call("GET", "/api/metadata/providers", Value::Null).await;
+    let (_, _, providers) = call("GET", "/api/v0/metadata/providers", Value::Null).await;
     assert_eq!(hardcover(&providers)["available"], true);
     let (status, _, books) = call(
         "GET",
-        "/api/metadata/search?provider=hardcover&q=dune",
+        "/api/v0/metadata/search?provider=hardcover&q=dune",
         Value::Null,
     )
     .await;
@@ -2970,7 +3107,7 @@ async fn provider_keys_are_verified_saved_per_user_and_never_returned() {
     assert_eq!(books[0]["title"], "Dune");
     let (status, _, tested) = call(
         "POST",
-        "/api/metadata/providers/hardcover/test",
+        "/api/v0/metadata/providers/hardcover/test",
         Value::Null,
     )
     .await;
@@ -2979,7 +3116,7 @@ async fn provider_keys_are_verified_saved_per_user_and_never_returned() {
 
     let (status, _, _) = call(
         "PUT",
-        "/api/account/provider-credentials/loc",
+        "/api/v0/account/provider-credentials/loc",
         json!({"secret": "anything"}),
     )
     .await;
@@ -2991,7 +3128,7 @@ async fn provider_keys_are_verified_saved_per_user_and_never_returned() {
     assert_eq!(status, StatusCode::NOT_FOUND);
     let (status, _, _) = call(
         "GET",
-        "/api/metadata/search?provider=hardcover&q=dune2",
+        "/api/v0/metadata/search?provider=hardcover&q=dune2",
         Value::Null,
     )
     .await;
@@ -3000,7 +3137,7 @@ async fn provider_keys_are_verified_saved_per_user_and_never_returned() {
     let (status, _, _) = request(
         &router,
         "GET",
-        "/api/account/provider-credentials",
+        "/api/v0/account/provider-credentials",
         String::new(),
         None,
     )
@@ -3038,14 +3175,14 @@ async fn covers_are_previewed_and_applied_by_id_never_by_url() {
     };
     let (status, _, _) = call(
         "PUT",
-        "/api/account/provider-credentials/hardcover",
+        "/api/v0/account/provider-credentials/hardcover",
         json!({"secret": "good"}),
     )
     .await;
     assert_eq!(status, StatusCode::OK);
     let (_, _, books) = call(
         "GET",
-        "/api/metadata/search?provider=hardcover&q=dune",
+        "/api/v0/metadata/search?provider=hardcover&q=dune",
         Value::Null,
     )
     .await;
@@ -3055,7 +3192,7 @@ async fn covers_are_previewed_and_applied_by_id_never_by_url() {
     let (status, headers, preview) = raw(
         &router,
         "GET",
-        &format!("/api/metadata/covers/{cover_id}/preview"),
+        &format!("/api/v0/metadata/covers/{cover_id}/preview"),
         Vec::new(),
         "application/json",
         &cookie,
@@ -3069,13 +3206,13 @@ async fn covers_are_previewed_and_applied_by_id_never_by_url() {
 
     let (status, _, _) = call(
         "POST",
-        &format!("/api/metadata/covers/{cover_id}/prefetch"),
+        &format!("/api/v0/metadata/covers/{cover_id}/prefetch"),
         Value::Null,
     )
     .await;
     assert_eq!(status, StatusCode::NO_CONTENT);
 
-    let cover_path = format!("/api/books/{id}/cover");
+    let cover_path = format!("/api/v0/books/{id}/cover");
     let (status, _, before) = raw(
         &router,
         "GET",
@@ -3166,7 +3303,7 @@ async fn covers_are_previewed_and_applied_by_id_never_by_url() {
     let (status, _, error) = request(
         &router,
         "POST",
-        &format!("/api/books/{id}/cover"),
+        &format!("/api/v0/books/{id}/cover"),
         json!({"coverId": cover_id}).to_string(),
         Some(&cookie),
     )
@@ -3185,7 +3322,7 @@ async fn a_book_keeps_one_identifier_of_each_type() {
         api::UploadConfig::default(),
     )
     .await;
-    let identifiers = format!("/api/books/{id}/identifiers");
+    let identifiers = format!("/api/v0/books/{id}/identifiers");
     for (label, value) in [("isbn", "9780000000002"), ("goodreads", "123")] {
         let (status, body) = send(
             &router,
@@ -3345,7 +3482,7 @@ async fn a_request_naming_no_host_is_refused_once_public_urls_are_set() {
             .oneshot(
                 Request::builder()
                     .version(axum::http::Version::HTTP_10)
-                    .uri("/api/session")
+                    .uri("/api/v0/session")
                     .body(Body::empty())
                     .unwrap(),
             )
@@ -3388,7 +3525,7 @@ async fn health_and_version_answer_while_every_admission_slot_is_held() {
     let (_, _, book) = request(
         &router,
         "GET",
-        &format!("/api/books/{id}"),
+        &format!("/api/v0/books/{id}"),
         String::new(),
         Some(&cookie),
     )
@@ -3427,12 +3564,12 @@ async fn health_and_version_answer_while_every_admission_slot_is_held() {
     };
     let mut publics = Vec::new();
     for client in 0..32 {
-        publics.push(send(from(client), "/api/setup".into(), false).await);
+        publics.push(send(from(client), "/api/v0/setup".into(), false).await);
     }
     fill(publics);
     let mut shorts = Vec::new();
     for client in 0..64 {
-        shorts.push(send(from(100 + client), "/api/session".into(), true).await);
+        shorts.push(send(from(100 + client), "/api/v0/session".into(), true).await);
     }
     fill(shorts);
     let mut streams = Vec::new();
@@ -3442,8 +3579,8 @@ async fn health_and_version_answer_while_every_admission_slot_is_held() {
     fill(streams);
 
     for (path, signed_in) in [
-        ("/api/setup".to_string(), false),
-        ("/api/session".to_string(), true),
+        ("/api/v0/setup".to_string(), false),
+        ("/api/v0/session".to_string(), true),
         (download.clone(), true),
     ] {
         let refused = send(from(300), path.clone(), signed_in).await;
@@ -3456,7 +3593,7 @@ async fn health_and_version_answer_while_every_admission_slot_is_held() {
     assert!(health["checks"]
         .as_array()
         .is_some_and(|checks| !checks.is_empty()));
-    let version = send(from(302), "/api/version".into(), false).await;
+    let version = send(from(302), "/api/v0/version".into(), false).await;
     assert_eq!(version.status(), StatusCode::OK);
     let detailed = send(from(303), "/api/health".into(), true).await;
     assert_eq!(
@@ -3466,7 +3603,7 @@ async fn health_and_version_answer_while_every_admission_slot_is_held() {
     );
 
     drop(held);
-    let after = send(from(300), "/api/session".into(), true).await;
+    let after = send(from(300), "/api/v0/session".into(), true).await;
     assert_eq!(after.status(), StatusCode::OK);
     service.stop().await;
     drop(directory);
@@ -3479,7 +3616,7 @@ async fn clients_behind_a_proxy_each_have_their_own_short_request_cap() {
     let send = |peer: &'static str, client: &'static str| {
         from_peer(&router, peer).oneshot(
             Request::builder()
-                .uri("/api/session")
+                .uri("/api/v0/session")
                 .header("host", "books.example.com")
                 .header("x-forwarded-proto", "https")
                 .header("x-forwarded-for", client)
@@ -3509,7 +3646,7 @@ async fn clients_behind_a_proxy_each_have_their_own_short_request_cap() {
 fn forwarded_sign_in(client: &str, username: &str, password: &str) -> Request<Body> {
     Request::builder()
         .method("POST")
-        .uri("/api/session")
+        .uri("/api/v0/session")
         .header("host", "books.example.com")
         .header("x-forwarded-proto", "https")
         .header("x-forwarded-for", client)
@@ -3619,7 +3756,7 @@ async fn forwarded_addresses_from_an_untrusted_peer_dont_change_who_is_banned() 
         from_peer(&router, peer).oneshot(
             Request::builder()
                 .method("POST")
-                .uri("/api/session")
+                .uri("/api/v0/session")
                 .header("host", "books.example.com")
                 .header("x-forwarded-for", forwarded)
                 .header("content-type", "application/json")
@@ -3768,7 +3905,7 @@ async fn filter_values_follow_the_query_and_the_latest_edit() {
         &router,
         &cookie,
         "POST",
-        "/api/books/filter-values",
+        "/api/v0/books/filter-values",
         values("Tags", json!(10)),
     )
     .await;
@@ -3784,7 +3921,7 @@ async fn filter_values_follow_the_query_and_the_latest_edit() {
         &router,
         &cookie,
         "POST",
-        "/api/books/filter-values",
+        "/api/v0/books/filter-values",
         values("Series", json!(10)),
     )
     .await;
@@ -3794,7 +3931,7 @@ async fn filter_values_follow_the_query_and_the_latest_edit() {
     for (key, total) in [("empty_fields", 0), ("excluded_empty_fields", 1)] {
         let mut by_series = query(json!(10));
         by_series[key] = json!(["Series"]);
-        let (status, body) = send(&router, &cookie, "POST", "/api/books/query", by_series).await;
+        let (status, body) = send(&router, &cookie, "POST", "/api/v0/books/query", by_series).await;
         assert_eq!(status, StatusCode::OK, "{body}");
         assert_eq!(body["total"], total, "{key}: {body}");
     }
@@ -3810,7 +3947,7 @@ async fn filter_values_follow_the_query_and_the_latest_edit() {
         shelf["text"] = json!("no such book");
         shelf["include_book_ids"] = json!([id]);
         shelf["narrow"] = narrow.clone();
-        let (status, body) = send(&router, &cookie, "POST", "/api/books/query", shelf).await;
+        let (status, body) = send(&router, &cookie, "POST", "/api/v0/books/query", shelf).await;
         assert_eq!(status, StatusCode::OK, "{body}");
         assert_eq!(body["total"], total, "{narrow}: {body}");
     }
@@ -3818,7 +3955,7 @@ async fn filter_values_follow_the_query_and_the_latest_edit() {
         &router,
         &cookie,
         "POST",
-        "/api/books/filter-values",
+        "/api/v0/books/filter-values",
         values("Authors", json!(10)),
     )
     .await;
@@ -3833,7 +3970,7 @@ async fn filter_values_follow_the_query_and_the_latest_edit() {
         &router,
         &cookie,
         "POST",
-        "/api/books/filter-fields",
+        "/api/v0/books/filter-fields",
         nothing.clone(),
     )
     .await;
@@ -3843,7 +3980,7 @@ async fn filter_values_follow_the_query_and_the_latest_edit() {
         &router,
         &cookie,
         "POST",
-        "/api/books/filter-fields",
+        "/api/v0/books/filter-fields",
         query(Value::Null),
     )
     .await;
@@ -3855,7 +3992,7 @@ async fn filter_values_follow_the_query_and_the_latest_edit() {
             &router,
             &cookie,
             "POST",
-            "/api/books/filter-values",
+            "/api/v0/books/filter-values",
             values("Tags", limit),
         )
         .await;
@@ -3866,7 +4003,7 @@ async fn filter_values_follow_the_query_and_the_latest_edit() {
         &router,
         &cookie,
         "PATCH",
-        &format!("/api/books/{id}"),
+        &format!("/api/v0/books/{id}"),
         json!({"tag_list": ["Edited"]}),
     )
     .await;
@@ -3875,7 +4012,7 @@ async fn filter_values_follow_the_query_and_the_latest_edit() {
         &router,
         &cookie,
         "POST",
-        "/api/books/filter-values",
+        "/api/v0/books/filter-values",
         values("Tags", json!(10)),
     )
     .await;
@@ -3886,7 +4023,7 @@ async fn filter_values_follow_the_query_and_the_latest_edit() {
     let (status, _, _) = request(
         &router,
         "POST",
-        "/api/books/filter-values",
+        "/api/v0/books/filter-values",
         values("Tags", json!(10)).to_string(),
         None,
     )
@@ -3904,20 +4041,24 @@ async fn concurrent_reads_stay_fresh_and_see_a_mutation_at_once() {
     .await;
     let filter_values = |field: &str| json!({"query": query(Value::Null), "field": field, "search": null, "limit": 10});
     let checks = vec![
-        ("POST", "/api/books/query".to_string(), query(json!(50))),
-        ("POST", "/api/books/facets".to_string(), query(Value::Null)),
+        ("POST", "/api/v0/books/query".to_string(), query(json!(50))),
         (
             "POST",
-            "/api/books/filter-values".to_string(),
+            "/api/v0/books/facets".to_string(),
+            query(Value::Null),
+        ),
+        (
+            "POST",
+            "/api/v0/books/filter-values".to_string(),
             filter_values("Tags"),
         ),
         (
             "POST",
-            "/api/books/filter-fields".to_string(),
+            "/api/v0/books/filter-fields".to_string(),
             query(Value::Null),
         ),
-        ("GET", format!("/api/books/{id}"), Value::Null),
-        ("GET", "/api/tags".to_string(), Value::Null),
+        ("GET", format!("/api/v0/books/{id}"), Value::Null),
+        ("GET", "/api/v0/tags".to_string(), Value::Null),
     ];
 
     let read_concurrently = |title: &'static str, tag: &'static str| {
@@ -3933,27 +4074,27 @@ async fn concurrent_reads_stay_fresh_and_see_a_mutation_at_once() {
                     let (status, body) = send(&router, &cookie, check.0, &check.1, check.2).await;
                     assert_eq!(status, StatusCode::OK, "{}: {body}", check.1);
                     match check.1.as_str() {
-                        "/api/books/query" => {
+                        "/api/v0/books/query" => {
                             assert_eq!(body["total"], 1);
                             assert_eq!(body["items"][0]["title"], title);
                         }
-                        "/api/books/facets" => {
+                        "/api/v0/books/facets" => {
                             assert_eq!(body["total"], 1);
                             let tags = body["tags"].as_array().unwrap();
                             assert_eq!(tags.len(), 1, "{body}");
                             assert_eq!(tags[0]["name"], tag);
                             assert_eq!(tags[0]["count"], 1);
                         }
-                        "/api/books/filter-values" => {
+                        "/api/v0/books/filter-values" => {
                             let values = body["values"].as_array().unwrap();
                             assert_eq!(values.len(), 1, "{body}");
                             assert_eq!(values[0]["name"], tag);
                         }
-                        "/api/books/filter-fields" => {
+                        "/api/v0/books/filter-fields" => {
                             let fields = body.as_array().unwrap();
                             assert!(fields.contains(&json!("Tags")), "{body}");
                         }
-                        "/api/tags" => {
+                        "/api/v0/tags" => {
                             let tags = body.as_array().unwrap();
                             assert_eq!(tags.len(), 1, "{body}");
                             assert_eq!(tags[0]["name"], tag);
@@ -3973,7 +4114,7 @@ async fn concurrent_reads_stay_fresh_and_see_a_mutation_at_once() {
         &router,
         &cookie,
         "PATCH",
-        &format!("/api/books/{id}"),
+        &format!("/api/v0/books/{id}"),
         json!({"title": "Updated Contract", "tag_list": ["Edited"]}),
     )
     .await;

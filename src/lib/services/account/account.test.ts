@@ -57,7 +57,7 @@ describe("Web account service", () => {
 		await account.removeProviderCredential("hardcover");
 
 		expect(new URL(requests[0]?.url ?? "").pathname).toBe(
-			"/api/account/provider-credentials/hardcover",
+			"/api/v0/account/provider-credentials/hardcover",
 		);
 		expect(await requests[0]?.json()).toEqual({ secret: "token" });
 		expect(requests.at(-1)?.method).toBe("DELETE");

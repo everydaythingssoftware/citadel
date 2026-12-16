@@ -21,7 +21,7 @@ fn body<T>(request: Result<Json<T>, JsonRejection>, what: &str) -> Result<T, Api
         .map_err(|_| LibraryError::invalid(format!("Invalid {what} JSON")).into())
 }
 
-#[utoipa::path(patch, path = "/api/books/{book_id}", operation_id = "updateBook",
+#[utoipa::path(patch, path = "/api/v0/books/{book_id}", operation_id = "updateBook",
     params(("book_id" = String, Path, description = "Library book ID")),
     request_body = BookUpdate,
     description = "Change a book's metadata. Fields left out (or null) stay as they are; `timestamp` is ignored. The title can't be blank, and every ID in `author_id_list` must be an existing author.",
@@ -54,7 +54,7 @@ pub(super) struct UpsertIdentifier {
     existing_id: Option<i32>,
 }
 
-#[utoipa::path(post, path = "/api/books/{book_id}/identifiers", operation_id = "upsertBookIdentifier",
+#[utoipa::path(post, path = "/api/v0/books/{book_id}/identifiers", operation_id = "upsertBookIdentifier",
     params(("book_id" = String, Path, description = "Library book ID")),
     request_body = UpsertIdentifier,
     description = "Add an identifier (such as an ISBN) to a book, or replace one of its identifiers. A book has at most one identifier of each type (ignoring case), so adding a second is refused with 409.",
@@ -83,7 +83,7 @@ pub(super) async fn upsert_identifier(
     Ok(StatusCode::NO_CONTENT)
 }
 
-#[utoipa::path(delete, path = "/api/books/{book_id}/identifiers/{identifier_id}", operation_id = "deleteBookIdentifier",
+#[utoipa::path(delete, path = "/api/v0/books/{book_id}/identifiers/{identifier_id}", operation_id = "deleteBookIdentifier",
     params(("book_id" = String, Path, description = "Library book ID"),
         ("identifier_id" = i32, Path, description = "One of the book's identifier IDs")),
     responses((status = 204), (status = 400, body = LibraryError), (status = 401, body = LibraryError),
@@ -119,9 +119,9 @@ fn present<'de, D: serde::Deserializer<'de>>(
     Option::deserialize(deserializer)
 }
 
-#[utoipa::path(put, path = "/api/books/{book_id}/custom-values/{column_id}", operation_id = "setCustomValue",
+#[utoipa::path(put, path = "/api/v0/books/{book_id}/custom-values/{column_id}", operation_id = "setCustomValue",
     params(("book_id" = String, Path, description = "Library book ID"),
-        ("column_id" = i32, Path, description = "A custom column ID from /api/custom-columns")),
+        ("column_id" = i32, Path, description = "A custom column ID from /api/v0/custom-columns")),
     request_body = SetCustomValue,
     responses((status = 204), (status = 400, body = LibraryError), (status = 401, body = LibraryError),
         (status = 403, body = LibraryError), (status = 404, body = LibraryError),
@@ -148,7 +148,7 @@ pub(super) struct AddGenres {
     genres: Vec<String>,
 }
 
-#[utoipa::path(post, path = "/api/books/{book_id}/genres", operation_id = "addBookGenres",
+#[utoipa::path(post, path = "/api/v0/books/{book_id}/genres", operation_id = "addBookGenres",
     params(("book_id" = String, Path, description = "Library book ID")),
     request_body = AddGenres,
     description = "Add genres to the ones a book already has. The library's genre column is created the first time any book gets one.",
@@ -177,7 +177,7 @@ pub(super) struct CreateAuthors {
     authors: Vec<NewAuthor>,
 }
 
-#[utoipa::path(post, path = "/api/authors", operation_id = "createAuthors",
+#[utoipa::path(post, path = "/api/v0/authors", operation_id = "createAuthors",
     request_body = CreateAuthors,
     description = "Add authors. A name already in the library (ignoring case) isn't added again; its existing author comes back instead. Names can't be blank.",
     responses((status = 200, body = Vec<LibraryAuthor>), (status = 400, body = LibraryError),
@@ -199,7 +199,7 @@ pub(super) async fn create_authors(
     ))
 }
 
-#[utoipa::path(patch, path = "/api/authors/{author_id}", operation_id = "updateAuthor",
+#[utoipa::path(patch, path = "/api/v0/authors/{author_id}", operation_id = "updateAuthor",
     params(("author_id" = String, Path, description = "Library author ID")),
     request_body = AuthorUpdate,
     description = "Change an author's name, sortable name or link. Fields left out (or null) stay as they are. A name can't be blank or another author's (409).",

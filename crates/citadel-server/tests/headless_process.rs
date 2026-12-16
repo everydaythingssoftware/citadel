@@ -131,7 +131,7 @@ fn hostile_epubs_are_refused_and_server_survives() {
         .build()
         .unwrap();
     let signed_in = client
-        .post(format!("{origin}/api/session"))
+        .post(format!("{origin}/api/v0/session"))
         .header("content-type", "application/json")
         .header("origin", &origin)
         .body(r#"{"username":"admin","password":"admin-password"}"#)
@@ -147,7 +147,7 @@ fn hostile_epubs_are_refused_and_server_survives() {
         .to_string();
     let upload = |name: &str, bytes: Vec<u8>| -> (u16, serde_json::Value, String) {
         let created = client
-            .post(format!("{origin}/api/uploads"))
+            .post(format!("{origin}/api/v0/uploads"))
             .header("content-type", "application/json")
             .header("origin", &origin)
             .header("cookie", &cookie)
@@ -160,7 +160,7 @@ fn hostile_epubs_are_refused_and_server_survives() {
             .unwrap()
             .to_string();
         let sent = client
-            .patch(format!("{origin}/api/uploads/{id}/content"))
+            .patch(format!("{origin}/api/v0/uploads/{id}/content"))
             .header("content-type", "application/octet-stream")
             .header("origin", &origin)
             .header("cookie", &cookie)
@@ -193,7 +193,7 @@ fn hostile_epubs_are_refused_and_server_survives() {
         let reason = body["message"].as_str().unwrap();
         assert!(reason.starts_with("This EPUB"), "{name}: {reason}");
         let gone = client
-            .get(format!("{origin}/api/uploads/{id}"))
+            .get(format!("{origin}/api/v0/uploads/{id}"))
             .header("cookie", &cookie)
             .send()
             .unwrap();
@@ -212,7 +212,7 @@ fn hostile_epubs_are_refused_and_server_survives() {
     assert_eq!(staged["book"]["title"], "Survivor");
     assert!(staged["book"]["coverUrl"].is_string(), "{staged}");
     let committed = client
-        .post(format!("{origin}/api/uploads/{id}/commit"))
+        .post(format!("{origin}/api/v0/uploads/{id}/commit"))
         .header("content-type", "application/json")
         .header("origin", &origin)
         .header("cookie", &cookie)
@@ -310,7 +310,7 @@ fn sign_in_flood() {
     };
     let sign_in = |client: &reqwest::blocking::Client, password: &str| {
         client
-            .post(format!("{origin}/api/session"))
+            .post(format!("{origin}/api/v0/session"))
             .header("content-type", "application/json")
             .header("origin", &origin)
             .body(format!(r#"{{"username":"admin","password":"{password}"}}"#))

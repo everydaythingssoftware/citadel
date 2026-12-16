@@ -95,7 +95,7 @@ export const createFakeUploads = ({
 						language: "en",
 						tags: [],
 						publicationDate: null,
-						coverUrl: withCovers ? `/api/uploads/${upload.id}/cover` : null,
+						coverUrl: withCovers ? `/api/v0/uploads/${upload.id}/cover` : null,
 						matchKeys: {
 							isbn: null,
 							titleAuthors: [
@@ -172,7 +172,7 @@ export const createFakeUploads = ({
 			return view(upload);
 		},
 		coverUrl: (uploadId) =>
-			`https://citadel.test/api/uploads/${uploadId}/cover`,
+			`https://citadel.test/api/v0/uploads/${uploadId}/cover`,
 		commit: async (uploadId, book) => {
 			fail("commit");
 			const upload = find(uploadId);

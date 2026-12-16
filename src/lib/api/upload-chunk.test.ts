@@ -55,7 +55,7 @@ const start = (signal?: AbortSignal) => {
 	let sent = false;
 	const response = sendUploadChunk(
 		{
-			url: "https://citadel.test/api/uploads/abc/content",
+			url: "https://citadel.test/api/v0/uploads/abc/content",
 			offset: 4,
 			body: new Blob(["abcdef"]),
 			signal,
@@ -73,7 +73,7 @@ describe("sendUploadChunk", () => {
 	it("patches the chunk at its offset and reports progress", async () => {
 		const { xhr, progress, response, wasSent } = start();
 		expect(xhr.method).toBe("PATCH");
-		expect(xhr.url).toBe("https://citadel.test/api/uploads/abc/content");
+		expect(xhr.url).toBe("https://citadel.test/api/v0/uploads/abc/content");
 		expect(xhr.headers).toEqual({
 			"Upload-Offset": "4",
 			"Content-Type": "application/octet-stream",

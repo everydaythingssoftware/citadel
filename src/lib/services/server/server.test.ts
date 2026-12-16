@@ -11,7 +11,7 @@ const serverAnswering = (response: () => Response) =>
 	createWebServerService({
 		baseUrl: "https://citadel.test",
 		fetch: async (request) => {
-			expect(new URL(request.url).pathname).toBe("/api/server/update");
+			expect(new URL(request.url).pathname).toBe("/api/v0/server/update");
 			return response();
 		},
 	});
@@ -76,7 +76,7 @@ describe("Web server service", () => {
 			baseUrl: "https://citadel.test",
 			fetch: async (request) => {
 				expect(request.method).toBe("GET");
-				expect(new URL(request.url).pathname).toBe("/api/server/addresses");
+				expect(new URL(request.url).pathname).toBe("/api/v0/server/addresses");
 				return json(listing);
 			},
 		});

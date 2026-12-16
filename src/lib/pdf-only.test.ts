@@ -8,7 +8,7 @@ const local = (path: string, mime_type: string): BookFile => ({
 	Local: { path, mime_type },
 });
 const remote = (name: string): BookFile => ({
-	Remote: { url: `https://lib.example/api/books/1/files/${name}` },
+	Remote: { url: `https://lib.example/api/v0/books/1/files/${name}` },
 });
 
 it("is true only when every file is a PDF", () => {

@@ -86,7 +86,7 @@ fn normalize_secret(secret: &str) -> Result<String, MetadataFailure> {
     Ok(secret.to_string())
 }
 
-#[utoipa::path(get, path = "/api/account/provider-credentials", operation_id = "listProviderCredentials",
+#[utoipa::path(get, path = "/api/v0/account/provider-credentials", operation_id = "listProviderCredentials",
     description = "The signed-in user's saved provider keys. Keys themselves are never returned.",
     responses((status = 200, body = Vec<ProviderCredentialInfo>), (status = 401, body = LibraryError),
         (status = 503, body = LibraryError)),
@@ -108,7 +108,7 @@ pub(super) async fn list(
     ))
 }
 
-#[utoipa::path(put, path = "/api/account/provider-credentials/{provider}", operation_id = "saveProviderCredential",
+#[utoipa::path(put, path = "/api/v0/account/provider-credentials/{provider}", operation_id = "saveProviderCredential",
     params(("provider" = MetadataProvider, Path, description = "A provider that needs a key")),
     request_body = SaveProviderCredential,
     description = "Check a provider key with the provider, then save it for the signed-in user, replacing any earlier key.",
@@ -143,7 +143,7 @@ pub(super) async fn save(
         .ok_or_else(|| LibraryError::unavailable().into())
 }
 
-#[utoipa::path(delete, path = "/api/account/provider-credentials/{provider}", operation_id = "deleteProviderCredential",
+#[utoipa::path(delete, path = "/api/v0/account/provider-credentials/{provider}", operation_id = "deleteProviderCredential",
     params(("provider" = MetadataProvider, Path, description = "Provider ID")),
     description = "Forget the signed-in user's key for a provider.",
     responses((status = 204), (status = 401, body = LibraryError), (status = 404, body = LibraryError),

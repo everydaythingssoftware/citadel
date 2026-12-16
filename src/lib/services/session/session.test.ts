@@ -33,7 +33,7 @@ describe("browser session", () => {
 		const service = createBrowserSession("https://citadel.test");
 		expect(await service.current()).toBeNull();
 		expect(await service.current()).toEqual(session);
-		expect(requests[0]?.url).toBe("https://citadel.test/api/session");
+		expect(requests[0]?.url).toBe("https://citadel.test/api/v0/session");
 		expect(requests[0]?.credentials).toBe("same-origin");
 	});
 
@@ -155,7 +155,7 @@ describe("browser session", () => {
 			libraryConfigured: false,
 			libraryAvailable: false,
 		});
-		expect(requests[0]?.url).toBe("https://citadel.test/api/setup");
+		expect(requests[0]?.url).toBe("https://citadel.test/api/v0/setup");
 		await expect(
 			service.createAdministrator("WRONG", "phil", "a long password"),
 		).rejects.toThrow("Incorrect setup code");
@@ -167,7 +167,7 @@ describe("browser session", () => {
 			),
 		).toEqual(administrator);
 		expect(requests[2]?.url).toBe(
-			"https://citadel.test/api/setup/administrator",
+			"https://citadel.test/api/v0/setup/administrator",
 		);
 		expect(bodies[1]).toEqual({
 			setupCode: "K7QD-M2XV-H9RW",

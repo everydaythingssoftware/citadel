@@ -243,7 +243,7 @@ impl IntoResponse for ApiFailure {
     }
 }
 
-#[utoipa::path(post, path = "/api/books/query", operation_id = "queryBooks",
+#[utoipa::path(post, path = "/api/v0/books/query", operation_id = "queryBooks",
     request_body = LibraryBookQuery,
     description = "Query the configured library. HTTP requires an explicit limit between 0 and 200; zero returns only the total. No arbitrary library paths are accepted.",
     responses((status = 200, body = LibraryBookPage), (status = 400, body = LibraryError),
@@ -268,7 +268,7 @@ async fn query_books(
     ))
 }
 
-#[utoipa::path(post, path = "/api/books/facets", operation_id = "queryBookFacets",
+#[utoipa::path(post, path = "/api/v0/books/facets", operation_id = "queryBookFacets",
     request_body = LibraryBookQuery,
     description = "Count the books a query matches by read state, series, language, format, tag and author. Each count leaves out the query's own filter on that dimension. Sort, limit and offset are ignored.",
     responses((status = 200, body = LibraryBookFacets), (status = 400, body = LibraryError),
@@ -291,7 +291,7 @@ async fn query_book_facets(
 /// The most values one HTTP filter value request lists.
 const MAX_FILTER_VALUES: u32 = 1000;
 
-#[utoipa::path(post, path = "/api/books/filter-values", operation_id = "listFilterValues",
+#[utoipa::path(post, path = "/api/v0/books/filter-values", operation_id = "listFilterValues",
     request_body = FilterValuesQuery,
     description = "The values of one filter field (authors, series, tags, publishers, languages or formats) that the books a query keeps have, for the Filter menu. A field whose values combine by any of leaves its own included values out of the scope, so it can widen; one combining by all of keeps them. An optional search keeps values whose name contains it, best matches first. HTTP requires a limit between 1 and 1000. Sort, limit and offset of the book query are ignored.",
     responses((status = 200, body = FilterValuePage), (status = 400, body = LibraryError),
@@ -317,7 +317,7 @@ async fn list_filter_values(
     ))
 }
 
-#[utoipa::path(post, path = "/api/books/filter-fields", operation_id = "listFilterFields",
+#[utoipa::path(post, path = "/api/v0/books/filter-fields", operation_id = "listFilterFields",
     request_body = LibraryBookQuery,
     description = "The filter fields with at least one value among the books a query keeps, each scoped as listFilterValues scopes it, in the Filter menu's order. Sort, limit and offset are ignored.",
     responses((status = 200, body = Vec<BookListField>), (status = 400, body = LibraryError),
@@ -337,7 +337,7 @@ async fn list_filter_fields(
     ))
 }
 
-#[utoipa::path(post, path = "/api/books/matches", operation_id = "findBookMatches",
+#[utoipa::path(post, path = "/api/v0/books/matches", operation_id = "findBookMatches",
     request_body = BookCandidate,
     description = "Books the library may already hold for a book about to be added, strongest match first (at most five): the same ISBN, the same title with an author in common, or the same title where one has no author. Matches only inform; adding is never refused.",
     responses((status = 200, body = Vec<BookMatch>), (status = 400, body = LibraryError),
@@ -361,7 +361,7 @@ async fn book_matches(
     Ok(Json(matches))
 }
 
-#[utoipa::path(get, path = "/api/books/{book_id}", operation_id = "getBook",
+#[utoipa::path(get, path = "/api/v0/books/{book_id}", operation_id = "getBook",
     params(("book_id" = String, Path, description = "Library book ID")),
     responses((status = 200, body = LibraryBook), (status = 400, body = LibraryError),
         (status = 401, body = LibraryError), (status = 429, body = LibraryError), (status = 404, body = LibraryError),
@@ -388,7 +388,7 @@ struct LibraryDescriptor {
     can_edit: bool,
 }
 
-#[utoipa::path(get, path = "/api/library", operation_id = "getLibrary",
+#[utoipa::path(get, path = "/api/v0/library", operation_id = "getLibrary",
     responses((status = 200, body = LibraryDescriptor), (status = 401, body = LibraryError),
         (status = 503, body = LibraryError), (status = 500, body = LibraryError)), security(("session" = [])))]
 async fn library_descriptor(
@@ -411,7 +411,7 @@ async fn library_descriptor(
     }))
 }
 
-#[utoipa::path(get, path = "/api/authors", operation_id = "listAuthors",
+#[utoipa::path(get, path = "/api/v0/authors", operation_id = "listAuthors",
     responses((status = 200, body = Vec<citadel_core::LibraryAuthor>), (status = 401, body = LibraryError),
         (status = 503, body = LibraryError), (status = 500, body = LibraryError)), security(("session" = [])))]
 async fn authors(
@@ -422,7 +422,7 @@ async fn authors(
     ))
 }
 
-#[utoipa::path(get, path = "/api/series", operation_id = "listSeries",
+#[utoipa::path(get, path = "/api/v0/series", operation_id = "listSeries",
     responses((status = 200, body = Vec<citadel_core::contracts::LibrarySeries>), (status = 401, body = LibraryError),
         (status = 503, body = LibraryError), (status = 500, body = LibraryError)), security(("session" = [])))]
 async fn series(
@@ -433,7 +433,7 @@ async fn series(
     ))
 }
 
-#[utoipa::path(get, path = "/api/tags", operation_id = "listTags",
+#[utoipa::path(get, path = "/api/v0/tags", operation_id = "listTags",
     responses((status = 200, body = Vec<citadel_core::contracts::LibraryTag>), (status = 401, body = LibraryError),
         (status = 503, body = LibraryError), (status = 500, body = LibraryError)), security(("session" = [])))]
 async fn tags(
@@ -442,7 +442,7 @@ async fn tags(
     Ok(Json(run_read(state, |service| service.list_tags()).await?))
 }
 
-#[utoipa::path(get, path = "/api/publishers", operation_id = "listPublishers",
+#[utoipa::path(get, path = "/api/v0/publishers", operation_id = "listPublishers",
     responses((status = 200, body = Vec<citadel_core::contracts::LibraryPublisher>), (status = 401, body = LibraryError),
         (status = 503, body = LibraryError), (status = 500, body = LibraryError)), security(("session" = [])))]
 async fn publishers(
@@ -453,7 +453,7 @@ async fn publishers(
     ))
 }
 
-#[utoipa::path(get, path = "/api/custom-columns", operation_id = "listCustomColumns",
+#[utoipa::path(get, path = "/api/v0/custom-columns", operation_id = "listCustomColumns",
     responses((status = 200, body = Vec<citadel_core::contracts::custom_columns::CustomColumnDef>), (status = 401, body = LibraryError),
         (status = 503, body = LibraryError), (status = 500, body = LibraryError)), security(("session" = [])))]
 async fn custom_columns(
@@ -464,7 +464,7 @@ async fn custom_columns(
     ))
 }
 
-#[utoipa::path(get, path = "/api/books/{book_id}/custom-values", operation_id = "getCustomValues",
+#[utoipa::path(get, path = "/api/v0/books/{book_id}/custom-values", operation_id = "getCustomValues",
     params(("book_id" = String, Path)),
     responses((status = 200, body = Vec<citadel_core::contracts::custom_columns::BookCustomValue>),
         (status = 400, body = LibraryError), (status = 401, body = LibraryError),
@@ -489,7 +489,7 @@ struct DeleteBooksRequest {
     book_ids: Vec<String>,
 }
 
-#[utoipa::path(post, path = "/api/books/delete", operation_id = "deleteBooks",
+#[utoipa::path(post, path = "/api/v0/books/delete", operation_id = "deleteBooks",
     request_body = DeleteBooksRequest,
     description = "Permanently delete books and their files; this can't be undone. Nothing is deleted if any ID is unknown. Folders that could not be removed are listed, relative to the library, in folder_failures.",
     responses((status = 200, body = DeleteBooksOutcome), (status = 400, body = LibraryError),
@@ -516,7 +516,7 @@ async fn delete_books(
     Ok(Json(outcome))
 }
 
-#[utoipa::path(delete, path = "/api/authors/{author_id}", operation_id = "deleteAuthor",
+#[utoipa::path(delete, path = "/api/v0/authors/{author_id}", operation_id = "deleteAuthor",
     params(("author_id" = String, Path, description = "Library author ID")),
     description = "Delete an author with no books. Deleting an author that doesn't exist succeeds: it's already gone.",
     responses((status = 204), (status = 400, body = LibraryError), (status = 401, body = LibraryError),
@@ -543,7 +543,7 @@ struct ApplyCover {
     cover_id: String,
 }
 
-#[utoipa::path(post, path = "/api/books/{book_id}/cover", operation_id = "setBookCoverFromMetadata",
+#[utoipa::path(post, path = "/api/v0/books/{book_id}/cover", operation_id = "setBookCoverFromMetadata",
     params(("book_id" = String, Path, description = "Library book ID")),
     request_body = ApplyCover,
     description = "Set a book's cover from a metadata result. The server fetches the full-size image from the provider; clients never send a URL. 410 when the cover ID has expired.",
@@ -568,7 +568,7 @@ async fn set_cover_from_metadata(
     Ok(StatusCode::NO_CONTENT)
 }
 
-#[utoipa::path(put, path = "/api/books/{book_id}/cover", operation_id = "setBookCoverFromFile",
+#[utoipa::path(put, path = "/api/v0/books/{book_id}/cover", operation_id = "setBookCoverFromFile",
     params(("book_id" = String, Path, description = "Library book ID")),
     request_body(content = Vec<u8>, content_type = "image/*", description = "A JPEG, PNG or WebP image, up to `api.metadata.maxImageBytes`"),
     description = "Set a book's cover from an uploaded image. The image is decoded within limits and stored re-encoded as JPEG.",
@@ -664,13 +664,13 @@ pub fn openapi() -> OpenApi {
     // containment checks have one implementation across both transports.
     for (path, operation_id, content_type, extra_parameters) in [
         (
-            "/api/books/{book_id}/cover",
+            "/api/v0/books/{book_id}/cover",
             "getBookCover",
             "image/jpeg",
             vec![],
         ),
         (
-            "/api/books/{book_id}/files/{format}/{filename}",
+            "/api/v0/books/{book_id}/files/{format}/{filename}",
             "downloadBookFile",
             "application/octet-stream",
             vec!["format", "filename"],
@@ -783,13 +783,13 @@ pub fn router(
             session::require_session,
         ));
     let limits = Limits::new(API_CAPACITIES, request_class);
-    let assets = citadel_opds::asset_routes(source, &limits, "/api");
+    let assets = citadel_opds::asset_routes(source, &limits, "/api/v0");
     let schema = openapi();
     let library = library
         .with_state(state.clone())
         .merge(assets)
         .route(
-            "/api/openapi.json",
+            "/api/v0/openapi.json",
             axum::routing::get(move || {
                 let schema = schema.clone();
                 async move { Json(schema) }
@@ -839,13 +839,13 @@ fn request_class(method: &axum::http::Method, path: &str) -> RequestClass {
     if path != "/api" && !path.starts_with("/api/") {
         return RequestClass::Public;
     }
-    if path == "/api/version" || (path == "/api/setup" && *method == Method::GET) {
+    if path == "/api/v0/version" || (path == "/api/v0/setup" && *method == Method::GET) {
         return RequestClass::Public;
     }
-    let book_file = path.starts_with("/api/books/") && path.contains("/files/");
-    let upload_chunk = path.starts_with("/api/uploads/") && path.ends_with("/content");
+    let book_file = path.starts_with("/api/v0/books/") && path.contains("/files/");
+    let upload_chunk = path.starts_with("/api/v0/uploads/") && path.ends_with("/content");
     let cover_upload =
-        *method == Method::PUT && path.starts_with("/api/books/") && path.ends_with("/cover");
+        *method == Method::PUT && path.starts_with("/api/v0/books/") && path.ends_with("/cover");
     if book_file || upload_chunk || cover_upload {
         RequestClass::Stream
     } else {
@@ -921,11 +921,11 @@ pub fn unavailable_router(reason: String, web_directory: Option<&std::path::Path
             }),
         )
         .route(
-            "/api/version",
+            "/api/v0/version",
             axum::routing::get(|| async { server::version_json() }),
         )
         .route(
-            "/api/{*rest}",
+            "/api/v0/{*rest}",
             axum::routing::any(move || {
                 let reason = reason.clone();
                 async move {

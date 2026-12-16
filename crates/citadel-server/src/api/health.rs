@@ -184,7 +184,7 @@ fn starting() -> Response {
     response
 }
 
-/// `/api/version`, and `/api/health` without a session cookie, answered
+/// `/api/v0/version`, and `/api/health` without a session cookie, answered
 /// before admission.
 pub(super) async fn outside_admission(
     State(cache): State<HealthCache>,
@@ -193,7 +193,7 @@ pub(super) async fn outside_admission(
 ) -> Response {
     let reading = matches!(*request.method(), Method::GET | Method::HEAD);
     match request.uri().path() {
-        "/api/version" if reading => super::server::version_json().into_response(),
+        "/api/v0/version" if reading => super::server::version_json().into_response(),
         "/api/health" if reading && !has_session_cookie(request.headers()) => cache.answer().await,
         _ => next.run(request).await,
     }
