@@ -9,19 +9,24 @@ pub mod updates;
 
 use std::{
     ffi::OsString,
+    ops::{Deref, DerefMut},
     path::{Path, PathBuf},
     sync::{
         atomic::{AtomicBool, Ordering},
-        Arc, Mutex,
+        Arc, Condvar, Mutex, MutexGuard, RwLock,
     },
     time::Duration,
 };
 
 use chrono::NaiveDateTime;
 use citadel_core::{
+    contracts::LibraryBookQuery,
     error::LibraryError,
+    filter_values::FilterValueCache,
+    library::{BookPageCache, LibraryService},
     password::generate_setup_code,
     store::{CitadelStore, DeviceKeyVerifier, StoreVersion},
+    HttpUrlBuilder,
 };
 use citadel_opds::{
     CatalogBookQuery, CatalogFacet, CatalogSource, OpdsBindTarget, OpdsLifecycleState, OpdsService,
@@ -103,14 +108,144 @@ pub enum Invocation {
 /// installation and is filled once the administrator chooses a library; the
 /// OPDS and API routes share it.
 pub struct CalibreCatalogSource {
-    library: Mutex<Option<Opened>>,
+    opened: RwLock<Option<Arc<Opened>>>,
     read_only: AtomicBool,
     log: Arc<dyn shell::ServerLog>,
 }
 
+const READ_POOL_SIZE: usize = 8;
+const READ_BUSY_TIMEOUT_MS: i32 = 5000;
+
 struct Opened {
-    library: Library,
     path: PathBuf,
+    /// The single writer connection, serialized behind this lock.
+    writer: Mutex<Library>,
+    /// Small pool of read-only connections for concurrent reads.
+    reads: ReadPool,
+    /// The Filter menu's in-memory index and its warm snapshot.
+    filter_values: Arc<FilterValueCache>,
+    /// Warm All Books page 0 results.
+    pages: Arc<BookPageCache>,
+}
+
+impl Opened {
+    fn new(library: Library, path: PathBuf) -> Self {
+        Self {
+            reads: ReadPool::new(path.clone(), READ_POOL_SIZE),
+            path,
+            writer: Mutex::new(library),
+            filter_values: Arc::new(FilterValueCache::new()),
+            pages: Arc::new(BookPageCache::new()),
+        }
+    }
+
+    fn writer_lock(&self) -> MutexGuard<'_, Library> {
+        self.writer
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+}
+
+struct ReadPool {
+    path: PathBuf,
+    max: usize,
+    state: Mutex<ReadPoolState>,
+    available: Condvar,
+}
+
+struct ReadPoolState {
+    idle: Vec<Library>,
+    opened: usize,
+}
+
+impl ReadPool {
+    fn new(path: PathBuf, max: usize) -> Self {
+        Self {
+            path,
+            max,
+            state: Mutex::new(ReadPoolState {
+                idle: Vec::new(),
+                opened: 0,
+            }),
+            available: Condvar::new(),
+        }
+    }
+
+    fn checkout(&self) -> Result<PooledRead<'_>, CalibreError> {
+        let mut state = self
+            .state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        loop {
+            if let Some(library) = state.idle.pop() {
+                return Ok(PooledRead {
+                    pool: self,
+                    library: Some(library),
+                });
+            }
+            if state.opened < self.max {
+                state.opened += 1;
+                drop(state);
+                match Library::open_read_only_with_busy_timeout(&self.path, READ_BUSY_TIMEOUT_MS) {
+                    Ok(library) => {
+                        return Ok(PooledRead {
+                            pool: self,
+                            library: Some(library),
+                        })
+                    }
+                    Err(error) => {
+                        let mut state = self
+                            .state
+                            .lock()
+                            .unwrap_or_else(std::sync::PoisonError::into_inner);
+                        state.opened = state.opened.saturating_sub(1);
+                        self.available.notify_one();
+                        return Err(error);
+                    }
+                }
+            }
+            state = self
+                .available
+                .wait(state)
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+        }
+    }
+
+    fn release(&self, library: Library) {
+        let mut state = self
+            .state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        state.idle.push(library);
+        self.available.notify_one();
+    }
+}
+
+struct PooledRead<'a> {
+    pool: &'a ReadPool,
+    library: Option<Library>,
+}
+
+impl Deref for PooledRead<'_> {
+    type Target = Library;
+
+    fn deref(&self) -> &Self::Target {
+        self.library.as_ref().expect("checked out library")
+    }
+}
+
+impl DerefMut for PooledRead<'_> {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        self.library.as_mut().expect("checked out library")
+    }
+}
+
+impl Drop for PooledRead<'_> {
+    fn drop(&mut self) {
+        if let Some(library) = self.library.take() {
+            self.pool.release(library);
+        }
+    }
 }
 
 impl Default for CalibreCatalogSource {
@@ -128,7 +263,7 @@ impl CalibreCatalogSource {
     /// No library yet; why one is opened read-only goes to `log`.
     pub fn logging_to(log: Arc<dyn shell::ServerLog>) -> Self {
         Self {
-            library: Mutex::new(None),
+            opened: RwLock::new(None),
             read_only: AtomicBool::new(false),
             log,
         }
@@ -212,56 +347,133 @@ impl CalibreCatalogSource {
     }
 
     fn replace(&self, opened: Opened, read_only: bool) {
-        *self.lock() = Some(opened);
+        let opened = Arc::new(opened);
+        *self
+            .opened
+            .write()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(Arc::clone(&opened));
         self.read_only.store(read_only, Ordering::SeqCst);
+        self.spawn_warmup(opened);
+    }
+
+    fn spawn_warmup(&self, opened: Arc<Opened>) {
+        let log = self.log.clone();
+        let spawned = std::thread::Builder::new()
+            .name("citadel-filter-warm".into())
+            .spawn(move || {
+                let Ok(mut library) = opened.reads.checkout() else {
+                    return;
+                };
+                if opened.filter_values.index(&mut library).is_err() {
+                    return;
+                }
+                let urls = HttpUrlBuilder::new("");
+                let mut service = LibraryService::new(&mut library, &urls);
+                let query = LibraryBookQuery {
+                    limit: Some(150),
+                    ..Default::default()
+                };
+                let _ = service.query_books_cached(&opened.pages, query);
+            });
+        if let Err(error) = spawned {
+            log.warn(format!(
+                "citadel_server warning=\"could not start filter warm-up: {error}\""
+            ));
+        }
     }
 
     pub fn close(&self) {
-        *self.lock() = None;
+        *self
+            .opened
+            .write()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = None;
     }
 
-    fn lock(&self) -> std::sync::MutexGuard<'_, Option<Opened>> {
-        self.library
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    fn opened(&self) -> Option<Arc<Opened>> {
+        self.opened
+            .read()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clone()
     }
 
     pub fn is_open(&self) -> bool {
-        self.lock().is_some()
+        self.opened().is_some()
     }
 
     pub fn path(&self) -> Option<PathBuf> {
-        self.lock().as_ref().map(|opened| opened.path.clone())
+        self.opened().map(|opened| opened.path.clone())
     }
 
     pub fn read_only(&self) -> bool {
         self.read_only.load(Ordering::SeqCst)
     }
 
-    /// Runs `operation` on the open library, or fails with
-    /// [`CalibreError::LibraryNotInitialized`] when there is none.
+    /// The Filter menu's index of the currently open library.
+    pub fn filter_values(&self) -> Option<Arc<FilterValueCache>> {
+        self.opened()
+            .map(|opened| Arc::clone(&opened.filter_values))
+    }
+
+    /// The warm All Books page-0 cache of the currently open library.
+    pub fn book_pages(&self) -> Option<Arc<BookPageCache>> {
+        self.opened().map(|opened| Arc::clone(&opened.pages))
+    }
+
+    /// Runs `operation` on the open library's serialized writer handle, or
+    /// fails with [`CalibreError::LibraryNotInitialized`] when there is none.
     pub fn with<T>(
         &self,
         operation: impl FnOnce(&mut Library) -> Result<T, CalibreError>,
     ) -> Result<T, CalibreError> {
-        let mut guard = self.lock();
-        match guard.as_mut() {
-            Some(opened) => operation(&mut opened.library),
-            None => Err(CalibreError::LibraryNotInitialized),
-        }
+        let opened = self.opened().ok_or(CalibreError::LibraryNotInitialized)?;
+        let mut writer = opened.writer_lock();
+        operation(&mut writer)
     }
 
-    /// The API's view of [`CalibreCatalogSource::with`]: no library is a
-    /// 503 that says so.
+    /// Runs a read-only `operation` on a pooled read-only connection.
+    pub fn with_read<T>(
+        &self,
+        operation: impl FnOnce(&mut Library) -> Result<T, CalibreError>,
+    ) -> Result<T, CalibreError> {
+        let opened = self.opened().ok_or(CalibreError::LibraryNotInitialized)?;
+        let mut library = opened.reads.checkout()?;
+        operation(&mut library)
+    }
+
+    /// The API's view of [`CalibreCatalogSource::with`] (writes): no
+    /// library is a 503 that says so.
     pub fn with_library<T>(
         &self,
         operation: impl FnOnce(&mut Library) -> Result<T, LibraryError>,
     ) -> Result<T, LibraryError> {
-        let mut guard = self.lock();
-        match guard.as_mut() {
-            Some(opened) => operation(&mut opened.library),
-            None => Err(served::no_library_yet()),
-        }
+        let opened = self.opened().ok_or_else(served::no_library_yet)?;
+        let mut writer = opened.writer_lock();
+        operation(&mut writer)
+    }
+
+    /// The API's read-only view: runs on a pooled read-only connection.
+    pub fn with_read_library<T>(
+        &self,
+        operation: impl FnOnce(&mut Library) -> Result<T, LibraryError>,
+    ) -> Result<T, LibraryError> {
+        let opened = self.opened().ok_or_else(served::no_library_yet)?;
+        let mut library = opened.reads.checkout().map_err(LibraryError::from)?;
+        operation(&mut library)
+    }
+
+    /// The API's read-only view with the open library's filter index and
+    /// warmed page cache, all from the same snapshot of the open library.
+    pub fn with_read_resources<T>(
+        &self,
+        operation: impl FnOnce(
+            &mut Library,
+            &FilterValueCache,
+            &BookPageCache,
+        ) -> Result<T, LibraryError>,
+    ) -> Result<T, LibraryError> {
+        let opened = self.opened().ok_or_else(served::no_library_yet)?;
+        let mut library = opened.reads.checkout().map_err(LibraryError::from)?;
+        operation(&mut library, &opened.filter_values, &opened.pages)
     }
 }
 
@@ -275,22 +487,19 @@ fn open_library(
         }
         error => format!("could not open {}: {error}", library_path.display()),
     })?;
-    Ok(Opened {
-        library,
-        path: library_path.to_path_buf(),
-    })
+    Ok(Opened::new(library, library_path.to_path_buf()))
 }
 
 impl CatalogSource for CalibreCatalogSource {
     fn active_library_id(&self) -> Result<String, CalibreError> {
-        self.with(|library| library.library_uuid())
+        self.with_read(|library| library.library_uuid())
     }
 
     fn book_page(
         &self,
         query: CatalogBookQuery,
     ) -> Result<(String, Option<NaiveDateTime>, BookPage), CalibreError> {
-        self.with(|library| {
+        self.with_read(|library| {
             let library_id = library.library_uuid()?;
             let updated_at = library.catalog_updated_at()?;
             let page = library.query_acquirable_books_with(query.into_calibre())?;
@@ -315,11 +524,11 @@ impl CatalogSource for CalibreCatalogSource {
     }
 
     fn book_file(&self, book_id: BookId, format: &str) -> Result<ResolvedBookAsset, CalibreError> {
-        self.with(|library| library.resolve_book_file(book_id, format))
+        self.with_read(|library| library.resolve_book_file(book_id, format))
     }
 
     fn book_cover(&self, book_id: BookId) -> Result<ResolvedBookAsset, CalibreError> {
-        self.with(|library| library.resolve_book_cover(book_id))
+        self.with_read(|library| library.resolve_book_cover(book_id))
     }
 }
 
@@ -328,7 +537,7 @@ impl CalibreCatalogSource {
         &self,
         kind: libcalibre::CatalogFacetKind,
     ) -> Result<Vec<CatalogFacet>, CalibreError> {
-        self.with(|library| {
+        self.with_read(|library| {
             library.catalog_facets(kind).map(|items| {
                 items
                     .into_iter()

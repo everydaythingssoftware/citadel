@@ -285,7 +285,7 @@ impl ServedLibrary {
             .ok_or_else(|| "no library is open".to_string())?;
         let id = self
             .source
-            .with(|library| library.library_uuid())
+            .with_read(|library| library.library_uuid())
             .map_err(|error| error.to_string())?;
         let registered = self
             .accounts
@@ -305,7 +305,7 @@ impl ServedLibrary {
         let registered = served.registered?;
         let (schema_version, upgrade_available) = if served.problem.is_none() {
             self.source
-                .with(|library| {
+                .with_read(|library| {
                     let version = library.schema_version()?;
                     let upgrade = library.upgrade_available()?;
                     Ok((Some(version), upgrade))
@@ -633,7 +633,7 @@ impl ServedLibrary {
             .map_err(|error| LibraryError::new(LibraryErrorCode::Internal, error))?;
         let id = self
             .source
-            .with(|library| library.library_uuid())
+            .with_read(|library| library.library_uuid())
             .map_err(calibre_error)?;
         let registered = self
             .accounts

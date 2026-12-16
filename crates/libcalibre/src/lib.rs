@@ -32,6 +32,12 @@ pub use book_links::{
     BookLinkRow, BookLinks, ChangeToken, FieldLinks, FieldOrderKey, FieldValue, FieldValueId,
 };
 pub use casefold::fold as fold_case;
+
+/// The root Unicode collation key of `text`, as SQLite's `collation_key`
+/// computes it for ordering names.
+pub fn collation_key(text: &str) -> Vec<u8> {
+    crate::collation::collation_key(text.as_bytes())
+}
 pub use changes::LibraryChanges;
 pub use create::{create_target_blocker, CreateTargetBlocker};
 pub use custom_columns::{CustomColumn, CustomColumnKind, CustomColumnSpec, CustomValue};

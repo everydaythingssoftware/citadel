@@ -1103,3 +1103,299 @@ fn a_condition_inside_an_all_group_is_scoped_by_its_operator() {
     );
     assert_eq!(names(&page.values), ["sf", "space"]);
 }
+
+fn assert_facets_agree(
+    library: &mut Library,
+    index: &citadel_core::filter_values::FilterIndex,
+    query: &BookQuery,
+    context: &str,
+) {
+    let expected = library.query_book_facets(query.clone()).unwrap();
+    let actual = index.facets(query);
+    assert_eq!(actual, expected, "{context}: {query:?}");
+}
+
+#[test]
+fn index_facets_match_sql_across_every_filter_shape() {
+    let directory = tempfile::tempdir().unwrap();
+    let shape = Shape {
+        books: 350,
+        authors: 50,
+        series: 20,
+        tags: 36,
+        publishers: 10,
+    };
+    synthetic_library::generate(directory.path(), shape, 11);
+    let mut library = Library::open(directory.path()).unwrap();
+    let cache = FilterValueCache::new();
+    let index = cache.index(&mut library).unwrap();
+
+    let mut queries = vec![
+        BookQuery::default(),
+        BookQuery {
+            tag_ids: vec![1, 2],
+            ..BookQuery::default()
+        },
+        BookQuery {
+            tag_ids: vec![1, 2],
+            match_any: vec![libcalibre::BookListField::Tags],
+            ..BookQuery::default()
+        },
+        BookQuery {
+            author_ids: vec![libcalibre::AuthorId(1)],
+            languages: vec!["eng".into()],
+            formats: vec!["epub".into()],
+            publisher_ids: vec![1],
+            excluded_formats: vec!["PDF".into()],
+            ..BookQuery::default()
+        },
+        BookQuery {
+            text: Some("the".into()),
+            sequence: Some(BookSequence::InSeries),
+            read_state: Some(ReadState::Read),
+            ..BookQuery::default()
+        },
+        BookQuery {
+            hide_read: true,
+            sequence: Some(BookSequence::Standalone),
+            excluded_languages: vec!["fra".into()],
+            ..BookQuery::default()
+        },
+        BookQuery {
+            empty_fields: vec![libcalibre::BookListField::Publishers],
+            ..BookQuery::default()
+        },
+        BookQuery {
+            rules: Some(BookRules::Any(vec![
+                BookRules::Query(Box::new(BookQuery {
+                    tag_ids: vec![1],
+                    ..BookQuery::default()
+                })),
+                BookRules::Query(Box::new(BookQuery {
+                    author_ids: vec![libcalibre::AuthorId(1)],
+                    read_state: Some(ReadState::Read),
+                    ..BookQuery::default()
+                })),
+                BookRules::Query(Box::new(BookQuery {
+                    sequence: Some(BookSequence::FirstInSeries),
+                    ..BookQuery::default()
+                })),
+            ])),
+            ..BookQuery::default()
+        },
+        BookQuery {
+            read_state: Some(ReadState::Read),
+            rules: Some(BookRules::All(vec![
+                BookRules::Query(Box::new(BookQuery {
+                    sequence: Some(BookSequence::InSeries),
+                    read_state: Some(ReadState::Read),
+                    ..BookQuery::default()
+                })),
+                BookRules::Query(Box::new(BookQuery {
+                    tag_ids: vec![2],
+                    ..BookQuery::default()
+                })),
+            ])),
+            ..BookQuery::default()
+        },
+        BookQuery {
+            only_included: true,
+            ..BookQuery::default()
+        },
+        BookQuery {
+            only_included: true,
+            include_book_ids: vec![BookId(1), BookId(5), BookId(20), BookId(90)],
+            exclude_book_ids: vec![BookId(5)],
+            ..BookQuery::default()
+        },
+        BookQuery {
+            only_included: true,
+            include_book_ids: vec![BookId(2), BookId(8), BookId(17)],
+            tag_ids: vec![1],
+            match_any: vec![libcalibre::BookListField::Tags],
+            narrow: Some(Box::new(BookQuery {
+                sequence: Some(BookSequence::InSeries),
+                ..BookQuery::default()
+            })),
+            ..BookQuery::default()
+        },
+        BookQuery {
+            tag_ids: vec![1],
+            include_book_ids: vec![BookId(3), BookId(400)],
+            exclude_book_ids: vec![BookId(4)],
+            ..BookQuery::default()
+        },
+        BookQuery {
+            tag_ids: vec![1],
+            include_book_ids: vec![BookId(10)],
+            narrow: Some(Box::new(BookQuery {
+                text: Some("the".into()),
+                read_state: Some(ReadState::Unread),
+                sequence: Some(BookSequence::Standalone),
+                ..BookQuery::default()
+            })),
+            ..BookQuery::default()
+        },
+    ];
+    // Generate deterministic random queries too: flat filters, any-of,
+    // exclusions, rules, narrowing and manual shelves all together.
+    let mut rng = Rng::new(4242);
+    for round in 0..120 {
+        let mut query = random_narrowed_query(&mut rng, shape, shape.books);
+        if rng.chance(30) {
+            query.only_included = true;
+            query.include_book_ids = (0..1 + rng.below(5))
+                .map(|_| BookId(1 + rng.below(shape.books) as i32))
+                .collect();
+        }
+        if round % 17 == 0 {
+            queries.push(query);
+        } else {
+            assert_facets_agree(&mut library, &index, &query, &format!("round {round}"));
+        }
+    }
+    for (at, query) in queries.iter().enumerate() {
+        assert_facets_agree(&mut library, &index, query, &format!("query {at}"));
+    }
+}
+
+#[test]
+fn index_facets_match_sql_without_a_read_column() {
+    let mut f = fixture();
+    let index = f.cache.index(&mut f.library).unwrap();
+    for query in [
+        BookQuery::default(),
+        BookQuery {
+            read_state: Some(ReadState::Read),
+            ..BookQuery::default()
+        },
+        BookQuery {
+            read_state: Some(ReadState::Unread),
+            ..BookQuery::default()
+        },
+        BookQuery {
+            hide_read: true,
+            tag_ids: vec![f.tag("sf")],
+            ..BookQuery::default()
+        },
+        BookQuery {
+            tag_ids: vec![f.tag("sf")],
+            narrow: Some(Box::new(BookQuery {
+                read_state: Some(ReadState::Read),
+                ..BookQuery::default()
+            })),
+            ..BookQuery::default()
+        },
+    ] {
+        assert_facets_agree(&mut f.library, &index, &query, "no read column");
+    }
+}
+
+#[test]
+fn fields_with_values_reuses_text_matches_and_agrees_with_sql() {
+    let mut f = fixture();
+    let index = f.cache.index(&mut f.library).unwrap();
+    for text in ["sf", "Corey", "expanse", "Deep", "no such text"] {
+        let calibre = BookQuery {
+            text: Some(text.into()),
+            ..BookQuery::default()
+        };
+        let expected: Vec<libcalibre::BookListField> = citadel_core::filter_values::VALUE_FIELDS
+            .into_iter()
+            .filter(|&field| {
+                !f.library
+                    .query_field_values(
+                        &citadel_core::filter_values::scope_for(&calibre, field),
+                        field,
+                        None,
+                        Some(1),
+                    )
+                    .unwrap()
+                    .is_empty()
+            })
+            .collect();
+        assert_eq!(
+            index.fields_with_values(&calibre),
+            Some(expected),
+            "text {text:?}"
+        );
+    }
+}
+
+#[test]
+fn shared_index_snapshots_stay_unchanged_across_a_delta() {
+    let mut f = fixture();
+    let before = f.cache.index(&mut f.library).unwrap();
+    let id = BookId(f.id("leviathan").parse().unwrap());
+    f.library
+        .update_book(
+            id,
+            BookUpdate {
+                tags: Some(vec!["patched".into()]),
+                ..BookUpdate::default()
+            },
+        )
+        .unwrap();
+    let patched = f.cache.index(&mut f.library).unwrap();
+    assert_eq!(f.cache.refreshes().deltas, 1);
+    assert!(!std::sync::Arc::ptr_eq(&before, &patched));
+    let tags = patched
+        .values(
+            &BookQuery::default(),
+            libcalibre::BookListField::Tags,
+            Some("patched"),
+            None,
+        )
+        .unwrap();
+    assert_eq!(tags.values.len(), 1);
+    assert_eq!(patched.facets(&BookQuery::default()).total, 5);
+    let old_tags = before
+        .values(
+            &BookQuery::default(),
+            libcalibre::BookListField::Tags,
+            Some("patched"),
+            None,
+        )
+        .unwrap();
+    assert!(old_tags.values.is_empty());
+}
+
+#[test]
+fn library_service_facets_route_through_the_filter_cache() {
+    let mut f = fixture();
+    let query = LibraryBookQuery::default();
+    let before = LibraryService::new(&mut f.library, &AssetUrlBuilder)
+        .query_book_facets(&f.cache, query.clone())
+        .unwrap();
+    assert_eq!(before.total, 5);
+    assert_eq!(f.cache.refreshes().builds, 1);
+    assert_eq!(f.cache.refreshes().deltas, 0);
+
+    let id = BookId(f.id("leviathan").parse().unwrap());
+    f.library
+        .update_book(
+            id,
+            BookUpdate {
+                tags: Some(vec!["edited".into()]),
+                ..BookUpdate::default()
+            },
+        )
+        .unwrap();
+    let after = LibraryService::new(&mut f.library, &AssetUrlBuilder)
+        .query_book_facets(&f.cache, query)
+        .unwrap();
+    assert_eq!(f.cache.refreshes().builds, 1);
+    assert_eq!(f.cache.refreshes().deltas, 1);
+    assert!(after
+        .tags
+        .iter()
+        .any(|tag| tag.name == "edited" && tag.count == 1));
+    assert_eq!(
+        after
+            .tags
+            .iter()
+            .find(|tag| tag.name == "sf")
+            .map(|tag| tag.count),
+        Some(2)
+    );
+}

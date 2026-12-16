@@ -23,14 +23,15 @@
 //! tests check the two agree, after builds and after deltas.
 
 use std::collections::HashMap;
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, RwLock};
 
 use crate::contracts::FilterPath;
 use libcalibre::{
-    BookId, BookLinkRow, BookLinks, BookListField, BookQuery, BookRules, BookSequence,
-    CalibreError, ChangeToken, FieldLinks, FieldValue, FieldValueId, Library, LibraryChanges,
-    ReadState,
+    AuthorFacet, AuthorId, BookFacets, BookId, BookLinkRow, BookLinks, BookListField, BookQuery,
+    BookRules, BookSequence, CalibreError, ChangeToken, FieldLinks, FieldValue, FieldValueId,
+    Library, LibraryChanges, ReadState, TagFacet, ValueFacet,
 };
 
 /// The value fields, in the order the Filter menu offers them.
@@ -274,11 +275,18 @@ pub struct Refreshes {
     pub deltas: u64,
 }
 
+struct CachedIndex {
+    path: PathBuf,
+    index: Arc<FilterIndex>,
+}
+
 /// Holds the [`FilterIndex`] of the library it was last used with. Safe to
 /// share between threads; each host keeps one beside its open library.
+/// Readers take a shared lock to clone the current snapshot, so concurrent
+/// reads never wait on each other while the index is warm.
 #[derive(Default)]
 pub struct FilterValueCache {
-    slot: Mutex<Option<Arc<FilterIndex>>>,
+    slot: RwLock<Option<CachedIndex>>,
     builds: AtomicU64,
     deltas: AtomicU64,
 }
@@ -295,29 +303,47 @@ impl FilterValueCache {
         // Before the token: an index built at this token sees every later
         // write of this handle in the journal.
         library.track_changes()?;
+        let path = library.library_path().to_path_buf();
         let token = library.change_token()?;
+        // Fast path: a warm index that still covers this library state is
+        // cloned under a shared lock, so concurrent readers never block.
+        {
+            let slot = self
+                .slot
+                .read()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            if let Some(cached) = slot.as_ref() {
+                if cached.path == path && cached.index.token.covers(&token) {
+                    return Ok(Arc::clone(&cached.index));
+                }
+            }
+        }
         let mut slot = self
             .slot
-            .lock()
+            .write()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
-        if let Some(index) = slot.as_mut() {
-            if index.token == token {
-                return Ok(Arc::clone(index));
-            }
-            if let Some(changes) = library.changes_since(&index.token)? {
+        if let Some(cached) = slot.as_mut() {
+            if cached.path != path {
+                // Another library: replace the index rather than patch it.
+            } else if cached.index.token.covers(&token) {
+                return Ok(Arc::clone(&cached.index));
+            } else if let Some(changes) = library.changes_since(&cached.index.token)? {
                 // Everything is read before anything changes, so a failed
                 // read leaves the index as it was.
-                if let Some(delta) = Delta::read(index, library, changes)? {
-                    Arc::make_mut(index).apply(delta);
+                if let Some(delta) = Delta::read(&cached.index, library, changes)? {
+                    Arc::make_mut(&mut cached.index).apply(delta);
                     self.deltas.fetch_add(1, Ordering::Relaxed);
-                    return Ok(Arc::clone(index));
+                    return Ok(Arc::clone(&cached.index));
                 }
             }
         }
         // The token is taken before the read, so a write that lands during
         // it moves the token past this index and the next call catches up.
         let index = Arc::new(FilterIndex::build(token, library.book_links()?));
-        *slot = Some(Arc::clone(&index));
+        *slot = Some(CachedIndex {
+            path,
+            index: Arc::clone(&index),
+        });
         self.builds.fetch_add(1, Ordering::Relaxed);
         Ok(index)
     }
@@ -326,7 +352,7 @@ impl FilterValueCache {
     pub fn clear(&self) {
         *self
             .slot
-            .lock()
+            .write()
             .unwrap_or_else(|poisoned| poisoned.into_inner()) = None;
     }
 
@@ -415,6 +441,15 @@ impl Bits {
         for (at, word) in self.0.iter_mut().enumerate() {
             *word &= other.0.get(at).copied().unwrap_or(0);
         }
+    }
+
+    /// How many members both this and `other` hold.
+    fn intersection_len(&self, other: &Bits) -> usize {
+        self.0
+            .iter()
+            .enumerate()
+            .map(|(at, &word)| (word & other.0.get(at).copied().unwrap_or(0)).count_ones() as usize)
+            .sum()
     }
 
     /// Adds every member `other` holds.
@@ -783,6 +818,43 @@ fn non_blank(text: Option<&str>) -> Option<&str> {
     text.map(str::trim).filter(|text| !text.is_empty())
 }
 
+type TextCache = HashMap<String, Bits>;
+
+/// `query` with `change` applied to it, its narrowing queries and the
+/// queries directly under a top-level all, but not inside an any or a
+/// nested group; this echoes libcalibre's facet-query scoping.
+fn everywhere(query: &BookQuery, change: &dyn Fn(&mut BookQuery)) -> BookQuery {
+    let mut out = query.clone();
+    change(&mut out);
+    out.narrow = out
+        .narrow
+        .as_deref()
+        .map(|narrow| Box::new(everywhere(narrow, change)));
+    out.rules = out
+        .rules
+        .as_ref()
+        .map(|rules| rules_everywhere(rules, change));
+    out
+}
+
+fn rules_everywhere(rules: &BookRules, change: &dyn Fn(&mut BookQuery)) -> BookRules {
+    match rules {
+        BookRules::Query(query) => BookRules::Query(Box::new(everywhere(query, change))),
+        BookRules::All(children) => BookRules::All(
+            children
+                .iter()
+                .map(|child| match child {
+                    BookRules::Query(query) => {
+                        BookRules::Query(Box::new(everywhere(query, change)))
+                    }
+                    other => other.clone(),
+                })
+                .collect(),
+        ),
+        BookRules::Any(children) => BookRules::Any(children.clone()),
+    }
+}
+
 /// The library's books and their values, in memory. Shared as immutable;
 /// a delta patches a copy no query holds.
 #[derive(Clone, Debug)]
@@ -1003,6 +1075,155 @@ impl FilterIndex {
         Some(MatchedBooks(self.match_query(query)?))
     }
 
+    /// The query's facet counts, computed from the index without SQL. The
+    /// query must not filter on custom column values, which the index does
+    /// not hold; use [`FilterIndex::facets_for`] to fall back instead.
+    pub fn facets(&self, query: &BookQuery) -> BookFacets {
+        self.facets_for(query)
+            .expect("FilterIndex cannot answer custom column filters")
+    }
+
+    /// Like [`FilterIndex::facets`], or `None` when the index can't answer
+    /// the query. Mirrors `Library::query_book_facets`: language, format,
+    /// tag and author counts keep the query's own choice on that dimension,
+    /// while read state and series position are counted with their own
+    /// choice left out everywhere in the query.
+    pub fn facets_for(&self, query: &BookQuery) -> Option<BookFacets> {
+        let mut text = TextCache::default();
+        let matched = MatchedBooks(self.match_query_cached(query, &mut text)?);
+        let total = matched.len() as u64;
+
+        let unread_query = everywhere(query, &|query| {
+            query.read_state = None;
+            query.hide_read = false;
+        });
+        let unread_matched = self.match_query_cached(&unread_query, &mut text)?;
+        let read = if self.has_read_column {
+            unread_matched.intersection_len(&self.read) as u64
+        } else {
+            0
+        };
+        let unread = unread_matched.len() as u64 - read;
+
+        let sequence_query = everywhere(query, &|query| query.sequence = None);
+        let sequence_matched = self.match_query_cached(&sequence_query, &mut text)?;
+        let series = self.field(BookListField::Series);
+        let mut in_series = 0u64;
+        let mut first_in_series = 0u64;
+        for book in sequence_matched.ones() {
+            if !series.of_book(book).is_empty() {
+                in_series += 1;
+                if self.series_index_one.contains(book) {
+                    first_in_series += 1;
+                }
+            }
+        }
+        let standalone = sequence_matched.len() as u64 - in_series;
+
+        let languages = self
+            .value_facets(&matched.0, BookListField::Languages)
+            .into_iter()
+            .map(|(value, count)| ValueFacet::new(value, count))
+            .collect();
+        let formats = self
+            .value_facets(&matched.0, BookListField::Formats)
+            .into_iter()
+            .map(|(value, count)| ValueFacet::new(value, count))
+            .collect();
+        let tags = self
+            .entity_facets(&matched.0, BookListField::Tags)
+            .into_iter()
+            .map(|(count, id, name)| TagFacet::new(id, name, count))
+            .collect();
+        let authors = self
+            .entity_facets(&matched.0, BookListField::Authors)
+            .into_iter()
+            .map(|(count, id, name)| AuthorFacet::new(AuthorId::from(id), name, count))
+            .collect();
+        let mut facets = BookFacets::empty(self.has_read_column);
+        facets.total = total;
+        facets.read = read;
+        facets.unread = unread;
+        facets.first_in_series = first_in_series;
+        facets.in_series = in_series;
+        facets.standalone = standalone;
+        facets.languages = languages;
+        facets.formats = formats;
+        facets.tags = tags;
+        facets.authors = authors;
+        Some(facets)
+    }
+
+    fn value_facets(&self, matched: &Bits, field: BookListField) -> Vec<(String, u64)> {
+        let index = self.field(field);
+        let mut counts = vec![0u64; index.values.len()];
+        for book in matched.ones() {
+            for &slot in index.of_book(book) {
+                if let Some(count) = counts.get_mut(slot as usize) {
+                    *count += 1;
+                }
+            }
+        }
+        let mut values: Vec<(String, u64)> = index
+            .order
+            .iter()
+            .filter_map(|&slot| {
+                let count = counts[slot as usize];
+                (count > 0).then(|| (index.values[slot as usize].name.clone(), count))
+            })
+            .collect();
+        values.sort_by(|a, b| {
+            b.1.cmp(&a.1)
+                .then_with(|| a.0.as_bytes().cmp(b.0.as_bytes()))
+        });
+        values
+    }
+
+    /// The top eight entities of `field` linked to the `matched` books,
+    /// ordered as SQL's entity facet query does.
+    fn entity_facets(&self, matched: &Bits, field: BookListField) -> Vec<(u64, i32, String)> {
+        let index = self.field(field);
+        let mut counts = vec![0u64; index.values.len()];
+        for book in matched.ones() {
+            for &slot in index.of_book(book) {
+                if let Some(count) = counts.get_mut(slot as usize) {
+                    *count += 1;
+                }
+            }
+        }
+        let mut rows: Vec<(u64, Vec<u8>, String, i32)> = index
+            .order
+            .iter()
+            .filter_map(|&slot| {
+                let count = counts[slot as usize];
+                if count == 0 {
+                    return None;
+                }
+                let value = &index.values[slot as usize];
+                let id = match value.id {
+                    FieldValueId::Id(id) => id,
+                    FieldValueId::Code(_) => 0,
+                };
+                Some((
+                    count,
+                    libcalibre::collation_key(&value.name),
+                    value.name.clone(),
+                    id,
+                ))
+            })
+            .collect();
+        rows.sort_by(|a, b| {
+            b.0.cmp(&a.0)
+                .then_with(|| a.1.cmp(&b.1))
+                .then_with(|| a.2.as_bytes().cmp(b.2.as_bytes()))
+                .then_with(|| a.3.cmp(&b.3))
+        });
+        rows.truncate(8);
+        rows.into_iter()
+            .map(|(count, _, name, id)| (count, id, name))
+            .collect()
+    }
+
     /// The live books among `ids`, by position.
     fn live_books(&self, ids: &[BookId]) -> Bits {
         let mut books = Bits::new(self.book_ids.len());
@@ -1017,6 +1238,11 @@ impl FilterIndex {
     }
 
     fn match_query(&self, query: &BookQuery) -> Option<Bits> {
+        let mut text = TextCache::default();
+        self.match_query_cached(query, &mut text)
+    }
+
+    fn match_query_cached(&self, query: &BookQuery, text: &mut TextCache) -> Option<Bits> {
         if !query.custom_values.is_empty() {
             return None;
         }
@@ -1027,14 +1253,14 @@ impl FilterIndex {
             .filter(|condition| !condition.as_ref().is_some_and(ListCondition::is_trivial))
             .collect::<Option<Vec<_>>>()
         {
-            self.match_filters(query, &conditions, &mut matched);
+            self.match_filters(query, &conditions, &mut matched, text);
         }
         let included = self.live_books(&query.include_book_ids);
         if query.only_included {
             matched.intersect(&included);
         }
         if let Some(rules) = &query.rules {
-            matched.intersect(&self.match_rules(rules)?);
+            matched.intersect(&self.match_rules(rules, text)?);
         }
         if !query.only_included {
             matched.union(&included);
@@ -1045,21 +1271,21 @@ impl FilterIndex {
             }
         }
         if let Some(narrow) = &query.narrow {
-            matched.intersect(&self.match_query(narrow)?);
+            matched.intersect(&self.match_query_cached(narrow, text)?);
         }
         Some(matched)
     }
 
-    fn match_rules(&self, rules: &BookRules) -> Option<Bits> {
+    fn match_rules(&self, rules: &BookRules, text: &mut TextCache) -> Option<Bits> {
         match rules {
-            BookRules::Query(query) => self.match_query(query),
+            BookRules::Query(query) => self.match_query_cached(query, text),
             BookRules::All(children) => {
                 if children.is_empty() {
                     return Some(self.live.clone());
                 }
                 let mut matched = self.live.clone();
                 for child in children {
-                    matched.intersect(&self.match_rules(child)?);
+                    matched.intersect(&self.match_rules(child, text)?);
                 }
                 Some(matched)
             }
@@ -1069,11 +1295,35 @@ impl FilterIndex {
                 }
                 let mut matched = Bits::new(self.book_ids.len());
                 for child in children {
-                    matched.union(&self.match_rules(child)?);
+                    matched.union(&self.match_rules(child, text)?);
                 }
                 Some(matched)
             }
         }
+    }
+
+    /// Books whose title, author names or series name contain the folded
+    /// `needle`, computed once and reusable across every field's scope.
+    fn text_matches(&self, needle: &str) -> Bits {
+        let mut matched = Bits::new(self.book_ids.len());
+        for book in self.live.ones() {
+            if self.titles[book as usize].contains(needle) {
+                matched.insert(book);
+            }
+        }
+        for field in [BookListField::Authors, BookListField::Series] {
+            let index = self.field(field);
+            for (slot, name) in index.folded.iter().enumerate() {
+                if name.contains(needle) {
+                    for &book in index.books_of(slot as u32) {
+                        if self.live.contains(book) {
+                            matched.insert(book);
+                        }
+                    }
+                }
+            }
+        }
+        matched
     }
 
     fn match_filters(
@@ -1081,6 +1331,7 @@ impl FilterIndex {
         query: &BookQuery,
         conditions: &[ListCondition<'_>],
         matched: &mut Bits,
+        text_cache: &mut TextCache,
     ) {
         let only_read = query.read_state == Some(ReadState::Read);
         let only_unread = query.hide_read || query.read_state == Some(ReadState::Unread);
@@ -1088,22 +1339,6 @@ impl FilterIndex {
             return;
         }
         let series = self.field(BookListField::Series);
-        let text = non_blank(query.text.as_deref()).map(|text| {
-            let needle = libcalibre::fold_case(text);
-            let hits = |field: &FieldIndex| {
-                let mut hits = Bits::new(field.values.len());
-                for (at, name) in field.folded.iter().enumerate() {
-                    if name.contains(needle.as_str()) {
-                        hits.insert(at as u32);
-                    }
-                }
-                hits
-            };
-            let author_hits = hits(self.field(BookListField::Authors));
-            let series_hits = hits(series);
-            (needle, author_hits, series_hits)
-        });
-        let authors = self.field(BookListField::Authors);
         let holds = |book: u32| {
             if !self.live.contains(book)
                 || !conditions.iter().all(|condition| condition.holds(book))
@@ -1123,23 +1358,7 @@ impl FilterIndex {
                 return false;
             }
             let is_read = self.has_read_column && self.read.contains(book);
-            if (only_read && !is_read) || (only_unread && is_read) {
-                return false;
-            }
-            match &text {
-                None => true,
-                Some((needle, author_hits, series_hits)) => {
-                    self.titles[book as usize].contains(needle.as_str())
-                        || authors
-                            .of_book(book)
-                            .iter()
-                            .any(|&value| author_hits.contains(value))
-                        || series
-                            .of_book(book)
-                            .iter()
-                            .any(|&value| series_hits.contains(value))
-                }
-            }
+            !(only_read && !is_read) && !(only_unread && is_read)
         };
         let candidates = conditions
             .iter()
@@ -1160,6 +1379,14 @@ impl FilterIndex {
                     }
                 }
             }
+        }
+        if let Some(needle) = non_blank(query.text.as_deref()) {
+            let key = libcalibre::fold_case(needle);
+            if !text_cache.contains_key(&key) {
+                let bits = self.text_matches(&key);
+                text_cache.insert(key.clone(), bits);
+            }
+            matched.intersect(&text_cache[&key]);
         }
     }
 
@@ -1258,9 +1485,10 @@ impl FilterIndex {
     /// [`scope_for`] each keeps, in [`VALUE_FIELDS`] order.
     pub fn fields_with_values(&self, query: &BookQuery) -> Option<Vec<BookListField>> {
         let mut fields = Vec::new();
+        let mut text = TextCache::default();
         for field in VALUE_FIELDS {
             let scope = scope_for_field(query, field);
-            let matched = self.matching(&scope)?;
+            let matched = MatchedBooks(self.match_query_cached(&scope, &mut text)?);
             if self.has_values(&matched, field) {
                 fields.push(field);
             }
@@ -1483,5 +1711,70 @@ impl MatchedBooks {
     /// How many books matched.
     pub fn len(&self) -> usize {
         self.0.len()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use libcalibre::{BookAdd, BookUpdate};
+
+    #[test]
+    fn unshared_delta_patches_the_cached_allocation_in_place() {
+        let directory = tempfile::tempdir().unwrap();
+        let mut library = Library::create_library_at(directory.path()).unwrap();
+        let id = library
+            .add_book(BookAdd {
+                title: "Patch Me".into(),
+                author_names: vec!["Author".into()],
+                tags: Some(vec!["before".into()]),
+                series: None,
+                series_index: None,
+                publisher: None,
+                publication_date: None,
+                rating: None,
+                description: None,
+                identifiers: HashMap::new(),
+                language: None,
+                file_paths: Vec::new(),
+            })
+            .unwrap()
+            .id;
+        let cache = FilterValueCache::new();
+        let first = cache.index(&mut library).unwrap();
+        drop(first);
+        let pointer = {
+            let slot = cache.slot.read().unwrap();
+            Arc::as_ptr(&slot.as_ref().unwrap().index) as usize
+        };
+        library
+            .update_book(
+                id,
+                BookUpdate {
+                    tags: Some(vec!["after".into()]),
+                    ..BookUpdate::default()
+                },
+            )
+            .unwrap();
+        let patched = cache.index(&mut library).unwrap();
+        assert_eq!(cache.refreshes().deltas, 1);
+        let after = {
+            let slot = cache.slot.read().unwrap();
+            Arc::as_ptr(&slot.as_ref().unwrap().index) as usize
+        };
+        assert_eq!(pointer, after, "unshared delta cloned the index");
+        assert_eq!(
+            patched
+                .values(
+                    &BookQuery::default(),
+                    BookListField::Tags,
+                    Some("after"),
+                    None
+                )
+                .unwrap()
+                .values
+                .len(),
+            1
+        );
     }
 }

@@ -1,6 +1,8 @@
 //! Application operations shared by IPC and HTTP. Hosts supply an open library
 //! and asset URL policy; this module knows neither Tauri nor HTTP extractors.
 use std::collections::{hash_map::Entry, HashMap};
+use std::path::PathBuf;
+use std::sync::Mutex;
 
 use crate::{
     contracts::{
@@ -16,7 +18,7 @@ use crate::{
     staging::{AddTo, CommitUpload},
     Actor, BookUrlBuilder, LibraryAuthor, LibraryBook,
 };
-use libcalibre::{BookId, Library};
+use libcalibre::{BookId, ChangeToken, Library};
 
 mod delete;
 pub use delete::{remove_permanently, DeletedBooks};
@@ -26,6 +28,99 @@ type Result<T> = std::result::Result<T, LibraryError>;
 pub struct LibraryService<'a> {
     library: &'a mut Library,
     urls: &'a dyn BookUrlBuilder,
+}
+
+struct CachedBookPage {
+    path: PathBuf,
+    token: ChangeToken,
+    sort: libcalibre::BookSortOrder,
+    limit: Option<u32>,
+    page: LibraryBookPage,
+}
+
+/// A lightweight cache of warmed All Books page-0 results, keyed by the
+/// library's change token, sort order and limit. Any write by the same
+/// handle or another connection changes the token, so a cached page is
+/// never served stale.
+#[derive(Default)]
+pub struct BookPageCache {
+    entries: Mutex<Vec<CachedBookPage>>,
+}
+
+const MAX_CACHED_BOOK_PAGES: usize = 8;
+
+impl BookPageCache {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn clear(&self) {
+        self.entries
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clear();
+    }
+
+    /// How many pages are cached.
+    pub fn len(&self) -> usize {
+        self.entries
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .len()
+    }
+
+    /// Whether no page is cached.
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+
+    fn get(
+        &self,
+        path: &std::path::Path,
+        token: &ChangeToken,
+        sort: libcalibre::BookSortOrder,
+        limit: Option<u32>,
+    ) -> Option<LibraryBookPage> {
+        let mut entries = self
+            .entries
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let at = entries
+            .iter()
+            .position(|entry| entry.path == path && entry.sort == sort && entry.limit == limit)?;
+        if entries[at].token.covers(token) {
+            Some(entries[at].page.clone())
+        } else {
+            entries.remove(at);
+            None
+        }
+    }
+
+    fn store(
+        &self,
+        path: PathBuf,
+        token: ChangeToken,
+        sort: libcalibre::BookSortOrder,
+        limit: Option<u32>,
+        page: LibraryBookPage,
+    ) {
+        let mut entries = self
+            .entries
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        entries.retain(|entry| entry.path == path && entry.token.covers(&token));
+        entries.retain(|entry| !(entry.path == path && entry.sort == sort && entry.limit == limit));
+        if entries.len() >= MAX_CACHED_BOOK_PAGES {
+            entries.remove(0);
+        }
+        entries.push(CachedBookPage {
+            path,
+            token,
+            sort,
+            limit,
+            page,
+        });
+    }
 }
 
 impl<'a> LibraryService<'a> {
@@ -41,46 +136,45 @@ impl<'a> LibraryService<'a> {
         })
     }
 
-    pub fn query_book_facets(&mut self, query: LibraryBookQuery) -> Result<LibraryBookFacets> {
-        let facets = self.library.query_book_facets(calibre_query(query)?)?;
-        let values = |values: Vec<libcalibre::ValueFacet>| {
-            values
-                .into_iter()
-                .map(|facet| FacetValue {
-                    value: facet.value,
-                    count: count(facet.book_count),
-                })
-                .collect()
+    /// Like [`LibraryService::query_books`], reusing a warmed All Books
+    /// page-0 result while the library's change token, sort and limit hold.
+    pub fn query_books_cached(
+        &mut self,
+        cache: &BookPageCache,
+        query: LibraryBookQuery,
+    ) -> Result<LibraryBookPage> {
+        if !is_all_books_page_zero(&query) {
+            return self.query_books(query);
+        }
+        let path = self.library.library_path().to_path_buf();
+        let token = self.library.change_token()?;
+        let sort = query.sort;
+        let limit = query.limit;
+        if let Some(page) = cache.get(&path, &token, sort.into(), limit) {
+            return Ok(page);
+        }
+        let page = self.query_books(query)?;
+        let after = self.library.change_token()?;
+        if token == after {
+            cache.store(path, token, sort.into(), limit, page.clone());
+        }
+        Ok(page)
+    }
+
+    pub fn query_book_facets(
+        &mut self,
+        cache: &FilterValueCache,
+        query: LibraryBookQuery,
+    ) -> Result<LibraryBookFacets> {
+        let query = calibre_query(query)?;
+        let facets = match cache.index(self.library) {
+            Ok(index) => match index.facets_for(&query) {
+                Some(facets) => facets,
+                None => self.library.query_book_facets(query)?,
+            },
+            Err(_) => self.library.query_book_facets(query)?,
         };
-        Ok(LibraryBookFacets {
-            total: count(facets.total),
-            has_read_column: facets.has_read_column,
-            read: count(facets.read),
-            unread: count(facets.unread),
-            first_in_series: count(facets.first_in_series),
-            in_series: count(facets.in_series),
-            standalone: count(facets.standalone),
-            languages: values(facets.languages),
-            formats: values(facets.formats),
-            tags: facets
-                .tags
-                .into_iter()
-                .map(|tag| FacetEntity {
-                    id: tag.id,
-                    name: tag.name,
-                    count: count(tag.book_count),
-                })
-                .collect(),
-            authors: facets
-                .authors
-                .into_iter()
-                .map(|author| FacetAuthor {
-                    id: author.id.as_i32().to_string(),
-                    name: author.name,
-                    count: count(author.book_count),
-                })
-                .collect(),
-        })
+        Ok(book_facets(facets))
     }
 
     /// The values of one filter field among the books in scope; see
@@ -725,6 +819,79 @@ fn language_page(page: ValuePage, search: Option<&str>, limit: Option<usize>) ->
             .collect(),
         more,
         has_empty: page.has_empty,
+    }
+}
+
+fn is_all_books_page_zero(query: &LibraryBookQuery) -> bool {
+    let no_text = query
+        .text
+        .as_deref()
+        .is_none_or(|text| text.trim().is_empty());
+    query.offset == 0
+        && no_text
+        && query.author_ids.is_empty()
+        && query.series_ids.is_empty()
+        && query.tag_ids.is_empty()
+        && query.publisher_ids.is_empty()
+        && query.languages.is_empty()
+        && query.formats.is_empty()
+        && query.excluded_author_ids.is_empty()
+        && query.excluded_series_ids.is_empty()
+        && query.excluded_tag_ids.is_empty()
+        && query.excluded_publisher_ids.is_empty()
+        && query.excluded_languages.is_empty()
+        && query.excluded_formats.is_empty()
+        && query.include_book_ids.is_empty()
+        && query.exclude_book_ids.is_empty()
+        && !query.only_included
+        && query.rules.is_none()
+        && query.narrow.is_none()
+        && query.match_any.is_empty()
+        && query.empty_fields.is_empty()
+        && query.excluded_empty_fields.is_empty()
+        && query.sequence.is_none()
+        && query.read_state.is_none()
+        && !query.hide_read
+}
+
+fn book_facets(facets: libcalibre::BookFacets) -> LibraryBookFacets {
+    let values = |values: Vec<libcalibre::ValueFacet>| {
+        values
+            .into_iter()
+            .map(|facet| FacetValue {
+                value: facet.value,
+                count: count(facet.book_count),
+            })
+            .collect()
+    };
+    LibraryBookFacets {
+        total: count(facets.total),
+        has_read_column: facets.has_read_column,
+        read: count(facets.read),
+        unread: count(facets.unread),
+        first_in_series: count(facets.first_in_series),
+        in_series: count(facets.in_series),
+        standalone: count(facets.standalone),
+        languages: values(facets.languages),
+        formats: values(facets.formats),
+        tags: facets
+            .tags
+            .into_iter()
+            .map(|tag| FacetEntity {
+                id: tag.id,
+                name: tag.name,
+                count: count(tag.book_count),
+            })
+            .collect(),
+        authors: facets
+            .authors
+            .into_iter()
+            .map(|author| FacetAuthor {
+                id: author.id.as_i32().to_string(),
+                name: author.name,
+                count: count(author.book_count),
+            })
+            .collect(),
     }
 }
 

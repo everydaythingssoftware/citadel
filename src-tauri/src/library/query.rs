@@ -60,7 +60,7 @@ pub fn clb_query_books(
     state: tauri::State<CitadelState>,
     query: LibraryBookQuery,
 ) -> Result<LibraryBookPage, LibraryError> {
-    state.with_library_service(|service| service.query_books(query))
+    state.with_library_service(|service| service.query_books_cached(state.book_pages(), query))
 }
 
 #[tauri::command]
@@ -69,7 +69,7 @@ pub fn clb_query_book_facets(
     state: tauri::State<CitadelState>,
     query: LibraryBookQuery,
 ) -> Result<LibraryBookFacets, LibraryError> {
-    state.with_library_service(|service| service.query_book_facets(query))
+    state.with_library_service(|service| service.query_book_facets(state.filter_values(), query))
 }
 
 #[tauri::command]

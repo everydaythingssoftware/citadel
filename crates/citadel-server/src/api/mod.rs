@@ -17,7 +17,7 @@ use citadel_core::{
     },
     error::{LibraryError, LibraryErrorCode},
     filter_values::FilterValueCache,
-    library::{remove_permanently, LibraryService},
+    library::{remove_permanently, BookPageCache, LibraryService},
     HttpUrlBuilder, LibraryBook,
 };
 use citadel_opds::{
@@ -108,23 +108,66 @@ struct ApiState {
     metadata: Arc<Metadata>,
     secrets: Arc<Vault>,
     updates: Arc<crate::updates::Updates>,
-    /// The Filter menu's index of the served library.
-    filter_values: Arc<FilterValueCache>,
     /// For health checks.
     opds: citadel_opds::OpdsService,
     web_directory: Option<std::path::PathBuf>,
 }
 
 // Keep slots inside blocking tasks so timed-out HTTP requests cannot queue
-// unlimited work waiting for the shared SQLite connection.
+// unlimited work waiting for the shared SQLite writer connection.
 async fn run<T: Send + 'static>(
     state: ApiState,
     operation: impl FnOnce(&mut LibraryService<'_>) -> Result<T, LibraryError> + Send + 'static,
 ) -> Result<T, ApiFailure> {
-    run_library(state, move |library| {
-        operation(&mut LibraryService::new(library, &HttpUrlBuilder::new("")))
+    let permit = state
+        .work
+        .try_acquire_owned()
+        .map_err(|_| LibraryError::unavailable())?;
+    tokio::task::spawn_blocking(move || {
+        let _permit = permit;
+        state.source.with_library(|library| {
+            operation(&mut LibraryService::new(library, &HttpUrlBuilder::new("")))
+        })
     })
     .await
+    .map_err(|_| LibraryError::unavailable())?
+    .map_err(Into::into)
+}
+
+async fn run_read<T: Send + 'static>(
+    state: ApiState,
+    operation: impl FnOnce(&mut LibraryService<'_>) -> Result<T, LibraryError> + Send + 'static,
+) -> Result<T, ApiFailure> {
+    run_read_resources(state, move |service, _, _| operation(service)).await
+}
+
+async fn run_read_resources<T: Send + 'static>(
+    state: ApiState,
+    operation: impl FnOnce(
+            &mut LibraryService<'_>,
+            &FilterValueCache,
+            &BookPageCache,
+        ) -> Result<T, LibraryError>
+        + Send
+        + 'static,
+) -> Result<T, ApiFailure> {
+    let permit = state
+        .work
+        .try_acquire_owned()
+        .map_err(|_| LibraryError::unavailable())?;
+    tokio::task::spawn_blocking(move || {
+        let _permit = permit;
+        state
+            .source
+            .with_read_resources(move |library, filter_values, pages| {
+                let urls = HttpUrlBuilder::new("");
+                let mut service = LibraryService::new(library, &urls);
+                operation(&mut service, filter_values, pages)
+            })
+    })
+    .await
+    .map_err(|_| LibraryError::unavailable())?
+    .map_err(Into::into)
 }
 
 // Writes are refused up front on a read-only library rather than left for
@@ -158,7 +201,7 @@ async fn run_library<T: Send + 'static>(
         .map_err(|_| LibraryError::unavailable())?;
     tokio::task::spawn_blocking(move || {
         let _permit = permit;
-        state.source.with_library(operation)
+        state.source.with_read_library(operation)
     })
     .await
     .map_err(|_| LibraryError::unavailable())?
@@ -218,7 +261,10 @@ async fn query_books(
         );
     }
     Ok(Json(
-        run(state, move |service| service.query_books(query)).await?,
+        run_read_resources(state, move |service, _, pages| {
+            service.query_books_cached(pages, query)
+        })
+        .await?,
     ))
 }
 
@@ -235,7 +281,10 @@ async fn query_book_facets(
 ) -> Result<Json<LibraryBookFacets>, ApiFailure> {
     let Json(query) = query.map_err(|_| LibraryError::invalid("Invalid book query JSON"))?;
     Ok(Json(
-        run(state, move |service| service.query_book_facets(query)).await?,
+        run_read_resources(state, move |service, cache, _| {
+            service.query_book_facets(cache, query)
+        })
+        .await?,
     ))
 }
 
@@ -260,10 +309,9 @@ async fn list_filter_values(
         )
         .into());
     }
-    let cache = Arc::clone(&state.filter_values);
     Ok(Json(
-        run(state, move |service| {
-            service.list_filter_values(&cache, request)
+        run_read_resources(state, move |service, cache, _| {
+            service.list_filter_values(cache, request)
         })
         .await?,
     ))
@@ -281,10 +329,9 @@ async fn list_filter_fields(
     query: Result<Json<LibraryBookQuery>, JsonRejection>,
 ) -> Result<Json<Vec<BookListField>>, ApiFailure> {
     let Json(query) = query.map_err(|_| LibraryError::invalid("Invalid book query JSON"))?;
-    let cache = Arc::clone(&state.filter_values);
     Ok(Json(
-        run(state, move |service| {
-            service.list_filter_fields(&cache, query)
+        run_read_resources(state, move |service, cache, _| {
+            service.list_filter_fields(cache, query)
         })
         .await?,
     ))
@@ -304,7 +351,7 @@ async fn book_matches(
     // Debug builds log each check, to watch it live while testing.
     #[cfg(debug_assertions)]
     let described = format!("{:?} by {:?}", candidate.title, candidate.author_names);
-    let mut found = run(state, move |service| service.find_matches(&[candidate])).await?;
+    let mut found = run_read(state, move |service| service.find_matches(&[candidate])).await?;
     let matches = found.pop().unwrap_or_default();
     #[cfg(debug_assertions)]
     eprintln!(
@@ -325,7 +372,7 @@ async fn get_book(
     Path(id): Path<String>,
 ) -> Result<Json<LibraryBook>, ApiFailure> {
     Ok(Json(
-        run(state, move |service| service.get_book(&id)).await?,
+        run_read(state, move |service| service.get_book(&id)).await?,
     ))
 }
 
@@ -370,7 +417,9 @@ async fn library_descriptor(
 async fn authors(
     State(state): State<ApiState>,
 ) -> Result<Json<Vec<citadel_core::LibraryAuthor>>, ApiFailure> {
-    Ok(Json(run(state, |service| service.list_authors()).await?))
+    Ok(Json(
+        run_read(state, |service| service.list_authors()).await?,
+    ))
 }
 
 #[utoipa::path(get, path = "/api/series", operation_id = "listSeries",
@@ -379,7 +428,9 @@ async fn authors(
 async fn series(
     State(state): State<ApiState>,
 ) -> Result<Json<Vec<citadel_core::contracts::LibrarySeries>>, ApiFailure> {
-    Ok(Json(run(state, |service| service.list_series()).await?))
+    Ok(Json(
+        run_read(state, |service| service.list_series()).await?,
+    ))
 }
 
 #[utoipa::path(get, path = "/api/tags", operation_id = "listTags",
@@ -388,7 +439,7 @@ async fn series(
 async fn tags(
     State(state): State<ApiState>,
 ) -> Result<Json<Vec<citadel_core::contracts::LibraryTag>>, ApiFailure> {
-    Ok(Json(run(state, |service| service.list_tags()).await?))
+    Ok(Json(run_read(state, |service| service.list_tags()).await?))
 }
 
 #[utoipa::path(get, path = "/api/publishers", operation_id = "listPublishers",
@@ -397,7 +448,9 @@ async fn tags(
 async fn publishers(
     State(state): State<ApiState>,
 ) -> Result<Json<Vec<citadel_core::contracts::LibraryPublisher>>, ApiFailure> {
-    Ok(Json(run(state, |service| service.list_publishers()).await?))
+    Ok(Json(
+        run_read(state, |service| service.list_publishers()).await?,
+    ))
 }
 
 #[utoipa::path(get, path = "/api/custom-columns", operation_id = "listCustomColumns",
@@ -407,7 +460,7 @@ async fn custom_columns(
     State(state): State<ApiState>,
 ) -> Result<Json<Vec<citadel_core::contracts::custom_columns::CustomColumnDef>>, ApiFailure> {
     Ok(Json(
-        run(state, |service| service.list_custom_columns()).await?,
+        run_read(state, |service| service.list_custom_columns()).await?,
     ))
 }
 
@@ -422,7 +475,7 @@ async fn custom_values(
     Path(id): Path<String>,
 ) -> Result<Json<Vec<citadel_core::contracts::custom_columns::BookCustomValue>>, ApiFailure> {
     Ok(Json(
-        run(state, move |service| {
+        run_read(state, move |service| {
             service.get_book(&id)?;
             service.get_custom_values(&id)
         })
@@ -700,7 +753,6 @@ pub fn router(
         metadata,
         secrets,
         updates,
-        filter_values: Default::default(),
         opds: service.clone(),
         web_directory: web_directory.map(std::path::Path::to_path_buf),
     };

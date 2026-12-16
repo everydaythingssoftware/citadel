@@ -19,6 +19,7 @@ struct CitadelStateInner {
     library_switch: Mutex<()>,
     library_transitioning: AtomicBool,
     filter_values: citadel_core::filter_values::FilterValueCache,
+    book_pages: citadel_core::library::BookPageCache,
 }
 
 impl CitadelState {
@@ -30,6 +31,7 @@ impl CitadelState {
                 library_switch: Mutex::new(()),
                 library_transitioning: AtomicBool::new(false),
                 filter_values: Default::default(),
+                book_pages: Default::default(),
             }),
         }
     }
@@ -56,6 +58,7 @@ impl CitadelState {
 
             *self.inner.library.lock().expect("Library mutex poisoned") = Some(library);
             self.inner.filter_values.clear();
+            self.inner.book_pages.clear();
             *self
                 .inner
                 .current_library_path
@@ -105,6 +108,11 @@ impl CitadelState {
     /// The Filter menu's index of the open library.
     pub fn filter_values(&self) -> &citadel_core::filter_values::FilterValueCache {
         &self.inner.filter_values
+    }
+
+    /// The warmed All Books page-0 cache of the open library.
+    pub fn book_pages(&self) -> &citadel_core::library::BookPageCache {
+        &self.inner.book_pages
     }
 
     /// Get the current library path

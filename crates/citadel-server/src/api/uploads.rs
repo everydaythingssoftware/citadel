@@ -1060,7 +1060,7 @@ async fn list_matches(state: &ApiState, views: &mut [StagedUpload]) {
     }
     let found = tokio::time::timeout(
         FLAG_WAIT,
-        super::run(state.clone(), move |service| {
+        super::run_read(state.clone(), move |service| {
             service.find_matches(&candidates)
         }),
     )
