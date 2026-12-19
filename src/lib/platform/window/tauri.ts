@@ -1,7 +1,7 @@
 import { startDrag } from "@crabnebula/tauri-plugin-drag";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { commands } from "@/bindings";
+import { commands, events } from "@/bindings";
 import { dragOutGuard } from "@/lib/drag-out-guard";
 import { none, some } from "@/lib/option";
 import type { OperatingSystem } from "../os";
@@ -66,6 +66,11 @@ export const createTauriWindow = (os: OperatingSystem): WindowAdapter => ({
 		await window.setFullscreen(!(await window.isFullscreen()));
 	}),
 	openSettings: () => commands.clbCmdOpenSettings(),
+	openSettingsSources: () => commands.clbCmdOpenSettingsSources(),
+	onShowSourcesRequested: (handler) =>
+		events.showSettingsSources.listen(() => handler()),
+	consumeSettingsSourcesRequest: () =>
+		commands.clbQuerySettingsSourcesRequest(),
 	setTheme: (theme) => getCurrentWindow().setTheme(theme),
 	setBackgroundColor: (color) => getCurrentWindow().setBackgroundColor(color),
 	hideOnClose: () =>

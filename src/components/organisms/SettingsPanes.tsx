@@ -44,7 +44,6 @@ import {
 } from "@/lib/settings-sections";
 import { applyColorScheme } from "@/lib/theme-manager";
 import {
-	providerKeysOnServer,
 	useAnySourceEnabled,
 	useProviderKeyAvailable,
 } from "@/stores/settings/metadata-providers";
@@ -97,6 +96,7 @@ const TAB_META: Record<
 export const SettingsPanes = () => {
 	const platform = usePlatform();
 	const [activeTab, setActiveTab] = useState<SettingsTab>("general");
+	const [focusHardcover, setFocusHardcover] = useState(false);
 
 	// Citadel → Check for Updates… lands here; the window
 	// outlives its last close, so it may still be on another tab.
@@ -109,6 +109,27 @@ export const SettingsPanes = () => {
 				if (cancelled) stop();
 				else unlisten = stop;
 			});
+		return () => {
+			cancelled = true;
+			unlisten?.();
+		};
+	}, [platform]);
+
+	// Connect Hardcover… or Replace key… opens Sources with Hardcover ready.
+	useEffect(() => {
+		let cancelled = false;
+		let unlisten: (() => void) | undefined;
+		const showSources = () => {
+			setActiveTab("integrations");
+			setFocusHardcover(true);
+		};
+		void platform.window.consumeSettingsSourcesRequest().then((requested) => {
+			if (!cancelled && requested) showSources();
+		});
+		void platform.window.onShowSourcesRequested(showSources).then((stop) => {
+			if (cancelled) stop();
+			else unlisten = stop;
+		});
 		return () => {
 			cancelled = true;
 			unlisten?.();
@@ -199,7 +220,11 @@ export const SettingsPanes = () => {
 					{activeTab === "general" && <GeneralTab />}
 					{activeTab === "libraries" && <LibrariesTab />}
 					{activeTab === "sharing" && <SharingSettings />}
-					{activeTab === "integrations" && <IntegrationsTab />}
+					{activeTab === "integrations" && (
+						<IntegrationsTab
+							expandedProvider={focusHardcover ? "hardcover" : null}
+						/>
+					)}
 					{activeTab === "shortcuts" && <ShortcutsTab />}
 				</div>
 			</div>
@@ -613,19 +638,29 @@ interface ProviderRowShellProps {
 	id: ProviderId;
 	/** Shown under the name only where a provider needs setting up. */
 	status: string | null;
+	initiallyExpanded?: boolean;
 	children: ReactNode;
 }
 
 /** A source's name, status and switch over an expandable body. */
-const ProviderRowShell = ({ id, status, children }: ProviderRowShellProps) => {
+const ProviderRowShell = ({
+	id,
+	status,
+	initiallyExpanded = false,
+	children,
+}: ProviderRowShellProps) => {
 	const descriptor = getDescriptor(id);
 	const enabled = useSettings(
 		(state) => state.metadataProviders.configs[id]?.enabled ?? false,
 	);
 	const setProviderEnabled = useSettings((state) => state.setProviderEnabled);
 	const switchId = useId();
-	const [expanded, setExpanded] = useState(false);
+	const [expanded, setExpanded] = useState(initiallyExpanded);
 	const keyHelpUrl = descriptor.keyHelpUrl;
+
+	useEffect(() => {
+		if (initiallyExpanded) setExpanded(true);
+	}, [initiallyExpanded]);
 
 	return (
 		<div className={classes.providerRow}>
@@ -680,11 +715,21 @@ const ProviderRowShell = ({ id, status, children }: ProviderRowShellProps) => {
 	);
 };
 
-/** A keyed source whose key the signed-in user keeps on the server. */
-const ServerKeyProviderRow = ({ id }: { id: ProviderId }) => {
+/** A keyed source whose key is kept in the vault (desktop or server). */
+const ServerKeyProviderRow = ({
+	id,
+	initiallyExpanded,
+}: {
+	id: ProviderId;
+	initiallyExpanded?: boolean;
+}) => {
 	const controller = useProviderCredential(id);
 	return (
-		<ProviderRowShell id={id} status={serverKeyStatus(controller)}>
+		<ProviderRowShell
+			id={id}
+			status={serverKeyStatus(controller)}
+			initiallyExpanded={initiallyExpanded}
+		>
 			<ServerProviderKey id={id} controller={controller} />
 		</ProviderRowShell>
 	);
@@ -811,14 +856,24 @@ const LocalProviderRow = ({ id }: { id: ProviderId }) => {
 	);
 };
 
-const ProviderRow = ({ id }: { id: ProviderId }) =>
-	providerKeysOnServer && getDescriptor(id).capabilities.requiresKey ? (
-		<ServerKeyProviderRow id={id} />
+const ProviderRow = ({
+	id,
+	expanded,
+}: {
+	id: ProviderId;
+	expanded?: boolean;
+}) =>
+	getDescriptor(id).capabilities.requiresKey ? (
+		<ServerKeyProviderRow id={id} initiallyExpanded={expanded} />
 	) : (
 		<LocalProviderRow id={id} />
 	);
 
-const IntegrationsTab = () => {
+const IntegrationsTab = ({
+	expandedProvider = null,
+}: {
+	expandedProvider?: ProviderId | null;
+}) => {
 	const preferenceOrder = useSettings(
 		(state) => state.metadataProviders.preferenceOrder,
 	);
@@ -835,7 +890,7 @@ const IntegrationsTab = () => {
 		<div className={classes.groups}>
 			<div className={classes.group}>
 				{preferenceOrder.map((id) => (
-					<ProviderRow key={id} id={id} />
+					<ProviderRow key={id} id={id} expanded={expandedProvider === id} />
 				))}
 			</div>
 			<div className={classes.group}>
