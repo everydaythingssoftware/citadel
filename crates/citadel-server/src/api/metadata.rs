@@ -152,7 +152,7 @@ impl MetadataConfig {
 
 /// The server's metadata client and the per-user state in front of it.
 pub struct Metadata {
-    client: MetadataClient,
+    client: std::sync::Arc<MetadataClient>,
     config: MetadataConfig,
     cache: Mutex<SearchCache>,
     users: Mutex<HashMap<String, UserBucket>>,
@@ -176,6 +176,10 @@ impl Metadata {
         Ok(Self::with_client(config, client))
     }
 
+    pub(crate) fn client(&self) -> std::sync::Arc<MetadataClient> {
+        self.client.clone()
+    }
+
     /// Providers skipped for a while after failing repeatedly.
     pub fn skipped_providers(
         &self,
@@ -186,7 +190,7 @@ impl Metadata {
     /// For tests that point the client at local stand-ins for providers.
     pub fn with_client(config: MetadataConfig, client: MetadataClient) -> Self {
         Self {
-            client,
+            client: std::sync::Arc::new(client),
             config,
             cache: Mutex::default(),
             users: Mutex::default(),
