@@ -4,8 +4,10 @@ import { webSources } from "./web";
 
 export type {
 	Feed,
+	PreparedSourceFeed,
 	ShelfSourceStatus,
 	SourceConnection,
+	SourceFeedRef,
 	SourceId,
 	SourceSnapshot,
 	Sources,
