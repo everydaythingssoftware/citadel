@@ -28,6 +28,14 @@ export interface Sources {
 		source: SourceId,
 		feedId: string,
 	): Promise<ShelfSourceStatus>;
+	/**
+	 * Links `toShelfId` to every feed `fromShelfId` uses, in its order,
+	 * reusing the snapshots: a shelf saved or duplicated from another.
+	 */
+	copyToShelf(
+		fromShelfId: string,
+		toShelfId: string,
+	): Promise<ShelfSourceStatus[]>;
 	removeFromShelf(
 		shelfId: string,
 		source: SourceId,

@@ -10,6 +10,7 @@ import type { BookGridInteraction } from "@/lib/hooks/use-book-grid-interaction"
 import { HEADER_SCROLLER } from "@/lib/hooks/use-header-collapse";
 import { scrollRegionAttributes, type TScrollRegion } from "@/lib/navigation";
 import type { Option } from "@/lib/option";
+import type { HiddenBy } from "@/lib/hidden-by-filters";
 import type { LibraryBookSortOrderKey } from "@/lib/platform/settings/types";
 import type { SeriesShelf } from "@/lib/series-shelves";
 import type { LibraryBookView } from "@/stores/library-view/store";
@@ -35,6 +36,7 @@ export interface BooksResultsProps {
 	authorShelves: boolean;
 	seriesIdOf: (name: string) => number | undefined;
 	hidden: number;
+	hiddenBy: HiddenBy;
 	onClearHidden: () => void;
 	bulkCount: number;
 	emptyState: ReactNode;
@@ -64,6 +66,7 @@ export const BooksResults = ({
 	authorShelves,
 	seriesIdOf,
 	hidden,
+	hiddenBy,
 	onClearHidden,
 	bulkCount,
 	emptyState,
@@ -80,7 +83,7 @@ export const BooksResults = ({
 	};
 	const gridFooter = (
 		<>
-			<HiddenByFilters hidden={hidden} onClear={onClearHidden} />
+			<HiddenByFilters hidden={hidden} by={hiddenBy} onClear={onClearHidden} />
 			{bulkCount >= BULK_BAR_MIN && (
 				<div className={styles.barRoom} aria-hidden="true" />
 			)}

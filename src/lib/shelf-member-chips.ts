@@ -1,7 +1,6 @@
 /**
  * A smart shelf's books added and left out by hand, as plain-English chips:
- * "Always include [covers] 3 books" (or "Include [covers] 3 books" on a
- * manual-only shelf with no rules) and "Exclude [cover] 1 book". Pure: the
+ * "Always include [covers] 3 books" and "Exclude [cover] 1 book". Pure: the
  * chips and their popovers read from here.
  */
 import { pluralize } from "@/lib/book-count";
@@ -29,11 +28,9 @@ export const PUT_BACK = {
 export const otherMemberChip = (kind: MemberChipKind): MemberChipKind =>
 	kind === MEMBER_CHIP.included ? MEMBER_CHIP.excluded : MEMBER_CHIP.included;
 
-/** "Always include" (or "Include" without rules) / "Exclude". */
-export const memberVerb = (kind: MemberChipKind, hasRules = true): string => {
-	if (kind === MEMBER_CHIP.excluded) return "Exclude";
-	return hasRules ? "Always include" : "Include";
-};
+/** "Always include" / "Exclude", whatever else the shelf holds. */
+export const memberVerb = (kind: MemberChipKind): string =>
+	kind === MEMBER_CHIP.excluded ? "Exclude" : "Always include";
 
 /**
  * Which empty lists stand ready, as dashed chips, for the books being

@@ -9,7 +9,8 @@ use axum::{
 };
 use citadel_core::{
     contracts::{
-        NewShelfSource, PreparedSourceFeed, ShelfSourceStatus, SourceConnection, SourceSnapshot,
+        NewShelfSource, PreparedSourceFeed, ShelfSourceStatus, ShelfSourcesCopy, SourceConnection,
+        SourceSnapshot,
     },
     error::{LibraryError, LibraryErrorCode},
     sources::{unix_now, SourceError, SourceService},
@@ -187,6 +188,34 @@ pub(super) async fn add_shelf_source(
         )
         .await?;
     Ok((StatusCode::CREATED, Json(added)))
+}
+
+#[utoipa::path(post, path = "/api/v0/shelves/{shelf_id}/sources/copy",
+    operation_id = "copyShelfSources",
+    params(("shelf_id" = String, Path, description = "Shelf ID that takes the feeds")),
+    request_body = ShelfSourcesCopy,
+    description = "Link a shelf to every source feed another of the reader's shelves uses, in the same order, reusing their snapshots. Fetches nothing.",
+    responses((status = 200, body = Vec<ShelfSourceStatus>), (status = 400, body = LibraryError),
+        (status = 401, body = LibraryError), (status = 404, body = LibraryError),
+        (status = 503, body = LibraryError), (status = 500, body = LibraryError)),
+    security(("session" = [])))]
+pub(super) async fn copy_shelf_sources(
+    State(state): State<ApiState>,
+    Extension(SignedIn(user)): Extension<SignedIn>,
+    Path(shelf_id): Path<String>,
+    request: Result<Json<ShelfSourcesCopy>, JsonRejection>,
+) -> Result<Json<Vec<ShelfSourceStatus>>, SourceFailure> {
+    let input = body(request, "shelf sources copy")?;
+    let statuses = blocking_source(&state, move |accounts, vault, client| {
+        SourceService::new(accounts, vault, client).copy_shelf_sources(
+            &user.id,
+            &input.from_shelf_id,
+            &shelf_id,
+            unix_now(),
+        )
+    })
+    .await?;
+    Ok(Json(statuses))
 }
 
 #[utoipa::path(delete, path = "/api/v0/shelves/{shelf_id}/sources/{source}/{feed_id}",

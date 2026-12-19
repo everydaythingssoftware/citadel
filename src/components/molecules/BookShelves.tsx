@@ -17,16 +17,17 @@ export const BookShelves = ({
 			<h3 className={styles.title}>On shelves</h3>
 			<ul className={styles.list} aria-label="On shelves">
 				{placements.map((placement) => (
-					<li key={placement.shelfId}>
+					<li key={placement.shelfId} className={pill.item}>
 						<a
 							href={shelfPath(placement.shelfId)}
 							className={pill.pill}
+							title={placement.shelfName}
 							onClick={(event) => {
 								event.preventDefault();
 								onOpenShelf(placement.shelfId);
 							}}
 						>
-							{placement.shelfName}
+							<span className={pill.label}>{placement.shelfName}</span>
 						</a>
 					</li>
 				))}

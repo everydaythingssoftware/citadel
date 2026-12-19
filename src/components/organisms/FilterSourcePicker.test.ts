@@ -114,7 +114,30 @@ describe("FilterSourcePicker", () => {
 		expect(html).not.toContain("Want to Read");
 		expect(html).toContain('aria-checked="true"');
 		expect(html).toContain('aria-disabled="true"');
-		expect(html).toContain('aria-label="Loading Currently reading"');
+		expect(html).toContain('aria-label="Loading"');
+		expect(html).not.toContain("Loading Currently reading");
+		expect(html).toContain('aria-busy="true"');
+	});
+
+	it("names the highlighted option on the list, by id", () => {
+		const html = render(
+			model({
+				feedsBySource: {
+					hardcover: [
+						feed("status:1", "Want to read", { readingStatus: "wantToRead" }),
+						feed("status:3", "Read", { readingStatus: "read" }),
+					],
+				},
+			}),
+			connection,
+		);
+		const active = html.match(/aria-activedescendant="([^"]+)"/)?.[1];
+		expect(active).toBeDefined();
+		const option = html.match(new RegExp(`id="${active}"[^>]*>`))?.[0] ?? "";
+		expect(option).toContain('role="option"');
+		expect(option).toContain('aria-selected="true"');
+		expect(html.match(/id="[^"]+" role="option"/g)?.length).toBe(2);
+		expect(html).toMatch(/role="listbox" tabindex="-1"/);
 	});
 
 	it("hides a section that has no items", () => {

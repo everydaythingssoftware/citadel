@@ -589,6 +589,7 @@ const BULK_ITEMS = bulkItems(SELECTION_ENTRIES, storyLog("edit"), {
 	})),
 	addToShelf: storyLog("add to shelf"),
 	removeFromShelf: storyLog("remove from shelf"),
+	excludesSourceBooks: false,
 });
 
 /** The Edit… dialog on three books, one tag ticked to remove. */

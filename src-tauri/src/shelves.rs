@@ -181,6 +181,21 @@ pub async fn clb_cmd_add_shelf_source(
 
 #[tauri::command]
 #[specta::specta]
+pub fn clb_cmd_copy_shelf_sources(
+    account: tauri::State<'_, LocalAccount>,
+    metadata: tauri::State<'_, Arc<MetadataClient>>,
+    from_shelf_id: String,
+    to_shelf_id: String,
+) -> Result<Vec<ShelfSourceStatus>, String> {
+    let user_id = user_id(&account)?;
+    let vault = account.vault();
+    SourceService::new(account.store(), vault.as_ref(), &**metadata)
+        .copy_shelf_sources(&user_id, &from_shelf_id, &to_shelf_id, unix_now())
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+#[specta::specta]
 pub fn clb_cmd_remove_shelf_source(
     account: tauri::State<'_, LocalAccount>,
     metadata: tauri::State<'_, Arc<MetadataClient>>,

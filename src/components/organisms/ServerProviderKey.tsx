@@ -1,6 +1,6 @@
 import { useState } from "react";
 import classes from "@/components/organisms/SettingsPanes.module.css";
-import { Button, TextInput } from "@/components/ui";
+import { AlertDialog, Button, TextInput } from "@/components/ui";
 import { formatShortDate } from "@/lib/dates";
 import {
 	CREDENTIAL_BUSY,
@@ -21,8 +21,26 @@ export const serverKeyStatus = ({
 			: saved.needsReentry
 				? "Enter your key again"
 				: saved.accountName
-					? `Connected as ${saved.accountName}`
+					? `Connected as @${saved.accountName}`
 					: "Key saved";
+
+/**
+ * Remove key…'s dialog text: what stops working without the key, and that
+ * nothing else changes.
+ */
+export const removeKeyDescription = (
+	displayName: string,
+	feedsShelves: boolean,
+): string =>
+	[
+		feedsShelves
+			? `Shelves linked to ${displayName} keep their books but stop updating until you add a key again.`
+			: null,
+		`${displayName} metadata lookups stop.`,
+		"Nothing else in your library changes.",
+	]
+		.filter((line) => line !== null)
+		.join(" ");
 
 interface ServerProviderKeyProps {
 	id: ProviderId;
@@ -38,6 +56,7 @@ export const ServerProviderKey = ({
 	const { saved, loading, busy, notice } = controller;
 	const [draft, setDraft] = useState("");
 	const [replacing, setReplacing] = useState(false);
+	const [confirmingRemove, setConfirmingRemove] = useState(false);
 	const working = busy !== CREDENTIAL_BUSY.idle;
 	const missing = saved === null || saved.needsReentry;
 	const showForm = missing || replacing;
@@ -106,7 +125,15 @@ export const ServerProviderKey = ({
 					</div>
 				</form>
 			) : (
-				<div className={classes.rowActions}>
+				<div className={`${classes.rowActions} ${classes.keyActions}`}>
+					<Button
+						variant="danger"
+						className={classes.keyRemove}
+						disabled={working}
+						onClick={() => setConfirmingRemove(true)}
+					>
+						{busy === CREDENTIAL_BUSY.removing ? "Removing…" : "Remove key…"}
+					</Button>
 					<Button
 						variant="default"
 						disabled={working}
@@ -117,19 +144,24 @@ export const ServerProviderKey = ({
 					<Button
 						variant="default"
 						disabled={working}
-						onClick={() => void controller.remove()}
-					>
-						{busy === CREDENTIAL_BUSY.removing ? "Removing…" : "Remove"}
-					</Button>
-					<Button
-						variant="default"
-						disabled={working}
 						onClick={() => void controller.test()}
 					>
 						{busy === CREDENTIAL_BUSY.testing ? "Testing…" : "Test"}
 					</Button>
 				</div>
 			)}
+			<AlertDialog
+				open={confirmingRemove}
+				onOpenChange={setConfirmingRemove}
+				title={`Remove your ${descriptor.displayName} key?`}
+				description={removeKeyDescription(
+					descriptor.displayName,
+					id === "hardcover",
+				)}
+				confirmLabel="Remove key"
+				destructive
+				onConfirm={() => void controller.remove()}
+			/>
 			{notice && (
 				<p className={classes.inlineNote} data-tone={notice.tone} role="status">
 					{notice.message}

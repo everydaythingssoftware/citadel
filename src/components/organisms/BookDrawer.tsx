@@ -350,18 +350,21 @@ const Tags = ({ book, onClose }: BookDrawerProps) => {
 				{book.tag_list.map((name) => {
 					const id = tags?.find((tag) => tag.name === name)?.id;
 					return (
-						<li key={name}>
+						<li key={name} className={pill.item}>
 							{id !== undefined ? (
 								<Link
 									to="/tags/$tagId"
 									params={{ tagId: String(id) }}
 									onClick={onClose}
 									className={pill.pill}
+									title={name}
 								>
-									{name}
+									<span className={pill.label}>{name}</span>
 								</Link>
 							) : (
-								<span className={pill.pill}>{name}</span>
+								<span className={pill.pill} title={name}>
+									<span className={pill.label}>{name}</span>
+								</span>
 							)}
 						</li>
 					);

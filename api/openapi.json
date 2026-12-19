@@ -4456,6 +4456,97 @@
         ]
       }
     },
+    "/api/v0/shelves/{shelf_id}/sources/copy": {
+      "post": {
+        "description": "Link a shelf to every source feed another of the reader's shelves uses, in the same order, reusing their snapshots. Fetches nothing.",
+        "operationId": "copyShelfSources",
+        "parameters": [
+          {
+            "name": "shelf_id",
+            "in": "path",
+            "description": "Shelf ID that takes the feeds",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShelfSourcesCopy"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ShelfSourceStatus"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/v0/shelves/{shelf_id}/sources/{source}/{feed_id}": {
       "delete": {
         "description": "Detach a source feed from a shelf without touching the library or other shelves.",
@@ -8852,6 +8943,7 @@
           "status",
           "errorCode",
           "errorMessage",
+          "matchedBookIds",
           "unmatchedEntries"
         ],
         "properties": {
@@ -8897,6 +8989,13 @@
             "type": "integer",
             "format": "int64"
           },
+          "matchedBookIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The library's books this feed matched, which the shelf shows unless\nleft out by hand."
+          },
           "position": {
             "type": "integer",
             "format": "int32"
@@ -8917,6 +9016,19 @@
             }
           }
         }
+      },
+      "ShelfSourcesCopy": {
+        "type": "object",
+        "description": "The request to link a shelf to every feed another of the reader's shelves\nuses, as a shelf saved or duplicated from it does.",
+        "required": [
+          "fromShelfId"
+        ],
+        "properties": {
+          "fromShelfId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       },
       "ShelfUpdate": {
         "type": "object",

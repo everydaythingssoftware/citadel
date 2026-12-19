@@ -116,7 +116,7 @@ export const Failed: Story = {
 	args: {
 		model: baseModel({
 			status: "failed",
-			errorMessage: "Hardcover is rate limiting requests — try again in 60s.",
+			errorMessage: "Hardcover is busy. Try again in a minute.",
 		}),
 	},
 };

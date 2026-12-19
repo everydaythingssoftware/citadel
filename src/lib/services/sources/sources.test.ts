@@ -6,6 +6,7 @@ const ipc = vi.hoisted(() => ({
 	clbCmdPrepareSourceFeed: vi.fn(),
 	clbQueryShelfSources: vi.fn(),
 	clbCmdAddShelfSource: vi.fn(),
+	clbCmdCopyShelfSources: vi.fn(),
 	clbCmdRemoveShelfSource: vi.fn(),
 	clbCmdRefreshShelfSource: vi.fn(),
 }));
@@ -51,6 +52,7 @@ const status = {
 	status: "ok",
 	errorCode: null,
 	errorMessage: null,
+	matchedBookIds: [],
 	unmatchedEntries: [],
 };
 const prepared = {
@@ -100,6 +102,10 @@ describe("desktop sources adapter", () => {
 			status: "ok",
 			data: status,
 		});
+		ipc.clbCmdCopyShelfSources.mockResolvedValue({
+			status: "ok",
+			data: [status],
+		});
 		ipc.clbCmdRemoveShelfSource.mockResolvedValue({ status: "ok", data: null });
 		ipc.clbCmdRefreshShelfSource.mockResolvedValue({
 			status: "ok",
@@ -125,6 +131,8 @@ describe("desktop sources adapter", () => {
 			"hardcover",
 			"status:1",
 		);
+		expect(await tauriSources.copyToShelf("s1", "s2")).toEqual([status]);
+		expect(ipc.clbCmdCopyShelfSources).toHaveBeenCalledWith("s1", "s2");
 		await tauriSources.removeFromShelf("s1", "hardcover", "status:1");
 		expect(ipc.clbCmdRemoveShelfSource).toHaveBeenCalledWith(
 			"s1",
@@ -164,6 +172,7 @@ describe("web sources adapter", () => {
 					return new Response(null, { status: 204 });
 				if (request.method === "POST" && url.pathname.endsWith("/sources"))
 					return json(status, 201);
+				if (url.pathname.endsWith("/sources/copy")) return json([status]);
 				return json([status]);
 			},
 		});
@@ -183,6 +192,8 @@ describe("web sources adapter", () => {
 		});
 		await adapter.removeFromShelf("s1", "hardcover", "status:1");
 		expect(requests[5]?.method).toBe("DELETE");
+		expect(await adapter.copyToShelf("s1", "s2")).toEqual([status]);
+		expect(await requests[6]?.json()).toEqual({ fromShelfId: "s1" });
 		expect(await adapter.refresh("hardcover", "status:1")).toEqual(snapshot);
 
 		expect(requests.map((request) => new URL(request.url).pathname)).toEqual([
@@ -192,6 +203,7 @@ describe("web sources adapter", () => {
 			"/api/v0/shelves/s1/sources",
 			"/api/v0/shelves/s1/sources",
 			"/api/v0/shelves/s1/sources/hardcover/status%3A1",
+			"/api/v0/shelves/s2/sources/copy",
 			"/api/v0/sources/hardcover/feeds/status%3A1/refresh",
 		]);
 	});

@@ -75,6 +75,7 @@ fn command_builder() -> Builder<tauri::Wry> {
             shelves::clb_query_source_connections,
             shelves::clb_query_source_feeds,
             shelves::clb_cmd_add_shelf_source,
+            shelves::clb_cmd_copy_shelf_sources,
             shelves::clb_cmd_remove_shelf_source,
             shelves::clb_cmd_prepare_source_feed,
             shelves::clb_cmd_refresh_shelf_source,

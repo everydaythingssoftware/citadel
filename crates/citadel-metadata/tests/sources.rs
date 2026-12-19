@@ -232,6 +232,9 @@ async fn connections_feeds_and_add_source_match_all_editions() {
     let mut expected = vec![f.dune.clone(), f.second.clone()];
     expected.sort();
     assert_eq!(matched, expected);
+    let mut status_matched = status.matched_book_ids.clone();
+    status_matched.sort();
+    assert_eq!(status_matched, expected);
 
     // The ISBN from Dune's *second* edition (not the selected edition) is
     // stored, proving every edition is fetched and matched.
@@ -332,6 +335,7 @@ async fn refresh_with_changed_feed_updates_matches_and_unmatched_entries() {
     );
     let statuses = service.shelf_source_status(&f.alice, &f.shelf).unwrap();
     assert_eq!(statuses.len(), 1);
+    assert_eq!(statuses[0].matched_book_ids, vec![f.dune.clone()]);
     assert_eq!(statuses[0].unmatched_entries.len(), 1);
     assert_eq!(statuses[0].unmatched_entries[0].title, "Second Book");
 }
@@ -666,4 +670,48 @@ async fn prepare_feed_surfaces_a_failed_fetch_without_linking_a_shelf() {
         .unwrap()
         .is_empty());
     assert!(f.store.due_feeds(10_000).unwrap().is_empty());
+}
+
+#[tokio::test(start_paused = true)]
+async fn copying_shelf_sources_keeps_feeds_and_books_without_fetching() {
+    let f = fixture();
+    let service = SourceService::new(&f.store, &f.vault, &f.client);
+    service
+        .add_shelf_source(&f.alice, &f.shelf, "hardcover", "status:1", 1_000)
+        .await
+        .unwrap();
+    let fetches = f.stub.lock().unwrap().status_fetches;
+    let copy = ShelfService::new(&f.store)
+        .create_shelf(
+            &f.alice,
+            &f.library_id,
+            NewShelf {
+                name: "To read next copy".into(),
+                ..NewShelf::default()
+            },
+        )
+        .unwrap();
+
+    let statuses = service
+        .copy_shelf_sources(&f.alice, &f.shelf, &copy.id, 1_010)
+        .unwrap();
+    assert_eq!(statuses.len(), 1);
+    assert_eq!(statuses[0].shelf_id, copy.id);
+    assert_eq!(statuses[0].feed_id, "status:1");
+    assert_eq!(statuses[0].status, SnapshotStatus::Ok);
+    assert_eq!(f.stub.lock().unwrap().status_fetches, fetches);
+    let mut original = service
+        .source_book_ids(&f.alice, &f.shelf, &f.library_id)
+        .unwrap();
+    let mut copied = service
+        .source_book_ids(&f.alice, &copy.id, &f.library_id)
+        .unwrap();
+    original.sort();
+    copied.sort();
+    assert_eq!(copied, original);
+    assert!(!copied.is_empty());
+
+    assert!(service
+        .copy_shelf_sources(&f.bob, &f.shelf, &copy.id, 1_020)
+        .is_err());
 }

@@ -16,7 +16,7 @@ import {
 	ignorePopoverInteractOutside,
 	OverlayPortalContext,
 } from "@/components/ui/popover-interop";
-import { addsMore, type FilterMenuRow } from "@/lib/filter-menu";
+import { addsMore, type FilterMenuRow, startsActions } from "@/lib/filter-menu";
 import type { ValuePickerModel } from "@/lib/hooks/use-value-picker";
 import styles from "./FilterMenu.module.css";
 
@@ -123,7 +123,7 @@ export const FilterMenuSheetFrame = ({
 								className={styles.editRules}
 								onClick={onEditRules}
 							>
-								Edit shelf rules…
+								Edit Shelf
 							</button>
 						)}
 						<Dialog.Close asChild>
@@ -273,7 +273,7 @@ export const FilterMenuRowsView = ({
 			>
 				{rows.map((row, index) => (
 					<Fragment key={row.key}>
-						{row.kind === "group" && index > 0 && (
+						{startsActions(rows, index) && (
 							<hr className={styles.menuDivider} />
 						)}
 						{/* biome-ignore lint/a11y/useKeyWithClickEvents: the field above takes the keys (aria-activedescendant). */}
@@ -342,7 +342,7 @@ export const FilterMenuRowsView = ({
 						className={styles.editRules}
 						onClick={onEditRules}
 					>
-						Edit shelf rules…
+						Edit Shelf
 					</button>
 				</div>
 			)}

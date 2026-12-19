@@ -1,5 +1,5 @@
 import { useNavigate } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "@/components/ui";
 import type { OpenShelf } from "@/lib/hooks/use-open-shelf";
 import {
@@ -12,12 +12,15 @@ import type {
 	SmartShelf,
 	SmartShelfFilter,
 } from "@/lib/platform/settings/types";
+import { createSaveGate, type SaveGate } from "@/lib/save-gate";
 import { foldLayer, layerRoute, type ShelfLayer } from "@/lib/shelf-layer";
 import {
+	carryShelfSources,
 	draftFromStatus,
 	reconcileShelfSources,
 	shelfSourceChanges,
 	sourcesChanged as shelfSourcesChanged,
+	sourcesToCarry,
 } from "@/lib/shelf-sources";
 import {
 	leaveOut,
@@ -86,17 +89,23 @@ export interface ShelfDraft {
 	revert: () => void;
 	/** Edit mode changed the rules or the books added and left out. */
 	canRevert: boolean;
+	/**
+	 * Save is writing the shelf and linking or unlinking its sources: Save
+	 * and Revert wait until it settles, and a second Save does nothing.
+	 */
+	saving: boolean;
 	/** Save as shelf… or Save as new shelf…, ⇧⌘S. */
 	saveAsNew: () => void;
 	duplicate: (shelf: SmartShelf) => void;
 	deletion: ShelfDelete;
 }
 
-const failed = (what: string, error: unknown) =>
+const failed = (what: string, error: unknown): void => {
 	toast.show({
 		title: `Couldn’t ${what}`,
 		message: error instanceof Error ? error.message : String(error),
 	});
+};
 
 /**
  * A changed shelf is a draft until saved: Update shelf saves it, Revert
@@ -118,6 +127,15 @@ export const useShelfDraft = (
 	const isOpenShelf = (id: string) =>
 		useLibraryView.getState().activeShelfId === id;
 	const deletion = useShelfDelete();
+	const [saving, setSaving] = useState(false);
+	// One save at a time; the gate answers a second click before React has
+	// rendered Save disabled.
+	const gate = useRef<SaveGate | null>(null);
+	gate.current ??= createSaveGate(setSaving);
+	const savingGate = gate.current;
+	const whileSaving = (work: () => Promise<void>) => {
+		savingGate.run(work);
+	};
 	const folded =
 		openShelf.isSome && !openShelf.value.edited && layer !== null
 			? foldLayer({
@@ -208,12 +226,14 @@ export const useShelfDraft = (
 	// its sidebar row flashing to say so, as it does when it takes books.
 	const fold = (shelf: SmartShelf, filter: SmartShelfFilter) => {
 		const layerBefore = layer;
-		write(shelf, filter, layerBefore)
-			.then(() => show(shelf.id, null))
-			.catch((error: unknown) => failed("update the shelf", error));
+		whileSaving(() =>
+			write(shelf, filter, layerBefore)
+				.then(() => show(shelf.id, null))
+				.catch((error: unknown) => failed("update the shelf", error)),
+		);
 	};
 	const update = () => {
-		if (!openShelf.isSome) return;
+		if (!openShelf.isSome || savingGate.saving) return;
 		const { shelf } = openShelf.value;
 		if (!openShelf.value.edited) {
 			if (folded !== null) {
@@ -221,12 +241,14 @@ export const useShelfDraft = (
 				return;
 			}
 			if (sourcesChanged) {
-				persistSources(shelf.id)
-					.then(() => {
-						onSettled();
-						acknowledgeShelf(shelf.id);
-					})
-					.catch((error: unknown) => failed("update the shelf", error));
+				whileSaving(() =>
+					persistSources(shelf.id)
+						.then(() => {
+							onSettled();
+							acknowledgeShelf(shelf.id);
+						})
+						.catch((error: unknown) => failed("update the shelf", error)),
+				);
 				return;
 			}
 			// Member changes saved as they happened; Save settles edit mode.
@@ -238,26 +260,28 @@ export const useShelfDraft = (
 		}
 		// Sources reconcile first: a failed add (a bad key, a network miss)
 		// leaves the shelf's rules draft as it was so Save can be retried.
-		persistSources(shelf.id)
-			.then(() =>
-				// The rules change; the books added and left out by hand stay.
-				write(
-					shelf,
-					withMembers(
-						shelfFilterOf(shown, libraryId),
-						shelfMembers(shelf.filter),
-						libraryId,
+		whileSaving(() =>
+			persistSources(shelf.id)
+				.then(() =>
+					// The rules change; the books added and left out by hand stay.
+					write(
+						shelf,
+						withMembers(
+							shelfFilterOf(shown, libraryId),
+							shelfMembers(shelf.filter),
+							libraryId,
+						),
+						null,
 					),
-					null,
-				),
-			)
-			.then(() => {
-				onSettled();
-				// The chips leave as edit mode ends; the shelf's row flashes to
-				// say it kept them.
-				acknowledgeShelf(shelf.id);
-			})
-			.catch((error: unknown) => failed("update the shelf", error));
+				)
+				.then(() => {
+					onSettled();
+					// The chips leave as edit mode ends; the shelf's row flashes
+					// to say it kept them.
+					acknowledgeShelf(shelf.id);
+				})
+				.catch((error: unknown) => failed("update the shelf", error)),
+		);
 	};
 	// Update Shelf (⌘S) from the menu bar or the keyboard.
 	const pending = useMenuRequests((s) => s.updateShelfPending);
@@ -272,7 +296,7 @@ export const useShelfDraft = (
 		update,
 		canFold: folded !== null,
 		revert: () => {
-			if (!openShelf.isSome) return;
+			if (!openShelf.isSome || savingGate.saving) return;
 			const { shelf } = openShelf.value;
 			// The rules go back as saved, in place; a shelf opened for editing
 			// stays in edit mode, its Revert dimmed again. Books added and left
@@ -296,7 +320,10 @@ export const useShelfDraft = (
 			(openShelf.isSome && openShelf.value.edited) ||
 			membersToRestore !== null ||
 			sourcesChanged,
-		saveAsNew: () => setShelfSheetOpen(true),
+		saving,
+		saveAsNew: () => {
+			if (!savingGate.saving) setShelfSheetOpen(true);
+		},
 		duplicate: (shelf) =>
 			openShelfSheet({ kind: "duplicate", shelfId: shelf.id }),
 		deletion,
@@ -309,6 +336,8 @@ export interface ShelfSheetModel {
 	confirmLabel: string;
 	name: string;
 	error: string | null;
+	/** The shelf is being made and its sources linked. */
+	saving: boolean;
 	setName: (name: string) => void;
 	submit: () => Promise<void>;
 	close: () => void;
@@ -330,6 +359,8 @@ export const useShelfSheet = (
 	onCreated: () => void = () => {},
 	/** The open shelf's View filters, whose temporary exclusions save too. */
 	layer: ShelfLayer | null = null,
+	/** The shelf open here, whose sources a shelf saved from it keeps. */
+	openShelfId: string | null = null,
 ): ShelfSheetModel => {
 	const navigate = useNavigate();
 	const setActiveShelfId = useLibraryView((s) => s.setActiveShelfId);
@@ -342,6 +373,10 @@ export const useShelfSheet = (
 			: undefined;
 	const [name, setNameState] = useState("");
 	const [error, setError] = useState<string | null>(null);
+	const [saving, setSaving] = useState(false);
+	const gate = useRef<SaveGate | null>(null);
+	gate.current ??= createSaveGate(setSaving);
+	const savingGate = gate.current;
 
 	useEffect(() => () => setShelfSheetOpen(false), []);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: named as it opens, never while typing
@@ -362,9 +397,7 @@ export const useShelfSheet = (
 		setError(null);
 	};
 
-	const submit = async () => {
-		const trimmed = name.trim();
-		if (trimmed.length === 0) return;
+	const create = async (trimmed: string) => {
 		try {
 			const savedMembers = layer?.excludedBookIds?.length
 				? leaveOut(members, layer.excludedBookIds)
@@ -390,6 +423,21 @@ export const useShelfSheet = (
 							),
 				libraryId,
 			);
+			const session = useShelfSession.getState();
+			const carry = sourcesToCarry(mode, openShelfId, {
+				shelfId: session.editingShelfId,
+				sources: session.editingSources,
+			});
+			if (carry !== null) {
+				// The shelf is made; a feed that can't be linked (a bad key, a
+				// network miss) leaves it without that feed and says so.
+				await carryShelfSources(
+					carry.shelfId,
+					created.id,
+					carry.draft,
+					sourcesService,
+				).catch((e: unknown) => failed("link the shelf’s sources", e));
+			}
 			setActiveShelfId(created.id);
 			onCreated();
 			// A new empty shelf opens ready for books or rules.
@@ -404,6 +452,11 @@ export const useShelfSheet = (
 		} catch (e) {
 			setError(e instanceof Error ? e.message : String(e));
 		}
+	};
+	const submit = async () => {
+		const trimmed = name.trim();
+		if (trimmed.length === 0) return;
+		savingGate.run(() => create(trimmed));
 	};
 
 	return {
@@ -422,6 +475,7 @@ export const useShelfSheet = (
 					: "Save",
 		name,
 		error,
+		saving,
 		setName: (next) => {
 			setNameState(next);
 			setError(null);

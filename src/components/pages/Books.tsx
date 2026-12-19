@@ -15,6 +15,7 @@ import { LibraryContentEdge } from "@/components/organisms/LibraryContentEdge";
 import { ContextMenu } from "@/components/ui";
 import { commandShortcutHint, shortcutEnvironment } from "@/lib/app-shortcuts";
 import { clearSelection, touchSelectsBooks } from "@/lib/book-selection";
+import { fixedChipKey } from "@/lib/chip-order";
 import {
 	ALL_BOOKS_FILTER,
 	type BookGridFilter,
@@ -49,6 +50,7 @@ import { filterScope } from "@/lib/filter-values";
 import {
 	allHiddenHint,
 	HIDDEN_FROM,
+	hiddenBy,
 	hiddenByFilters,
 } from "@/lib/hidden-by-filters";
 import { useBookFilters } from "@/lib/hooks/use-book-filters";
@@ -72,6 +74,7 @@ import { useShelfRename } from "@/lib/hooks/use-shelf-actions";
 import { useShelfDraft, useShelfSheet } from "@/lib/hooks/use-shelf-draft";
 import { useShelfEditMode } from "@/lib/hooks/use-shelf-edit-mode";
 import {
+	useAddSourceAction,
 	useShelfSourceMenu,
 	useShelfSourceSession,
 } from "@/lib/hooks/use-shelf-sources";
@@ -671,6 +674,12 @@ export const Books = ({ route: incomingRoute, shelfId }: BookSearchOptions) => {
 			(!openShelf.isSome &&
 				(filters.filtered || pageLeftOut || query.trim() !== "")),
 	});
+	const hidingBy = hiddenBy({
+		searching: query.trim() !== "" || (layered && layer.query.trim() !== ""),
+		filtering: layered
+			? layerActive({ ...layer, query: "" })
+			: filters.filtered || pageLeftOut,
+	});
 	const clearHiding = () => {
 		if (shelfId !== undefined) {
 			clearShelfView();
@@ -708,6 +717,7 @@ export const Books = ({ route: incomingRoute, shelfId }: BookSearchOptions) => {
 		members,
 		editMode.settle,
 		layered ? layer : null,
+		sourceShelfId,
 	);
 	const rename = useShelfRename();
 	// The Library menu's Update Shelf and Save as New Shelf… follow the page.
@@ -727,7 +737,6 @@ export const Books = ({ route: incomingRoute, shelfId }: BookSearchOptions) => {
 		openShelf,
 		editingMembers: editMode.chrome.members,
 		filtered: filters.filtered,
-		hasRules: filters.chips.length > 0,
 		layerExcluded,
 		leftOutBooks,
 		effectiveMembers,
@@ -738,7 +747,7 @@ export const Books = ({ route: incomingRoute, shelfId }: BookSearchOptions) => {
 		editMode.chrome.members && sourceShelfId !== null && editingSources !== null
 			? editingSources.map((draft) => (
 					<SourceChip
-						key={`${draft.source}:${draft.feedId}`}
+						key={fixedChipKey(`${draft.source}:${draft.feedId}`)}
 						shelfId={sourceShelfId}
 						draft={draft}
 						phone={phone}
@@ -798,6 +807,12 @@ export const Books = ({ route: incomingRoute, shelfId }: BookSearchOptions) => {
 		if (!editMode.chrome.shelfActions) editMode.enter();
 		filters.setMenuOpen(true);
 	};
+	const addShelfSource = useAddSourceAction({
+		enterEditing: () => {
+			if (!editMode.chrome.shelfActions) editMode.enter();
+		},
+		openFilterMenu: () => filters.setMenuOpen(true),
+	});
 	const emptyManualShelf =
 		manualShelf && (!layered || (shelfBaselineTotal ?? 0) === 0);
 	const hiddenHint = allHiddenHint(
@@ -816,6 +831,7 @@ export const Books = ({ route: incomingRoute, shelfId }: BookSearchOptions) => {
 			shelfOpen={openShelf.isSome}
 			canRevert={draft.canRevert}
 			onRevert={draft.revert}
+			saving={draft.saving}
 			onUpdate={draft.update}
 			onSaveAsNew={draft.saveAsNew}
 			onDone={editMode.leave}
@@ -879,6 +895,7 @@ export const Books = ({ route: incomingRoute, shelfId }: BookSearchOptions) => {
 					authorShelves={authorShelves}
 					seriesIdOf={seriesIdOf}
 					hidden={hidden}
+					hiddenBy={hidingBy}
 					onClearHidden={clearHiding}
 					bulkCount={bulkCount}
 					emptyState={
@@ -890,6 +907,7 @@ export const Books = ({ route: incomingRoute, shelfId }: BookSearchOptions) => {
 							hiddenHint={hiddenHint}
 							onClearSearch={clearSearchText}
 							onAddFilter={addShelfFilter}
+							sourceAction={addShelfSource}
 							onClearFilters={onClearFilters}
 						/>
 					}
@@ -930,8 +948,10 @@ export const Books = ({ route: incomingRoute, shelfId }: BookSearchOptions) => {
 				/>
 			}
 			mobileUndoBar={
-				phone && recentUndo.visible && bulkCount === 0 ? (
+				recentUndo.visible && bulkCount === 0 ? (
 					<MobileUndoBar
+						phone={phone}
+						rightInset={details.open && !phone ? drawerWidth : 0}
 						label={recentUndo.label}
 						onUndo={recentUndo.undo}
 						onDismiss={recentUndo.dismiss}

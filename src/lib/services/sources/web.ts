@@ -57,6 +57,13 @@ export const createWebSources = (
 					body: { source, feedId },
 				}),
 			),
+		copyToShelf: async (fromShelfId, toShelfId) =>
+			unwrap(
+				client.POST("/api/v0/shelves/{shelf_id}/sources/copy", {
+					params: { path: { shelf_id: toShelfId } },
+					body: { fromShelfId },
+				}),
+			),
 		removeFromShelf: (shelfId, source, feedId) =>
 			succeed(
 				client.DELETE("/api/v0/shelves/{shelf_id}/sources/{source}/{feed_id}", {

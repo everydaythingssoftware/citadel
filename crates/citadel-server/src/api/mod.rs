@@ -735,6 +735,7 @@ fn routes() -> OpenApiRouter<ApiState> {
         .routes(routes!(sources::connections))
         .routes(routes!(sources::feeds))
         .routes(routes!(sources::shelf_sources, sources::add_shelf_source))
+        .routes(routes!(sources::copy_shelf_sources))
         .routes(routes!(sources::remove_shelf_source))
         .routes(routes!(sources::prepare_feed))
         .routes(routes!(sources::refresh))

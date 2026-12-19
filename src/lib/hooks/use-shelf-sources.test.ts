@@ -55,6 +55,7 @@ const status = (feedId: string, feedName: string) => ({
 	status: "ok" as const,
 	errorCode: null,
 	errorMessage: null,
+	matchedBookIds: [],
 	unmatchedEntries: [],
 });
 

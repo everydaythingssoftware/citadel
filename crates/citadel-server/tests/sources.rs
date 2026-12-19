@@ -605,6 +605,58 @@ async fn source_routes_add_match_query_narrow_and_isolate_readers() {
     .await;
     assert_eq!(status, StatusCode::NOT_FOUND, "{error}");
 
+    // A shelf saved or duplicated from it keeps its feed and books.
+    let (status, _, copy) = request(
+        &f.router,
+        "POST",
+        "/api/v0/shelves",
+        json!({"name": "To read next copy"}),
+        Some(&reader),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{copy}");
+    let copy_id = copy["id"].as_str().unwrap().to_string();
+    let copy_path = format!("/api/v0/shelves/{copy_id}/sources/copy");
+    let (status, _, error) = request(
+        &f.router,
+        "POST",
+        &copy_path,
+        json!({"fromShelfId": shelf_id}),
+        Some(&other),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{error}");
+    let (status, _, copied) = request(
+        &f.router,
+        "POST",
+        &copy_path,
+        json!({"fromShelfId": shelf_id}),
+        Some(&reader),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{copied}");
+    assert_eq!(copied.as_array().unwrap().len(), 1);
+    assert_eq!(copied[0]["shelfId"], copy_id.as_str());
+    assert_eq!(copied[0]["feedId"], "status:1");
+    let (status, _, copy_page) = request(
+        &f.router,
+        "POST",
+        "/api/v0/books/query",
+        json!({
+            "text": null,
+            "hide_read": false,
+            "only_included": true,
+            "source_shelf_id": copy_id,
+            "limit": 50,
+            "offset": 0,
+            "sort": "TitleAsc"
+        }),
+        Some(&reader),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{copy_page}");
+    assert_eq!(copy_page["total"], 2);
+
     // Other's own shelf gets its own snapshot/source.
     let (status, _, other_added) = request(
         &f.router,

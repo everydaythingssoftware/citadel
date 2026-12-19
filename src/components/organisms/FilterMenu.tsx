@@ -1,4 +1,4 @@
-import { type ReactNode, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { FilterChip } from "@/components/molecules/FilterChip";
 import {
 	FilterGroupTray,
@@ -12,6 +12,7 @@ import { useChipOrder } from "@/lib/hooks/use-chip-order";
 import { useFilterMenu } from "@/lib/hooks/use-filter-menu";
 import { useValuePicker } from "@/lib/hooks/use-value-picker";
 import { usePlatform } from "@/lib/platform";
+import { sourceActionLabel } from "@/lib/shelf-sources";
 import {
 	FilterSourcePicker,
 	type FilterSourceMenuModel,
@@ -155,7 +156,14 @@ export const FilterMenuBody = ({
 	onEditRules?: () => void;
 	sourceMenu?: FilterSourceMenuModel;
 }) => {
-	const [sourceOpen, setSourceOpen] = useState(false);
+	const [sourceOpen, setSourceOpen] = useState(
+		() => sourceMenu?.startInPicker === true && sourceMenu.hasKey,
+	);
+	const onMenuOpened = sourceMenu?.onMenuOpened;
+	// biome-ignore lint/correctness/useExhaustiveDependencies: once, as the menu mounts.
+	useEffect(() => {
+		onMenuOpened?.();
+	}, []);
 	const menu = useFilterMenu(
 		filters,
 		close,
@@ -163,7 +171,7 @@ export const FilterMenuBody = ({
 		sourceMenu === undefined
 			? undefined
 			: {
-					label: sourceMenu.hasKey ? "Add source…" : "Connect Hardcover…",
+					label: sourceActionLabel(sourceMenu.hasKey),
 					hasKey: sourceMenu.hasKey,
 					onChoose: () => {
 						if (!sourceMenu.hasKey) {

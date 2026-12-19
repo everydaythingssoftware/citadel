@@ -354,6 +354,9 @@ pub struct ShelfSourceStatus {
     pub error_code: Option<String>,
     #[cfg_attr(feature = "openapi", schema(required = true))]
     pub error_message: Option<String>,
+    /// The library's books this feed matched, which the shelf shows unless
+    /// left out by hand.
+    pub matched_book_ids: Vec<String>,
     pub unmatched_entries: Vec<UnmatchedSourceEntry>,
 }
 
@@ -364,6 +367,15 @@ pub struct ShelfSourceStatus {
 pub struct NewShelfSource {
     pub source: SourceId,
     pub feed_id: String,
+}
+
+/// The request to link a shelf to every feed another of the reader's shelves
+/// uses, as a shelf saved or duplicated from it does.
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[derive(Serialize, Deserialize, specta::Type, Clone, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ShelfSourcesCopy {
+    pub from_shelf_id: String,
 }
 
 /// A snapshot's refresh state, as returned by a manual refresh.

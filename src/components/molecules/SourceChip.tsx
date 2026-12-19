@@ -18,13 +18,20 @@ interface SourceChipProps {
 	shelfId: string;
 	draft: ShelfSourceDraft;
 	phone: boolean;
+	/** A row of the folded "N more" list, as filter chips are there. */
+	row?: boolean;
 }
 
 /**
  * A shelf source's chip in Edit Shelf, wired to its server snapshot, draft
  * preparation, manual refresh and draft removal.
  */
-export const SourceChip = ({ shelfId, draft, phone }: SourceChipProps) => {
+export const SourceChip = ({
+	shelfId,
+	draft,
+	phone,
+	row = false,
+}: SourceChipProps) => {
 	const [open, setOpen] = useState(false);
 	const [refreshError, setRefreshError] = useState<string | null>(null);
 	const now = useNow(30_000);
@@ -102,6 +109,7 @@ export const SourceChip = ({ shelfId, draft, phone }: SourceChipProps) => {
 				setOpen(next);
 			}}
 			phone={phone}
+			row={row}
 		/>
 	);
 };

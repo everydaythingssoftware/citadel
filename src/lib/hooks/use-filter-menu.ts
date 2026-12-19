@@ -1,6 +1,5 @@
 import { type KeyboardEvent, useId, useMemo, useState } from "react";
 import {
-	FILTER_FIELD,
 	type FilterField,
 	type FilterOptionEntry,
 	isListField,
@@ -10,6 +9,7 @@ import {
 import { filterPickPath } from "@/lib/filter-groups";
 import {
 	type FilterMenuRow,
+	filterMenuActionRows,
 	filterMenuRows,
 	foundCatalog,
 	VALUES_PER_FIELD,
@@ -22,30 +22,12 @@ import {
 import type { BookFilters } from "@/lib/hooks/use-book-filters";
 import { useLatestAnswer } from "@/lib/hooks/use-latest-answer";
 
-const ADD_GROUP_ROW: FilterMenuRow = {
-	key: "action:add-group",
-	kind: "group",
-	field: FILTER_FIELD.tags,
-	fieldLabel: "",
-	label: "Add filter group",
-	on: false,
-};
-
 export interface FilterSourceAction {
 	/** "Add source…", or "Connect Hardcover…" when there is no key yet. */
 	label: string;
 	hasKey: boolean;
 	onChoose: () => void;
 }
-
-const sourceRow = (label: string): FilterMenuRow => ({
-	key: "action:add-source",
-	kind: "source",
-	field: FILTER_FIELD.tags,
-	fieldLabel: "",
-	label,
-	on: false,
-});
 
 export interface FilterMenuModel {
 	query: string;
@@ -151,16 +133,8 @@ export const useFilterMenu = (
 		() =>
 			field !== null
 				? []
-				: query.trim().length > 0 && baseRows.length === 0
-					? []
-					: [
-							...baseRows,
-							ADD_GROUP_ROW,
-							...(sourceAction === undefined
-								? []
-								: [sourceRow(sourceAction.label)]),
-						],
-		[field, query, baseRows, sourceAction],
+				: [...baseRows, ...filterMenuActionRows(query, sourceAction?.label)],
+		[field, query, baseRows, sourceAction?.label],
 	);
 	const setQuery = (next: string) => {
 		setQueryState(next);

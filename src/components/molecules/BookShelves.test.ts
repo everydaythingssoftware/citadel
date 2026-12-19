@@ -51,9 +51,26 @@ describe("BookShelves", () => {
 			}),
 		);
 		expect(html).toContain(
-			`<a href="/shelves/s1" class="${pill.pill}">Favourites</a>`,
+			`<a href="/shelves/s1" class="${pill.pill}" title="Favourites"><span class="${pill.label}">Favourites</span></a>`,
 		);
-		expect(html).not.toContain("<li class=");
+	});
+
+	it("keeps a long name whole for the tooltip and screen readers while the pill truncates it", () => {
+		const long =
+			"A shelf with a very long name that runs well past the drawer's width";
+		const html = renderToStaticMarkup(
+			createElement(BookShelves, {
+				placements: [
+					{ shelfId: "s3", shelfName: long, position: 0, source: null },
+				],
+				onOpenShelf: () => {},
+			}),
+		);
+		expect(html).toContain(`<li class="${pill.item}">`);
+		expect(html).toContain(`title="${long.replace("'", "&#x27;")}"`);
+		expect(html).toContain(
+			`<span class="${pill.label}">${long.replace("'", "&#x27;")}</span>`,
+		);
 	});
 
 	it("renders nothing when the book is on no shelf", () => {

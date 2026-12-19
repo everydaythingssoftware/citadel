@@ -418,3 +418,78 @@ fn failure_updates_keep_fetched_at_and_status() {
         "entries are kept on failure"
     );
 }
+
+#[test]
+fn copying_sources_keeps_order_reuses_snapshots_and_stays_with_the_reader() {
+    let (_directory, store, _vault, alice, bob) = fixture();
+    let shelves = ShelfService::new(&store);
+    let original = shelves
+        .create_shelf(&alice, LIBRARY_ID, new_shelf("Original"))
+        .unwrap();
+    let copy = shelves
+        .create_shelf(&alice, LIBRARY_ID, new_shelf("Original copy"))
+        .unwrap();
+    let bob_shelf = shelves
+        .create_shelf(&bob, LIBRARY_ID, new_shelf("Bob"))
+        .unwrap();
+    let entries = vec![entry(
+        "1",
+        "Dune",
+        &[(IdentifierKind::HardcoverSlug, "dune")],
+    )];
+    let snapshot = store
+        .save_snapshot_success(&alice, "hardcover", "status:2", 100, &entries, None)
+        .unwrap();
+    for feed in ["status:2", "status:1", "list:7"] {
+        store
+            .add_shelf_source(&alice, &original.id, shelf_source("hardcover", feed))
+            .unwrap();
+    }
+    store
+        .add_shelf_source(&alice, &copy.id, shelf_source("hardcover", "status:1"))
+        .unwrap();
+
+    let copied = store
+        .copy_shelf_sources(&alice, &original.id, &copy.id)
+        .unwrap();
+    let feeds: Vec<&str> = copied.iter().map(|row| row.feed_id.as_str()).collect();
+    assert_eq!(feeds, ["status:1", "status:2", "list:7"]);
+    assert!(copied.iter().all(|row| row.shelf_id == copy.id));
+    let positions: Vec<i32> = copied.iter().map(|row| row.position).collect();
+    assert_eq!(positions, [0, 1, 2]);
+    assert_eq!(
+        store
+            .snapshot(&alice, "hardcover", "status:2")
+            .unwrap()
+            .unwrap()
+            .id,
+        snapshot.id
+    );
+
+    // The original keeps its own links; removing them leaves the copy's.
+    assert_eq!(
+        store
+            .list_shelf_sources(&alice, &original.id)
+            .unwrap()
+            .len(),
+        3
+    );
+    shelves.delete_shelf(&alice, &original.id).unwrap();
+    assert_eq!(store.list_shelf_sources(&alice, &copy.id).unwrap().len(), 3);
+    assert!(store
+        .snapshot(&alice, "hardcover", "status:2")
+        .unwrap()
+        .is_some());
+
+    // Another reader's shelf is neither a source nor a target.
+    assert!(store
+        .copy_shelf_sources(&bob, &copy.id, &bob_shelf.id)
+        .is_err());
+    assert!(store
+        .copy_shelf_sources(&alice, &copy.id, &bob_shelf.id)
+        .is_err());
+    assert!(store
+        .list_shelf_sources(&bob, &bob_shelf.id)
+        .unwrap()
+        .is_empty());
+}

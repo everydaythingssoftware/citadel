@@ -2,6 +2,7 @@ import {
 	Fragment,
 	type KeyboardEvent,
 	useEffect,
+	useId,
 	useMemo,
 	useRef,
 	useState,
@@ -24,6 +25,10 @@ import styles from "./FilterMenu.module.css";
 
 export interface FilterSourceMenuModel {
 	shelfId: string;
+	/** Filter opens on this picker rather than its own rows, once. */
+	startInPicker?: boolean;
+	/** The menu opened: a request to start in the picker is spent. */
+	onMenuOpened?: () => void;
 	added: readonly ShelfSourceDraft[];
 	fetchingKeys?: readonly string[];
 	hasKey: boolean;
@@ -69,6 +74,9 @@ export const FilterSourcePicker = ({
 	);
 	const [highlighted, setHighlighted] = useState(0);
 	const containerRef = useRef<HTMLDivElement>(null);
+	const listboxRef = useRef<HTMLDivElement>(null);
+	const optionIdPrefix = useId();
+	const optionId = (index: number) => `${optionIdPrefix}-${index}`;
 	const { loadConnections } = menu;
 
 	useEffect(() => {
@@ -147,13 +155,18 @@ export const FilterSourcePicker = ({
 		}));
 	}, [selected, grouped, usable, menu, onClose, fetchingKeys]);
 
-	// biome-ignore lint/correctness/useExhaustiveDependencies: refocus on each stage and list size change
+	const loading = selected === null ? menu.connectionsLoading : feedsLoading;
+	const error = selected === null ? menu.connectionsError : menu.feedsError;
+
+	// The list takes focus and names its highlighted option, so a screen
+	// reader follows the arrow keys; with no list, the menu takes it.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: refocus on each stage, list size, loading and error change
 	useEffect(() => {
 		setHighlighted((index) =>
 			rows.length === 0 ? 0 : Math.min(index, rows.length - 1),
 		);
-		containerRef.current?.focus();
-	}, [selected, rows.length]);
+		(listboxRef.current ?? containerRef.current)?.focus();
+	}, [selected, rows.length, loading, error]);
 
 	// biome-ignore lint/correctness/useExhaustiveDependencies: reset when the stage changes
 	useEffect(() => {
@@ -196,8 +209,6 @@ export const FilterSourcePicker = ({
 		}
 	};
 
-	const loading = selected === null ? menu.connectionsLoading : feedsLoading;
-	const error = selected === null ? menu.connectionsError : menu.feedsError;
 	const loadingText =
 		selected === null ? "Loading connections…" : "Loading feeds…";
 
@@ -258,8 +269,13 @@ export const FilterSourcePicker = ({
 				</div>
 			) : (
 				<div
+					ref={listboxRef}
 					role="listbox"
+					tabIndex={-1}
 					aria-label={selected === null ? "Connections" : "Feeds"}
+					aria-activedescendant={
+						rows[highlighted] === undefined ? undefined : optionId(highlighted)
+					}
 					className={styles.rows}
 				>
 					{rows.map((row, index) => {
@@ -278,8 +294,10 @@ export const FilterSourcePicker = ({
 								)}
 								{/* biome-ignore lint/a11y/useKeyWithClickEvents: the listbox container handles arrow and Enter keys. */}
 								<div
+									id={optionId(index)}
 									role="option"
 									aria-selected={index === highlighted}
+									aria-busy={row.working === true ? true : undefined}
 									aria-checked={row.checked === true ? true : undefined}
 									aria-disabled={row.disabled === true ? true : undefined}
 									tabIndex={-1}
@@ -308,7 +326,7 @@ export const FilterSourcePicker = ({
 										)}
 									</span>
 									{row.working ? (
-										<Spinner size={12} aria-label={`Loading ${row.label}`} />
+										<Spinner size={12} aria-label="Loading" />
 									) : (
 										row.checked && <CheckGlyph />
 									)}

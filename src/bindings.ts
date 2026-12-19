@@ -239,6 +239,14 @@ async clbCmdAddShelfSource(shelfId: string, source: SourceId, feedId: string) : 
     else return { status: "error", error: e  as any };
 }
 },
+async clbCmdCopyShelfSources(fromShelfId: string, toShelfId: string) : Promise<Result<ShelfSourceStatus[], string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("clb_cmd_copy_shelf_sources", { fromShelfId, toShelfId }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 async clbCmdRemoveShelfSource(shelfId: string, source: SourceId, feedId: string) : Promise<Result<null, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("clb_cmd_remove_shelf_source", { shelfId, source, feedId }) };
@@ -1683,7 +1691,12 @@ export type ShelfSortOrder = "nameAz" | "nameZa" | "authorAz" | "authorZa" | "ad
 /**
  * A shelf's source with its snapshot state and unmatched entries.
  */
-export type ShelfSourceStatus = { id: string; shelfId: string; source: SourceId; feedId: string; feedName: string; feedWebUrl: string | null; position: number; createdAt: number; fetchedAt: number | null; lastAttemptAt: number; status: SnapshotStatus; errorCode: string | null; errorMessage: string | null; unmatchedEntries: UnmatchedSourceEntry[] }
+export type ShelfSourceStatus = { id: string; shelfId: string; source: SourceId; feedId: string; feedName: string; feedWebUrl: string | null; position: number; createdAt: number; fetchedAt: number | null; lastAttemptAt: number; status: SnapshotStatus; errorCode: string | null; errorMessage: string | null; 
+/**
+ * The library's books this feed matched, which the shelf shows unless
+ * left out by hand.
+ */
+matchedBookIds: string[]; unmatchedEntries: UnmatchedSourceEntry[] }
 /**
  * A full replacement of a shelf's name, rules, scalars and members.
  */

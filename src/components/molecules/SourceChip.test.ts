@@ -61,7 +61,7 @@ const renderPopover = (model: SourcePopoverModel) =>
 			createElement(SourcePopoverView, { model, actions }),
 		),
 	);
-const renderChip = (model: SourcePopoverModel, phone = false) =>
+const renderChip = (model: SourcePopoverModel, phone = false, row = false) =>
 	renderToStaticMarkup(
 		createElement(SourceChipView, {
 			model,
@@ -69,8 +69,17 @@ const renderChip = (model: SourcePopoverModel, phone = false) =>
 			open: false,
 			onOpenChange: noop,
 			phone,
+			row,
 		}),
 	);
+
+describe("SourceChipView rows", () => {
+	it("is a capsule in the bar and a row in the folded list", () => {
+		expect(renderChip(baseModel())).not.toContain("data-row");
+		expect(renderChip(baseModel(), false, true)).toContain('data-row="true"');
+		expect(renderChip(baseModel(), true)).toContain('data-row="true"');
+	});
+});
 
 describe("SourcePopoverView", () => {
 	it("links the feed name, shows account and freshness without repeating the chip", () => {
@@ -140,6 +149,16 @@ describe("SourcePopoverView", () => {
 		expect(loading).toMatch(/disabled/);
 	});
 
+	it("says a never-fetched feed is not updated yet, with or without an account", () => {
+		expect(
+			renderPopover(baseModel({ status: null, fetchedAt: null })),
+		).toContain("Not updated yet");
+		const linked = renderPopover(baseModel({ fetchedAt: null }));
+		expect(linked).toContain("@reader");
+		expect(linked).toContain("not updated yet");
+		expect(linked).not.toContain("fetched");
+	});
+
 	it("shows refreshing and human cap messages in place", () => {
 		const refreshing = renderPopover(baseModel({ refreshing: true }));
 		expect(refreshing).toContain("Refreshing…");
@@ -160,13 +179,16 @@ describe("SourceChipView", () => {
 		expect(html).toContain('alt="Hardcover"');
 		expect(html).toContain(">Want to read<");
 		expect(html).toContain('aria-label="Remove Want to read source"');
+		expect(html).toContain('aria-expanded="false"');
 		expect(html).not.toContain("Hardcover \u00b7");
 		expect(html).not.toContain("2 books");
 	});
 
 	it("replaces the logo with a spinner while loading and tones errors", () => {
 		const loading = renderChip(baseModel({ loading: true }));
-		expect(loading).toContain('aria-label="Loading Want to read"');
+		expect(loading).toContain('aria-label="Loading"');
+		expect(loading).not.toContain("Loading Want to read");
+		expect(loading).toContain('aria-busy="true"');
 		expect(loading).not.toContain('alt="Hardcover"');
 		expect(loading).not.toContain("data-error");
 		const failed = renderChip(

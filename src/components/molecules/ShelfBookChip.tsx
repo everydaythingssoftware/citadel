@@ -23,8 +23,6 @@ interface ShelfBookChipProps {
 	 * leaves them out.
 	 */
 	drop?: MemberChipDrop;
-	/** Whether the shelf also has filter rules ("Always include" vs "Include"). */
-	hasRules?: boolean;
 	phone: boolean;
 }
 
@@ -40,7 +38,6 @@ export const ShelfBookChip = ({
 	onClear,
 	onMove,
 	drop,
-	hasRules = true,
 	phone,
 }: ShelfBookChipProps) => {
 	const popover = useMemberPopover(list, onRemove);
@@ -58,7 +55,6 @@ export const ShelfBookChip = ({
 		<ShelfBookChipView
 			kind={kind}
 			list={list}
-			hasRules={hasRules}
 			phone={phone}
 			drop={drop}
 			coverThumbs={coverThumbs}

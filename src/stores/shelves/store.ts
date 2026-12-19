@@ -40,7 +40,7 @@ const validateShelfName = (name: string, otherShelves: SmartShelf[]) => {
 	}
 	const lowered = trimmed.toLowerCase();
 	if (otherShelves.some((shelf) => shelf.name.toLowerCase() === lowered)) {
-		throw new Error(`A shelf named "${trimmed}" already exists`);
+		throw new Error(`A shelf named “${trimmed}” already exists.`);
 	}
 	return trimmed;
 };

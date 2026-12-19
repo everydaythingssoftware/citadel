@@ -21,6 +21,21 @@
 	line-height: var(--ctd-leading-footnote);
 }
 
+/* Off a phone: over the books, centred in what the details drawer leaves
+   of the panel, where the selection bar was. */
+.undoBar[data-panel] {
+	position: absolute;
+	left: calc((100% - var(--bar-right-inset, 0px)) / 2);
+	bottom: 24px;
+	z-index: 3;
+	max-width: calc(100% - var(--bar-right-inset, 0px) - 24px);
+}
+
+.undoAction:hover,
+.undoDismiss:hover {
+	background: oklch(from var(--ctd-ink) l c h / 0.06);
+}
+
 .undoLabel {
 	min-width: 0;
 	overflow: hidden;

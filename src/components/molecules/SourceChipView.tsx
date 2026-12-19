@@ -44,6 +44,8 @@ export interface SourceChipViewProps {
 	onOpenChange: (open: boolean) => void;
 	onCloseAutoFocus?: (event: Event) => void;
 	phone: boolean;
+	/** A row of an applied list, × at its end; a phone's chips always are. */
+	row?: boolean;
 }
 
 const unmatchedLabel = (count: number): string =>
@@ -131,7 +133,7 @@ export const SourcePopoverView = ({
 			{showMeta && (
 				<div className={styles.metaLine}>
 					<p className={styles.meta}>
-						{model.loading ? "Fetching…" : (metaText ?? "Not fetched yet")}
+						{model.loading ? "Fetching…" : (metaText ?? "Not updated yet")}
 					</p>
 					{model.status !== null && (
 						<button
@@ -211,6 +213,7 @@ export const SourceChipView = ({
 	onOpenChange,
 	onCloseAutoFocus,
 	phone,
+	row = false,
 }: SourceChipViewProps) => {
 	const label = model.feedName;
 	const chip = (
@@ -219,7 +222,7 @@ export const SourceChipView = ({
 			role="group"
 			aria-label={`${label} source`}
 			className={styles.chipGroup}
-			data-row={phone || undefined}
+			data-row={phone || row || undefined}
 			data-phone={phone || undefined}
 			data-error={errorTone(model) || undefined}
 		>
@@ -227,11 +230,13 @@ export const SourceChipView = ({
 				type="button"
 				className={styles.chipMain}
 				aria-haspopup="dialog"
+				aria-expanded={open}
+				aria-busy={model.loading || undefined}
 				onClick={() => onOpenChange(!open)}
 			>
 				<span className={styles.chipGlyph}>
 					{model.loading ? (
-						<Spinner size={12} aria-label={`Loading ${label}`} />
+						<Spinner size={12} aria-label="Loading" />
 					) : (
 						<HardcoverLogo size={12} />
 					)}
@@ -248,10 +253,48 @@ export const SourceChipView = ({
 			</button>
 		</span>
 	);
+	return (
+		<SourceDetails
+			title={label}
+			anchor={chip}
+			open={open}
+			onOpenChange={onOpenChange}
+			onCloseAutoFocus={onCloseAutoFocus}
+			phone={phone}
+		>
+			<SourcePopoverView model={model} actions={actions} />
+		</SourceDetails>
+	);
+};
+
+export interface SourceDetailsProps {
+	title: string;
+	/** What the popover hangs from: a source's chip, or the shelf's indicator. */
+	anchor: ReactNode;
+	open: boolean;
+	onOpenChange: (open: boolean) => void;
+	onCloseAutoFocus?: (event: Event) => void;
+	phone: boolean;
+	children: ReactNode;
+}
+
+/**
+ * Where a source's details show: a popover under its anchor, or on a
+ * phone a sheet with Done.
+ */
+export const SourceDetails = ({
+	title,
+	anchor,
+	open,
+	onOpenChange,
+	onCloseAutoFocus,
+	phone,
+	children,
+}: SourceDetailsProps) => {
 	if (phone)
 		return (
 			<>
-				{chip}
+				{anchor}
 				<Dialog.Root open={open} onOpenChange={onOpenChange}>
 					<Dialog.Portal>
 						<Dialog.Overlay className={styles.scrim} />
@@ -261,15 +304,13 @@ export const SourceChipView = ({
 						>
 							<div className={styles.sheetHeader}>
 								<Dialog.Title className={styles.sheetTitle}>
-									{label}
+									{title}
 								</Dialog.Title>
 							</div>
 							<Dialog.Description className={styles.hidden}>
 								Source details
 							</Dialog.Description>
-							<div className={styles.sheetBody}>
-								<SourcePopoverView model={model} actions={actions} />
-							</div>
+							<div className={styles.sheetBody}>{children}</div>
 							<div className={styles.sheetFooter}>
 								<Dialog.Close asChild>
 									<button type="button" className={styles.done}>
@@ -284,7 +325,7 @@ export const SourceChipView = ({
 		);
 	return (
 		<Popover.Root open={open} onOpenChange={onOpenChange}>
-			<Popover.Anchor asChild>{chip}</Popover.Anchor>
+			<Popover.Anchor asChild>{anchor}</Popover.Anchor>
 			<Popover.Portal>
 				<Popover.Content
 					className={styles.popover}
@@ -292,10 +333,10 @@ export const SourceChipView = ({
 					align="start"
 					sideOffset={6}
 					collisionPadding={12}
-					aria-label={label}
+					aria-label={title}
 					onCloseAutoFocus={onCloseAutoFocus}
 				>
-					<SourcePopoverView model={model} actions={actions} />
+					{children}
 				</Popover.Content>
 			</Popover.Portal>
 		</Popover.Root>

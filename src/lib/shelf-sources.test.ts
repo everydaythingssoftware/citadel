@@ -1,20 +1,32 @@
 import { describe, expect, it, vi } from "vitest";
-import type { Feed, ShelfSourceStatus, SourceConnection } from "@/bindings";
+import type {
+	Feed,
+	PreparedSourceFeed,
+	ShelfSourceStatus,
+	SourceConnection,
+} from "@/bindings";
 import {
 	addDraftSource,
 	draftFromFeed,
 	draftFromStatus,
+	excludeConfirmation,
 	feedNameFromFeed,
+	feedsMatching,
 	feedNameFromId,
 	formatRelativeTime,
 	groupedFeeds,
 	hasDraftSource,
+	matchingFeeds,
 	orderedFeeds,
 	reconcileShelfSources,
+	carryShelfSources,
+	inSavedOrder,
+	sourcesToCarry,
 	removeDraftSource,
 	saveShelfSourceChanges,
 	shelfSourceChanges,
 	sourceDisplayName,
+	sourceMatchedBookIds,
 	sourcesChanged,
 } from "./shelf-sources";
 
@@ -106,6 +118,7 @@ describe("source labels and relative times", () => {
 			status: "ok",
 			errorCode: null,
 			errorMessage: null,
+			matchedBookIds: [],
 			unmatchedEntries: [],
 		};
 		expect(draftFromStatus(status).feedName).toBe("Currently reading");
@@ -144,6 +157,7 @@ describe("source drafts and saves", () => {
 		status: "ok",
 		errorCode: null,
 		errorMessage: null,
+		matchedBookIds: [],
 		unmatchedEntries: [],
 	};
 
@@ -272,5 +286,163 @@ describe("source drafts and saves", () => {
 			"remove:hardcover:status:1",
 			"add:hardcover:list:7",
 		]);
+	});
+});
+
+describe("source-matched books", () => {
+	const saved = (feedId: string, matchedBookIds: string[]) =>
+		({ source: "hardcover", feedId, matchedBookIds }) as ShelfSourceStatus;
+
+	it("takes the saved feeds' matches off edit mode", () => {
+		const feeds = matchingFeeds(
+			[saved("status:1", ["1", "2"]), saved("status:2", ["2", "3"])],
+			null,
+			{},
+		);
+		expect([...sourceMatchedBookIds(feeds)].sort()).toEqual(["1", "2", "3"]);
+	});
+
+	it("takes edit mode's drafts, saved or prepared", () => {
+		const feeds = matchingFeeds(
+			[saved("status:1", ["1"]), saved("status:2", ["2"])],
+			[draft("hardcover", "status:1"), draft("hardcover", "list:7")],
+			{
+				"hardcover\u0000list:7": {
+					matchedBookIds: ["7"],
+				} as unknown as PreparedSourceFeed,
+			},
+		);
+		expect([...sourceMatchedBookIds(feeds)].sort()).toEqual(["1", "7"]);
+	});
+
+	it("finds the feeds behind some books", () => {
+		const feeds = [saved("status:1", ["1"]), saved("status:2", ["2"])];
+		expect(feedsMatching(feeds, ["2"]).map((feed) => feed.feedId)).toEqual([
+			"status:2",
+		]);
+	});
+});
+
+describe("the exclusion's confirmation", () => {
+	const feed = { source: "hardcover", matchedBookIds: [] };
+
+	it("says the Hardcover list is unchanged", () => {
+		expect(
+			excludeConfirmation({ shelfName: "t1", count: 1, feeds: [feed] }),
+		).toBe("Excluded from “t1”. Your Hardcover list is unchanged.");
+	});
+
+	it("counts several books and lists", () => {
+		expect(
+			excludeConfirmation({ shelfName: "t1", count: 3, feeds: [feed, feed] }),
+		).toBe("Excluded 3 books from “t1”. Your Hardcover lists are unchanged.");
+	});
+});
+
+describe("sources carried to a new shelf", () => {
+	const statusOf = (shelfId: string, feedId: string): ShelfSourceStatus => ({
+		id: `${shelfId}-${feedId}`,
+		shelfId,
+		source: "hardcover",
+		feedId,
+		feedName: feedId,
+		feedWebUrl: null,
+		position: 0,
+		createdAt: 100,
+		fetchedAt: 100,
+		lastAttemptAt: 100,
+		status: "ok",
+		errorCode: null,
+		errorMessage: null,
+		unmatchedEntries: [],
+		matchedBookIds: [],
+	});
+	const commandsFor = (saved: string[]) => {
+		const calls: string[] = [];
+		return {
+			calls,
+			commands: {
+				copyToShelf: vi.fn(async (from: string, to: string) => {
+					calls.push(`copy:${from}:${to}`);
+					return saved.map((feedId) => statusOf(to, feedId));
+				}),
+				removeFromShelf: vi.fn(
+					async (shelfId: string, _source: string, feedId: string) => {
+						calls.push(`remove:${shelfId}:${feedId}`);
+					},
+				),
+				addToShelf: vi.fn(
+					async (shelfId: string, _source: string, feedId: string) => {
+						calls.push(`add:${shelfId}:${feedId}`);
+						return statusOf(shelfId, feedId);
+					},
+				),
+			},
+		};
+	};
+
+	it("copies the saved sources when there is no draft", async () => {
+		const { calls, commands } = commandsFor(["status:1", "status:2"]);
+		await carryShelfSources("s1", "s2", null, commands);
+		expect(calls).toEqual(["copy:s1:s2"]);
+	});
+
+	it("applies an unsaved draft's changes to the new shelf only", async () => {
+		const { calls, commands } = commandsFor(["status:1", "status:2"]);
+		await carryShelfSources(
+			"s1",
+			"s2",
+			[draft("hardcover", "status:2"), draft("hardcover", "list:7")],
+			commands,
+		);
+		expect(calls).toEqual([
+			"copy:s1:s2",
+			"remove:s2:status:1",
+			"add:s2:list:7",
+		]);
+	});
+
+	it("adds a draft's sources to a shelf that had none saved", async () => {
+		const { calls, commands } = commandsFor([]);
+		await carryShelfSources(
+			"s1",
+			"s2",
+			[draft("hardcover", "status:3")],
+			commands,
+		);
+		expect(calls).toEqual(["copy:s1:s2", "add:s2:status:3"]);
+	});
+
+	it("picks the shelf a new shelf keeps sources from", () => {
+		const edited = [draft("hardcover", "list:7")];
+		const editing = { shelfId: "s1", sources: edited };
+		expect(
+			sourcesToCarry({ kind: "duplicate", shelfId: "s3" }, "s1", editing),
+		).toEqual({ shelfId: "s3", draft: null });
+		expect(sourcesToCarry({ kind: "new" }, "s1", editing)).toEqual({
+			shelfId: "s1",
+			draft: edited,
+		});
+		expect(
+			sourcesToCarry({ kind: "new" }, "s1", { shelfId: "s2", sources: edited }),
+		).toEqual({ shelfId: "s1", draft: null });
+		expect(sourcesToCarry({ kind: "new" }, null, editing)).toBeNull();
+		expect(sourcesToCarry({ kind: "empty" }, "s1", editing)).toBeNull();
+	});
+
+	it("orders a draft as Save stores it", () => {
+		const saved = [
+			draft("hardcover", "status:1"),
+			draft("hardcover", "status:2"),
+		];
+		expect(
+			inSavedOrder(saved, [
+				draft("hardcover", "list:7"),
+				draft("hardcover", "status:2"),
+				draft("hardcover", "list:3"),
+				draft("hardcover", "status:1"),
+			]).map((item) => item.feedId),
+		).toEqual(["status:1", "status:2", "list:7", "list:3"]);
+		expect(inSavedOrder([], [draft("hardcover", "list:7")])).toHaveLength(1);
 	});
 });

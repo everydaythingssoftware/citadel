@@ -517,6 +517,11 @@
 	overscroll-behavior: contain;
 }
 
+/* A focused list shows where it is by its highlighted row. */
+.rows:focus {
+	outline: none;
+}
+
 .menuDivider {
 	flex: none;
 	height: 1px;

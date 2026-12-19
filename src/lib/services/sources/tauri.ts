@@ -17,6 +17,8 @@ export const tauriSources: Sources = {
 		unwrap(await commands.clbQueryShelfSources(shelfId)),
 	addToShelf: async (shelfId, source, feedId) =>
 		unwrap(await commands.clbCmdAddShelfSource(shelfId, source, feedId)),
+	copyToShelf: async (fromShelfId, toShelfId) =>
+		unwrap(await commands.clbCmdCopyShelfSources(fromShelfId, toShelfId)),
 	removeFromShelf: async (shelfId, source, feedId) => {
 		unwrap(await commands.clbCmdRemoveShelfSource(shelfId, source, feedId));
 	},

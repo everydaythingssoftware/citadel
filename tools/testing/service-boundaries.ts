@@ -79,6 +79,7 @@ export const commandsByAdapter: Record<string, readonly string[]> = {
 		"clbQuerySourceFeeds",
 		"clbCmdPrepareSourceFeed",
 		"clbCmdAddShelfSource",
+		"clbCmdCopyShelfSources",
 		"clbCmdRemoveShelfSource",
 		"clbCmdRefreshShelfSource",
 		"clbQueryShelfSources",
