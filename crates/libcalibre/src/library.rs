@@ -49,6 +49,13 @@ pub struct Library {
 /// otherwise. `#read` is the common Calibre convention.
 pub const DEFAULT_READ_COLUMN: &str = "read";
 
+/// Calibre stores a book's folder relative to the library root with `/` on
+/// every platform (`Author/Book (12)`). [`std::path::Path`] uses `\` on
+/// Windows, so normalize before writing it to `books.path`.
+pub(crate) fn calibre_relative_path(path: &Path) -> String {
+    path.to_string_lossy().replace('\\', "/")
+}
+
 /// A book with its metadata, authors, files and read state, as returned by
 /// [`Library::get_book`], [`Library::query_books`] and the other book reads.
 #[derive(Clone, Debug)]
@@ -2216,5 +2223,21 @@ impl Library {
             facets[index].book_count += 1;
         }
         Ok(facets)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::calibre_relative_path;
+    use std::path::Path;
+
+    #[test]
+    fn calibre_relative_path_uses_forward_slashes() {
+        // A Windows-style path is a single component on Unix, which is exactly
+        // why this test can prove the normalization on every host.
+        assert_eq!(
+            calibre_relative_path(Path::new(r"Ursula K. Le Guin\The Dispossessed (42)")),
+            "Ursula K. Le Guin/The Dispossessed (42)"
+        );
     }
 }
