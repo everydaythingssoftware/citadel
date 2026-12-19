@@ -4,6 +4,7 @@ mod matching;
 mod mutations;
 mod query;
 pub mod shelves;
+pub mod sources;
 
 pub use author::NewAuthor;
 pub use matching::{BookCandidate, BookMatch, MatchReason};
@@ -17,6 +18,11 @@ pub use query::{
     SubjectViewQuery, SubjectViewResponse,
 };
 pub use shelves::{
-    LegacyShelf, LegacyShelfImportReport, NewShelf, Shelf, ShelfOrder, ShelfRename, ShelfSortOrder,
-    ShelfUpdate, SkippedLegacyShelf,
+    BookShelfPlacement, BookShelfSource, LegacyShelf, LegacyShelfImportReport, NewShelf, Shelf,
+    ShelfOrder, ShelfRename, ShelfSortOrder, ShelfUpdate, SkippedLegacyShelf,
+};
+pub use sources::{
+    Capability, Feed, FeedEntry, FeedKind, FeedRef, Identifier, IdentifierKind, NewShelfSource,
+    ReadingStatus, ShelfSource, ShelfSourceStatus, SnapshotStatus, SourceConnection, SourceId,
+    SourceSnapshot, UnmatchedSourceEntry,
 };

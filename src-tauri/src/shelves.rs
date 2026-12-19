@@ -1,9 +1,16 @@
 //! Desktop shelf commands, backed by the local user's shelves in `citadel.db`
 //! (ADR 0024).
+use std::sync::Arc;
+
 use citadel_core::{
-    contracts::{LegacyShelf, LegacyShelfImportReport, NewShelf, Shelf, ShelfUpdate},
+    contracts::{
+        BookShelfPlacement, Feed, LegacyShelf, LegacyShelfImportReport, NewShelf, Shelf,
+        ShelfSourceStatus, ShelfUpdate, SourceConnection, SourceId, SourceSnapshot,
+    },
     shelves::ShelfService,
+    sources::{unix_now, SourceService},
 };
+use citadel_metadata::MetadataClient;
 
 use crate::account::LocalAccount;
 
@@ -20,6 +27,19 @@ pub fn clb_query_shelves(
     let user_id = user_id(&account)?;
     ShelfService::new(account.store())
         .list_shelves(&user_id, &library_id)
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn clb_query_book_shelves(
+    account: tauri::State<'_, LocalAccount>,
+    library_id: String,
+    book_id: String,
+) -> Result<Vec<BookShelfPlacement>, String> {
+    let user_id = user_id(&account)?;
+    ShelfService::new(account.store())
+        .book_shelves(&user_id, &library_id, &book_id)
         .map_err(|error| error.to_string())
 }
 
@@ -46,6 +66,19 @@ pub fn clb_cmd_update_shelf(
     let user_id = user_id(&account)?;
     ShelfService::new(account.store())
         .update_shelf(&user_id, &shelf_id, update)
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn clb_cmd_ensure_default_shelf(
+    account: tauri::State<'_, LocalAccount>,
+    library_id: String,
+    shelf: NewShelf,
+) -> Result<Option<Shelf>, String> {
+    let user_id = user_id(&account)?;
+    ShelfService::new(account.store())
+        .ensure_default_shelf(&user_id, &library_id, shelf)
         .map_err(|error| error.to_string())
 }
 
@@ -96,5 +129,96 @@ pub fn clb_cmd_import_legacy_shelves(
     let user_id = user_id(&account)?;
     ShelfService::new(account.store())
         .import_legacy_shelves(&user_id, entries)
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn clb_query_source_connections(
+    account: tauri::State<'_, LocalAccount>,
+    metadata: tauri::State<'_, Arc<MetadataClient>>,
+) -> Result<Vec<SourceConnection>, String> {
+    let user_id = user_id(&account)?;
+    let vault = account.vault();
+    SourceService::new(account.store(), vault.as_ref(), &**metadata)
+        .list_connections(&user_id)
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn clb_query_source_feeds(
+    account: tauri::State<'_, LocalAccount>,
+    metadata: tauri::State<'_, Arc<MetadataClient>>,
+    source: SourceId,
+) -> Result<Vec<Feed>, String> {
+    let user_id = user_id(&account)?;
+    let vault = account.vault();
+    SourceService::new(account.store(), vault.as_ref(), &**metadata)
+        .list_feeds(&user_id, &source.0)
+        .await
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn clb_cmd_add_shelf_source(
+    account: tauri::State<'_, LocalAccount>,
+    metadata: tauri::State<'_, Arc<MetadataClient>>,
+    shelf_id: String,
+    source: SourceId,
+    feed_id: String,
+) -> Result<ShelfSourceStatus, String> {
+    let user_id = user_id(&account)?;
+    let vault = account.vault();
+    SourceService::new(account.store(), vault.as_ref(), &**metadata)
+        .add_shelf_source(&user_id, &shelf_id, &source.0, &feed_id, unix_now())
+        .await
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn clb_cmd_remove_shelf_source(
+    account: tauri::State<'_, LocalAccount>,
+    metadata: tauri::State<'_, Arc<MetadataClient>>,
+    shelf_id: String,
+    source: SourceId,
+    feed_id: String,
+) -> Result<(), String> {
+    let user_id = user_id(&account)?;
+    let vault = account.vault();
+    SourceService::new(account.store(), vault.as_ref(), &**metadata)
+        .remove_shelf_source(&user_id, &shelf_id, &source.0, &feed_id)
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn clb_cmd_refresh_shelf_source(
+    account: tauri::State<'_, LocalAccount>,
+    metadata: tauri::State<'_, Arc<MetadataClient>>,
+    source: SourceId,
+    feed_id: String,
+) -> Result<SourceSnapshot, String> {
+    let user_id = user_id(&account)?;
+    let vault = account.vault();
+    SourceService::new(account.store(), vault.as_ref(), &**metadata)
+        .refresh(&user_id, &source.0, &feed_id, unix_now())
+        .await
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn clb_query_shelf_sources(
+    account: tauri::State<'_, LocalAccount>,
+    metadata: tauri::State<'_, Arc<MetadataClient>>,
+    shelf_id: String,
+) -> Result<Vec<ShelfSourceStatus>, String> {
+    let user_id = user_id(&account)?;
+    let vault = account.vault();
+    SourceService::new(account.store(), vault.as_ref(), &**metadata)
+        .shelf_source_status(&user_id, &shelf_id)
         .map_err(|error| error.to_string())
 }

@@ -5,8 +5,14 @@
 //! `docs/adr/0010-metadata-lookup-on-the-server.md`.
 use std::{
     collections::HashMap,
+    hash::{BuildHasher, RandomState},
     sync::{Arc, Mutex},
-    time::{Duration, Instant},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
+};
+
+use citadel_core::contracts::sources::{Feed, FeedEntry, FeedRef};
+use citadel_core::sources::{
+    SourceFeedClient, SourceFetchError, SourceFetchErrorKind, SourceFuture,
 };
 
 mod covers;
@@ -19,8 +25,22 @@ mod providers;
 pub use covers::{CoverOptions, CoverPolicy, HostRule};
 pub use error::{MetadataError, MetadataErrorKind};
 pub use model::{BookMetadata, GenreCandidate, MetadataProvider, ProviderStatus};
+pub use providers::hardcover::{
+    FeedFetchOptions, CAPABILITIES as HARDCOVER_CAPABILITIES, SOURCE_ID as HARDCOVER_SOURCE_ID,
+};
 
 use providers::{hardcover, openlibrary, source, sru};
+
+const HARDCOVER_FEED_INTERVAL: Duration = Duration::from_millis(1100);
+const HARDCOVER_FEED_MAX_WAIT: Duration = Duration::from_secs(60);
+const HARDCOVER_FEED_RETRIES: u32 = 2;
+
+#[derive(Default)]
+struct HardcoverFeedState {
+    account_id: Option<i32>,
+    next_slot: Option<tokio::time::Instant>,
+    blocked_until: Option<tokio::time::Instant>,
+}
 
 /// A clean ISBN miss is remembered this long, so re-importing a book no
 /// source knows doesn't ask every source again.
@@ -98,6 +118,8 @@ pub struct MetadataClient {
     guards: guard::Guards,
     endpoints: Endpoints,
     misses: Mutex<HashMap<(MetadataProvider, String), Instant>>,
+    hardcover_feeds: Mutex<HashMap<u64, HardcoverFeedState>>,
+    hardcover_feed_hasher: RandomState,
 }
 
 impl MetadataClient {
@@ -126,6 +148,8 @@ impl MetadataClient {
             guards: guard::Guards::new(),
             endpoints,
             misses: Mutex::default(),
+            hardcover_feeds: Mutex::default(),
+            hardcover_feed_hasher: RandomState::new(),
         })
     }
 
@@ -276,6 +300,202 @@ impl MetadataClient {
             .await
     }
 
+    /// Every reading status and owned list on the Hardcover account, with
+    /// paging over lists and source web URLs when the account has a username.
+    pub async fn hardcover_list_feeds(
+        &self,
+        credential: Option<&str>,
+    ) -> Result<Vec<Feed>, MetadataError> {
+        let credential = require_credential(MetadataProvider::Hardcover, credential)?
+            .ok_or_else(|| MetadataError::invalid("API key is empty"))?;
+        let data = self
+            .hardcover_query(credential, &hardcover::account_and_statuses_body())
+            .await?;
+        let (account, mut feeds) = hardcover::parse_account_and_statuses(&data)?;
+        self.cache_hardcover_account(credential, account.id);
+        let mut offset = 0i32;
+        loop {
+            let body = hardcover::lists_body(account.id, hardcover::LISTS_PAGE_SIZE as i32, offset);
+            let data = self.hardcover_query(credential, &body).await?;
+            let page = hardcover::parse_lists(&data, account.username.as_deref())?;
+            let received = page.len();
+            feeds.extend(page);
+            if received < hardcover::LISTS_PAGE_SIZE {
+                break;
+            }
+            offset += hardcover::LISTS_PAGE_SIZE as i32;
+        }
+        Ok(feeds)
+    }
+
+    /// Paged entries for one Hardcover feed, in stable source order. With
+    /// `options.all_editions`, ISBNs and ASINs from every edition of each book
+    /// are included as well as the selected edition's.
+    pub async fn hardcover_feed_entries(
+        &self,
+        credential: Option<&str>,
+        feed: &FeedRef,
+        options: FeedFetchOptions,
+    ) -> Result<Vec<FeedEntry>, MetadataError> {
+        let credential = require_credential(MetadataProvider::Hardcover, credential)?
+            .ok_or_else(|| MetadataError::invalid("API key is empty"))?;
+        let page_size = options.effective_page_size();
+        let limit = i32::try_from(page_size).unwrap_or(hardcover::MAX_FEED_PAGE_SIZE as i32);
+        let mut entries = Vec::new();
+        let mut offset = 0i32;
+        match hardcover::feed_target(feed)? {
+            hardcover::FeedTarget::Status(status_id) => {
+                let user_id = self.hardcover_account_id(credential).await?;
+                loop {
+                    let body = hardcover::status_entries_body(
+                        user_id,
+                        status_id,
+                        limit,
+                        offset,
+                        options.all_editions,
+                    );
+                    let data = self.hardcover_query(credential, &body).await?;
+                    let page = hardcover::parse_status_entries(&data, options.all_editions)?;
+                    let received = page.len();
+                    entries.extend(page);
+                    if received < page_size {
+                        break;
+                    }
+                    offset += limit;
+                }
+            }
+            hardcover::FeedTarget::List(list_id) => loop {
+                let body =
+                    hardcover::list_entries_body(list_id, limit, offset, options.all_editions);
+                let data = self.hardcover_query(credential, &body).await?;
+                let page = hardcover::parse_list_entries(&data, options.all_editions)?;
+                let received = page.len();
+                entries.extend(page);
+                if received < page_size {
+                    break;
+                }
+                offset += limit;
+            },
+        }
+        Ok(entries)
+    }
+
+    async fn hardcover_account_id(&self, credential: &str) -> Result<i32, MetadataError> {
+        if let Some(account_id) = self.cached_hardcover_account(credential) {
+            return Ok(account_id);
+        }
+        let data = self
+            .hardcover_query(credential, &hardcover::me_body())
+            .await?;
+        let account = hardcover::parse_account(&data)?;
+        self.cache_hardcover_account(credential, account.id);
+        Ok(account.id)
+    }
+
+    fn cached_hardcover_account(&self, credential: &str) -> Option<i32> {
+        let key = self.hardcover_feed_hasher.hash_one(credential);
+        self.hardcover_feeds
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .get(&key)
+            .and_then(|state| state.account_id)
+    }
+
+    fn cache_hardcover_account(&self, credential: &str, account_id: i32) {
+        let key = self.hardcover_feed_hasher.hash_one(credential);
+        self.hardcover_feeds
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .entry(key)
+            .or_default()
+            .account_id = Some(account_id);
+    }
+
+    async fn hardcover_query(
+        &self,
+        credential: &str,
+        body: &serde_json::Value,
+    ) -> Result<serde_json::Value, MetadataError> {
+        let mut attempts = 0u32;
+        loop {
+            let wait = self.reserve_hardcover_slot(credential)?;
+            if !wait.is_zero() {
+                tokio::time::sleep(wait).await;
+            }
+            let result = self
+                .guards
+                .run(MetadataProvider::Hardcover, Some(credential), || async {
+                    hardcover::execute_query(
+                        &self.http,
+                        &self.endpoints.hardcover,
+                        credential,
+                        body,
+                    )
+                    .await
+                })
+                .await;
+            match result {
+                Ok((data, limits)) => {
+                    let now_unix = SystemTime::now()
+                        .duration_since(UNIX_EPOCH)
+                        .map(|duration| duration.as_secs() as i64)
+                        .unwrap_or(0);
+                    if let Some(wait) = limits.suggested_wait(now_unix) {
+                        self.block_hardcover(credential, wait);
+                    }
+                    return Ok(data);
+                }
+                Err(error) => {
+                    if let MetadataErrorKind::RateLimited { retry_after } = error.kind {
+                        self.block_hardcover(credential, retry_after);
+                        if attempts < HARDCOVER_FEED_RETRIES
+                            && retry_after <= HARDCOVER_FEED_MAX_WAIT
+                        {
+                            attempts += 1;
+                            tokio::time::sleep(retry_after).await;
+                            continue;
+                        }
+                    }
+                    return Err(error);
+                }
+            }
+        }
+    }
+
+    fn reserve_hardcover_slot(&self, credential: &str) -> Result<Duration, MetadataError> {
+        let key = self.hardcover_feed_hasher.hash_one(credential);
+        let now = tokio::time::Instant::now();
+        let mut states = self
+            .hardcover_feeds
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let state = states.entry(key).or_default();
+        let earliest = now
+            .max(state.blocked_until.unwrap_or(now))
+            .max(state.next_slot.unwrap_or(now));
+        let wait = earliest.saturating_duration_since(now);
+        if wait > HARDCOVER_FEED_MAX_WAIT {
+            return Err(MetadataError::rate_limited(wait));
+        }
+        state.next_slot = Some(earliest + HARDCOVER_FEED_INTERVAL);
+        Ok(wait)
+    }
+
+    fn block_hardcover(&self, credential: &str, wait: Duration) {
+        let key = self.hardcover_feed_hasher.hash_one(credential);
+        let until = tokio::time::Instant::now() + wait;
+        let mut states = self
+            .hardcover_feeds
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let state = states.entry(key).or_default();
+        state.blocked_until = Some(
+            state
+                .blocked_until
+                .map_or(until, |current| current.max(until)),
+        );
+    }
+
     /// Refresh the cover IDs of results a host is serving from its own
     /// cache, so they stay resolvable while shown.
     pub fn register_covers(&self, books: &mut [BookMetadata]) {
@@ -320,6 +540,60 @@ impl MetadataClient {
     }
 }
 
+impl SourceFeedClient for MetadataClient {
+    fn list_feeds<'a>(
+        &'a self,
+        source: &'a str,
+        credential: &'a str,
+    ) -> SourceFuture<'a, Vec<Feed>> {
+        Box::pin(async move {
+            if source != HARDCOVER_SOURCE_ID {
+                return Err(SourceFetchError::new(
+                    SourceFetchErrorKind::InvalidArgument,
+                    format!("Unknown source '{source}'."),
+                ));
+            }
+            self.hardcover_list_feeds(Some(credential))
+                .await
+                .map_err(source_fetch_error)
+        })
+    }
+
+    fn fetch_entries<'a>(
+        &'a self,
+        source: &'a str,
+        credential: &'a str,
+        feed: &'a FeedRef,
+    ) -> SourceFuture<'a, Vec<FeedEntry>> {
+        Box::pin(async move {
+            if source != HARDCOVER_SOURCE_ID {
+                return Err(SourceFetchError::new(
+                    SourceFetchErrorKind::InvalidArgument,
+                    format!("Unknown source '{source}'."),
+                ));
+            }
+            self.hardcover_feed_entries(Some(credential), feed, FeedFetchOptions::default())
+                .await
+                .map_err(source_fetch_error)
+        })
+    }
+}
+
+fn source_fetch_error(error: MetadataError) -> SourceFetchError {
+    let kind = match error.kind {
+        MetadataErrorKind::InvalidArgument => SourceFetchErrorKind::InvalidArgument,
+        MetadataErrorKind::Unauthorized => SourceFetchErrorKind::Unauthorized,
+        MetadataErrorKind::RateLimited { retry_after } => SourceFetchErrorKind::RateLimited {
+            retry_after_secs: retry_after.as_secs().max(1),
+        },
+        MetadataErrorKind::Unavailable { .. }
+        | MetadataErrorKind::Upstream
+        | MetadataErrorKind::Gone
+        | MetadataErrorKind::TooLarge => SourceFetchErrorKind::Unavailable,
+    };
+    SourceFetchError::new(kind, error.message)
+}
+
 /// Check an uploaded cover image and re-encode it as a JPEG, refusing
 /// anything over `max_bytes`, unreadable, or too large to decode safely.
 pub async fn reencode_cover(bytes: Vec<u8>, max_bytes: u64) -> Result<Vec<u8>, MetadataError> {
@@ -360,7 +634,14 @@ mod tests {
         Arc,
     };
 
-    use axum::{extract::State, routing::get, Router};
+    use axum::{
+        extract::State,
+        http::{HeaderMap, StatusCode},
+        response::IntoResponse,
+        routing::{get, post},
+        Json, Router,
+    };
+    use citadel_core::contracts::sources::{FeedKind, Identifier, IdentifierKind, ReadingStatus};
 
     use super::*;
 
@@ -731,6 +1012,477 @@ mod tests {
                 .unwrap_err()
                 .kind,
             MetadataErrorKind::InvalidArgument
+        );
+    }
+
+    #[derive(Clone)]
+    struct FeedRequest {
+        query: String,
+        variables: serde_json::Value,
+        authorization: Option<String>,
+    }
+
+    fn hardcover_fixture(json: &str) -> serde_json::Value {
+        serde_json::from_str(json).unwrap()
+    }
+
+    fn hardcover_test_client(http: Arc<dyn citadel_core::http::HttpClient>) -> MetadataClient {
+        MetadataClient::with_endpoints(
+            ClientOptions {
+                version: "test".into(),
+                ..ClientOptions::default()
+            },
+            Endpoints {
+                hardcover: "http://127.0.0.1/graphql".into(),
+                ..Endpoints::default()
+            },
+            http,
+        )
+        .unwrap()
+    }
+
+    fn record_feed_request(
+        requests: &Arc<Mutex<Vec<FeedRequest>>>,
+        headers: &HeaderMap,
+        body: &serde_json::Value,
+    ) {
+        requests.lock().unwrap().push(FeedRequest {
+            query: body
+                .get("query")
+                .and_then(|query| query.as_str())
+                .unwrap_or_default()
+                .to_string(),
+            variables: body
+                .get("variables")
+                .cloned()
+                .unwrap_or(serde_json::Value::Null),
+            authorization: headers
+                .get("authorization")
+                .and_then(|value| value.to_str().ok())
+                .map(String::from),
+        });
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn hardcover_feeds_lists_statuses_and_lists_with_source_urls() {
+        let account = hardcover_fixture(include_str!("../fixtures/hardcover_feeds_account.json"));
+        let lists = hardcover_fixture(include_str!("../fixtures/hardcover_feeds_lists.json"));
+        let requests = Arc::new(Mutex::new(Vec::new()));
+        let router = Router::new().route(
+            "/graphql",
+            post({
+                let requests = requests.clone();
+                move |headers: HeaderMap, Json(body): Json<serde_json::Value>| {
+                    let requests = requests.clone();
+                    let account = account.clone();
+                    let lists = lists.clone();
+                    async move {
+                        record_feed_request(&requests, &headers, &body);
+                        let query = body["query"].as_str().unwrap_or_default();
+                        if query.contains("HardcoverAccountAndStatuses") {
+                            Json(account)
+                        } else if query.contains("HardcoverLists") {
+                            Json(lists)
+                        } else {
+                            panic!("unexpected query: {query}");
+                        }
+                    }
+                }
+            }),
+        );
+        let (_, http) = serve(router);
+        let client = hardcover_test_client(http);
+        let feeds = client
+            .hardcover_list_feeds(Some("feed-token"))
+            .await
+            .unwrap();
+        assert_eq!(feeds.len(), 8);
+        let want = &feeds[0];
+        assert_eq!(want.id, "status:1");
+        assert_eq!(want.name, "Want to Read");
+        assert_eq!(
+            want.kind,
+            FeedKind::ReadingStatus(ReadingStatus::WantToRead)
+        );
+        assert_eq!(want.entry_count, None);
+        assert_eq!(
+            want.web_url.as_deref(),
+            Some("https://hardcover.app/@reader/books/want-to-read")
+        );
+        let owned = feeds.iter().find(|feed| feed.id == "list:77").unwrap();
+        assert_eq!(owned.kind, FeedKind::List);
+        assert_eq!(owned.entry_count, Some(2));
+        assert_eq!(owned.updated_at.as_deref(), Some("2026-02-03T04:05:06Z"));
+        assert_eq!(
+            owned.web_url.as_deref(),
+            Some("https://hardcover.app/@reader/lists/owned")
+        );
+        let private = feeds.iter().find(|feed| feed.id == "list:78").unwrap();
+        assert_eq!(private.web_url, None);
+        assert_eq!(private.updated_at, None);
+        let recorded = requests.lock().unwrap();
+        assert_eq!(recorded.len(), 2);
+        assert!(recorded
+            .iter()
+            .all(|request| request.authorization.as_deref() == Some("Bearer feed-token")));
+        assert!(recorded[0].query.contains("me { id username }"));
+        assert!(recorded[0].query.contains("user_book_statuses"));
+        assert_eq!(recorded[1].variables["userId"], 42);
+        assert_eq!(recorded[1].variables["limit"], 100);
+        assert_eq!(recorded[1].variables["offset"], 0);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn hardcover_feed_entries_pages_and_dedupes_identifiers() {
+        let entries = hardcover_fixture(include_str!(
+            "../fixtures/hardcover_feeds_status_entries.json"
+        ));
+        let requests = Arc::new(Mutex::new(Vec::new()));
+        let router = Router::new().route(
+            "/graphql",
+            post({
+                let requests = requests.clone();
+                move |headers: HeaderMap, Json(body): Json<serde_json::Value>| {
+                    let requests = requests.clone();
+                    let entries = entries.clone();
+                    async move {
+                        record_feed_request(&requests, &headers, &body);
+                        let query = body["query"].as_str().unwrap_or_default();
+                        if query.contains("HardcoverMe") {
+                            Json(serde_json::json!({"data": {"me": [{"id": 42}]}}))
+                        } else if query.contains("HardcoverStatusEntries") {
+                            let offset = body["variables"]["offset"].as_i64().unwrap_or_default();
+                            if offset == 0 {
+                                Json(entries)
+                            } else {
+                                Json(serde_json::json!({"data": {"user_books": []}}))
+                            }
+                        } else {
+                            panic!("unexpected query: {query}");
+                        }
+                    }
+                }
+            }),
+        );
+        let (_, http) = serve(router);
+        let client = hardcover_test_client(http);
+        let feed = FeedRef {
+            id: "status:1".into(),
+            kind: FeedKind::ReadingStatus(ReadingStatus::WantToRead),
+        };
+        let got = client
+            .hardcover_feed_entries(
+                Some("feed-token"),
+                &feed,
+                FeedFetchOptions {
+                    all_editions: false,
+                    page_size: 2,
+                },
+            )
+            .await
+            .unwrap();
+        assert_eq!(got.len(), 2);
+        assert_eq!(got[0].id, "101");
+        assert_eq!(got[0].title, "Dune");
+        assert_eq!(got[0].authors, ["Frank Herbert"]);
+        assert_eq!(got[0].added_at.as_deref(), Some("2026-01-02"));
+        assert_eq!(got[0].position, None);
+        assert_eq!(
+            got[0].web_url.as_deref(),
+            Some("https://hardcover.app/books/dune")
+        );
+        assert_eq!(
+            got[0].identifiers,
+            vec![
+                Identifier {
+                    kind: IdentifierKind::HardcoverId,
+                    value: "900".into()
+                },
+                Identifier {
+                    kind: IdentifierKind::HardcoverSlug,
+                    value: "dune".into()
+                },
+                Identifier {
+                    kind: IdentifierKind::HardcoverEditionId,
+                    value: "501".into()
+                },
+                Identifier {
+                    kind: IdentifierKind::Isbn,
+                    value: "0441172717".into()
+                },
+                Identifier {
+                    kind: IdentifierKind::Isbn,
+                    value: "9780441172719".into()
+                },
+                Identifier {
+                    kind: IdentifierKind::Asin,
+                    value: "B00TESTAS1".into()
+                },
+                Identifier {
+                    kind: IdentifierKind::Goodreads,
+                    value: "111".into()
+                },
+                Identifier {
+                    kind: IdentifierKind::OpenLibrary,
+                    value: "/books/OL1M".into()
+                },
+            ]
+        );
+        assert_eq!(got[1].id, "102");
+        assert_eq!(got[1].title, "Second Book");
+        assert!(got[1].authors.is_empty());
+        assert_eq!(got[1].web_url, None);
+        assert_eq!(got[1].added_at.as_deref(), Some("2026-01-05T08:09:10Z"));
+        assert_eq!(
+            got[1].identifiers,
+            vec![
+                Identifier {
+                    kind: IdentifierKind::HardcoverId,
+                    value: "901".into()
+                },
+                Identifier {
+                    kind: IdentifierKind::Goodreads,
+                    value: "222".into()
+                },
+            ]
+        );
+        {
+            let recorded = requests.lock().unwrap();
+            assert_eq!(recorded.len(), 3);
+            assert!(recorded[0].query.contains("HardcoverMe"));
+            let pages: Vec<_> = recorded
+                .iter()
+                .filter(|request| request.query.contains("HardcoverStatusEntries"))
+                .collect();
+            assert_eq!(pages.len(), 2);
+            assert_eq!(pages[0].variables["offset"], 0);
+            assert_eq!(pages[1].variables["offset"], 2);
+            assert_eq!(pages[0].variables["limit"], 2);
+            assert_eq!(pages[0].variables["userId"], 42);
+            assert_eq!(pages[0].variables["statusId"], 1);
+            assert!(!pages[0].query.contains("editions {"));
+            assert!(pages[0].query.contains("order_by: [{id: asc}]"));
+        }
+
+        let got = client
+            .hardcover_feed_entries(
+                Some("feed-token"),
+                &feed,
+                FeedFetchOptions {
+                    all_editions: true,
+                    page_size: 100,
+                },
+            )
+            .await
+            .unwrap();
+        let recorded = requests.lock().unwrap();
+        assert_eq!(
+            recorded.len(),
+            4,
+            "account id is cached for the second feed fetch"
+        );
+        assert!(recorded[3]
+            .query
+            .contains("editions { id isbn_10 isbn_13 asin }"));
+        let identifiers = &got[0].identifiers;
+        assert_eq!(identifiers.len(), 11);
+        assert!(identifiers.contains(&Identifier {
+            kind: IdentifierKind::Isbn,
+            value: "0316556343".into()
+        }));
+        assert!(identifiers.contains(&Identifier {
+            kind: IdentifierKind::Isbn,
+            value: "9780316556347".into()
+        }));
+        assert!(identifiers.contains(&Identifier {
+            kind: IdentifierKind::Asin,
+            value: "B00TESTAS2".into()
+        }));
+        assert_eq!(
+            identifiers
+                .iter()
+                .filter(|identifier| identifier.kind == IdentifierKind::Isbn
+                    && identifier.value == "9780316556347")
+                .count(),
+            1
+        );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn hardcover_list_feed_entries_reads_positions_and_all_editions() {
+        let entries = hardcover_fixture(include_str!(
+            "../fixtures/hardcover_feeds_list_entries.json"
+        ));
+        let requests = Arc::new(Mutex::new(Vec::new()));
+        let router = Router::new().route(
+            "/graphql",
+            post({
+                let requests = requests.clone();
+                move |headers: HeaderMap, Json(body): Json<serde_json::Value>| {
+                    let requests = requests.clone();
+                    let entries = entries.clone();
+                    async move {
+                        record_feed_request(&requests, &headers, &body);
+                        Json(entries)
+                    }
+                }
+            }),
+        );
+        let (_, http) = serve(router);
+        let client = hardcover_test_client(http);
+        let feed = FeedRef {
+            id: "list:77".into(),
+            kind: FeedKind::List,
+        };
+        let got = client
+            .hardcover_feed_entries(
+                Some("feed-token"),
+                &feed,
+                FeedFetchOptions {
+                    all_editions: false,
+                    page_size: 1000,
+                },
+            )
+            .await
+            .unwrap();
+        assert_eq!(got.len(), 1);
+        assert_eq!(got[0].id, "201");
+        assert_eq!(got[0].position, Some(3));
+        assert_eq!(got[0].added_at.as_deref(), Some("2026-02-04T05:06:07Z"));
+        assert!(!got[0].identifiers.iter().any(|identifier| {
+            identifier.value == "0596520689" || identifier.value == "9780596520687"
+        }));
+        let got = client
+            .hardcover_feed_entries(
+                Some("feed-token"),
+                &feed,
+                FeedFetchOptions {
+                    all_editions: true,
+                    page_size: 100,
+                },
+            )
+            .await
+            .unwrap();
+        assert!(got[0].identifiers.iter().any(|identifier| {
+            identifier.kind == IdentifierKind::Isbn && identifier.value == "0596520689"
+        }));
+        assert!(got[0].identifiers.iter().any(|identifier| {
+            identifier.kind == IdentifierKind::Asin && identifier.value == "B00TESTAS3"
+        }));
+        let default = client
+            .hardcover_feed_entries(Some("feed-token"), &feed, FeedFetchOptions::default())
+            .await
+            .unwrap();
+        assert!(default[0].identifiers.iter().any(|identifier| {
+            identifier.kind == IdentifierKind::Isbn && identifier.value == "0596520689"
+        }));
+        let recorded = requests.lock().unwrap();
+        assert_eq!(recorded.len(), 3);
+        assert_eq!(recorded[0].variables["listId"], 77);
+        assert!(recorded[0]
+            .query
+            .contains("order_by: [{position: asc}, {id: asc}]"));
+        assert!(!recorded[0].query.contains("HardcoverMe"));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn hardcover_feed_401_and_graphql_jwt_errors_are_unauthorized() {
+        for body in [
+            serde_json::json!({
+                "error": "invalid_token",
+                "error_description": "Token is not associated with a user"
+            }),
+            serde_json::json!({
+                "errors": [{
+                    "message": "Could not verify JWT",
+                    "extensions": {"code": "invalid-jwt"}
+                }]
+            }),
+        ] {
+            let status = if body.get("error").is_some() {
+                StatusCode::UNAUTHORIZED
+            } else {
+                StatusCode::OK
+            };
+            let router = Router::new().route(
+                "/graphql",
+                post(move || {
+                    let body = body.clone();
+                    async move { (status, Json(body)).into_response() }
+                }),
+            );
+            let (_, http) = serve(router);
+            let client = hardcover_test_client(http);
+            let error = client
+                .hardcover_list_feeds(Some("bad-feed-token"))
+                .await
+                .unwrap_err();
+            assert_eq!(error.kind, MetadataErrorKind::Unauthorized);
+            assert!(error.message.contains("Hardcover rejected the API key"));
+            assert!(!error.message.contains("bad-feed-token"));
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn hardcover_feed_429_retries_and_paces_by_rate_limit_headers() {
+        let account = hardcover_fixture(include_str!("../fixtures/hardcover_feeds_account.json"));
+        let lists = hardcover_fixture(include_str!("../fixtures/hardcover_feeds_lists.json"));
+        let attempts = Arc::new(Mutex::new(0usize));
+        let router = Router::new().route(
+            "/graphql",
+            post({
+                let attempts = attempts.clone();
+                move |headers: HeaderMap, Json(body): Json<serde_json::Value>| {
+                    let attempts = attempts.clone();
+                    let account = account.clone();
+                    let lists = lists.clone();
+                    async move {
+                        let query = body["query"].as_str().unwrap_or_default();
+                        let mut count = attempts.lock().unwrap();
+                        *count += 1;
+                        let attempt = *count;
+                        drop(count);
+                        if attempt == 1 {
+                            return (
+                                StatusCode::TOO_MANY_REQUESTS,
+                                [("retry-after", "0")],
+                                Json(serde_json::json!({"error": "rate limit"})),
+                            )
+                                .into_response();
+                        }
+                        if query.contains("HardcoverAccountAndStatuses") {
+                            let mut response = Json(account).into_response();
+                            if headers.get("authorization").is_some() && attempt == 2 {
+                                response.headers_mut().insert(
+                                    "ratelimit",
+                                    "\"Free\";r=0;t=5, \"daily\";r=100;t=0".parse().unwrap(),
+                                );
+                            }
+                            response
+                        } else {
+                            Json(lists).into_response()
+                        }
+                    }
+                }
+            }),
+        );
+        let (_, http) = serve(router);
+        let client = hardcover_test_client(http);
+        let start = tokio::time::Instant::now();
+        let feeds = client
+            .hardcover_list_feeds(Some("feed-token"))
+            .await
+            .unwrap();
+        assert_eq!(feeds.len(), 8);
+        assert_eq!(
+            *attempts.lock().unwrap(),
+            3,
+            "429 retried once before success"
+        );
+        assert!(
+            start.elapsed() >= Duration::from_secs(5),
+            "the ratelimit header's reset delay was honoured: {:?}",
+            start.elapsed()
         );
     }
 }

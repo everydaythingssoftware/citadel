@@ -1,0 +1,14 @@
+DROP INDEX source_manual_refreshes_user_source_time;
+DROP TABLE source_manual_refreshes;
+DROP TABLE source_match_states;
+DROP INDEX source_matches_snapshot_library;
+DROP TABLE source_matches;
+DROP INDEX snapshot_identifiers_snapshot_kind;
+DROP INDEX snapshot_identifiers_kind_value;
+DROP TABLE snapshot_identifiers;
+DROP TABLE snapshot_entries;
+DROP INDEX source_snapshots_user_source_feed;
+DROP TABLE source_snapshots;
+DROP INDEX shelf_sources_source_feed;
+DROP INDEX shelf_sources_shelf_position;
+DROP TABLE shelf_sources;

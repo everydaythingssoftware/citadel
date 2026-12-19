@@ -48,6 +48,7 @@ mod server;
 mod session;
 mod setup;
 mod shelves;
+mod sources;
 mod thumbnails;
 mod uploads;
 pub(crate) mod web;
@@ -172,6 +173,21 @@ async fn run_read_resources<T: Send + 'static>(
     .map_err(Into::into)
 }
 
+fn resolve_query_source(
+    accounts: &CitadelStore,
+    served: &ServedLibrary,
+    user_id: &str,
+    query: &mut LibraryBookQuery,
+) -> Result<(), LibraryError> {
+    if query.source_shelf_id.is_none() {
+        return Ok(());
+    }
+    let library_id = served
+        .library_id()
+        .ok_or_else(crate::served::no_library_yet)?;
+    citadel_core::sources::resolve_query_sources(accounts, user_id, &library_id, query)
+}
+
 // Writes are refused up front on a read-only library rather than left for
 // SQLite to reject as an internal error.
 fn ensure_can_edit(state: &ApiState, permission: LibraryPermission) -> Result<(), LibraryError> {
@@ -254,16 +270,20 @@ impl IntoResponse for ApiFailure {
     security(("session" = [])))]
 async fn query_books(
     State(state): State<ApiState>,
+    Extension(session::SignedIn(user)): Extension<session::SignedIn>,
     query: Result<Json<LibraryBookQuery>, JsonRejection>,
 ) -> Result<Json<LibraryBookPage>, ApiFailure> {
-    let Json(query) = query.map_err(|_| LibraryError::invalid("Invalid book query JSON"))?;
+    let Json(mut query) = query.map_err(|_| LibraryError::invalid("Invalid book query JSON"))?;
     if !matches!(query.limit, Some(0..=200)) {
         return Err(
             LibraryError::invalid("HTTP book queries require a limit between 0 and 200").into(),
         );
     }
+    let accounts = state.access.accounts.clone();
+    let served = state.access.served.clone();
     Ok(Json(
         run_read_resources(state, move |service, _, pages| {
+            resolve_query_source(&accounts, &served, &user.id, &mut query)?;
             service.query_books_cached(pages, query)
         })
         .await?,
@@ -279,16 +299,23 @@ async fn query_books(
     security(("session" = [])))]
 async fn query_book_view(
     State(state): State<ApiState>,
+    Extension(session::SignedIn(user)): Extension<session::SignedIn>,
     request: Result<Json<BookViewQuery>, JsonRejection>,
 ) -> Result<Json<BookViewResponse>, ApiFailure> {
-    let Json(request) = request.map_err(|_| LibraryError::invalid("Invalid book view JSON"))?;
+    let Json(mut request) = request.map_err(|_| LibraryError::invalid("Invalid book view JSON"))?;
     if !matches!(request.query.limit, Some(0..=200)) {
         return Err(
             LibraryError::invalid("HTTP book queries require a limit between 0 and 200").into(),
         );
     }
+    let accounts = state.access.accounts.clone();
+    let served = state.access.served.clone();
     Ok(Json(
         run_read_resources(state, move |service, filter_values, pages| {
+            resolve_query_source(&accounts, &served, &user.id, &mut request.query)?;
+            if let Some(base) = &mut request.base_query {
+                resolve_query_source(&accounts, &served, &user.id, base)?;
+            }
             service.query_book_view(filter_values, pages, request)
         })
         .await?,
@@ -321,11 +348,15 @@ async fn query_subject_view(
     security(("session" = [])))]
 async fn query_book_facets(
     State(state): State<ApiState>,
+    Extension(session::SignedIn(user)): Extension<session::SignedIn>,
     query: Result<Json<LibraryBookQuery>, JsonRejection>,
 ) -> Result<Json<LibraryBookFacets>, ApiFailure> {
-    let Json(query) = query.map_err(|_| LibraryError::invalid("Invalid book query JSON"))?;
+    let Json(mut query) = query.map_err(|_| LibraryError::invalid("Invalid book query JSON"))?;
+    let accounts = state.access.accounts.clone();
+    let served = state.access.served.clone();
     Ok(Json(
         run_read_resources(state, move |service, cache, _| {
+            resolve_query_source(&accounts, &served, &user.id, &mut query)?;
             service.query_book_facets(cache, query)
         })
         .await?,
@@ -344,17 +375,22 @@ const MAX_FILTER_VALUES: u32 = 1000;
     security(("session" = [])))]
 async fn list_filter_values(
     State(state): State<ApiState>,
+    Extension(session::SignedIn(user)): Extension<session::SignedIn>,
     request: Result<Json<FilterValuesQuery>, JsonRejection>,
 ) -> Result<Json<FilterValuePage>, ApiFailure> {
-    let Json(request) = request.map_err(|_| LibraryError::invalid("Invalid filter values JSON"))?;
+    let Json(mut request) =
+        request.map_err(|_| LibraryError::invalid("Invalid filter values JSON"))?;
     if !matches!(request.limit, Some(1..=MAX_FILTER_VALUES)) {
         return Err(LibraryError::invalid(
             "HTTP filter value requests require a limit between 1 and 1000",
         )
         .into());
     }
+    let accounts = state.access.accounts.clone();
+    let served = state.access.served.clone();
     Ok(Json(
         run_read_resources(state, move |service, cache, _| {
+            resolve_query_source(&accounts, &served, &user.id, &mut request.query)?;
             service.list_filter_values(cache, request)
         })
         .await?,
@@ -370,11 +406,15 @@ async fn list_filter_values(
     security(("session" = [])))]
 async fn list_filter_fields(
     State(state): State<ApiState>,
+    Extension(session::SignedIn(user)): Extension<session::SignedIn>,
     query: Result<Json<LibraryBookQuery>, JsonRejection>,
 ) -> Result<Json<Vec<BookListField>>, ApiFailure> {
-    let Json(query) = query.map_err(|_| LibraryError::invalid("Invalid book query JSON"))?;
+    let Json(mut query) = query.map_err(|_| LibraryError::invalid("Invalid book query JSON"))?;
+    let accounts = state.access.accounts.clone();
+    let served = state.access.served.clone();
     Ok(Json(
         run_read_resources(state, move |service, cache, _| {
+            resolve_query_source(&accounts, &served, &user.id, &mut query)?;
             service.list_filter_fields(cache, query)
         })
         .await?,
@@ -687,9 +727,16 @@ fn routes() -> OpenApiRouter<ApiState> {
         .routes(routes!(account::list))
         .routes(routes!(account::save, account::delete))
         .routes(routes!(shelves::list, shelves::create))
+        .routes(routes!(shelves::book_shelves))
+        .routes(routes!(shelves::ensure_default))
         .routes(routes!(shelves::update, shelves::delete))
         .routes(routes!(shelves::rename))
         .routes(routes!(shelves::reorder))
+        .routes(routes!(sources::connections))
+        .routes(routes!(sources::feeds))
+        .routes(routes!(sources::shelf_sources, sources::add_shelf_source))
+        .routes(routes!(sources::remove_shelf_source))
+        .routes(routes!(sources::refresh))
 }
 
 /// Upload chunks stream to disk and cover images have their own size limit,

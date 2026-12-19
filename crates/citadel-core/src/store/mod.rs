@@ -24,6 +24,7 @@ mod properties;
 mod recovery;
 mod schema;
 mod shelves;
+mod sources;
 mod users;
 
 pub use auth::{
@@ -36,6 +37,10 @@ pub use recovery::Backup;
 pub use shelves::{
     LegacyShelfImportRecords, LegacyShelfRecord, NewShelfRecord, ShelfRecord, ShelfUpdateRecord,
     SkippedLegacyShelfRecord,
+};
+pub use sources::{
+    DueFeedRecord, NewShelfSourceRecord, ShelfSourceMatchRecord, ShelfSourceRecord,
+    SnapshotEntryRecord, SnapshotRecord,
 };
 pub use users::{Role, User, UserSummary};
 

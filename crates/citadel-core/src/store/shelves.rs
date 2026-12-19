@@ -6,7 +6,7 @@ use sha2::{Digest, Sha256};
 
 use super::{
     libraries::known_library,
-    schema::{libraries, shelf_books, shelves},
+    schema::{libraries, shelf_books, shelf_defaults, shelves},
     unix_now, CitadelStore, Result, StoreError,
 };
 use crate::contracts::{FilterExpression, ShelfSortOrder};
@@ -358,6 +358,49 @@ fn compact_positions(
     Ok(())
 }
 
+fn mark_default_settled(
+    connection: &mut SqliteConnection,
+    user_id: &str,
+    library_id: &str,
+    now: i64,
+) -> Result<()> {
+    diesel::insert_into(shelf_defaults::table)
+        .values((
+            shelf_defaults::user_id.eq(user_id),
+            shelf_defaults::library_id.eq(library_id),
+            shelf_defaults::created_at.eq(now),
+        ))
+        .on_conflict_do_nothing()
+        .execute(connection)?;
+    Ok(())
+}
+
+fn default_settled(
+    connection: &mut SqliteConnection,
+    user_id: &str,
+    library_id: &str,
+) -> Result<bool> {
+    Ok(diesel::select(diesel::dsl::exists(
+        shelf_defaults::table
+            .filter(shelf_defaults::user_id.eq(user_id))
+            .filter(shelf_defaults::library_id.eq(library_id)),
+    ))
+    .get_result(connection)?)
+}
+
+fn library_has_shelves(
+    connection: &mut SqliteConnection,
+    user_id: &str,
+    library_id: &str,
+) -> Result<bool> {
+    Ok(diesel::select(diesel::dsl::exists(
+        shelves::table
+            .filter(shelves::user_id.eq(user_id))
+            .filter(shelves::library_id.eq(library_id)),
+    ))
+    .get_result(connection)?)
+}
+
 fn copy_shelf_id(original_id: &str, library_id: &str) -> String {
     let mut hasher = Sha256::new();
     hasher.update(b"citadel/shelf-copy/v1\0");
@@ -467,7 +510,68 @@ impl CitadelStore {
                 now,
             )?;
             replace_books(connection, &id, &include, &exclude)?;
+            mark_default_settled(connection, user_id, library_id, now)?;
             load_shelf(connection, user_id, &id)
+        })
+    }
+
+    /// Creates a reader's default shelf for a library the first time the
+    /// reader has no shelves there and no default has been settled yet.
+    /// Returns `None` when shelves already exist or the default was settled,
+    /// so deleting every shelf later never recreates it.
+    pub fn ensure_default_shelf(
+        &self,
+        user_id: &str,
+        library_id: &str,
+        input: NewShelfRecord,
+    ) -> Result<Option<ShelfRecord>> {
+        let name = validate_name(&input.name)?;
+        validate_rules(&input.rules_json)?;
+        let sort_order = validate_sort_order(&input.sort_order)?;
+        let (include, exclude) =
+            validate_members(&input.include_book_ids, &input.exclude_book_ids)?;
+        let id = match input.id {
+            Some(id) => validate_id(&id)?,
+            None => uuid::Uuid::new_v4().to_string(),
+        };
+        let mut connection = self.connection();
+        connection.immediate_transaction(|connection| {
+            known_library(connection, library_id)?;
+            if default_settled(connection, user_id, library_id)? {
+                return Ok(None);
+            }
+            let now = unix_now();
+            if library_has_shelves(connection, user_id, library_id)? {
+                mark_default_settled(connection, user_id, library_id, now)?;
+                return Ok(None);
+            }
+            let id_taken: bool = diesel::select(diesel::dsl::exists(
+                shelves::table.filter(shelves::id.eq(&id)),
+            ))
+            .get_result(connection)?;
+            if id_taken {
+                return Err(StoreError::Conflict(format!(
+                    "A shelf with ID '{id}' already exists."
+                )));
+            }
+            ensure_name_free(connection, user_id, library_id, &name, None)?;
+            let position = next_position(connection, user_id, library_id)?;
+            insert_shelf(
+                connection,
+                &id,
+                user_id,
+                library_id,
+                &name,
+                position,
+                &input.rules_json,
+                &input.query,
+                &sort_order,
+                input.hide_read,
+                now,
+            )?;
+            replace_books(connection, &id, &include, &exclude)?;
+            mark_default_settled(connection, user_id, library_id, now)?;
+            Ok(Some(load_shelf(connection, user_id, &id)?))
         })
     }
 
@@ -547,6 +651,7 @@ impl CitadelStore {
                     .filter(shelves::user_id.eq(user_id)),
             )
             .execute(connection)?;
+            super::sources::cleanup_orphan_snapshots(connection, user_id)?;
             compact_positions(connection, user_id, &existing.library_id)
         })
     }
@@ -670,7 +775,11 @@ impl CitadelStore {
                         now,
                     )?;
                     replace_books(connection, &target_id, &include, &exclude)?;
+                    mark_default_settled(connection, user_id, library_id, now)?;
                     imported.push(load_shelf(connection, user_id, &target_id)?);
+                }
+                for library_id in &targets {
+                    mark_default_settled(connection, user_id, library_id, unix_now())?;
                 }
             }
             Ok(LegacyShelfImportRecords { imported, skipped })
@@ -1057,6 +1166,97 @@ mod tests {
             .get_result(&mut *store.connection())
             .unwrap();
         assert_eq!(count, 0);
+    }
+
+    #[test]
+    fn default_shelf_is_created_once_and_deleting_it_sticks() {
+        let (_directory, store, _library) = store();
+        let alice = store.create_user("alice", "alice-password").unwrap();
+        let default = || NewShelfRecord {
+            id: None,
+            name: "Unread".into(),
+            rules_json: r#"{"match":"All","items":[]}"#.into(),
+            query: String::new(),
+            sort_order: "authorAz".into(),
+            hide_read: true,
+            include_book_ids: Vec::new(),
+            exclude_book_ids: Vec::new(),
+        };
+        let created = store
+            .ensure_default_shelf(&alice.id, LIBRARY_ID, default())
+            .unwrap()
+            .expect("first ensure creates the default");
+        assert_eq!(created.name, "Unread");
+        assert_eq!(
+            store
+                .ensure_default_shelf(&alice.id, LIBRARY_ID, default())
+                .unwrap(),
+            None
+        );
+        store.delete_shelf(&alice.id, &created.id).unwrap();
+        assert_eq!(
+            store
+                .ensure_default_shelf(&alice.id, LIBRARY_ID, default())
+                .unwrap(),
+            None,
+            "deleting every shelf must not recreate the default"
+        );
+        assert!(store
+            .list_shelves(&alice.id, LIBRARY_ID)
+            .unwrap()
+            .is_empty());
+
+        // Another reader still gets their own default; creating a shelf
+        // settles that reader and library too.
+        let bob = store.create_user("bob", "bob-password").unwrap();
+        store
+            .create_shelf(&bob.id, LIBRARY_ID, shelf("Reading"))
+            .unwrap();
+        store
+            .delete_shelf(
+                &bob.id,
+                &store.list_shelves(&bob.id, LIBRARY_ID).unwrap()[0].id,
+            )
+            .unwrap();
+        assert_eq!(
+            store
+                .ensure_default_shelf(&bob.id, LIBRARY_ID, default())
+                .unwrap(),
+            None
+        );
+    }
+
+    #[test]
+    fn legacy_import_settles_the_default_for_imported_libraries() {
+        let (_directory, store, _library) = store();
+        let alice = store.create_user("alice", "alice-password").unwrap();
+        store
+            .import_legacy_shelves(
+                &alice.id,
+                vec![legacy("legacy-one", "One", Some(LIBRARY_ID))],
+            )
+            .unwrap();
+        let imported = store.list_shelves(&alice.id, LIBRARY_ID).unwrap();
+        store.delete_shelf(&alice.id, &imported[0].id).unwrap();
+        assert_eq!(
+            store
+                .ensure_default_shelf(
+                    &alice.id,
+                    LIBRARY_ID,
+                    NewShelfRecord {
+                        id: None,
+                        name: "Unread".into(),
+                        rules_json: r#"{"match":"All","items":[]}"#.into(),
+                        query: String::new(),
+                        sort_order: "authorAz".into(),
+                        hide_read: true,
+                        include_book_ids: Vec::new(),
+                        exclude_book_ids: Vec::new(),
+                    },
+                )
+                .unwrap(),
+            None
+        );
     }
 
     #[test]

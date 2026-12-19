@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use super::FilterExpression;
+use super::{FilterExpression, SourceId};
 
 /// How a shelf sorts its books. Mirrors the frontend's `LibraryBookSortOrderKey`.
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
@@ -58,6 +58,33 @@ pub struct Shelf {
     pub exclude_book_ids: Vec<String>,
     pub created_at: i64,
     pub updated_at: i64,
+}
+
+/// A source feed that matched a book on a shelf, for the book drawer's line.
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[derive(Serialize, Deserialize, specta::Type, Clone, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct BookShelfSource {
+    pub source: SourceId,
+    pub feed_id: String,
+    pub feed_name: String,
+    #[cfg_attr(feature = "openapi", schema(required = true))]
+    pub feed_web_url: Option<String>,
+    pub entry_title: String,
+    #[cfg_attr(feature = "openapi", schema(required = true))]
+    pub entry_web_url: Option<String>,
+}
+
+/// A shelf holding a book, and the source feed that put it there if any.
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[derive(Serialize, Deserialize, specta::Type, Clone, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct BookShelfPlacement {
+    pub shelf_id: String,
+    pub shelf_name: String,
+    pub position: i32,
+    #[cfg_attr(feature = "openapi", schema(required = true))]
+    pub source: Option<BookShelfSource>,
 }
 
 /// A new shelf. `id` is only supplied by legacy imports, to keep old shelf links.

@@ -6,7 +6,7 @@ use axum::{
     Json,
 };
 use citadel_core::{
-    contracts::{NewShelf, Shelf, ShelfOrder, ShelfRename, ShelfUpdate},
+    contracts::{BookShelfPlacement, NewShelf, Shelf, ShelfOrder, ShelfRename, ShelfUpdate},
     error::LibraryError,
     shelves::ShelfService,
     store::CitadelStore,
@@ -105,6 +105,46 @@ pub(super) async fn update(
     })
     .await?;
     Ok(Json(updated))
+}
+
+#[utoipa::path(get, path = "/api/v0/shelves/by-book/{book_id}", operation_id = "listBookShelves",
+    params(("book_id" = String, Path, description = "Book ID")),
+    description = "The signed-in user's shelves holding a book, with the source feed that matched it when one did.",
+    responses((status = 200, body = Vec<BookShelfPlacement>), (status = 401, body = LibraryError),
+        (status = 404, body = LibraryError), (status = 503, body = LibraryError), (status = 500, body = LibraryError)),
+    security(("session" = [])))]
+pub(super) async fn book_shelves(
+    State(state): State<ApiState>,
+    Extension(SignedIn(user)): Extension<SignedIn>,
+    Path(book_id): Path<String>,
+) -> Result<Json<Vec<BookShelfPlacement>>, ApiFailure> {
+    let library_id = served_library(&state)?;
+    let shelves = blocking(&state, move |accounts| {
+        ShelfService::new(accounts).book_shelves(&user.id, &library_id, &book_id)
+    })
+    .await?;
+    Ok(Json(shelves))
+}
+
+#[utoipa::path(post, path = "/api/v0/shelves/default", operation_id = "ensureDefaultShelf",
+    request_body = NewShelf,
+    description = "Create the default shelf for the signed-in user in the served library once. Returns it when created, or null when shelves already exist or the default was settled.",
+    responses((status = 200, body = Option<Shelf>), (status = 400, body = LibraryError),
+        (status = 401, body = LibraryError), (status = 404, body = LibraryError),
+        (status = 503, body = LibraryError), (status = 500, body = LibraryError)),
+    security(("session" = [])))]
+pub(super) async fn ensure_default(
+    State(state): State<ApiState>,
+    Extension(SignedIn(user)): Extension<SignedIn>,
+    request: Result<Json<NewShelf>, JsonRejection>,
+) -> Result<Json<Option<Shelf>>, ApiFailure> {
+    let shelf = body(request, "shelf")?;
+    let library_id = served_library(&state)?;
+    let created = blocking(&state, move |accounts| {
+        ShelfService::new(accounts).ensure_default_shelf(&user.id, &library_id, shelf)
+    })
+    .await?;
+    Ok(Json(created))
 }
 
 #[utoipa::path(put, path = "/api/v0/shelves/{shelf_id}/name", operation_id = "renameShelf",

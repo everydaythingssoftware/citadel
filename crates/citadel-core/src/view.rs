@@ -87,6 +87,13 @@ fn normalize_query(query: &LibraryBookQuery) -> LibraryBookQuery {
     out.excluded_formats = normalize_codes(&query.excluded_formats, true);
     out.include_book_ids = normalize_text(&query.include_book_ids);
     out.exclude_book_ids = normalize_text(&query.exclude_book_ids);
+    out.source_book_ids = normalize_text(&query.source_book_ids);
+    out.source_shelf_id = query
+        .source_shelf_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|id| !id.is_empty())
+        .map(str::to_string);
     out.match_any = normalize_fields(&query.match_any);
     out.empty_fields = normalize_fields(&query.empty_fields);
     out.excluded_empty_fields = normalize_fields(&query.excluded_empty_fields);

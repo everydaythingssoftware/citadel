@@ -127,8 +127,13 @@ impl CitadelStore {
             )
             .execute(connection)?;
             diesel::delete(libraries::table.filter(libraries::id.eq(id))).execute(connection)?;
+            super::sources::cleanup_orphan_snapshots_all(connection)?;
             Ok(())
         })
+    }
+
+    pub fn library(&self, id: &str) -> Result<RegisteredLibrary> {
+        library(&mut self.connection(), id)
     }
 
     /// The library the host serves, if one was chosen and is still registered.

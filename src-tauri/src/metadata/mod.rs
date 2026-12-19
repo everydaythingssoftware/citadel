@@ -2,6 +2,8 @@
 
 pub mod commands;
 
+use std::sync::Arc;
+
 use tauri::{
     http::{header, Request, Response, StatusCode},
     Manager, Runtime, UriSchemeContext, UriSchemeResponder,
@@ -12,15 +14,17 @@ use tauri::{
 /// never contacts provider hosts.
 pub const COVER_SCHEME: &str = "citadel-cover";
 
-pub fn client() -> citadel_metadata::MetadataClient {
-    citadel_metadata::MetadataClient::new(
-        citadel_metadata::ClientOptions {
-            version: env!("CARGO_PKG_VERSION").into(),
-            ..Default::default()
-        },
-        std::sync::Arc::new(citadel_host::ReqwestHttp::new()),
+pub fn client() -> Arc<citadel_metadata::MetadataClient> {
+    Arc::new(
+        citadel_metadata::MetadataClient::new(
+            citadel_metadata::ClientOptions {
+                version: env!("CARGO_PKG_VERSION").into(),
+                ..Default::default()
+            },
+            Arc::new(citadel_host::ReqwestHttp::new()),
+        )
+        .expect("metadata HTTP client builds"),
     )
-    .expect("metadata HTTP client builds")
 }
 
 pub fn serve_cover_preview<R: Runtime>(
@@ -31,7 +35,10 @@ pub fn serve_cover_preview<R: Runtime>(
     let app = context.app_handle().clone();
     let cover_id = request.uri().path().trim_start_matches('/').to_string();
     tauri::async_runtime::spawn(async move {
-        let client = app.state::<citadel_metadata::MetadataClient>();
+        let client = app
+            .state::<Arc<citadel_metadata::MetadataClient>>()
+            .inner()
+            .clone();
         let response = match client.cover_preview(&cover_id).await {
             Ok(bytes) => Response::builder()
                 .header(header::CONTENT_TYPE, "image/jpeg")

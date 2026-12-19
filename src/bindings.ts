@@ -151,6 +151,14 @@ async clbQueryShelves(libraryId: string) : Promise<Result<Shelf[], string>> {
     else return { status: "error", error: e  as any };
 }
 },
+async clbQueryBookShelves(libraryId: string, bookId: string) : Promise<Result<BookShelfPlacement[], string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("clb_query_book_shelves", { libraryId, bookId }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 async clbCmdCreateShelf(libraryId: string, shelf: NewShelf) : Promise<Result<Shelf, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("clb_cmd_create_shelf", { libraryId, shelf }) };
@@ -162,6 +170,14 @@ async clbCmdCreateShelf(libraryId: string, shelf: NewShelf) : Promise<Result<She
 async clbCmdUpdateShelf(shelfId: string, update: ShelfUpdate) : Promise<Result<Shelf, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("clb_cmd_update_shelf", { shelfId, update }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async clbCmdEnsureDefaultShelf(libraryId: string, shelf: NewShelf) : Promise<Result<Shelf | null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("clb_cmd_ensure_default_shelf", { libraryId, shelf }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -194,6 +210,101 @@ async clbCmdReorderShelves(libraryId: string, orderedIds: string[]) : Promise<Re
 async clbCmdImportLegacyShelves(entries: LegacyShelf[]) : Promise<Result<LegacyShelfImportReport, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("clb_cmd_import_legacy_shelves", { entries }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async clbQuerySourceConnections() : Promise<Result<SourceConnection[], string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("clb_query_source_connections") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async clbQuerySourceFeeds(source: SourceId) : Promise<Result<Feed[], string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("clb_query_source_feeds", { source }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async clbCmdAddShelfSource(shelfId: string, source: SourceId, feedId: string) : Promise<Result<ShelfSourceStatus, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("clb_cmd_add_shelf_source", { shelfId, source, feedId }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async clbCmdRemoveShelfSource(shelfId: string, source: SourceId, feedId: string) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("clb_cmd_remove_shelf_source", { shelfId, source, feedId }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async clbCmdRefreshShelfSource(source: SourceId, feedId: string) : Promise<Result<SourceSnapshot, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("clb_cmd_refresh_shelf_source", { source, feedId }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async clbQueryShelfSources(shelfId: string) : Promise<Result<ShelfSourceStatus[], string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("clb_query_shelf_sources", { shelfId }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Hand a legacy key from `settings.json` to the local user's vault row,
+ * after which the frontend clears the settings copy.
+ */
+async clbCmdImportLegacyProviderKey(provider: string, apiKey: string) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("clb_cmd_import_legacy_provider_key", { provider, apiKey }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * The local user's saved provider keys, described without their secrets.
+ */
+async clbQueryProviderCredentials() : Promise<Result<ProviderCredentialSummary[], string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("clb_query_provider_credentials") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Check a provider key with the provider, then save or replace it in the
+ * local user's vault. The key is never logged or returned.
+ */
+async clbCmdSaveProviderCredential(provider: string, secret: string) : Promise<Result<ProviderCredentialSummary, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("clb_cmd_save_provider_credential", { provider, secret }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Forget the local user's vault key for a provider. Returns whether one was
+ * there to remove.
+ */
+async clbCmdDeleteProviderCredential(provider: string) : Promise<Result<boolean, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("clb_cmd_delete_provider_credential", { provider }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -651,6 +762,15 @@ async clbQueryOpdsStatus() : Promise<Result<OpdsServiceStatus, OpdsStatusError>>
 async clbCmdOpenSettings() : Promise<void> {
     await TAURI_INVOKE("clb_cmd_open_settings");
 },
+async clbCmdOpenSettingsSources() : Promise<void> {
+    await TAURI_INVOKE("clb_cmd_open_settings_sources");
+},
+/**
+ * A new Settings window's first render asks whether it was opened on Sources.
+ */
+async clbQuerySettingsSourcesRequest() : Promise<boolean> {
+    return await TAURI_INVOKE("clb_query_settings_sources_request");
+},
 async clbCmdOpenSoftwareUpdate() : Promise<void> {
     await TAURI_INVOKE("clb_cmd_open_software_update");
 },
@@ -717,6 +837,7 @@ librariesChanged: LibrariesChanged,
 menuCommandChosen: MenuCommandChosen,
 opdsDeviceKeyUsed: OpdsDeviceKeyUsed,
 opdsStatusChanged: OpdsStatusChanged,
+showSettingsSources: ShowSettingsSources,
 showSoftwareUpdate: ShowSoftwareUpdate,
 softwareUpdateChanged: SoftwareUpdateChanged
 }>({
@@ -724,6 +845,7 @@ librariesChanged: "libraries-changed",
 menuCommandChosen: "menu-command-chosen",
 opdsDeviceKeyUsed: "opds-device-key-used",
 opdsStatusChanged: "opds-status-changed",
+showSettingsSources: "show-settings-sources",
 showSoftwareUpdate: "show-software-update",
 softwareUpdateChanged: "software-update-changed"
 })
@@ -832,6 +954,14 @@ slug: string | null }
  * index of 1, so a prequel numbered 0 or 0.5 is not the start.
  */
 export type BookSequence = "FirstInSeries" | "InSeries" | "Standalone"
+/**
+ * A shelf holding a book, and the source feed that put it there if any.
+ */
+export type BookShelfPlacement = { shelfId: string; shelfName: string; position: number; source: BookShelfSource | null }
+/**
+ * A source feed that matched a book on a shelf, for the book drawer's line.
+ */
+export type BookShelfSource = { source: SourceId; feedId: string; feedName: string; feedWebUrl: string | null; entryTitle: string; entryWebUrl: string | null }
 export type BookSortOrder = "TitleAsc" | "TitleDesc" | "AuthorAsc" | "AuthorDesc" | "AddedDesc" | "AddedAsc" | "PublishedDesc" | "PublishedAsc"
 export type BookUpdate = { author_id_list: string[] | null; tag_list: string[] | null; title: string | null; timestamp: string | null; publication_date: string | null; is_read: boolean | null; description: string | null; 
 /**
@@ -889,7 +1019,7 @@ query: LibraryBookQuery;
  * The shelf or place baseline whose total (`base_total`) and facets
  * (`base_facets`) can be requested alongside the narrowed result.
  */
-base_query?: LibraryBookFilter | null; 
+base_query?: LibraryBookQuery | null; 
 /**
  * A stateless base64url keyset cursor from a previous response's
  * `next_cursor`. When present it takes precedence over `query.offset`.
@@ -930,6 +1060,7 @@ base_facets: LibraryBookFacets | null;
  */
 filter_fields: BookListField[] | null }
 export type CalibreClientConfig = { library_path: string }
+export type Capability = "metadataLookup" | "covers" | "shelfFeeds"
 /**
  * The metadata the user reviewed, to add the upload to the library with.
  */
@@ -1055,6 +1186,8 @@ export type FacetAuthor = {
 id: string; name: string; count: number }
 export type FacetEntity = { id: number; name: string; count: number }
 export type FacetValue = { value: string; count: number }
+export type Feed = { id: string; name: string; kind: FeedKind; entryCount: number | null; updatedAt: string | null; webUrl: string | null }
+export type FeedKind = { readingStatus: ReadingStatus } | "list"
 /**
  * One condition of a filter expression.
  */
@@ -1273,6 +1406,16 @@ include_book_ids?: string[];
  * Books never matched, whatever the filters say.
  */
 exclude_book_ids?: string[]; 
+/**
+ * Book ids matched from the shelf's linked sources, unioned into the
+ * shelf like `include_book_ids` (ADR 0024 step 4).
+ */
+source_book_ids?: string[]; 
+/**
+ * Hosts resolve this shelf's source matches into `source_book_ids`
+ * before querying; `LibraryService` never reads it.
+ */
+source_shelf_id?: string | null; 
 /**
  * Only the included books (none when empty), still narrowed by the rest.
  */
@@ -1501,8 +1644,10 @@ export type PaletteColor = { l: number; a: number; b: number;
  * Share of the cover's counted pixels in this colour, 0–1.
  */
 share: number }
+export type ProviderCredentialSummary = { provider: MetadataProvider; displayName: string; accountName: string | null; createdAt: number; verifiedAt: number | null; needsReentry: boolean }
 export type ProviderStatus = { provider: MetadataProvider; is_valid: boolean; message: string }
 export type ReadState = "Read" | "Unread"
+export type ReadingStatus = "wantToRead" | "currentlyReading" | "read" | "paused" | "didNotFinish" | "ignored"
 export type RecoveryStep = 
 /**
  * Installs a newer Citadel; the frontend runs it through the updater.
@@ -1518,14 +1663,23 @@ export type Shelf = { id: string; libraryId: string; name: string; position: num
  */
 export type ShelfSortOrder = "nameAz" | "nameZa" | "authorAz" | "authorZa" | "addedNewest" | "addedOldest"
 /**
+ * A shelf's source with its snapshot state and unmatched entries.
+ */
+export type ShelfSourceStatus = { id: string; shelfId: string; source: SourceId; feedId: string; feedName: string; feedWebUrl: string | null; position: number; createdAt: number; fetchedAt: number | null; lastAttemptAt: number; status: SnapshotStatus; errorCode: string | null; errorMessage: string | null; unmatchedEntries: UnmatchedSourceEntry[] }
+/**
  * A full replacement of a shelf's name, rules, scalars and members.
  */
 export type ShelfUpdate = { name: string; rules?: FilterExpression; query?: string; sortOrder?: ShelfSortOrder; hideRead?: boolean; includeBookIds?: string[]; excludeBookIds?: string[] }
+/**
+ * Asks an open Settings window to show Sources, to enter a provider key.
+ */
+export type ShowSettingsSources = null
 /**
  * Asks an open Settings window to show General → Software Update.
  */
 export type ShowSoftwareUpdate = null
 export type SkippedLegacyShelf = { id: string; name: string; libraryId: string | null }
+export type SnapshotStatus = "ok" | "stale" | "failed"
 /**
  * The update state after any change, for every window.
  */
@@ -1541,6 +1695,19 @@ export type SoftwareUpdateStatus = { kind: "idle" } | { kind: "checking" } | { k
  * Downloaded and verified; installs when Citadel quits.
  */
 { kind: "ready"; version: string } | { kind: "checkFailed"; message: string } | { kind: "updateFailed"; version: string; message: string }
+/**
+ * One reader's connected account at a source that can feed shelves.
+ */
+export type SourceConnection = { source: SourceId; displayName: string; 
+/**
+ * The provider account's name, when it reported one.
+ */
+accountName: string | null; capabilities: Capability[]; createdAt: number; verifiedAt: number | null; needsReentry: boolean }
+export type SourceId = string
+/**
+ * A snapshot's refresh state, as returned by a manual refresh.
+ */
+export type SourceSnapshot = { source: SourceId; feedId: string; fetchedAt: number | null; lastAttemptAt: number; status: SnapshotStatus; errorCode: string | null; errorMessage: string | null }
 /**
  * What the uploaded file says about itself, for the user to review.
  */
@@ -1605,6 +1772,10 @@ export type SubjectViewResponse = { authors: LibraryAuthor[]; series: LibrarySer
  * …) report `synced: false`.
  */
 export type SyncStatus = { synced: boolean; provider: string | null }
+/**
+ * A feed entry that matched no book in the shelf's library.
+ */
+export type UnmatchedSourceEntry = { entryId: string; title: string; authors: string[]; addedAt: string | null; position: number | null; webUrl: string | null }
 export type UpdateNowOutcome = 
 /**
  * A check found nothing to install.
