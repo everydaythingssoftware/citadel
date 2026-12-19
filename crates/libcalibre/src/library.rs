@@ -945,7 +945,7 @@ impl Library {
             &mut self.conn,
             BookId(book_row.id),
             UpdateBookData {
-                path: Some(book_dir_relative.to_str().unwrap().to_string()),
+                path: Some(calibre_relative_path(&book_dir_relative)),
                 ..Default::default()
             },
         );
