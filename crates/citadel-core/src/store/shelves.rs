@@ -651,6 +651,7 @@ impl CitadelStore {
                     .filter(shelves::user_id.eq(user_id)),
             )
             .execute(connection)?;
+            super::sources::cleanup_orphan_snapshots(connection, user_id)?;
             compact_positions(connection, user_id, &existing.library_id)
         })
     }

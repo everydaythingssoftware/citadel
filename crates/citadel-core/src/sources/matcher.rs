@@ -119,7 +119,7 @@ impl LibraryIndex {
             .collect()
     }
 
-    fn match_identifier(
+    pub(crate) fn match_identifier(
         &self,
         identifier: &Identifier,
         matched: &mut BTreeMap<String, BTreeSet<IdentifierKind>>,

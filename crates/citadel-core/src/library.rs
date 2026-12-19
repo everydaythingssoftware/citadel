@@ -1101,6 +1101,8 @@ fn is_all_books_page_zero(query: &LibraryBookQuery) -> bool {
         && query.excluded_formats.is_empty()
         && query.include_book_ids.is_empty()
         && query.exclude_book_ids.is_empty()
+        && query.source_book_ids.is_empty()
+        && query.source_shelf_id.is_none()
         && !query.only_included
         && query.rules.is_none()
         && query.narrow.is_none()
@@ -1163,6 +1165,8 @@ fn calibre_query(query: LibraryBookQuery) -> Result<libcalibre::BookQuery> {
         None => None,
     };
     let rules = query.rules.map(calibre_rules).transpose()?;
+    let mut included = query.include_book_ids;
+    included.extend(query.source_book_ids);
     Ok(libcalibre::BookQuery {
         text: query.text,
         author_ids: author_ids(&query.author_ids)?,
@@ -1178,7 +1182,7 @@ fn calibre_query(query: LibraryBookQuery) -> Result<libcalibre::BookQuery> {
         excluded_publisher_ids: query.excluded_publisher_ids,
         excluded_languages: query.excluded_languages,
         excluded_formats: query.excluded_formats,
-        include_book_ids: book_ids(&query.include_book_ids)?,
+        include_book_ids: book_ids(&included)?,
         exclude_book_ids: book_ids(&query.exclude_book_ids)?,
         only_included: query.only_included,
         match_any: query.match_any.into_iter().map(Into::into).collect(),

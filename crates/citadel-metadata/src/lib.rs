@@ -11,6 +11,9 @@ use std::{
 };
 
 use citadel_core::contracts::sources::{Feed, FeedEntry, FeedRef};
+use citadel_core::sources::{
+    SourceFeedClient, SourceFetchError, SourceFetchErrorKind, SourceFuture,
+};
 
 mod covers;
 mod error;
@@ -535,6 +538,60 @@ impl MetadataClient {
         }
         misses.insert(key, now);
     }
+}
+
+impl SourceFeedClient for MetadataClient {
+    fn list_feeds<'a>(
+        &'a self,
+        source: &'a str,
+        credential: &'a str,
+    ) -> SourceFuture<'a, Vec<Feed>> {
+        Box::pin(async move {
+            if source != HARDCOVER_SOURCE_ID {
+                return Err(SourceFetchError::new(
+                    SourceFetchErrorKind::InvalidArgument,
+                    format!("Unknown source '{source}'."),
+                ));
+            }
+            self.hardcover_list_feeds(Some(credential))
+                .await
+                .map_err(source_fetch_error)
+        })
+    }
+
+    fn fetch_entries<'a>(
+        &'a self,
+        source: &'a str,
+        credential: &'a str,
+        feed: &'a FeedRef,
+    ) -> SourceFuture<'a, Vec<FeedEntry>> {
+        Box::pin(async move {
+            if source != HARDCOVER_SOURCE_ID {
+                return Err(SourceFetchError::new(
+                    SourceFetchErrorKind::InvalidArgument,
+                    format!("Unknown source '{source}'."),
+                ));
+            }
+            self.hardcover_feed_entries(Some(credential), feed, FeedFetchOptions::default())
+                .await
+                .map_err(source_fetch_error)
+        })
+    }
+}
+
+fn source_fetch_error(error: MetadataError) -> SourceFetchError {
+    let kind = match error.kind {
+        MetadataErrorKind::InvalidArgument => SourceFetchErrorKind::InvalidArgument,
+        MetadataErrorKind::Unauthorized => SourceFetchErrorKind::Unauthorized,
+        MetadataErrorKind::RateLimited { retry_after } => SourceFetchErrorKind::RateLimited {
+            retry_after_secs: retry_after.as_secs().max(1),
+        },
+        MetadataErrorKind::Unavailable { .. }
+        | MetadataErrorKind::Upstream
+        | MetadataErrorKind::Gone
+        | MetadataErrorKind::TooLarge => SourceFetchErrorKind::Unavailable,
+    };
+    SourceFetchError::new(kind, error.message)
 }
 
 /// Check an uploaded cover image and re-encode it as a JPEG, refusing
@@ -1278,7 +1335,14 @@ mod tests {
             kind: FeedKind::List,
         };
         let got = client
-            .hardcover_feed_entries(Some("feed-token"), &feed, FeedFetchOptions::default())
+            .hardcover_feed_entries(
+                Some("feed-token"),
+                &feed,
+                FeedFetchOptions {
+                    all_editions: false,
+                    page_size: 1000,
+                },
+            )
             .await
             .unwrap();
         assert_eq!(got.len(), 1);
@@ -1305,8 +1369,15 @@ mod tests {
         assert!(got[0].identifiers.iter().any(|identifier| {
             identifier.kind == IdentifierKind::Asin && identifier.value == "B00TESTAS3"
         }));
+        let default = client
+            .hardcover_feed_entries(Some("feed-token"), &feed, FeedFetchOptions::default())
+            .await
+            .unwrap();
+        assert!(default[0].identifiers.iter().any(|identifier| {
+            identifier.kind == IdentifierKind::Isbn && identifier.value == "0596520689"
+        }));
         let recorded = requests.lock().unwrap();
-        assert_eq!(recorded.len(), 2);
+        assert_eq!(recorded.len(), 3);
         assert_eq!(recorded[0].variables["listId"], 77);
         assert!(recorded[0]
             .query

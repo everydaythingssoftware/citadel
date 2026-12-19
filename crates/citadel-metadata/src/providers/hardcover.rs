@@ -386,12 +386,8 @@ fn parse_me(data: &serde_json::Value) -> Result<Option<String>, MetadataError> {
     parse_account(data).map(|account| account.username)
 }
 
-pub const SOURCE_ID: &str = "hardcover";
-pub const CAPABILITIES: &[Capability] = &[
-    Capability::MetadataLookup,
-    Capability::Covers,
-    Capability::ShelfFeeds,
-];
+pub const SOURCE_ID: &str = citadel_core::sources::HARDCOVER_SOURCE_ID;
+pub const CAPABILITIES: &[Capability] = citadel_core::sources::HARDCOVER_CAPABILITIES;
 pub const LISTS_PAGE_SIZE: usize = 100;
 pub const MAX_FEED_PAGE_SIZE: usize = 1000;
 pub const DEFAULT_FEED_PAGE_SIZE: usize = 1000;
@@ -408,7 +404,7 @@ pub struct FeedFetchOptions {
 impl Default for FeedFetchOptions {
     fn default() -> Self {
         Self {
-            all_editions: false,
+            all_editions: true,
             page_size: DEFAULT_FEED_PAGE_SIZE,
         }
     }

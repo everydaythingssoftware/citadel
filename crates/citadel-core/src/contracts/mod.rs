@@ -22,6 +22,7 @@ pub use shelves::{
     ShelfUpdate, SkippedLegacyShelf,
 };
 pub use sources::{
-    Capability, Feed, FeedEntry, FeedKind, FeedRef, Identifier, IdentifierKind, ReadingStatus,
-    SourceId,
+    Capability, Feed, FeedEntry, FeedKind, FeedRef, Identifier, IdentifierKind, NewShelfSource,
+    ReadingStatus, ShelfSource, ShelfSourceStatus, SnapshotStatus, SourceConnection, SourceId,
+    SourceSnapshot, UnmatchedSourceEntry,
 };
