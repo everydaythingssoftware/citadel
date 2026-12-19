@@ -57,6 +57,15 @@ export const commandsByAdapter: Record<string, readonly string[]> = {
 		"clbCmdTestMetadataProvider",
 		"clbCmdPrefetchMetadataCover",
 	],
+	"src/lib/services/shelves/tauri.ts": [
+		"clbQueryShelves",
+		"clbCmdCreateShelf",
+		"clbCmdUpdateShelf",
+		"clbCmdRenameShelf",
+		"clbCmdDeleteShelf",
+		"clbCmdReorderShelves",
+		"clbCmdImportLegacyShelves",
+	],
 	"src/lib/services/opds/tauri.ts": [
 		"clbQueryOpdsStatus",
 		"clbCmdStartOpds",

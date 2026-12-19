@@ -23,6 +23,7 @@ mod migrations;
 mod properties;
 mod recovery;
 mod schema;
+mod shelves;
 mod users;
 
 pub use auth::{
@@ -32,6 +33,10 @@ pub use credentials::{CredentialSecret, ProviderCredential};
 pub use device_keys::{DeviceKey, DeviceKeyVerifier, NewDeviceKey};
 pub use libraries::{canonical_path, RegisteredLibrary};
 pub use recovery::Backup;
+pub use shelves::{
+    LegacyShelfImportRecords, LegacyShelfRecord, NewShelfRecord, ShelfRecord, ShelfUpdateRecord,
+    SkippedLegacyShelfRecord,
+};
 pub use users::{Role, User, UserSummary};
 
 #[derive(Debug, Eq, PartialEq)]
