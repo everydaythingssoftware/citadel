@@ -18,6 +18,7 @@ import {
 	isNoValue,
 	LIST_FIELDS,
 	type ListField,
+	NO_VALUE,
 	NO_VIEW_FILTER_STATE,
 	normalizeNoneVerb,
 	setSequence,
@@ -504,4 +505,85 @@ export const toRules = (expression: FilterExpression): WireFilterExpression => {
 		match: wireMatch(expression.match),
 		items: expression.items.map(wireItem),
 	};
+};
+
+const LIST_FROM_BOOK_FIELD: Record<BookListField, ListField> = {
+	Authors: "authors",
+	Series: "series",
+	Tags: "tags",
+	Publishers: "publishers",
+	Languages: "languages",
+	Formats: "formats",
+};
+
+const matchFromWire = (match: WireFilterMatch): FilterMatch =>
+	match === "Any" ? "any" : "all";
+
+const wireListCondition = (
+	field: ListField,
+	operator: ListOperator,
+	wireValues: readonly FilterValue[],
+	none: boolean,
+): FilterCondition => {
+	const values: FilterValue[] = [...wireValues];
+	if (none) values.push(NO_VALUE);
+	if (operator === "AllOf" && none && wireValues.length > 0) {
+		throw new Error(
+			"A filter condition can't require None together with values using all of",
+		);
+	}
+	const verb: Verb =
+		operator === "AnyOf"
+			? "anyOf"
+			: operator === "NoneOf"
+				? wireValues.length > 1 || (none && wireValues.length > 0)
+					? "noneOf"
+					: "isNot"
+				: values.length > 1
+					? "allOf"
+					: "is";
+	return condition(field, verb, values);
+};
+
+const wireConditionFromRules = (item: WireFilterCondition): FilterCondition => {
+	if (item.field === "ReadState") {
+		return condition("status", "is", [item.state]);
+	}
+	if (item.field === "Sequence") {
+		return condition("sequence", "is", [item.sequence]);
+	}
+	const field = LIST_FROM_BOOK_FIELD[item.list];
+	if (field === undefined) {
+		throw new Error(`Unknown filter field ${String(item.list)}`);
+	}
+	return wireListCondition(
+		field,
+		item.operator,
+		item.values ?? [],
+		item.none ?? false,
+	);
+};
+
+const wireItemFromRules = (item: WireFilterItem): FilterItem => {
+	if (item.kind === "Condition") {
+		return wireConditionFromRules(item);
+	}
+	if (item.kind === "Group") {
+		return {
+			kind: "group",
+			match: matchFromWire(item.match),
+			items: item.items.map(wireItemFromRules),
+		};
+	}
+	throw new Error("Unknown filter item");
+};
+
+/** The frontend `ShelfRules` expression for the binding's wire shape. */
+export const fromRules = (wire: WireFilterExpression): FilterExpression => {
+	const expression: FilterExpression = {
+		match: matchFromWire(wire.match),
+		items: (wire.items ?? []).map(wireItemFromRules),
+	};
+	validateExpression(expression);
+	return expression;
 };

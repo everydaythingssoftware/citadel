@@ -14,6 +14,8 @@ import { routeTree } from "@/routeTree.gen";
 import { useBookSelectionStore } from "@/stores/book-selection/store";
 import { LibraryState, useLibraryStore } from "@/stores/library/store";
 import { useSettings } from "@/stores/settings/store";
+import { useShelves } from "@/stores/shelves/store";
+import { defaultUnreadFilter } from "@/lib/shelves";
 import {
 	desktopStoryPlatform,
 	fakeStoryLibrary,
@@ -53,6 +55,19 @@ const Demo = ({ platform, start = "/" }: DemoProps) => {
 				},
 			],
 			activeLibraryId: "lib-1",
+		});
+		useShelves.setState({
+			shelves: [
+				{
+					id: "builtin-unread",
+					name: "Unread",
+					filter: defaultUnreadFilter(),
+				},
+			],
+			libraryId: "lib-1",
+			loaded: true,
+			loading: false,
+			error: null,
 		});
 		useLibraryStore.setState({
 			library: fakeStoryLibrary(books),

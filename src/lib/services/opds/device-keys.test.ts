@@ -15,21 +15,21 @@ describe("deviceKeyUsage", () => {
 	const now = new Date(2026, 10, 5, 9);
 
 	it("says a key that never signed in was never used", () => {
-		expect(deviceKeyUsage(key(null), now)).toMatch(/^Added .* · Never used$/);
+		expect(deviceKeyUsage(key(null), now)).toMatch(/^Added .*, never used$/);
 	});
 
 	it("counts calendar days, not 24-hour periods", () => {
 		expect(deviceKeyUsage(key(at(2026, 11, 5, 1)), now)).toMatch(
-			/· Last used today$/,
+			/, last used today$/,
 		);
 		expect(deviceKeyUsage(key(at(2026, 11, 4, 23)), now)).toMatch(
-			/· Last used yesterday$/,
+			/, last used yesterday$/,
 		);
 	});
 
 	it("shows a date for anything older", () => {
 		expect(deviceKeyUsage(key(at(2026, 11, 3)), now)).toMatch(
-			/· Last used .*2026$/,
+			/, last used .*2026$/,
 		);
 	});
 });

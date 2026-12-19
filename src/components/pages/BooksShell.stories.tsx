@@ -19,6 +19,8 @@ import {
 	useLibraryView,
 } from "@/stores/library-view/store";
 import { useSettings } from "@/stores/settings/store";
+import { useShelves } from "@/stores/shelves/store";
+import { defaultUnreadFilter } from "@/lib/shelves";
 import { Books } from "./Books";
 import {
 	desktopStoryPlatform as desktopPlatform,
@@ -86,6 +88,19 @@ const Frame = ({
 				},
 			],
 			activeLibraryId: "lib-1",
+		});
+		useShelves.setState({
+			shelves: [
+				{
+					id: "builtin-unread",
+					name: "Unread",
+					filter: defaultUnreadFilter(),
+				},
+			],
+			libraryId: "lib-1",
+			loaded: true,
+			loading: false,
+			error: null,
 		});
 		useLibraryStore.setState({
 			library: fakeStoryLibrary(books),

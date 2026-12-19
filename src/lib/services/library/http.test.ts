@@ -236,7 +236,14 @@ describe("HTTP Library", () => {
 		});
 		const request: BookViewQuery = {
 			query: { ...query, limit: 150 },
-			base_query: { tag_ids: [2] },
+			base_query: {
+				text: null,
+				tag_ids: [2],
+				hide_read: false,
+				sort: "TitleAsc",
+				limit: 0,
+				offset: 0,
+			},
 			include: ["Facets", "BaseTotal", "BaseFacets", "FilterFields"],
 		};
 		const result = await library.queryBookView(request);

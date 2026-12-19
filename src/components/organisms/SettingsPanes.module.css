@@ -184,6 +184,15 @@
 	margin-left: auto;
 }
 
+/* A saved key's actions: Remove key… on its own, apart from Replace and Test. */
+.keyActions {
+	width: 100%;
+}
+
+.keyRemove {
+	margin-right: auto;
+}
+
 /* Doubled class beats the ui-kit input's own width: 100% regardless of
  * CSS-module emit order. */
 .keyInput.keyInput {

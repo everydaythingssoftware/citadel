@@ -10,9 +10,9 @@ import {
 	PLACE_KIND_FIELD,
 	routeAtLocation,
 } from "@/lib/navigation/place-routes";
-import { shelfIdAtPath } from "@/lib/navigation/shelf-routes";
+import { shelfIdAtPath, shelfRouteState } from "@/lib/navigation/shelf-routes";
 import { routePlace } from "@/lib/shelves";
-import { useSettings } from "@/stores/settings/store";
+import { useShelves } from "@/stores/shelves/store";
 
 /**
  * Shared shell for every page that shows books (All Books, a shelf, or a
@@ -30,17 +30,20 @@ function BooksLayout() {
 	const route = shownRoute.isSome ? shownRoute.value : {};
 	const pathShelf = shelfIdAtPath(location.pathname);
 	const shelfId = pathShelf.isSome ? pathShelf.value : undefined;
-	const hydrated = useSettings((s) => s.hydrated);
-	const shelfExists = useSettings(
-		(s) =>
-			shelfId === undefined ||
-			s.smartShelves.some((shelf) => shelf.id === shelfId),
+	const shelvesLoaded = useShelves((s) => s.loaded);
+	const shelfIds = useShelves((s) =>
+		s.shelves.map((shelf) => shelf.id).join("\u0000"),
+	);
+	const shelfState = shelfRouteState(
+		shelfId,
+		shelvesLoaded,
+		shelfIds.length === 0 ? [] : shelfIds.split("\u0000"),
 	);
 	useEffect(() => {
-		if (shelfId !== undefined && hydrated && !shelfExists) {
+		if (shelfState === "missing") {
 			void navigate({ to: "/", replace: true });
 		}
-	}, [shelfId, hydrated, shelfExists, navigate]);
+	}, [shelfState, navigate]);
 	const place = routePlace(route);
 	const placeListPath =
 		place === undefined ? null : `/${PLACE_KIND_FIELD[place.kind]}`;
@@ -51,6 +54,6 @@ function BooksLayout() {
 			}
 		}, [navigate, placeListPath]),
 	);
-	if (shelfId !== undefined && !shelfExists) return null;
+	if (shelfState === "waiting" || shelfState === "missing") return null;
 	return <Books route={route} shelfId={shelfId} />;
 }

@@ -20,6 +20,7 @@ export const providerKeysOnServer = serverHoldsKeys;
  */
 export const useProviderKeyAvailable = (): ((id: ProviderId) => boolean) => {
 	const configs = useSettings((state) => state.metadataProviders.configs);
+	const providerKeys = useSettings((state) => state.providerKeys);
 	const availability = useMetadataAvailability((state) => state.byProvider);
 	const loaded = useMetadataAvailability((state) => state.loaded);
 	const refresh = useMetadataAvailability((state) => state.refresh);
@@ -30,8 +31,9 @@ export const useProviderKeyAvailable = (): ((id: ProviderId) => boolean) => {
 		() => (id: ProviderId) =>
 			serverHoldsKeys
 				? availability[id]?.available === true
-				: (configs[id]?.apiKey ?? "").trim().length > 0,
-		[configs, availability],
+				: providerKeys[id] === true ||
+					(configs[id]?.apiKey ?? "").trim().length > 0,
+		[configs, providerKeys, availability],
 	);
 };
 

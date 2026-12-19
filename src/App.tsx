@@ -7,9 +7,11 @@ import {
 	toast,
 } from "@/components/ui";
 import { IS_DEV } from "@/lib/env";
+import { isDesktop } from "@/lib/platform/runtime";
 import { useInitializeLibraryStore } from "@/lib/hooks/use-initialize-library-store";
 import { useLibrarySwitch } from "@/lib/hooks/use-library-switch";
 import { useRestoredDatabaseNotice } from "@/lib/hooks/use-restored-database-notice";
+import { useShelvesSync } from "@/lib/hooks/use-shelves-sync";
 import { scrollRestorationOptions } from "@/lib/navigation";
 import {
 	parseSearchParams,
@@ -72,6 +74,7 @@ export const App = () => {
 	useApplyColorScheme(theme);
 	const { stage: switchStage } = useLibrarySwitch();
 	useRestoredDatabaseNotice(hydrated);
+	useShelvesSync();
 
 	// Keep the native window hidden until the first ready grid frame (or
 	// first-run / error state) has painted, so desktop launches straight into
@@ -120,6 +123,15 @@ export const App = () => {
 		};
 	}, [hydrated, readyToShow, platform]);
 
+	// The separate Settings window writes provider keys to the vault; coming
+	// back to the library window picks up a replaced or removed key.
+	useEffect(() => {
+		if (!isDesktop) return;
+		const refresh = () => void useSettings.getState().refreshProviderKeys();
+		window.addEventListener("focus", refresh);
+		return () => window.removeEventListener("focus", refresh);
+	}, []);
+
 	const droppedLibraries = useSettings((state) => state.droppedLibraries);
 	useEffect(() => {
 		if (droppedLibraries.length === 0) return;
@@ -134,6 +146,30 @@ export const App = () => {
 			duration: 15000,
 		});
 	}, [droppedLibraries]);
+
+	const skippedShelves = useSettings((state) => state.skippedShelves);
+	useEffect(() => {
+		if (skippedShelves.length === 0) return;
+		const names = skippedShelves.map(({ name }) => name).join(", ");
+		const one = skippedShelves.length === 1;
+		toast.show({
+			id: "skipped-shelves",
+			title: one ? "A shelf was skipped" : "Some shelves were skipped",
+			message: `${names} belonged to ${one ? "a library" : "libraries"} that isn’t registered anymore, so ${one ? "it wasn’t" : "they weren’t"} imported.`,
+			duration: 15000,
+		});
+	}, [skippedShelves]);
+
+	const shelfImportError = useSettings((state) => state.shelfImportError);
+	useEffect(() => {
+		if (shelfImportError === null) return;
+		toast.show({
+			id: "shelf-import-error",
+			title: "Couldn’t import your shelves",
+			message: shelfImportError,
+			duration: 15000,
+		});
+	}, [shelfImportError]);
 
 	useEffect(() => {
 		if (!hydrated || !platform.capabilities.supportsAutoUpdates || IS_DEV)

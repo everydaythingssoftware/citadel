@@ -35,7 +35,7 @@ import { matchRank } from "@/lib/suggestions";
 export interface FilterMenuRow {
 	/** Stable across renders, e.g. "field:tags" or "tags:12". */
 	key: string;
-	kind: "field" | "value" | "group";
+	kind: "field" | "value" | "group" | "source";
 	field: FilterField;
 	/** The value a value row adds; none on a field row. */
 	value?: FilterValue;
@@ -148,6 +148,78 @@ export const filterMenuRows = (
 		.slice(0, MAX_VALUE_ROWS)
 		.map(({ row }) => row);
 	return [...fieldRows, ...valueRows];
+};
+
+const ADD_GROUP_ROW: FilterMenuRow = {
+	key: "action:add-group",
+	kind: "group",
+	field: FILTER_FIELD.tags,
+	fieldLabel: "",
+	label: "Add filter group",
+	on: false,
+};
+
+const ADD_GROUP_TERMS = ["group"] as const;
+const SOURCE_TERMS = [
+	"source",
+	"hardcover",
+	"link",
+	"linked",
+	"connect",
+	"feed",
+] as const;
+
+const sourceRow = (label: string): FilterMenuRow => ({
+	key: "action:add-source",
+	kind: "source",
+	field: FILTER_FIELD.tags,
+	fieldLabel: "",
+	label,
+	on: false,
+});
+
+const actionMatches = (
+	needle: string,
+	label: string,
+	terms: readonly string[],
+): boolean =>
+	[label.replace(/…$/, ""), ...terms].some(
+		(term) => matchRank(term, needle) !== undefined,
+	);
+
+const isActionRow = (row: FilterMenuRow | undefined): boolean =>
+	row?.kind === "group" || row?.kind === "source";
+
+/** The first action row after filter rows, which a divider sets apart. */
+export const startsActions = (
+	rows: readonly FilterMenuRow[],
+	index: number,
+): boolean =>
+	index > 0 && isActionRow(rows[index]) && !isActionRow(rows[index - 1]);
+
+/**
+ * The Filter menu's actions, after its filter rows: Add filter group, and
+ * Add source… (or "Connect Hardcover…") on a shelf. Typed into, each is
+ * found like any other row, by its name or what it reaches: "hard" finds
+ * Add source….
+ */
+export const filterMenuActionRows = (
+	query: string,
+	sourceLabel?: string,
+): FilterMenuRow[] => {
+	const needle = query.trim().toLowerCase();
+	const actions: { row: FilterMenuRow; terms: readonly string[] }[] = [
+		{ row: ADD_GROUP_ROW, terms: ADD_GROUP_TERMS },
+		...(sourceLabel === undefined
+			? []
+			: [{ row: sourceRow(sourceLabel), terms: SOURCE_TERMS }]),
+	];
+	return actions
+		.filter(
+			({ row, terms }) =>
+				needle.length === 0 || actionMatches(needle, row.label, terms),
+		)
+		.map(({ row }) => row);
 };
 
 /**

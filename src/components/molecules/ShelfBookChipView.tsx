@@ -43,7 +43,6 @@ const sentenceCase = (text: string) =>
 export interface ShelfBookChipViewProps {
 	kind: MemberChipKind;
 	list: MemberList;
-	hasRules: boolean;
 	phone: boolean;
 	drop?: MemberChipDrop;
 	coverThumbs: ReadonlyMap<LibraryBook["id"], CoverThumbnail>;
@@ -67,7 +66,6 @@ export interface ShelfBookChipViewProps {
 export const ShelfBookChipView = ({
 	kind,
 	list,
-	hasRules,
 	phone,
 	drop,
 	coverThumbs,
@@ -81,7 +79,7 @@ export const ShelfBookChipView = ({
 	onMove,
 	onCloseAutoFocus,
 }: ShelfBookChipViewProps) => {
-	const verb = memberVerb(kind, hasRules);
+	const verb = memberVerb(kind);
 	const dropProps =
 		drop === undefined
 			? {}
@@ -136,7 +134,7 @@ export const ShelfBookChipView = ({
 							.sort((a) => (a === MEMBER_CHIP.included ? -1 : 1))
 							.map((option) => ({
 								id: option,
-								label: sentenceCase(memberVerb(option, hasRules)),
+								label: sentenceCase(memberVerb(option)),
 								checked: option === kind,
 								onSelect: () => {
 									if (option !== kind) onMove();

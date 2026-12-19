@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
 	allHiddenHint,
+	clearHiddenLabel,
+	HIDDEN_BY,
 	HIDDEN_FROM,
+	hiddenBy,
 	hiddenByFilters,
 	hiddenLine,
 } from "@/lib/hidden-by-filters";
@@ -35,6 +38,40 @@ describe("hiddenLine", () => {
 		expect(hiddenLine(5)).toBe("5 more books are hidden by filters.");
 		expect(hiddenLine(1)).toBe("1 more book is hidden by filters.");
 		expect(hiddenLine(1204)).toBe("1,204 more books are hidden by filters.");
+	});
+
+	it("names search when a search hides them, alone or with filters", () => {
+		expect(hiddenLine(53, HIDDEN_BY.search)).toBe(
+			"53 more books are hidden by search.",
+		);
+		expect(hiddenLine(1, HIDDEN_BY.search)).toBe(
+			"1 more book is hidden by search.",
+		);
+		expect(hiddenLine(5, HIDDEN_BY.searchAndFilters)).toBe(
+			"5 more books are hidden by search and filters.",
+		);
+	});
+});
+
+describe("hiddenBy and its button", () => {
+	it("tells search, filters and both apart", () => {
+		expect(hiddenBy({ searching: true, filtering: false })).toBe(
+			HIDDEN_BY.search,
+		);
+		expect(hiddenBy({ searching: false, filtering: true })).toBe(
+			HIDDEN_BY.filters,
+		);
+		expect(hiddenBy({ searching: true, filtering: true })).toBe(
+			HIDDEN_BY.searchAndFilters,
+		);
+	});
+
+	it("names what the button clears", () => {
+		expect(clearHiddenLabel(HIDDEN_BY.search)).toBe("Clear search");
+		expect(clearHiddenLabel(HIDDEN_BY.filters)).toBe("Clear filters");
+		expect(clearHiddenLabel(HIDDEN_BY.searchAndFilters)).toBe(
+			"Clear search and filters",
+		);
 	});
 });
 

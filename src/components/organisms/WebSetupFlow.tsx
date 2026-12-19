@@ -502,7 +502,7 @@ const FoundChoices = ({ found, onUse, onCreateIn }: FoundChoicesProps) => (
 					<span className={styles.choiceText}>
 						<span className={card.choiceTitle}>{library.name}</span>
 						<br />
-						<span className={card.choiceDesc}>{details.join(" · ")}</span>
+						<span className={card.choiceDesc}>{details.join(", ")}</span>
 					</span>
 					<span className={card.choiceChevron}>
 						<ChevronRight />

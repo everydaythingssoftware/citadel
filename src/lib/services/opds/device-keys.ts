@@ -36,6 +36,6 @@ export const deviceKeyUsage = (
 ): string => {
 	const added = `Added ${formatShortDate(new Date(key.createdAt * 1_000))}`;
 	return key.lastUsedAt === null
-		? `${added} · Never used`
-		: `${added} · Last used ${lastUsedLabel(new Date(key.lastUsedAt * 1_000), now)}`;
+		? `${added}, never used`
+		: `${added}, last used ${lastUsedLabel(new Date(key.lastUsedAt * 1_000), now)}`;
 };

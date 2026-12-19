@@ -15,11 +15,9 @@ const ids = (rows: { kind: string; book: { id: string } }[]) =>
 	rows.map((row) => `${row.kind}:${row.book.id}`);
 
 describe("member chips", () => {
-	it("uses Always include / Exclude with rules, and Include on manual shelves", () => {
-		expect(memberVerb(MEMBER_CHIP.included, true)).toBe("Always include");
-		expect(memberVerb(MEMBER_CHIP.included, false)).toBe("Include");
-		expect(memberVerb(MEMBER_CHIP.excluded, true)).toBe("Exclude");
-		expect(memberVerb(MEMBER_CHIP.excluded, false)).toBe("Exclude");
+	it("says Always include / Exclude on every shelf, with rules or not", () => {
+		expect(memberVerb(MEMBER_CHIP.included)).toBe("Always include");
+		expect(memberVerb(MEMBER_CHIP.excluded)).toBe("Exclude");
 		expect(memberCount(1)).toBe("1 book");
 		expect(memberCount(3)).toBe("3 books");
 	});

@@ -27,8 +27,14 @@ import {
 	unInclude,
 	withMembers,
 } from "@/lib/shelf-members";
-import { updateSmartShelfWithUndo } from "@/stores/settings/actions";
-import { useSettings } from "@/stores/settings/store";
+import {
+	excludeConfirmation,
+	feedsMatching,
+	type MatchingFeed,
+	sourceMatchedBookIds,
+} from "@/lib/shelf-sources";
+import { updateSmartShelfWithUndo } from "@/stores/shelves/actions";
+import { useShelves } from "@/stores/shelves/store";
 import { useLibraryStore } from "@/stores/library/store";
 import { useLibraryView } from "@/stores/library-view/store";
 import { acknowledgeShelf } from "@/stores/shelf-drop/store";
@@ -52,9 +58,9 @@ const saveMembers = (
 	members: ShelfMembers,
 	libraryId: string | undefined,
 ): Promise<void> => {
-	const shelf = useSettings
+	const shelf = useShelves
 		.getState()
-		.smartShelves.find((candidate) => candidate.id === shelfId);
+		.shelves.find((candidate) => candidate.id === shelfId);
 	if (shelf === undefined) return Promise.resolve();
 	return updateSmartShelfWithUndo(
 		shelfId,
@@ -71,15 +77,17 @@ const changeMembers = async (
 	change: (members: ShelfMembers) => ShelfMembers,
 	undoName: string,
 	libraryId: string | undefined,
+	confirmation?: string,
 ): Promise<UndoEntry | null> => {
 	const current =
-		useSettings
+		useShelves
 			.getState()
-			.smartShelves.find((candidate) => candidate.id === shelf.id) ?? shelf;
+			.shelves.find((candidate) => candidate.id === shelf.id) ?? shelf;
 	const before = shelfMembers(current.filter);
 	const after = change(before);
 	const entry: UndoEntry = {
 		name: undoName,
+		...(confirmation !== undefined && { confirmation }),
 		undo: () => saveMembers(shelf.id, before, libraryId),
 		redo: () => saveMembers(shelf.id, after, libraryId),
 	};
@@ -309,9 +317,9 @@ export const dropSelectionOnShelf = (
 	const shelfId = shelfOfDropKey(dropKey);
 	if (isLayerLeaveOutKey(dropKey))
 		return leaveSelectionOutOfShelfLayer(shelfId, dropKey);
-	const shelf = useSettings
+	const shelf = useShelves
 		.getState()
-		.smartShelves.find((candidate) => candidate.id === shelfId);
+		.shelves.find((candidate) => candidate.id === shelfId);
 	if (shelf === undefined) return Promise.resolve();
 	if (dropActionOf(dropKey) === SHELF_DROP.leaveOut)
 		return leaveSelectionOutOfShelf(shelf, libraryId, dropKey);
@@ -324,12 +332,16 @@ export const dropSelectionOnShelf = (
 
 /**
  * Remove from Shelf, on the shelf: the books leave the grid, which is all
- * the confirmation there is; Undo puts them back.
+ * the confirmation there is; Undo puts them back. Books a source matched
+ * are excluded instead (Exclude from Shelf): a lasting change the grid
+ * can't show, so it is said in place, with Undo, along with what it leaves
+ * alone (the source's own list).
  */
 export const removeSelectionFromShelf = async (
 	shelf: SmartShelf,
 	rules: BookGridFilter,
 	libraryId: string | undefined,
+	feeds: readonly MatchingFeed[] = [],
 ): Promise<void> => {
 	const ids = (await resolveSelectedBooks()).map((book) => book.id);
 	if (ids.length === 0) return;
@@ -342,11 +354,21 @@ export const removeSelectionFromShelf = async (
 		failed(error);
 		return;
 	}
+	const matched = sourceMatchedBookIds(feeds);
+	const fromSources = ids.filter((id) => matched.has(id));
+	const excluding = fromSources.length > 0;
 	const entry = await changeMembers(
 		shelf,
 		(current) => removeBooks(current, ids, (id) => kept.has(id)),
-		"Remove from Shelf",
+		excluding ? "Exclude from Shelf" : "Remove from Shelf",
 		libraryId,
+		excluding
+			? excludeConfirmation({
+					shelfName: shelf.name,
+					count: ids.length,
+					feeds: feedsMatching(feeds, fromSources),
+				})
+			: undefined,
 	);
 	if (entry !== null) acknowledgeShelf(shelf.id, -ids.length);
 };

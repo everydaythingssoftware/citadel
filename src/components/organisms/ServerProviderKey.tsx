@@ -1,6 +1,6 @@
 import { useState } from "react";
 import classes from "@/components/organisms/SettingsPanes.module.css";
-import { Button, TextInput } from "@/components/ui";
+import { AlertDialog, Button, TextInput } from "@/components/ui";
 import { formatShortDate } from "@/lib/dates";
 import {
 	CREDENTIAL_BUSY,
@@ -21,8 +21,26 @@ export const serverKeyStatus = ({
 			: saved.needsReentry
 				? "Enter your key again"
 				: saved.accountName
-					? `Connected as ${saved.accountName}`
+					? `Connected as @${saved.accountName}`
 					: "Key saved";
+
+/**
+ * Remove key…'s dialog text: what stops working without the key, and that
+ * nothing else changes.
+ */
+export const removeKeyDescription = (
+	displayName: string,
+	feedsShelves: boolean,
+): string =>
+	[
+		feedsShelves
+			? `Shelves linked to ${displayName} keep their books but stop updating until you add a key again.`
+			: null,
+		`${displayName} metadata lookups stop.`,
+		"Nothing else in your library changes.",
+	]
+		.filter((line) => line !== null)
+		.join(" ");
 
 interface ServerProviderKeyProps {
 	id: ProviderId;
@@ -37,8 +55,11 @@ export const ServerProviderKey = ({
 	const descriptor = getDescriptor(id);
 	const { saved, loading, busy, notice } = controller;
 	const [draft, setDraft] = useState("");
+	const [replacing, setReplacing] = useState(false);
+	const [confirmingRemove, setConfirmingRemove] = useState(false);
 	const working = busy !== CREDENTIAL_BUSY.idle;
-	const showForm = !saved || saved.needsReentry;
+	const missing = saved === null || saved.needsReentry;
+	const showForm = missing || replacing;
 
 	return (
 		<>
@@ -46,12 +67,12 @@ export const ServerProviderKey = ({
 				<p className={classes.rowDescription}>
 					Added {formatShortDate(saved.createdAt)}
 					{saved.verifiedAt &&
-						` · last checked ${formatShortDate(saved.verifiedAt)}`}
+						`, last checked ${formatShortDate(saved.verifiedAt)}`}
 				</p>
 			)}
 			{saved?.needsReentry && (
 				<p className={classes.inlineNote} data-tone="error">
-					This server can no longer read your saved key. Enter it again to keep
+					Citadel can no longer read your saved key. Enter it again to keep
 					using {descriptor.displayName}.
 				</p>
 			)}
@@ -61,7 +82,9 @@ export const ServerProviderKey = ({
 					onSubmit={(event) => {
 						event.preventDefault();
 						void controller.save(draft).then((ok) => {
-							if (ok) setDraft("");
+							if (!ok) return;
+							setDraft("");
+							setReplacing(false);
 						});
 					}}
 				>
@@ -69,12 +92,29 @@ export const ServerProviderKey = ({
 						className={classes.keyInput}
 						type="password"
 						autoComplete="off"
-						placeholder="API key"
-						aria-label={`${descriptor.displayName} API key`}
+						placeholder={replacing ? "New API key" : "API key"}
+						aria-label={
+							replacing
+								? `New ${descriptor.displayName} API key`
+								: `${descriptor.displayName} API key`
+						}
 						value={draft}
 						onChange={(event) => setDraft(event.currentTarget.value)}
 					/>
 					<div className={classes.rowActions}>
+						{replacing && saved && !saved.needsReentry && (
+							<Button
+								variant="default"
+								type="button"
+								disabled={working}
+								onClick={() => {
+									setReplacing(false);
+									setDraft("");
+								}}
+							>
+								Cancel
+							</Button>
+						)}
 						<Button
 							variant="primary"
 							type="submit"
@@ -85,13 +125,21 @@ export const ServerProviderKey = ({
 					</div>
 				</form>
 			) : (
-				<div className={classes.rowActions}>
+				<div className={`${classes.rowActions} ${classes.keyActions}`}>
+					<Button
+						variant="danger"
+						className={classes.keyRemove}
+						disabled={working}
+						onClick={() => setConfirmingRemove(true)}
+					>
+						{busy === CREDENTIAL_BUSY.removing ? "Removing…" : "Remove key…"}
+					</Button>
 					<Button
 						variant="default"
 						disabled={working}
-						onClick={() => void controller.remove()}
+						onClick={() => setReplacing(true)}
 					>
-						{busy === CREDENTIAL_BUSY.removing ? "Removing…" : "Remove"}
+						Replace key
 					</Button>
 					<Button
 						variant="default"
@@ -102,6 +150,18 @@ export const ServerProviderKey = ({
 					</Button>
 				</div>
 			)}
+			<AlertDialog
+				open={confirmingRemove}
+				onOpenChange={setConfirmingRemove}
+				title={`Remove your ${descriptor.displayName} key?`}
+				description={removeKeyDescription(
+					descriptor.displayName,
+					id === "hardcover",
+				)}
+				confirmLabel="Remove key"
+				destructive
+				onConfirm={() => void controller.remove()}
+			/>
 			{notice && (
 				<p className={classes.inlineNote} data-tone={notice.tone} role="status">
 					{notice.message}

@@ -181,6 +181,10 @@ export interface SettingsSchema {
 	hardcoverAutoLookup: boolean;
 	/** "Hide Until Next Update" was chosen for this version. */
 	hiddenUpdateVersion: string | null;
+	/**
+	 * @deprecated Shelves live in citadel.db. Desktop init imports and clears
+	 * this once; nothing else reads or writes it.
+	 */
 	smartShelves: SmartShelf[];
 	/** Bumped when the settings shape changes; gates one-time migrations. */
 	settingsSchemaVersion: number;
@@ -198,13 +202,7 @@ export const defaultSettings: SettingsSchema = {
 	hardcoverApiKey: "",
 	hardcoverAutoLookup: false,
 	hiddenUpdateVersion: null,
-	smartShelves: [
-		{
-			id: "builtin-unread",
-			name: "Unread",
-			filter: { query: "", sortOrder: "authorAz", hideRead: true },
-		},
-	],
+	smartShelves: [],
 	// Starts at 0 (the unmigrated sentinel) so the one-time migration runs once
 	// on every existing install; new installs migrate harmlessly from defaults.
 	settingsSchemaVersion: 0,

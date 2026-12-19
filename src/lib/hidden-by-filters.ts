@@ -23,14 +23,53 @@ export const hiddenByFilters = ({
 		? 0
 		: Math.max(0, baseline - shown);
 
+/** What hides books from the page: a search, filters, or both. */
+export const HIDDEN_BY = {
+	search: "search",
+	filters: "filters",
+	searchAndFilters: "searchAndFilters",
+} as const;
+export type HiddenBy = (typeof HIDDEN_BY)[keyof typeof HIDDEN_BY];
+
+/** Filters (or books left out) win when nothing is typed. */
+export const hiddenBy = ({
+	searching,
+	filtering,
+}: {
+	searching: boolean;
+	filtering: boolean;
+}): HiddenBy =>
+	searching
+		? filtering
+			? HIDDEN_BY.searchAndFilters
+			: HIDDEN_BY.search
+		: HIDDEN_BY.filters;
+
+const HIDDEN_BY_WORDS: Record<HiddenBy, string> = {
+	search: "search",
+	filters: "filters",
+	searchAndFilters: "search and filters",
+};
+
 /**
- * Under the books, over Clear filters: "5 more books are hidden by
- * filters." "More" because some books show above it.
+ * Under the books, over the button that clears them: "5 more books are
+ * hidden by filters." "More" because some books show above it.
  */
-export const hiddenLine = (hidden: number): string =>
+export const hiddenLine = (
+	hidden: number,
+	by: HiddenBy = HIDDEN_BY.filters,
+): string =>
 	hidden === 1
-		? "1 more book is hidden by filters."
-		: `${formatCount(hidden)} more books are hidden by filters.`;
+		? `1 more book is hidden by ${HIDDEN_BY_WORDS[by]}.`
+		: `${formatCount(hidden)} more books are hidden by ${HIDDEN_BY_WORDS[by]}.`;
+
+/** The button under that line, naming what it clears. */
+export const clearHiddenLabel = (by: HiddenBy): string =>
+	by === HIDDEN_BY.search
+		? "Clear search"
+		: by === HIDDEN_BY.searchAndFilters
+			? "Clear search and filters"
+			: "Clear filters";
 
 /** What the page holds before any filter, for the empty state's hint. */
 export const HIDDEN_FROM = {

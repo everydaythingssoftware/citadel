@@ -3,7 +3,14 @@ import type { MetadataProvidersSettings, SettingsSchema } from "./types";
 import { defaultSettings } from "./types";
 
 /** The current settings schema version. Bump when the shape changes. */
-export const CURRENT_SCHEMA_VERSION = 5;
+export const CURRENT_SCHEMA_VERSION = 6;
+
+/**
+ * The version pure migrations reach. v5 -> v6 (importing shelves into
+ * citadel.db and clearing them) needs the desktop backend, so settings init
+ * performs it and only bumps to v6 once the import succeeds.
+ */
+export const PURE_SCHEMA_VERSION = 5;
 
 /**
  * v0 -> v1: fold the flat `hardcoverApiKey` / `hardcoverAutoLookup` keys into
@@ -108,10 +115,10 @@ const migrateV4toV5 = (raw: SettingsSchema): SettingsSchema => ({
 });
 
 /**
- * Bring a loaded settings object up to the current schema version by applying
- * each step in order. Gated on an explicit version, not value-equality with
- * defaults — the very defaults these changes introduce would otherwise make the
- * gate unreliable.
+ * Bring a loaded settings object through the pure schema migrations, stopping
+ * at v5; the shelves import into citadel.db (v6) is imperative in settings init.
+ * Gated on an explicit version, not value-equality with defaults — the very
+ * defaults these changes introduce would otherwise make the gate unreliable.
  */
 export const migrateSettings = (raw: SettingsSchema): SettingsSchema => {
 	let settings = raw;

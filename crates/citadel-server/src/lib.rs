@@ -111,6 +111,7 @@ pub struct CalibreCatalogSource {
     opened: RwLock<Option<Arc<Opened>>>,
     read_only: AtomicBool,
     log: Arc<dyn shell::ServerLog>,
+    library_change_listener: Mutex<Option<Arc<dyn Fn() + Send + Sync>>>,
 }
 
 const READ_POOL_SIZE: usize = 8;
@@ -266,6 +267,25 @@ impl CalibreCatalogSource {
             opened: RwLock::new(None),
             read_only: AtomicBool::new(false),
             log,
+            library_change_listener: Mutex::new(None),
+        }
+    }
+
+    pub fn set_library_change_listener(&self, listener: Arc<dyn Fn() + Send + Sync>) {
+        *self
+            .library_change_listener
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(listener);
+    }
+
+    fn notify_library_changed(&self) {
+        let listener = self
+            .library_change_listener
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clone();
+        if let Some(listener) = listener {
+            listener();
         }
     }
 
@@ -426,12 +446,20 @@ impl CalibreCatalogSource {
         operation: impl FnOnce(&mut Library) -> Result<T, CalibreError>,
     ) -> Result<T, CalibreError> {
         let opened = self.opened().ok_or(CalibreError::LibraryNotInitialized)?;
-        let mut writer = opened.writer_lock();
-        let before = writer.change_token().ok();
-        let result = operation(&mut writer);
-        if writer.change_token().ok() != before {
-            opened.pages.clear();
-            opened.filter_values.clear();
+        let (result, changed) = {
+            let mut writer = opened.writer_lock();
+            let before = writer.change_token().ok();
+            let result = operation(&mut writer);
+            let after = writer.change_token().ok();
+            let changed = before != after;
+            if changed {
+                opened.pages.clear();
+                opened.filter_values.clear();
+            }
+            (result, changed)
+        };
+        if changed {
+            self.notify_library_changed();
         }
         result
     }
@@ -453,12 +481,20 @@ impl CalibreCatalogSource {
         operation: impl FnOnce(&mut Library) -> Result<T, LibraryError>,
     ) -> Result<T, LibraryError> {
         let opened = self.opened().ok_or_else(served::no_library_yet)?;
-        let mut writer = opened.writer_lock();
-        let before = writer.change_token().ok();
-        let result = operation(&mut writer);
-        if writer.change_token().ok() != before {
-            opened.pages.clear();
-            opened.filter_values.clear();
+        let (result, changed) = {
+            let mut writer = opened.writer_lock();
+            let before = writer.change_token().ok();
+            let result = operation(&mut writer);
+            let after = writer.change_token().ok();
+            let changed = before != after;
+            if changed {
+                opened.pages.clear();
+                opened.filter_values.clear();
+            }
+            (result, changed)
+        };
+        if changed {
+            self.notify_library_changed();
         }
         result
     }
@@ -1001,7 +1037,7 @@ pub async fn run_in(config: ServerConfig, shell: shell::Shell) -> Result<(), Str
         accounts: accounts.clone(),
         served: served.clone(),
         addresses: addresses.clone(),
-        secrets,
+        secrets: secrets.clone(),
         setup_code,
         updates: updates::Updates::new(
             release::VERSION,
@@ -1031,6 +1067,29 @@ pub async fn run_in(config: ServerConfig, shell: shell::Shell) -> Result<(), Str
             return Err(error);
         }
     };
+    let source_client = metadata.client();
+    {
+        let accounts = accounts.clone();
+        let vault = secrets.clone();
+        let client = source_client.clone();
+        let warn = log.clone();
+        let listener: Arc<dyn Fn() + Send + Sync> = Arc::new(move || {
+            let service = citadel_core::sources::SourceService::new(&accounts, &vault, &*client);
+            if let Err(error) = service.rematch_changed_libraries(citadel_core::sources::unix_now())
+            {
+                warn.warn(format!(
+                    "citadel_server warning=\"source rematch failed: {error}\""
+                ));
+            }
+        });
+        source.set_library_change_listener(listener);
+    }
+    let _sources_scheduler = spawn_source_scheduler(
+        accounts.clone(),
+        secrets.clone(),
+        source_client,
+        log.clone(),
+    );
     let router = api::router(
         source.clone(),
         &service,
@@ -1091,6 +1150,49 @@ pub async fn run_in(config: ServerConfig, shell: shell::Shell) -> Result<(), Str
     let stopped = service.stop().await;
     log_status(&*log, &stopped);
     Ok(())
+}
+
+struct AbortOnDrop(tokio::task::JoinHandle<()>);
+
+impl Drop for AbortOnDrop {
+    fn drop(&mut self) {
+        self.0.abort();
+    }
+}
+
+fn spawn_source_scheduler(
+    accounts: Arc<CitadelStore>,
+    vault: Arc<citadel_core::vault::Vault>,
+    client: Arc<citadel_metadata::MetadataClient>,
+    log: Arc<dyn shell::ServerLog>,
+) -> AbortOnDrop {
+    let task = tokio::spawn(async move {
+        let mut interval = tokio::time::interval(Duration::from_secs(
+            citadel_core::sources::SCHEDULER_TICK_SECONDS,
+        ));
+        interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+        loop {
+            interval.tick().await;
+            let now = citadel_core::sources::unix_now();
+            let service = citadel_core::sources::SourceService::new(&accounts, &vault, &*client);
+            if let Err(error) = service.rematch_changed_libraries(now) {
+                log.warn(format!(
+                    "citadel_server warning=\"source rematch failed: {error}\""
+                ));
+            }
+            match service.refresh_due(now).await {
+                Ok(summary) if summary.attempted > 0 => log.info(format!(
+                    "citadel_server sources_refreshed attempted={} succeeded={} failed={}",
+                    summary.attempted, summary.succeeded, summary.failed
+                )),
+                Err(error) => log.warn(format!(
+                    "citadel_server warning=\"source refresh failed: {error}\""
+                )),
+                Ok(_) => {}
+            }
+        }
+    });
+    AbortOnDrop(task)
 }
 
 /// `citadel.db` can't be opened. Rather than exit (and, under a restart

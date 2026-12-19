@@ -1,5 +1,6 @@
 import type { OpenShelf } from "@/lib/hooks/use-open-shelf";
 import type { Option } from "@/lib/option";
+import { draftFromStatus } from "@/lib/shelf-sources";
 import { shelfMembers } from "@/lib/shelf-members";
 import { shownFromShelfFilter } from "@/lib/shelves";
 import {
@@ -9,9 +10,11 @@ import {
 	shelfEditing,
 } from "@/lib/shelf-edit-mode";
 import {
+	initEditingShelfSources,
 	setEditingShelf,
 	useShelfSession,
 } from "@/stores/library-view/shelf-session";
+import { useSources } from "@/stores/sources/store";
 
 export interface ShelfEditMode {
 	/** The open shelf shows its rules and save controls. */
@@ -48,12 +51,20 @@ export const useShelfEditMode = (
 	return {
 		editing,
 		chrome: shelfChrome(shelfId !== null, editing),
-		enter: () =>
+		enter: () => {
 			setEditingShelf(
 				shelfId,
 				shelf !== null ? shelfMembers(shelf.filter) : null,
 				shelf !== null ? shownFromShelfFilter(shelf.filter) : null,
-			),
+			);
+			if (shelfId === null) return;
+			const statuses = useSources.getState().byShelf[shelfId];
+			if (statuses !== undefined) {
+				initEditingShelfSources(shelfId, statuses.map(draftFromStatus));
+			} else {
+				void useSources.getState().loadShelfSources(shelfId);
+			}
+		},
 		settle: () => setEditingShelf(null),
 		leave: () => {
 			if (canLeave) setEditingShelf(null);

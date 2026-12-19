@@ -11,6 +11,7 @@ belong exclusively to their owning adapters.
 | Metadata | Provider search, ISBN lookup and provider credential/connectivity tests | `src/lib/services/metadata` |
 | Platform | Settings persistence, clipboard, dialogs, paths, menu events, window lifecycle/theme and update notices (the desktop app's own updater; the server's release check in the browser) | `src/lib/platform` |
 | OPDS administration | Local listener configuration and credentials | `src/lib/services/opds` |
+| Shelves | Per-reader shelves in citadel.db: list, create, update, rename, delete, reorder and desktop legacy import; desktop Tauri commands and server `/api/v0/shelves` | `src/lib/services/shelves` |
 
 LibraryCatalog opens the backend before constructing its Library handle. The
 store retains serialized opens and shadow-switch/restore guards. New custom-field,

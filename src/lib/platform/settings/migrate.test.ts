@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { CURRENT_SCHEMA_VERSION, migrateSettings } from "./migrate";
+import {
+	CURRENT_SCHEMA_VERSION,
+	PURE_SCHEMA_VERSION,
+	migrateSettings,
+} from "./migrate";
 import { defaultSettings, type SettingsSchema } from "./types";
 
 const v0 = (overrides: Partial<SettingsSchema>): SettingsSchema => ({
@@ -13,7 +17,7 @@ describe("migrateSettings", () => {
 		const result = migrateSettings(
 			v0({ hardcoverApiKey: "secret-key", hardcoverAutoLookup: true }),
 		);
-		expect(result.settingsSchemaVersion).toBe(CURRENT_SCHEMA_VERSION);
+		expect(result.settingsSchemaVersion).toBe(PURE_SCHEMA_VERSION);
 		expect(result.metadataProviders.configs.hardcover).toEqual({
 			enabled: true,
 			apiKey: "secret-key",
@@ -45,7 +49,7 @@ describe("migrateSettings", () => {
 			},
 		};
 		const result = migrateSettings(v1);
-		expect(result.settingsSchemaVersion).toBe(CURRENT_SCHEMA_VERSION);
+		expect(result.settingsSchemaVersion).toBe(PURE_SCHEMA_VERSION);
 		// K10plus added and enabled, inserted right after DNB.
 		expect(result.metadataProviders.configs.k10plus).toEqual({
 			enabled: true,
@@ -82,7 +86,7 @@ describe("migrateSettings", () => {
 			settingsSchemaVersion: 2,
 		};
 		const result = migrateSettings(v2);
-		expect(result.settingsSchemaVersion).toBe(CURRENT_SCHEMA_VERSION);
+		expect(result.settingsSchemaVersion).toBe(PURE_SCHEMA_VERSION);
 		expect(result.sharing).toEqual({
 			target: "localNetworks",
 			port: 9028,
@@ -103,7 +107,7 @@ describe("migrateSettings", () => {
 			},
 		};
 		const result = migrateSettings(v3);
-		expect(result.settingsSchemaVersion).toBe(CURRENT_SCHEMA_VERSION);
+		expect(result.settingsSchemaVersion).toBe(PURE_SCHEMA_VERSION);
 		expect(result.sharing.port).toBe(9028);
 		expect(result.sharing.authenticationEnabled).toBe(true);
 		expect(result.sharing.username).toBe("phil");
@@ -121,7 +125,7 @@ describe("migrateSettings", () => {
 			},
 		};
 		const result = migrateSettings(chosen);
-		expect(result.settingsSchemaVersion).toBe(CURRENT_SCHEMA_VERSION);
+		expect(result.settingsSchemaVersion).toBe(PURE_SCHEMA_VERSION);
 		expect(result.sharing.port).toBe(54321);
 	});
 });
@@ -309,5 +313,32 @@ describe("migrateV4toV5 shelf rules", () => {
 					| undefined
 			)?.extraFilter,
 		).toBe("kept");
+	});
+});
+
+describe("v5 -> v6 shelves move", () => {
+	it("keeps legacy shelves intact in the pure migration for init to import", () => {
+		const shelf: SettingsSchema["smartShelves"][number] = {
+			id: "old-shelf",
+			name: "Reading",
+			filter: {
+				query: "",
+				sortOrder: "authorAz",
+				hideRead: false,
+				rules: { match: "all", items: [] },
+			},
+		};
+		const v5: SettingsSchema = {
+			...defaultSettings,
+			settingsSchemaVersion: 5,
+			smartShelves: [shelf],
+		};
+		const result = migrateSettings(v5);
+		expect(result.settingsSchemaVersion).toBe(PURE_SCHEMA_VERSION);
+		expect(result.smartShelves).toEqual([shelf]);
+	});
+
+	it("ships no built-in default shelf in settings defaults", () => {
+		expect(defaultSettings.smartShelves).toEqual([]);
 	});
 });

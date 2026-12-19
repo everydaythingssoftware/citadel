@@ -1,6 +1,7 @@
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 use chrono::NaiveDateTime;
+use diesel::prelude::*;
 use diesel::{Connection, SqliteConnection};
 
 use crate::{
@@ -177,6 +178,36 @@ pub fn update_book(
         books::touch(conn, book_id)?;
         Ok(())
     })
+}
+
+pub fn all_book_identifiers(
+    conn: &mut SqliteConnection,
+) -> Result<Vec<(BookId, Vec<BookIdentifier>)>, CalibreError> {
+    use crate::schema::{books, identifiers};
+
+    let book_ids: Vec<i32> = books::table
+        .select(books::id)
+        .order(books::id.asc())
+        .load(conn)?;
+    let rows: Vec<crate::models::Identifier> = identifiers::table
+        .order((identifiers::book.asc(), identifiers::id.asc()))
+        .select(crate::models::Identifier::as_returning())
+        .load(conn)?;
+    let mut grouped: BTreeMap<i32, Vec<BookIdentifier>> = book_ids
+        .into_iter()
+        .map(|book_id| (book_id, Vec::new()))
+        .collect();
+    for row in rows {
+        grouped.entry(row.book).or_default().push(BookIdentifier {
+            id: row.id,
+            label: row.type_,
+            value: row.val,
+        });
+    }
+    Ok(grouped
+        .into_iter()
+        .map(|(book_id, identifiers)| (BookId(book_id), identifiers))
+        .collect())
 }
 
 fn unique_tag_names(tag_names: &[String]) -> Vec<&str> {

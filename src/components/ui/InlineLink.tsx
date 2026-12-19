@@ -8,12 +8,19 @@ export interface InlineLinkProps
 	href: string;
 	/** Opens in the user's browser and carries a ↗ to say so. */
 	isExternal?: boolean;
+	/**
+	 * A whole row or block that opens a link without looking like one: no
+	 * link colour and no ↗; the caller styles it. Screen readers still hear
+	 * "(opens in browser)".
+	 */
+	bare?: boolean;
 }
 
 /** A link inside running text. */
 export const InlineLink = ({
 	href,
 	isExternal = false,
+	bare = false,
 	className,
 	children,
 	onClick,
@@ -30,7 +37,7 @@ export const InlineLink = ({
 	return (
 		<a
 			href={href}
-			className={clsx(styles.link, className)}
+			className={clsx(!bare && styles.link, className)}
 			{...(isExternal
 				? {
 						target: "_blank",
@@ -41,13 +48,13 @@ export const InlineLink = ({
 			{...rest}
 		>
 			{children}
+			{isExternal && !bare && (
+				<span className={styles.externalGlyph} aria-hidden="true">
+					↗
+				</span>
+			)}
 			{isExternal && (
-				<>
-					<span className={styles.externalGlyph} aria-hidden="true">
-						↗
-					</span>
-					<span className={styles.visuallyHidden}> (opens in browser)</span>
-				</>
+				<span className={styles.visuallyHidden}> (opens in browser)</span>
 			)}
 		</a>
 	);

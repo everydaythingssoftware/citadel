@@ -120,7 +120,7 @@ export const MetadataSearchModal = ({
 									<span className={styles.searchResultDetail}>
 										{[result.book.release_year, result.book.publisher]
 											.filter(Boolean)
-											.join(" · ")}
+											.join(", ")}
 									</span>
 								)}
 								<span className={styles.searchResultProvenance}>
@@ -151,7 +151,7 @@ export const MetadataSearchModal = ({
 const provenance = (result: AggregatedResult): string => {
 	const winner = getDescriptor(result.book.provider).displayName;
 	if (result.alsoOn.length === 0) return winner;
-	return `${winner} · also on ${result.alsoOn.join(", ")}`;
+	return `${winner}, also on ${result.alsoOn.join(", ")}`;
 };
 
 const joinNames = (names: string[]): string => {

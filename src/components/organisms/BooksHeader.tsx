@@ -7,6 +7,7 @@ import { F7Ellipsis } from "@/components/icons/F7Ellipsis";
 import { SortGlyph } from "@/components/icons/SortGlyph";
 import { GridViewGlyph, ListViewGlyph } from "@/components/icons/ViewGlyphs";
 import { FilterMenu } from "@/components/organisms/FilterMenu";
+import type { FilterSourceMenuModel } from "@/components/organisms/FilterSourcePicker";
 import { PageHeader } from "@/components/organisms/frame/PageHeader";
 import {
 	PullDownButton,
@@ -55,6 +56,7 @@ export interface BooksHeaderProps {
 	extraChips: ReactNode[] | null;
 	onClearFilters: () => void;
 	onEditRules: () => void;
+	sourceMenu?: FilterSourceMenuModel;
 	barActions: ReactNode;
 	view: LibraryBookView;
 	onViewChange: (view: LibraryBookView) => void;
@@ -84,6 +86,7 @@ export const BooksHeader = ({
 	extraChips,
 	onClearFilters,
 	onEditRules,
+	sourceMenu,
 	barActions,
 	view,
 	onViewChange,
@@ -149,6 +152,7 @@ export const BooksHeader = ({
 						onEditRules={
 							shelf !== null && !shelfActions ? onEditRules : undefined
 						}
+						sourceMenu={sourceMenu}
 					/>
 					{!phone && (
 						<ClearFilters shown={clearShown} onClear={onClearFilters} />

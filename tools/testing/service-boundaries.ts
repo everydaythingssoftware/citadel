@@ -57,6 +57,33 @@ export const commandsByAdapter: Record<string, readonly string[]> = {
 		"clbCmdTestMetadataProvider",
 		"clbCmdPrefetchMetadataCover",
 	],
+	"src/lib/services/account/tauri.ts": [
+		"clbCmdImportLegacyProviderKey",
+		"clbQueryProviderCredentials",
+		"clbCmdSaveProviderCredential",
+		"clbCmdDeleteProviderCredential",
+	],
+	"src/lib/services/shelves/tauri.ts": [
+		"clbQueryShelves",
+		"clbQueryBookShelves",
+		"clbCmdEnsureDefaultShelf",
+		"clbCmdCreateShelf",
+		"clbCmdUpdateShelf",
+		"clbCmdRenameShelf",
+		"clbCmdDeleteShelf",
+		"clbCmdReorderShelves",
+		"clbCmdImportLegacyShelves",
+	],
+	"src/lib/services/sources/tauri.ts": [
+		"clbQuerySourceConnections",
+		"clbQuerySourceFeeds",
+		"clbCmdPrepareSourceFeed",
+		"clbCmdAddShelfSource",
+		"clbCmdCopyShelfSources",
+		"clbCmdRemoveShelfSource",
+		"clbCmdRefreshShelfSource",
+		"clbQueryShelfSources",
+	],
 	"src/lib/services/opds/tauri.ts": [
 		"clbQueryOpdsStatus",
 		"clbCmdStartOpds",
@@ -70,6 +97,8 @@ export const commandsByAdapter: Record<string, readonly string[]> = {
 	],
 	"src/lib/platform/window/tauri.ts": [
 		"clbCmdOpenSettings",
+		"clbCmdOpenSettingsSources",
+		"clbQuerySettingsSourcesRequest",
 		"clbQueryFileIcon",
 		"clbQueryDragImage",
 	],
@@ -101,6 +130,7 @@ export const eventsByAdapter: Record<string, readonly string[]> = {
 		"softwareUpdateChanged",
 		"showSoftwareUpdate",
 	],
+	"src/lib/platform/window/tauri.ts": ["showSettingsSources"],
 };
 
 function resolve(file: string, specifier: string): string {

@@ -46,7 +46,7 @@ export const ShelfSheet = ({ sheet }: { sheet: ShelfSheetModel }) => (
 				<Button
 					variant="primary"
 					onClick={() => void sheet.submit()}
-					disabled={sheet.name.trim().length === 0}
+					disabled={sheet.name.trim().length === 0 || sheet.saving}
 				>
 					{sheet.confirmLabel}
 				</Button>

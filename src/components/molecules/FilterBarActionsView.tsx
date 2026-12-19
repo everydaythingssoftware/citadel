@@ -1,5 +1,6 @@
 import { Button, SplitButton, Tooltip } from "@/components/ui";
 import type { ContextMenuEntry } from "@/lib/context-menu";
+import { shelfEditActions } from "@/lib/save-gate";
 import styles from "./FilterBarActions.module.css";
 
 export interface ShortcutLabel {
@@ -20,6 +21,8 @@ export interface FilterBarActionsProps {
 	 */
 	canRevert: boolean;
 	onRevert: () => void;
+	/** Save is writing the shelf: Save says so, and both wait. */
+	saving?: boolean;
 	onUpdate: () => void;
 	onSaveAsNew: () => void;
 	/** Leaves the shelf's edit mode, with nothing to save. */
@@ -47,6 +50,7 @@ export const FilterBarActionsView = ({
 	shelfOpen = false,
 	canRevert,
 	onRevert,
+	saving = false,
 	onUpdate,
 	onSaveAsNew,
 	onDone,
@@ -54,6 +58,7 @@ export const FilterBarActionsView = ({
 	saveAsNewShortcut,
 	coarsePointer,
 }: FilterBarActionsViewProps) => {
+	const actions = shelfEditActions(canRevert, saving);
 	if (onShelf)
 		return (
 			<div className={styles.actions}>
@@ -63,15 +68,16 @@ export const FilterBarActionsView = ({
 					<Button
 						variant="subtle"
 						className={styles.action}
-						disabled={!canRevert}
+						disabled={actions.revertDisabled}
 						onClick={onRevert}
 					>
 						Revert
 					</Button>
 				</Tooltip>
-				{canRevert ? (
+				{actions.primary === "save" ? (
 					<SaveSplit
-						label="Save"
+						label={actions.saveLabel}
+						saving={actions.busy}
 						title="Save the shelf"
 						coarsePointer={coarsePointer}
 						onUpdate={onUpdate}
@@ -97,7 +103,8 @@ export const FilterBarActionsView = ({
 		return (
 			<div className={styles.actions}>
 				<SaveSplit
-					label="Update shelf"
+					label={shelfEditActions(true, saving, "Update shelf").saveLabel}
+					saving={saving}
 					title="Add these filters to the shelf"
 					coarsePointer={coarsePointer}
 					onUpdate={onUpdate}
@@ -154,6 +161,7 @@ export const ClearFilters = ({
  */
 const SaveSplit = ({
 	label,
+	saving,
 	title,
 	coarsePointer,
 	onUpdate,
@@ -162,6 +170,7 @@ const SaveSplit = ({
 	saveAsNewShortcut,
 }: {
 	label: string;
+	saving: boolean;
 	title: string;
 	coarsePointer: boolean;
 	onUpdate: () => void;
@@ -173,6 +182,8 @@ const SaveSplit = ({
 		label={label}
 		onClick={onUpdate}
 		menuLabel="More ways to save"
+		disabled={saving}
+		busy={saving}
 		keyShortcuts={updateShortcut?.aria}
 		title={
 			updateShortcut === undefined || coarsePointer

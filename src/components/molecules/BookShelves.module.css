@@ -1,0 +1,19 @@
+.section {
+	min-width: 0;
+}
+
+.title {
+	margin: 0 2px 7px;
+	font-size: var(--ctd-text-callout);
+	font-weight: 600;
+	color: var(--ctd-ink-soft);
+}
+
+.list {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}

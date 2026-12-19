@@ -3,6 +3,8 @@ import { unwrap } from "@/lib/option";
 import {
 	emptyUndoHistory,
 	finishedEntry,
+	inlineUndoLabel,
+	inlineUndoShown,
 	RECENT_UNDO_MS,
 	recentUndoShown,
 	redoStep,
@@ -101,5 +103,34 @@ describe("the recent undo", () => {
 		expect(recentUndoShown(null, 2000)).toBe(false);
 		expect(recentUndoShown(recent, 2000, 1500)).toBe(false);
 		expect(recentUndoShown(recent, 2000, 500)).toBe(true);
+	});
+});
+
+describe("the inline undo", () => {
+	const plain = { entry: entry("Remove from Shelf"), at: 1000 };
+	const confirmed = {
+		entry: {
+			...entry("Exclude from Shelf"),
+			confirmation: "Excluded from “t1”. Your Hardcover list is unchanged.",
+		},
+		at: 1000,
+	};
+
+	it("shows every undoable action on a phone", () => {
+		expect(inlineUndoShown(plain, 0, true)).toBe(true);
+		expect(inlineUndoLabel(plain.entry)).toBe("Removed from shelf");
+	});
+
+	it("shows only actions with their own confirmation elsewhere", () => {
+		expect(inlineUndoShown(plain, 0, false)).toBe(false);
+		expect(inlineUndoShown(confirmed, 0, false)).toBe(true);
+		expect(inlineUndoLabel(confirmed.entry)).toBe(
+			"Excluded from “t1”. Your Hardcover list is unchanged.",
+		);
+	});
+
+	it("stays hidden once dismissed", () => {
+		expect(inlineUndoShown(confirmed, 1500, false)).toBe(false);
+		expect(inlineUndoShown(null, 0, true)).toBe(false);
 	});
 });

@@ -60,7 +60,7 @@ export const CurrentLibraryCard = ({
 		stats.status === "loading"
 			? "…"
 			: stats.status === "loaded"
-				? `${stats.stats.book_count} ${plural(stats.stats.book_count, "book")} · ${stats.stats.author_count} ${plural(stats.stats.author_count, "author")}`
+				? `${stats.stats.book_count} ${plural(stats.stats.book_count, "book")}, ${stats.stats.author_count} ${plural(stats.stats.author_count, "author")}`
 				: null;
 
 	return (

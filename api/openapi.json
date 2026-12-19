@@ -3657,6 +3657,1300 @@
         ]
       }
     },
+    "/api/v0/shelves": {
+      "get": {
+        "description": "The signed-in user's shelves for the served library, in sidebar order.",
+        "operationId": "listShelves",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Shelf"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "post": {
+        "description": "Create a shelf for the signed-in user in the served library. Names are unique per user and library, ignoring case.",
+        "operationId": "createShelf",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewShelf"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Shelf"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/v0/shelves/by-book/{book_id}": {
+      "get": {
+        "description": "The signed-in user's shelves holding a book, with the source feed that matched it when one did.",
+        "operationId": "listBookShelves",
+        "parameters": [
+          {
+            "name": "book_id",
+            "in": "path",
+            "description": "Book ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BookShelfPlacement"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/v0/shelves/default": {
+      "post": {
+        "description": "Create the default shelf for the signed-in user in the served library once. Returns it when created, or null when shelves already exist or the default was settled.",
+        "operationId": "ensureDefaultShelf",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewShelf"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Shelf"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/v0/shelves/order": {
+      "put": {
+        "description": "Rewrite the sidebar order of the signed-in user's shelves in the served library.",
+        "operationId": "reorderShelves",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShelfOrder"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {},
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/v0/shelves/{shelf_id}": {
+      "put": {
+        "description": "Replace a shelf's name, rules, scalar settings and hand-picked members atomically.",
+        "operationId": "updateShelf",
+        "parameters": [
+          {
+            "name": "shelf_id",
+            "in": "path",
+            "description": "Shelf ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShelfUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Shelf"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "delete": {
+        "description": "Delete one of the signed-in user's shelves. Books in the library are untouched.",
+        "operationId": "deleteShelf",
+        "parameters": [
+          {
+            "name": "shelf_id",
+            "in": "path",
+            "description": "Shelf ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/v0/shelves/{shelf_id}/name": {
+      "put": {
+        "description": "Rename one of the signed-in user's shelves.",
+        "operationId": "renameShelf",
+        "parameters": [
+          {
+            "name": "shelf_id",
+            "in": "path",
+            "description": "Shelf ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShelfRename"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Shelf"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/v0/shelves/{shelf_id}/sources": {
+      "get": {
+        "description": "The signed-in reader's sources on a shelf, with snapshot state and unmatched entries.",
+        "operationId": "listShelfSources",
+        "parameters": [
+          {
+            "name": "shelf_id",
+            "in": "path",
+            "description": "Shelf ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ShelfSourceStatus"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "post": {
+        "description": "Attach one of the reader's source feeds to a shelf, creating or refreshing its snapshot and matching it to the shelf's library.",
+        "operationId": "addShelfSource",
+        "parameters": [
+          {
+            "name": "shelf_id",
+            "in": "path",
+            "description": "Shelf ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewShelfSource"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShelfSourceStatus"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/v0/shelves/{shelf_id}/sources/copy": {
+      "post": {
+        "description": "Link a shelf to every source feed another of the reader's shelves uses, in the same order, reusing their snapshots. Fetches nothing.",
+        "operationId": "copyShelfSources",
+        "parameters": [
+          {
+            "name": "shelf_id",
+            "in": "path",
+            "description": "Shelf ID that takes the feeds",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShelfSourcesCopy"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ShelfSourceStatus"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/v0/shelves/{shelf_id}/sources/{source}/{feed_id}": {
+      "delete": {
+        "description": "Detach a source feed from a shelf without touching the library or other shelves.",
+        "operationId": "removeShelfSource",
+        "parameters": [
+          {
+            "name": "shelf_id",
+            "in": "path",
+            "description": "Shelf ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "source",
+            "in": "path",
+            "description": "Source ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "feed_id",
+            "in": "path",
+            "description": "Feed ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/v0/sources/connections": {
+      "get": {
+        "description": "The signed-in reader's connected sources that can feed shelves.",
+        "operationId": "listSourceConnections",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SourceConnection"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/v0/sources/{source}/feeds": {
+      "get": {
+        "description": "List the feeds one connected source offers the signed-in reader.",
+        "operationId": "listSourceFeeds",
+        "parameters": [
+          {
+            "name": "source",
+            "in": "path",
+            "description": "Source ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Feed"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/v0/sources/{source}/feeds/{feed_id}/prepare": {
+      "post": {
+        "description": "Ensure a feed snapshot is fresh, match it against the served library and report its state without linking it to a shelf.",
+        "operationId": "prepareSourceFeed",
+        "parameters": [
+          {
+            "name": "source",
+            "in": "path",
+            "description": "Source ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "feed_id",
+            "in": "path",
+            "description": "Feed ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreparedSourceFeed"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/v0/sources/{source}/feeds/{feed_id}/refresh": {
+      "post": {
+        "description": "Refresh one feed snapshot now. Capped per reader and source; over the cap answers 429 with Retry-After.",
+        "operationId": "refreshShelfSource",
+        "parameters": [
+          {
+            "name": "source",
+            "in": "path",
+            "description": "Source ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "feed_id",
+            "in": "path",
+            "description": "Feed ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourceSnapshot"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/v0/tags": {
       "get": {
         "operationId": "listTags",
@@ -4716,6 +6010,76 @@
           "Standalone"
         ]
       },
+      "BookShelfPlacement": {
+        "type": "object",
+        "description": "A shelf holding a book, and the source feed that put it there if any.",
+        "required": [
+          "shelfId",
+          "shelfName",
+          "position",
+          "source"
+        ],
+        "properties": {
+          "position": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "shelfId": {
+            "type": "string"
+          },
+          "shelfName": {
+            "type": "string"
+          },
+          "source": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/BookShelfSource"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "BookShelfSource": {
+        "type": "object",
+        "description": "A source feed that matched a book on a shelf, for the book drawer's line.",
+        "required": [
+          "source",
+          "feedId",
+          "feedName",
+          "feedWebUrl",
+          "entryTitle",
+          "entryWebUrl"
+        ],
+        "properties": {
+          "entryTitle": {
+            "type": "string"
+          },
+          "entryWebUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "feedId": {
+            "type": "string"
+          },
+          "feedName": {
+            "type": "string"
+          },
+          "feedWebUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source": {
+            "$ref": "#/components/schemas/SourceId"
+          }
+        }
+      },
       "BookSortOrder": {
         "type": "string",
         "enum": [
@@ -4829,7 +6193,7 @@
           "base_query": {
             "oneOf": [
               {
-                "$ref": "#/components/schemas/LibraryBookFilter",
+                "$ref": "#/components/schemas/LibraryBookQuery",
                 "description": "The shelf or place baseline whose total (`base_total`) and facets\n(`base_facets`) can be requested alongside the narrowed result."
               },
               {
@@ -4924,6 +6288,14 @@
             "minimum": 0
           }
         }
+      },
+      "Capability": {
+        "type": "string",
+        "enum": [
+          "metadataLookup",
+          "covers",
+          "shelfFeeds"
+        ]
       },
       "ChooseLibrary": {
         "type": "object",
@@ -5436,6 +6808,69 @@
             "type": "string"
           }
         }
+      },
+      "Feed": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "entryCount",
+          "updatedAt",
+          "webUrl"
+        ],
+        "properties": {
+          "entryCount": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/FeedKind"
+          },
+          "name": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "webUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "FeedKind": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "readingStatus"
+            ],
+            "properties": {
+              "readingStatus": {
+                "$ref": "#/components/schemas/ReadingStatus"
+              }
+            }
+          },
+          {
+            "type": "string",
+            "enum": [
+              "list"
+            ]
+          }
+        ]
       },
       "FilterCondition": {
         "oneOf": [
@@ -6341,6 +7776,13 @@
             },
             "description": "Every filter combines with every other, and each list keeps only the\nbooks that have all of its values: two tags means books with both.\nA list named in `match_any` keeps the books that have any of them."
           },
+          "draft_source_feeds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SourceFeedRef"
+            },
+            "description": "Draft source feeds chosen in Edit Shelf; hosts resolve each feed's\nmatches into `source_book_ids` before querying."
+          },
           "empty_fields": {
             "type": "array",
             "items": {
@@ -6511,6 +7953,20 @@
           },
           "sort": {
             "$ref": "#/components/schemas/BookSortOrder"
+          },
+          "source_book_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Book ids matched from the shelf's linked sources, unioned into the\nshelf like `include_book_ids` (ADR 0024 step 4)."
+          },
+          "source_shelf_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Hosts resolve this shelf's source matches into `source_book_ids`\nbefore querying; `LibraryService` never reads it."
           },
           "tag_ids": {
             "type": "array",
@@ -6824,6 +8280,66 @@
           }
         }
       },
+      "NewShelf": {
+        "type": "object",
+        "description": "A new shelf. `id` is only supplied by legacy imports, to keep old shelf links.",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "excludeBookIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "hideRead": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "includeBookIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "name": {
+            "type": "string"
+          },
+          "query": {
+            "type": "string"
+          },
+          "rules": {
+            "$ref": "#/components/schemas/FilterExpression"
+          },
+          "sortOrder": {
+            "$ref": "#/components/schemas/ShelfSortOrder"
+          }
+        },
+        "additionalProperties": false
+      },
+      "NewShelfSource": {
+        "type": "object",
+        "description": "The request to attach a feed to a shelf.",
+        "required": [
+          "source",
+          "feedId"
+        ],
+        "properties": {
+          "feedId": {
+            "type": "string"
+          },
+          "source": {
+            "$ref": "#/components/schemas/SourceId"
+          }
+        },
+        "additionalProperties": false
+      },
       "PaletteColor": {
         "type": "object",
         "description": "One of a cover's colours in OKLab, with how much of the cover it covers.",
@@ -6850,6 +8366,84 @@
             "type": "number",
             "format": "double",
             "description": "Share of the cover's counted pixels in this colour, 0–1."
+          }
+        }
+      },
+      "PreparedSourceFeed": {
+        "type": "object",
+        "description": "A feed prepared for Edit Shelf: its snapshot state and matches against\none library.",
+        "required": [
+          "source",
+          "feedId",
+          "feedName",
+          "feedWebUrl",
+          "fetchedAt",
+          "lastAttemptAt",
+          "status",
+          "errorCode",
+          "errorMessage",
+          "matchedBookIds",
+          "unmatchedCount",
+          "unmatchedEntries"
+        ],
+        "properties": {
+          "errorCode": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "errorMessage": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "feedId": {
+            "type": "string"
+          },
+          "feedName": {
+            "type": "string"
+          },
+          "feedWebUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "fetchedAt": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "lastAttemptAt": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "matchedBookIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "source": {
+            "$ref": "#/components/schemas/SourceId"
+          },
+          "status": {
+            "$ref": "#/components/schemas/SnapshotStatus"
+          },
+          "unmatchedCount": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "unmatchedEntries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UnmatchedSourceEntry"
+            }
           }
         }
       },
@@ -6920,6 +8514,17 @@
         "enum": [
           "Read",
           "Unread"
+        ]
+      },
+      "ReadingStatus": {
+        "type": "string",
+        "enum": [
+          "wantToRead",
+          "currentlyReading",
+          "read",
+          "paused",
+          "didNotFinish",
+          "ignored"
         ]
       },
       "Release": {
@@ -7216,6 +8821,252 @@
           }
         }
       },
+      "Shelf": {
+        "type": "object",
+        "description": "One shelf, with its rules, scalars and hand-picked members.",
+        "required": [
+          "id",
+          "libraryId",
+          "name",
+          "position",
+          "rules",
+          "query",
+          "sortOrder",
+          "hideRead",
+          "includeBookIds",
+          "excludeBookIds",
+          "createdAt",
+          "updatedAt"
+        ],
+        "properties": {
+          "createdAt": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "excludeBookIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "hideRead": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "includeBookIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "libraryId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "position": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "query": {
+            "type": "string"
+          },
+          "rules": {
+            "$ref": "#/components/schemas/FilterExpression"
+          },
+          "sortOrder": {
+            "$ref": "#/components/schemas/ShelfSortOrder"
+          },
+          "updatedAt": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "ShelfOrder": {
+        "type": "object",
+        "description": "The shelf ids of one library in their new sidebar order.",
+        "required": [
+          "orderedIds"
+        ],
+        "properties": {
+          "orderedIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "ShelfRename": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ShelfSortOrder": {
+        "type": "string",
+        "description": "How a shelf sorts its books. Mirrors the frontend's `LibraryBookSortOrderKey`.",
+        "enum": [
+          "nameAz",
+          "nameZa",
+          "authorAz",
+          "authorZa",
+          "addedNewest",
+          "addedOldest"
+        ]
+      },
+      "ShelfSourceStatus": {
+        "type": "object",
+        "description": "A shelf's source with its snapshot state and unmatched entries.",
+        "required": [
+          "id",
+          "shelfId",
+          "source",
+          "feedId",
+          "feedName",
+          "feedWebUrl",
+          "position",
+          "createdAt",
+          "fetchedAt",
+          "lastAttemptAt",
+          "status",
+          "errorCode",
+          "errorMessage",
+          "matchedBookIds",
+          "unmatchedEntries"
+        ],
+        "properties": {
+          "createdAt": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "errorCode": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "errorMessage": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "feedId": {
+            "type": "string"
+          },
+          "feedName": {
+            "type": "string"
+          },
+          "feedWebUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "fetchedAt": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "id": {
+            "type": "string"
+          },
+          "lastAttemptAt": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "matchedBookIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The library's books this feed matched, which the shelf shows unless\nleft out by hand."
+          },
+          "position": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "shelfId": {
+            "type": "string"
+          },
+          "source": {
+            "$ref": "#/components/schemas/SourceId"
+          },
+          "status": {
+            "$ref": "#/components/schemas/SnapshotStatus"
+          },
+          "unmatchedEntries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UnmatchedSourceEntry"
+            }
+          }
+        }
+      },
+      "ShelfSourcesCopy": {
+        "type": "object",
+        "description": "The request to link a shelf to every feed another of the reader's shelves\nuses, as a shelf saved or duplicated from it does.",
+        "required": [
+          "fromShelfId"
+        ],
+        "properties": {
+          "fromShelfId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ShelfUpdate": {
+        "type": "object",
+        "description": "A full replacement of a shelf's name, rules, scalars and members.",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "excludeBookIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "hideRead": {
+            "type": "boolean"
+          },
+          "includeBookIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "name": {
+            "type": "string"
+          },
+          "query": {
+            "type": "string"
+          },
+          "rules": {
+            "$ref": "#/components/schemas/FilterExpression"
+          },
+          "sortOrder": {
+            "$ref": "#/components/schemas/ShelfSortOrder"
+          }
+        },
+        "additionalProperties": false
+      },
       "SignInRequest": {
         "type": "object",
         "required": [
@@ -7231,6 +9082,129 @@
           }
         },
         "additionalProperties": false
+      },
+      "SnapshotStatus": {
+        "type": "string",
+        "enum": [
+          "ok",
+          "stale",
+          "failed"
+        ]
+      },
+      "SourceConnection": {
+        "type": "object",
+        "description": "One reader's connected account at a source that can feed shelves.",
+        "required": [
+          "source",
+          "displayName",
+          "accountName",
+          "capabilities",
+          "createdAt",
+          "verifiedAt",
+          "needsReentry"
+        ],
+        "properties": {
+          "accountName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The provider account's name, when it reported one."
+          },
+          "capabilities": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Capability"
+            }
+          },
+          "createdAt": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "needsReentry": {
+            "type": "boolean"
+          },
+          "source": {
+            "$ref": "#/components/schemas/SourceId"
+          },
+          "verifiedAt": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          }
+        }
+      },
+      "SourceFeedRef": {
+        "type": "object",
+        "description": "A feed the reader has chosen in Edit Shelf but not yet saved.",
+        "required": [
+          "source",
+          "feedId"
+        ],
+        "properties": {
+          "feedId": {
+            "type": "string"
+          },
+          "source": {
+            "$ref": "#/components/schemas/SourceId"
+          }
+        },
+        "additionalProperties": false
+      },
+      "SourceId": {
+        "type": "string"
+      },
+      "SourceSnapshot": {
+        "type": "object",
+        "description": "A snapshot's refresh state, as returned by a manual refresh.",
+        "required": [
+          "source",
+          "feedId",
+          "fetchedAt",
+          "lastAttemptAt",
+          "status",
+          "errorCode",
+          "errorMessage"
+        ],
+        "properties": {
+          "errorCode": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "errorMessage": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "feedId": {
+            "type": "string"
+          },
+          "fetchedAt": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "lastAttemptAt": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "source": {
+            "$ref": "#/components/schemas/SourceId"
+          },
+          "status": {
+            "$ref": "#/components/schemas/SnapshotStatus"
+          }
+        }
       },
       "StagedBook": {
         "type": "object",
@@ -7451,6 +9425,51 @@
           }
         },
         "additionalProperties": false
+      },
+      "UnmatchedSourceEntry": {
+        "type": "object",
+        "description": "A feed entry that matched no book in the shelf's library.",
+        "required": [
+          "entryId",
+          "title",
+          "authors",
+          "addedAt",
+          "position",
+          "webUrl"
+        ],
+        "properties": {
+          "addedAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "authors": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "entryId": {
+            "type": "string"
+          },
+          "position": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "title": {
+            "type": "string"
+          },
+          "webUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
       },
       "UpdateChecks": {
         "type": "string",

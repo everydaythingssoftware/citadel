@@ -146,6 +146,18 @@ pub struct LibraryBookQuery {
     /// Books never matched, whatever the filters say.
     #[serde(default)]
     pub exclude_book_ids: Vec<String>,
+    /// Book ids matched from the shelf's linked sources, unioned into the
+    /// shelf like `include_book_ids` (ADR 0024 step 4).
+    #[serde(default)]
+    pub source_book_ids: Vec<String>,
+    /// Hosts resolve this shelf's source matches into `source_book_ids`
+    /// before querying; `LibraryService` never reads it.
+    #[serde(default)]
+    pub source_shelf_id: Option<String>,
+    /// Draft source feeds chosen in Edit Shelf; hosts resolve each feed's
+    /// matches into `source_book_ids` before querying.
+    #[serde(default)]
+    pub draft_source_feeds: Vec<crate::contracts::SourceFeedRef>,
     /// Only the included books (none when empty), still narrowed by the rest.
     #[serde(default)]
     pub only_included: bool,
@@ -525,7 +537,7 @@ pub struct BookViewQuery {
     /// The shelf or place baseline whose total (`base_total`) and facets
     /// (`base_facets`) can be requested alongside the narrowed result.
     #[serde(default)]
-    pub base_query: Option<LibraryBookFilter>,
+    pub base_query: Option<LibraryBookQuery>,
     /// A stateless base64url keyset cursor from a previous response's
     /// `next_cursor`. When present it takes precedence over `query.offset`.
     #[serde(default)]

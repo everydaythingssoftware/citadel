@@ -5,6 +5,7 @@ import { DeleteShelfDialog } from "@/components/molecules/DeleteShelfDialog";
 import { FilterBarActions } from "@/components/molecules/FilterBarActions";
 import { MobileUndoBar } from "@/components/molecules/MobileUndoBar";
 import { ShelfSheet } from "@/components/molecules/ShelfSheet";
+import { SourceChip } from "@/components/molecules/SourceChip";
 import { BooksHeader } from "@/components/organisms/BooksHeader";
 import { BooksResults } from "@/components/organisms/BooksResults";
 import { BulkBar } from "@/components/organisms/BulkBar";
@@ -14,6 +15,7 @@ import { LibraryContentEdge } from "@/components/organisms/LibraryContentEdge";
 import { ContextMenu } from "@/components/ui";
 import { commandShortcutHint, shortcutEnvironment } from "@/lib/app-shortcuts";
 import { clearSelection, touchSelectsBooks } from "@/lib/book-selection";
+import { fixedChipKey } from "@/lib/chip-order";
 import {
 	ALL_BOOKS_FILTER,
 	type BookGridFilter,
@@ -48,6 +50,7 @@ import { filterScope } from "@/lib/filter-values";
 import {
 	allHiddenHint,
 	HIDDEN_FROM,
+	hiddenBy,
 	hiddenByFilters,
 } from "@/lib/hidden-by-filters";
 import { useBookFilters } from "@/lib/hooks/use-book-filters";
@@ -70,6 +73,11 @@ import { useRecentUndo } from "@/lib/hooks/use-recent-undo";
 import { useShelfRename } from "@/lib/hooks/use-shelf-actions";
 import { useShelfDraft, useShelfSheet } from "@/lib/hooks/use-shelf-draft";
 import { useShelfEditMode } from "@/lib/hooks/use-shelf-edit-mode";
+import {
+	useAddSourceAction,
+	useShelfSourceMenu,
+	useShelfSourceSession,
+} from "@/lib/hooks/use-shelf-sources";
 import { useShownEntryKey } from "@/lib/hooks/use-shown-entry-key";
 import { useStableValue } from "@/lib/hooks/use-stable-value";
 import { keyboardBusyAt, overlayOpen } from "@/lib/keyboard-owner";
@@ -83,6 +91,7 @@ import {
 	seriesShelves,
 } from "@/lib/series-shelves";
 import { layerActive, layerShown } from "@/lib/shelf-layer";
+import { feedRefOfDraft, sourceKey } from "@/lib/shelf-sources";
 import {
 	type BookRouteFilters,
 	hasRouteFilters,
@@ -114,6 +123,7 @@ import {
 	useSeriesList,
 	useStaleBookSnapshot,
 } from "@/stores/library/store";
+import { useSources } from "@/stores/sources/store";
 import { BooksPageView } from "./BooksPageView";
 
 interface BookSearchOptions {
@@ -185,6 +195,10 @@ export const Books = ({ route: incomingRoute, shelfId }: BookSearchOptions) => {
 	const authorShelves = bySeries && series_id === undefined;
 	const openShelf = useOpenShelf();
 	const editMode = useShelfEditMode(openShelf);
+	useShelfSourceSession(
+		openShelf.isSome ? openShelf.value.shelf.id : null,
+		editMode.editing,
+	);
 	const editingDraft = useShelfSession((s) =>
 		openShelf.isSome && s.editingShelfId === openShelf.value.shelf.id
 			? s.editingDraft
@@ -333,6 +347,34 @@ export const Books = ({ route: incomingRoute, shelfId }: BookSearchOptions) => {
 		layered ? layer.query : "",
 		QUERY_DEBOUNCE_MS,
 	);
+	const sourceShelfId = openShelf.isSome ? openShelf.value.shelf.id : null;
+	const editingSources = useShelfSession((s) =>
+		openShelf.isSome && s.editingShelfId === openShelf.value.shelf.id
+			? s.editingSources
+			: null,
+	);
+	const editingSourcesActive = editMode.chrome.members;
+	// Sources still saving in the background show as saved.
+	const savingSources = useSources((state) =>
+		sourceShelfId === null ? undefined : state.savingSources[sourceShelfId],
+	);
+	const shownSources = editingSourcesActive
+		? editingSources
+		: (savingSources ?? null);
+	const querySourceShelfId =
+		editingSourcesActive || savingSources !== undefined ? null : sourceShelfId;
+	const draftSourceFeeds = useMemo(
+		() => (shownSources !== null ? shownSources.map(feedRefOfDraft) : []),
+		[shownSources],
+	);
+	const fetchingSources = useSources((state) => state.fetching);
+	const sourceLoading =
+		editingSourcesActive &&
+		(editingSources ?? []).some(
+			(draft) =>
+				fetchingSources[sourceKey(draft.source, draft.feedId)] === true,
+		);
+	const sourceMenu = useShelfSourceMenu(sourceShelfId, editMode.chrome.members);
 	const filter = useMemo<BookGridFilter>(
 		() =>
 			booksPageFilter({
@@ -345,6 +387,8 @@ export const Books = ({ route: incomingRoute, shelfId }: BookSearchOptions) => {
 				sortOrder,
 				bySeries,
 				onlyIncluded: manualShelf,
+				sourceShelfId: querySourceShelfId,
+				draftSourceFeeds,
 			}),
 		[
 			shown,
@@ -356,6 +400,8 @@ export const Books = ({ route: incomingRoute, shelfId }: BookSearchOptions) => {
 			sortOrder,
 			bySeries,
 			manualShelf,
+			querySourceShelfId,
+			draftSourceFeeds,
 		],
 	);
 	// On a shelf with filters laid over it, the shelf as it is, books added
@@ -368,9 +414,19 @@ export const Books = ({ route: incomingRoute, shelfId }: BookSearchOptions) => {
 						members,
 						bySeries,
 						onlyIncluded: manualShelf,
+						sourceShelfId: querySourceShelfId,
+						draftSourceFeeds,
 					})
 				: null,
-		[layered, shown, members, bySeries, manualShelf],
+		[
+			layered,
+			shown,
+			members,
+			bySeries,
+			manualShelf,
+			querySourceShelfId,
+			draftSourceFeeds,
+		],
 	);
 	// The place before any filter or search: its quick language chip, and a
 	// series' authors for its trail and byline, hold still while those change.
@@ -435,9 +491,13 @@ export const Books = ({ route: incomingRoute, shelfId }: BookSearchOptions) => {
 	const total = queryResolved ? cache.total : (staleSnapshot?.total ?? 0);
 
 	// True loading = no resolved data at all (fresh library open, no stale
-	// snapshot to show). During a search transition we are "searching", not
-	// "loading" — the stale grid stays visible.
-	const loading = !libraryReady || (!queryResolved && staleSnapshot === null);
+	// snapshot to show), or a draft source feed being fetched. During a
+	// search transition we are "searching", not "loading" — the stale grid
+	// stays visible.
+	const loading =
+		!libraryReady ||
+		sourceLoading ||
+		(!queryResolved && staleSnapshot === null);
 	// Dimming hint shown over the stale grid while the new query fetches.
 	const isSearching = libraryReady && !queryResolved && staleSnapshot !== null;
 
@@ -619,6 +679,12 @@ export const Books = ({ route: incomingRoute, shelfId }: BookSearchOptions) => {
 			(!openShelf.isSome &&
 				(filters.filtered || pageLeftOut || query.trim() !== "")),
 	});
+	const hidingBy = hiddenBy({
+		searching: query.trim() !== "" || (layered && layer.query.trim() !== ""),
+		filtering: layered
+			? layerActive({ ...layer, query: "" })
+			: filters.filtered || pageLeftOut,
+	});
 	const clearHiding = () => {
 		if (shelfId !== undefined) {
 			clearShelfView();
@@ -656,6 +722,7 @@ export const Books = ({ route: incomingRoute, shelfId }: BookSearchOptions) => {
 		members,
 		editMode.settle,
 		layered ? layer : null,
+		sourceShelfId,
 	);
 	const rename = useShelfRename();
 	// The Library menu's Update Shelf and Save as New Shelf… follow the page.
@@ -675,13 +742,26 @@ export const Books = ({ route: incomingRoute, shelfId }: BookSearchOptions) => {
 		openShelf,
 		editingMembers: editMode.chrome.members,
 		filtered: filters.filtered,
-		hasRules: filters.chips.length > 0,
 		layerExcluded,
 		leftOutBooks,
 		effectiveMembers,
 		libraryId,
 		phone,
 	});
+	const sourceChips =
+		editMode.chrome.members && sourceShelfId !== null && editingSources !== null
+			? editingSources.map((draft) => (
+					<SourceChip
+						key={fixedChipKey(`${draft.source}:${draft.feedId}`)}
+						shelfId={sourceShelfId}
+						draft={draft}
+						phone={phone}
+					/>
+				))
+			: [];
+	const allExtraChips = [...sourceChips, ...(extraChips ?? [])];
+	const shownExtraChips =
+		allExtraChips.length > 0 || extraChips !== null ? allExtraChips : null;
 	// Escape leaves edit mode when nothing is left to save, before the grid
 	// takes it (it would only empty an empty selection).
 	useKeymap(
@@ -732,6 +812,12 @@ export const Books = ({ route: incomingRoute, shelfId }: BookSearchOptions) => {
 		if (!editMode.chrome.shelfActions) editMode.enter();
 		filters.setMenuOpen(true);
 	};
+	const addShelfSource = useAddSourceAction({
+		enterEditing: () => {
+			if (!editMode.chrome.shelfActions) editMode.enter();
+		},
+		openFilterMenu: () => filters.setMenuOpen(true),
+	});
 	const emptyManualShelf =
 		manualShelf && (!layered || (shelfBaselineTotal ?? 0) === 0);
 	const hiddenHint = allHiddenHint(
@@ -750,6 +836,7 @@ export const Books = ({ route: incomingRoute, shelfId }: BookSearchOptions) => {
 			shelfOpen={openShelf.isSome}
 			canRevert={draft.canRevert}
 			onRevert={draft.revert}
+			saving={draft.saving}
 			onUpdate={draft.update}
 			onSaveAsNew={draft.saveAsNew}
 			onDone={editMode.leave}
@@ -773,9 +860,10 @@ export const Books = ({ route: incomingRoute, shelfId }: BookSearchOptions) => {
 					shelfActions={editMode.chrome.shelfActions}
 					pageLeftOut={pageLeftOut}
 					clearShown={clearShown}
-					extraChips={extraChips}
+					extraChips={shownExtraChips}
 					onClearFilters={onClearFilters}
 					onEditRules={editMode.enter}
+					sourceMenu={sourceMenu}
 					barActions={barActions}
 					view={view}
 					onViewChange={setView}
@@ -812,6 +900,7 @@ export const Books = ({ route: incomingRoute, shelfId }: BookSearchOptions) => {
 					authorShelves={authorShelves}
 					seriesIdOf={seriesIdOf}
 					hidden={hidden}
+					hiddenBy={hidingBy}
 					onClearHidden={clearHiding}
 					bulkCount={bulkCount}
 					emptyState={
@@ -823,6 +912,7 @@ export const Books = ({ route: incomingRoute, shelfId }: BookSearchOptions) => {
 							hiddenHint={hiddenHint}
 							onClearSearch={clearSearchText}
 							onAddFilter={addShelfFilter}
+							sourceAction={addShelfSource}
 							onClearFilters={onClearFilters}
 						/>
 					}
@@ -863,8 +953,10 @@ export const Books = ({ route: incomingRoute, shelfId }: BookSearchOptions) => {
 				/>
 			}
 			mobileUndoBar={
-				phone && recentUndo.visible && bulkCount === 0 ? (
+				recentUndo.visible && bulkCount === 0 ? (
 					<MobileUndoBar
+						phone={phone}
+						rightInset={details.open && !phone ? drawerWidth : 0}
 						label={recentUndo.label}
 						onUndo={recentUndo.undo}
 						onDismiss={recentUndo.dismiss}

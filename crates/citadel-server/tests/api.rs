@@ -4336,7 +4336,8 @@ async fn shelf_view_batched_response() {
         .unwrap()["id"]
         .as_i64()
         .unwrap();
-    let base_query = json!({ "tag_ids": [sf] });
+    let mut base_query = query(json!(10));
+    base_query["tag_ids"] = json!([sf]);
     let mut query = query(json!(10));
     query["tag_ids"] = json!([sf]);
     query["narrow"] = json!({ "text": "Alpha" });
@@ -4370,6 +4371,240 @@ async fn shelf_view_batched_response() {
     assert_eq!(view["base_facets"]["total"], 3);
     assert!(view["filter_fields"].is_array());
     assert!(view["next_cursor"].is_null());
+    service.stop().await;
+}
+
+#[tokio::test]
+async fn view_only_readers_keep_their_own_shelves_and_others_cannot_see_them() {
+    let (directory, service, router, _id, editor) = fixture().await;
+    let accounts = accounts(directory.path());
+    let library_id = accounts.libraries().unwrap()[0].id.clone();
+    accounts.create_user("viewer", "viewer-password").unwrap();
+    accounts
+        .grant("viewer", &library_id, LibraryPermission::View)
+        .unwrap();
+    accounts.create_user("other", "other-password").unwrap();
+    accounts
+        .grant("other", &library_id, LibraryPermission::View)
+        .unwrap();
+    let (_, viewer, _) = sign_in(&router, "viewer", "viewer-password").await;
+    let viewer = viewer.unwrap();
+    let (_, other, _) = sign_in(&router, "other", "other-password").await;
+    let other = other.unwrap();
+
+    let (status, _, library) = request(
+        &router,
+        "GET",
+        "/api/v0/library",
+        String::new(),
+        Some(&viewer),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(library["canEdit"], false);
+
+    let (status, _, _) = request(&router, "GET", "/api/v0/shelves", String::new(), None).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    let (status, _, _) = request(
+        &router,
+        "POST",
+        "/api/v0/shelves",
+        json!({"name": "Signed out"}).to_string(),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+    let (status, shelves) = send(&router, &viewer, "GET", "/api/v0/shelves", Value::Null).await;
+    assert_eq!((status, shelves), (StatusCode::OK, json!([])));
+
+    let rule = json!({
+        "match": "All",
+        "items": [{
+            "kind": "Condition",
+            "field": "ReadState",
+            "state": "Unread"
+        }]
+    });
+    let (status, created) = send(
+        &router,
+        &viewer,
+        "POST",
+        "/api/v0/shelves",
+        json!({
+            "name": "To read",
+            "rules": rule,
+            "query": "",
+            "sortOrder": "nameAz",
+            "hideRead": false,
+            "includeBookIds": ["1"],
+            "excludeBookIds": ["2"]
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    assert_eq!(created["name"], "To read");
+    assert_eq!(created["libraryId"], library_id);
+    assert_eq!(created["position"], 0);
+    assert_eq!(created["sortOrder"], "nameAz");
+    assert_eq!(created["rules"], rule);
+    assert_eq!(created["includeBookIds"], json!(["1"]));
+    assert_eq!(created["excludeBookIds"], json!(["2"]));
+    let first_id = created["id"].as_str().unwrap().to_string();
+
+    let (status, error) = send(
+        &router,
+        &viewer,
+        "POST",
+        "/api/v0/shelves",
+        json!({"name": "to read"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{error}");
+    assert_eq!(error["code"], "conflict");
+
+    let nested = json!({
+        "match": "All",
+        "items": [{
+            "kind": "Group",
+            "match": "Any",
+            "items": [{
+                "kind": "Group",
+                "match": "All",
+                "items": []
+            }]
+        }]
+    });
+    let (status, error) = send(
+        &router,
+        &viewer,
+        "POST",
+        "/api/v0/shelves",
+        json!({"name": "Bad rules", "rules": nested}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{error}");
+    assert_eq!(error["code"], "invalidArgument");
+    assert_eq!(error["message"], "A filter group can't hold another group");
+
+    let (status, second) = send(
+        &router,
+        &viewer,
+        "POST",
+        "/api/v0/shelves",
+        json!({"name": "Finished"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{second}");
+    assert_eq!(second["position"], 1);
+    let second_id = second["id"].as_str().unwrap().to_string();
+
+    let (status, body) = send(
+        &router,
+        &viewer,
+        "PUT",
+        "/api/v0/shelves/order",
+        json!({"orderedIds": [second_id, first_id]}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+    let (status, shelves) = send(&router, &viewer, "GET", "/api/v0/shelves", Value::Null).await;
+    assert_eq!(status, StatusCode::OK);
+    let shelves = shelves.as_array().unwrap();
+    assert_eq!(shelves[0]["id"], second_id);
+    assert_eq!(shelves[0]["position"], 0);
+    assert_eq!(shelves[1]["id"], first_id);
+    assert_eq!(shelves[1]["position"], 1);
+
+    let (status, renamed) = send(
+        &router,
+        &viewer,
+        "PUT",
+        &format!("/api/v0/shelves/{first_id}/name"),
+        json!({"name": "Reading"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{renamed}");
+    assert_eq!(renamed["name"], "Reading");
+
+    let (status, updated) = send(
+        &router,
+        &viewer,
+        "PUT",
+        &format!("/api/v0/shelves/{first_id}"),
+        json!({
+            "name": "Reading",
+            "rules": {"match": "All", "items": []},
+            "query": "dune",
+            "sortOrder": "authorAz",
+            "hideRead": true,
+            "includeBookIds": ["3"],
+            "excludeBookIds": []
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{updated}");
+    assert_eq!(updated["query"], "dune");
+    assert_eq!(updated["hideRead"], true);
+    assert_eq!(updated["includeBookIds"], json!(["3"]));
+    assert_eq!(updated["excludeBookIds"], json!([]));
+
+    let (status, shelves) = send(&router, &other, "GET", "/api/v0/shelves", Value::Null).await;
+    assert_eq!((status, shelves), (StatusCode::OK, json!([])));
+    for (method, path, body) in [
+        (
+            "PUT",
+            format!("/api/v0/shelves/{first_id}"),
+            json!({"name": "Stolen", "rules": {"match": "All", "items": []}}),
+        ),
+        (
+            "PUT",
+            format!("/api/v0/shelves/{first_id}/name"),
+            json!({"name": "Stolen"}),
+        ),
+        ("DELETE", format!("/api/v0/shelves/{first_id}"), Value::Null),
+    ] {
+        let (status, error) = send(&router, &other, method, &path, body).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{method} {path}: {error}");
+        assert_eq!(error["code"], "notFound");
+    }
+    let (status, error) = send(
+        &router,
+        &other,
+        "PUT",
+        "/api/v0/shelves/order",
+        json!({"orderedIds": [first_id]}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{error}");
+    assert_eq!(error["code"], "invalidArgument");
+
+    let (status, _) = send(
+        &router,
+        &viewer,
+        "DELETE",
+        &format!("/api/v0/shelves/{second_id}"),
+        Value::Null,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (status, error) = send(
+        &router,
+        &viewer,
+        "DELETE",
+        &format!("/api/v0/shelves/{second_id}"),
+        Value::Null,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{error}");
+    let (_, shelves) = send(&router, &viewer, "GET", "/api/v0/shelves", Value::Null).await;
+    let shelves = shelves.as_array().unwrap();
+    assert_eq!(shelves.len(), 1);
+    assert_eq!(shelves[0]["position"], 0);
+    assert_eq!(shelves[0]["name"], "Reading");
+
+    let (_, editor_shelves) = send(&router, &editor, "GET", "/api/v0/shelves", Value::Null).await;
+    assert_eq!(editor_shelves, json!([]));
     service.stop().await;
 }
 

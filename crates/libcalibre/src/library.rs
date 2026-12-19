@@ -1208,6 +1208,15 @@ impl Library {
         self.get_book(book_id)
     }
 
+    /// Every book's identifiers, ordered by book id then identifier id, with
+    /// no other metadata hydrated. Books without identifiers map to an empty
+    /// list.
+    pub fn all_book_identifiers(
+        &mut self,
+    ) -> Result<Vec<(BookId, Vec<BookIdentifier>)>, CalibreError> {
+        operations::books::all_book_identifiers(&mut self.conn)
+    }
+
     /// `(id, book_dir_path)` for every book with a cover, read straight from
     /// the `books` table with no hydration of authors/tags/series/files/
     /// read-state. Feeds the cover-thumbnail warm path, where only the cover's

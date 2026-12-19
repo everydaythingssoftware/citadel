@@ -2,7 +2,10 @@
 //! window as one typed [`MenuCommandChosen`] event; what the menu shows is
 //! pushed back from the frontend with [`clb_cmd_set_menu_state`].
 
-use std::sync::Mutex;
+use std::sync::{
+    atomic::{AtomicBool, Ordering},
+    Mutex,
+};
 
 use tauri::{window::Color, AppHandle, Manager, Runtime, Theme, WebviewUrl, WebviewWindowBuilder};
 use tauri_specta::Event;
@@ -19,6 +22,14 @@ pub use model::{MenuCommand, MenuStateUpdate, MENU_ACCELERATORS};
 /// A menu choice, sent to the library window.
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize, specta::Type, tauri_specta::Event)]
 pub struct MenuCommandChosen(pub MenuCommand);
+
+/// Asks an open Settings window to show Sources, to enter a provider key.
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize, specta::Type, tauri_specta::Event)]
+pub struct ShowSettingsSources;
+
+/// A new Settings window starts on Sources when this is set; the window's
+/// first render takes it once.
+static PENDING_SETTINGS_SOURCES: AtomicBool = AtomicBool::new(false);
 
 #[cfg(target_os = "macos")]
 const HELP_URL: &str = "https://github.com/everydaythingssoftware/citadel#readme";
@@ -207,6 +218,35 @@ pub fn open_software_update<R: Runtime>(app: &AppHandle<R>) {
     if let Err(err) = ShowSoftwareUpdate.emit_to(app, "settings") {
         log::error!("Failed to show Software Update: {err}");
     }
+}
+
+/// Opens Settings on Sources, where a provider API key is entered. A new
+/// window takes the pending request on its first render; an open one is
+/// asked to switch.
+pub fn open_settings_sources<R: Runtime>(app: &AppHandle<R>) {
+    if let Some(window) = app.get_webview_window("settings") {
+        let _ = window.show();
+        let _ = window.set_focus();
+        if let Err(err) = ShowSettingsSources.emit_to(app, "settings") {
+            log::error!("Failed to show Settings Sources: {err}");
+        }
+        return;
+    }
+    PENDING_SETTINGS_SOURCES.store(true, Ordering::SeqCst);
+    open_settings_window(app);
+}
+
+/// A new Settings window's first render asks whether it was opened on Sources.
+#[tauri::command]
+#[specta::specta]
+pub fn clb_query_settings_sources_request() -> bool {
+    PENDING_SETTINGS_SOURCES.swap(false, Ordering::SeqCst)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn clb_cmd_open_settings_sources(app: AppHandle) {
+    open_settings_sources(&app);
 }
 
 /// Opens the dedicated settings window, or focuses it if it is already open.
