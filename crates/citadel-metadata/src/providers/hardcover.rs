@@ -578,7 +578,8 @@ struct GqlMeRow {
 struct GqlStatusRow {
     id: i32,
     slug: String,
-    status: String,
+    #[serde(rename = "status")]
+    _status: String,
 }
 
 #[derive(Deserialize)]
@@ -728,6 +729,17 @@ fn reading_status_from_id(id: i32) -> Option<ReadingStatus> {
     }
 }
 
+fn reading_status_name(status: ReadingStatus) -> &'static str {
+    match status {
+        ReadingStatus::WantToRead => "Want to read",
+        ReadingStatus::CurrentlyReading => "Currently reading",
+        ReadingStatus::Read => "Read",
+        ReadingStatus::Paused => "Paused",
+        ReadingStatus::DidNotFinish => "Did not finish",
+        ReadingStatus::Ignored => "Ignored",
+    }
+}
+
 fn status_feed(row: GqlStatusRow, username: Option<&str>) -> Option<Feed> {
     let reading_status =
         reading_status_from_slug(&row.slug).or_else(|| reading_status_from_id(row.id))?;
@@ -740,7 +752,7 @@ fn status_feed(row: GqlStatusRow, username: Option<&str>) -> Option<Feed> {
     });
     Some(Feed {
         id: format!("status:{}", row.id),
-        name: row.status,
+        name: reading_status_name(reading_status).to_string(),
         kind: FeedKind::ReadingStatus(reading_status),
         entry_count: None,
         updated_at: None,

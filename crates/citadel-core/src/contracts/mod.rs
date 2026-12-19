@@ -23,6 +23,7 @@ pub use shelves::{
 };
 pub use sources::{
     Capability, Feed, FeedEntry, FeedKind, FeedRef, Identifier, IdentifierKind, NewShelfSource,
-    ReadingStatus, ShelfSource, ShelfSourceStatus, SnapshotStatus, SourceConnection, SourceId,
-    SourceSnapshot, UnmatchedSourceEntry,
+    PreparedSourceFeed, ReadingStatus, ShelfSource, ShelfSourceStatus, ShelfSourcesCopy,
+    SnapshotStatus, SourceConnection, SourceFeedRef, SourceId, SourceSnapshot,
+    UnmatchedSourceEntry,
 };

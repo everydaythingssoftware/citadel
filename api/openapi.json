@@ -4456,6 +4456,97 @@
         ]
       }
     },
+    "/api/v0/shelves/{shelf_id}/sources/copy": {
+      "post": {
+        "description": "Link a shelf to every source feed another of the reader's shelves uses, in the same order, reusing their snapshots. Fetches nothing.",
+        "operationId": "copyShelfSources",
+        "parameters": [
+          {
+            "name": "shelf_id",
+            "in": "path",
+            "description": "Shelf ID that takes the feeds",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShelfSourcesCopy"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ShelfSourceStatus"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/v0/shelves/{shelf_id}/sources/{source}/{feed_id}": {
       "delete": {
         "description": "Detach a source feed from a shelf without touching the library or other shelves.",
@@ -4625,6 +4716,102 @@
             }
           },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/v0/sources/{source}/feeds/{feed_id}/prepare": {
+      "post": {
+        "description": "Ensure a feed snapshot is fresh, match it against the served library and report its state without linking it to a shelf.",
+        "operationId": "prepareSourceFeed",
+        "parameters": [
+          {
+            "name": "source",
+            "in": "path",
+            "description": "Source ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "feed_id",
+            "in": "path",
+            "description": "Feed ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreparedSourceFeed"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "404": {
             "content": {
               "application/json": {
                 "schema": {
@@ -7589,6 +7776,13 @@
             },
             "description": "Every filter combines with every other, and each list keeps only the\nbooks that have all of its values: two tags means books with both.\nA list named in `match_any` keeps the books that have any of them."
           },
+          "draft_source_feeds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SourceFeedRef"
+            },
+            "description": "Draft source feeds chosen in Edit Shelf; hosts resolve each feed's\nmatches into `source_book_ids` before querying."
+          },
           "empty_fields": {
             "type": "array",
             "items": {
@@ -8175,6 +8369,84 @@
           }
         }
       },
+      "PreparedSourceFeed": {
+        "type": "object",
+        "description": "A feed prepared for Edit Shelf: its snapshot state and matches against\none library.",
+        "required": [
+          "source",
+          "feedId",
+          "feedName",
+          "feedWebUrl",
+          "fetchedAt",
+          "lastAttemptAt",
+          "status",
+          "errorCode",
+          "errorMessage",
+          "matchedBookIds",
+          "unmatchedCount",
+          "unmatchedEntries"
+        ],
+        "properties": {
+          "errorCode": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "errorMessage": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "feedId": {
+            "type": "string"
+          },
+          "feedName": {
+            "type": "string"
+          },
+          "feedWebUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "fetchedAt": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "lastAttemptAt": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "matchedBookIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "source": {
+            "$ref": "#/components/schemas/SourceId"
+          },
+          "status": {
+            "$ref": "#/components/schemas/SnapshotStatus"
+          },
+          "unmatchedCount": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "unmatchedEntries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UnmatchedSourceEntry"
+            }
+          }
+        }
+      },
       "ProviderCredentialInfo": {
         "type": "object",
         "required": [
@@ -8671,6 +8943,7 @@
           "status",
           "errorCode",
           "errorMessage",
+          "matchedBookIds",
           "unmatchedEntries"
         ],
         "properties": {
@@ -8716,6 +8989,13 @@
             "type": "integer",
             "format": "int64"
           },
+          "matchedBookIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The library's books this feed matched, which the shelf shows unless\nleft out by hand."
+          },
           "position": {
             "type": "integer",
             "format": "int32"
@@ -8736,6 +9016,19 @@
             }
           }
         }
+      },
+      "ShelfSourcesCopy": {
+        "type": "object",
+        "description": "The request to link a shelf to every feed another of the reader's shelves\nuses, as a shelf saved or duplicated from it does.",
+        "required": [
+          "fromShelfId"
+        ],
+        "properties": {
+          "fromShelfId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       },
       "ShelfUpdate": {
         "type": "object",
@@ -8845,6 +9138,23 @@
             "format": "int64"
           }
         }
+      },
+      "SourceFeedRef": {
+        "type": "object",
+        "description": "A feed the reader has chosen in Edit Shelf but not yet saved.",
+        "required": [
+          "source",
+          "feedId"
+        ],
+        "properties": {
+          "feedId": {
+            "type": "string"
+          },
+          "source": {
+            "$ref": "#/components/schemas/SourceId"
+          }
+        },
+        "additionalProperties": false
       },
       "SourceId": {
         "type": "string"

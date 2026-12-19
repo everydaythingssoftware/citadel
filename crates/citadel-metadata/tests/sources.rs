@@ -28,6 +28,7 @@ struct Stub {
     unauthorized: bool,
     fail: bool,
     status_fetches: usize,
+    feed_listings: usize,
 }
 
 type SharedStub = Arc<Mutex<Stub>>;
@@ -105,6 +106,7 @@ async fn graphql(State(stub): State<SharedStub>, Json(body): Json<Value>) -> Res
     }
     let query = body["query"].as_str().unwrap_or_default();
     if query.contains("HardcoverAccountAndStatuses") {
+        state.feed_listings += 1;
         Json(
             serde_json::from_str::<Value>(include_str!("../fixtures/hardcover_feeds_account.json"))
                 .unwrap(),
@@ -170,6 +172,7 @@ fn fixture() -> Fixture {
         unauthorized: false,
         fail: false,
         status_fetches: 0,
+        feed_listings: 0,
     }));
     let router = Router::new()
         .route("/graphql", post(graphql))
@@ -223,7 +226,7 @@ async fn connections_feeds_and_add_source_match_all_editions() {
         .await
         .unwrap();
     assert_eq!(status.status, SnapshotStatus::Ok);
-    assert_eq!(status.feed_name, "Want to Read");
+    assert_eq!(status.feed_name, "Want to read");
     assert!(status.unmatched_entries.is_empty());
     let mut matched = service
         .source_book_ids(&f.alice, &f.shelf, &f.library_id)
@@ -232,6 +235,9 @@ async fn connections_feeds_and_add_source_match_all_editions() {
     let mut expected = vec![f.dune.clone(), f.second.clone()];
     expected.sort();
     assert_eq!(matched, expected);
+    let mut status_matched = status.matched_book_ids.clone();
+    status_matched.sort();
+    assert_eq!(status_matched, expected);
 
     // The ISBN from Dune's *second* edition (not the selected edition) is
     // stored, proving every edition is fetched and matched.
@@ -332,6 +338,7 @@ async fn refresh_with_changed_feed_updates_matches_and_unmatched_entries() {
     );
     let statuses = service.shelf_source_status(&f.alice, &f.shelf).unwrap();
     assert_eq!(statuses.len(), 1);
+    assert_eq!(statuses[0].matched_book_ids, vec![f.dune.clone()]);
     assert_eq!(statuses[0].unmatched_entries.len(), 1);
     assert_eq!(statuses[0].unmatched_entries[0].title, "Second Book");
 }
@@ -433,7 +440,7 @@ async fn manual_refresh_cap_returns_retry_after_and_background_refresh_respects_
         citadel_core::error::LibraryErrorCode::RateLimited
     );
     assert_eq!(error.retry_after_secs, Some(300));
-    assert!(error.message.contains("try again in"));
+    assert_eq!(error.message, "You can refresh again in about 5 minutes.");
 
     let before_due = service.refresh_due(2_200 + 899).await.unwrap();
     assert_eq!(before_due.attempted, 0);
@@ -551,4 +558,187 @@ async fn deleting_a_shelf_and_a_user_cleans_sources_and_snapshots() {
         None
     );
     assert!(f.store.snapshot_entries(snapshot_id).unwrap().is_empty());
+}
+
+#[tokio::test(start_paused = true)]
+async fn prepare_feed_fetches_when_missing_or_stale_matches_and_stays_unused() {
+    let f = fixture();
+    {
+        let mut stub = f.stub.lock().unwrap();
+        let extra = serde_json::json!({
+            "id": 103,
+            "edition_id": null,
+            "date_added": null,
+            "created_at": "2026-01-06T00:00:00Z",
+            "book": {
+                "id": 902,
+                "title": "Not in the library",
+                "slug": "not-in-the-library",
+                "contributions": [],
+                "book_mappings": [],
+                "editions": []
+            },
+            "edition": null
+        });
+        stub.status_entries["data"]["user_books"]
+            .as_array_mut()
+            .unwrap()
+            .push(extra);
+    }
+    let service = SourceService::new(&f.store, &f.vault, &f.client);
+    let first = service
+        .prepare_feed(&f.alice, &f.library_id, "hardcover", "status:1", 1_000)
+        .await
+        .unwrap();
+    assert_eq!(first.status, SnapshotStatus::Ok);
+    assert_eq!(first.feed_name, "Want to read");
+    let mut matched = first.matched_book_ids.clone();
+    matched.sort();
+    let mut expected = vec![f.dune.clone(), f.second.clone()];
+    expected.sort();
+    assert_eq!(matched, expected);
+    assert_eq!(first.unmatched_count, 1);
+    assert_eq!(first.unmatched_entries.len(), 1);
+    assert_eq!(first.unmatched_entries[0].title, "Not in the library");
+    assert!(f
+        .store
+        .list_shelf_sources(&f.alice, &f.shelf)
+        .unwrap()
+        .is_empty());
+    assert_eq!(f.stub.lock().unwrap().status_fetches, 1);
+    assert!(f.store.due_feeds(10_000).unwrap().is_empty());
+
+    let fresh = service
+        .prepare_feed(&f.alice, &f.library_id, "hardcover", "status:1", 1_100)
+        .await
+        .unwrap();
+    assert_eq!(fresh.matched_book_ids, first.matched_book_ids);
+    assert_eq!(f.stub.lock().unwrap().status_fetches, 1);
+
+    let stale = service
+        .prepare_feed(
+            &f.alice,
+            &f.library_id,
+            "hardcover",
+            "status:1",
+            1_100 + citadel_core::sources::BACKGROUND_REFRESH_INTERVAL_SECONDS,
+        )
+        .await
+        .unwrap();
+    assert_eq!(stale.status, SnapshotStatus::Ok);
+    assert_eq!(f.stub.lock().unwrap().status_fetches, 2);
+
+    let mut query = citadel_core::contracts::LibraryBookQuery {
+        draft_source_feeds: vec![citadel_core::contracts::SourceFeedRef {
+            source: "hardcover".into(),
+            feed_id: "status:1".into(),
+        }],
+        ..Default::default()
+    };
+    resolve_query_sources(&f.store, &f.alice, &f.library_id, &mut query).unwrap();
+    assert!(query.draft_source_feeds.is_empty());
+    let mut ids = query.source_book_ids.clone();
+    ids.sort();
+    assert_eq!(ids, expected);
+
+    // Another reader's draft feed names resolve to nothing.
+    let mut bob_query = citadel_core::contracts::LibraryBookQuery {
+        draft_source_feeds: vec![citadel_core::contracts::SourceFeedRef {
+            source: "hardcover".into(),
+            feed_id: "status:1".into(),
+        }],
+        ..Default::default()
+    };
+    resolve_query_sources(&f.store, &f.bob, &f.library_id, &mut bob_query).unwrap();
+    assert!(bob_query.source_book_ids.is_empty());
+}
+
+#[tokio::test(start_paused = true)]
+async fn prepare_feed_surfaces_a_failed_fetch_without_linking_a_shelf() {
+    let f = fixture();
+    f.stub.lock().unwrap().fail = true;
+    let service = SourceService::new(&f.store, &f.vault, &f.client);
+    let error = service
+        .prepare_feed(&f.alice, &f.library_id, "hardcover", "status:1", 1_000)
+        .await
+        .unwrap_err();
+    assert_eq!(
+        error.code,
+        citadel_core::error::LibraryErrorCode::Unavailable
+    );
+    assert!(error.message.contains("503"));
+    assert!(f
+        .store
+        .list_shelf_sources(&f.alice, &f.shelf)
+        .unwrap()
+        .is_empty());
+    assert!(f.store.due_feeds(10_000).unwrap().is_empty());
+}
+
+#[tokio::test(start_paused = true)]
+async fn copying_shelf_sources_keeps_feeds_and_books_without_fetching() {
+    let f = fixture();
+    let service = SourceService::new(&f.store, &f.vault, &f.client);
+    service
+        .add_shelf_source(&f.alice, &f.shelf, "hardcover", "status:1", 1_000)
+        .await
+        .unwrap();
+    let fetches = f.stub.lock().unwrap().status_fetches;
+    let copy = ShelfService::new(&f.store)
+        .create_shelf(
+            &f.alice,
+            &f.library_id,
+            NewShelf {
+                name: "To read next copy".into(),
+                ..NewShelf::default()
+            },
+        )
+        .unwrap();
+
+    let statuses = service
+        .copy_shelf_sources(&f.alice, &f.shelf, &copy.id, 1_010)
+        .unwrap();
+    assert_eq!(statuses.len(), 1);
+    assert_eq!(statuses[0].shelf_id, copy.id);
+    assert_eq!(statuses[0].feed_id, "status:1");
+    assert_eq!(statuses[0].status, SnapshotStatus::Ok);
+    assert_eq!(f.stub.lock().unwrap().status_fetches, fetches);
+    let mut original = service
+        .source_book_ids(&f.alice, &f.shelf, &f.library_id)
+        .unwrap();
+    let mut copied = service
+        .source_book_ids(&f.alice, &copy.id, &f.library_id)
+        .unwrap();
+    original.sort();
+    copied.sort();
+    assert_eq!(copied, original);
+    assert!(!copied.is_empty());
+
+    assert!(service
+        .copy_shelf_sources(&f.bob, &f.shelf, &copy.id, 1_020)
+        .is_err());
+}
+
+#[tokio::test]
+async fn adding_a_feed_just_picked_asks_hardcover_nothing_more() {
+    let f = fixture();
+    let service = SourceService::new(&f.store, &f.vault, &f.client);
+    service.list_feeds(&f.alice, "hardcover").await.unwrap();
+    service
+        .prepare_feed(&f.alice, &f.library_id, "hardcover", "status:1", 1_000)
+        .await
+        .unwrap();
+    let listings = f.stub.lock().unwrap().feed_listings;
+    let fetches = f.stub.lock().unwrap().status_fetches;
+    assert_eq!(listings, 1);
+
+    service
+        .add_shelf_source(&f.alice, &f.shelf, "hardcover", "status:1", 1_010)
+        .await
+        .unwrap();
+    assert_eq!(f.stub.lock().unwrap().feed_listings, listings);
+    assert_eq!(f.stub.lock().unwrap().status_fetches, fetches);
+
+    service.list_feeds(&f.alice, "hardcover").await.unwrap();
+    assert_eq!(f.stub.lock().unwrap().feed_listings, listings + 1);
 }

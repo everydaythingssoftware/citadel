@@ -193,7 +193,7 @@ fn write_error(error: diesel::result::Error, name: &str) -> StoreError {
         diesel::result::Error::DatabaseError(
             diesel::result::DatabaseErrorKind::UniqueViolation,
             _,
-        ) => StoreError::Conflict(format!("A shelf named '{name}' already exists.")),
+        ) => StoreError::Conflict(format!("A shelf named “{name}” already exists.")),
         diesel::result::Error::DatabaseError(
             diesel::result::DatabaseErrorKind::ForeignKeyViolation,
             _,
@@ -220,7 +220,7 @@ fn ensure_name_free(
         .any(|(id, other)| except_id != Some(id.as_str()) && other.to_lowercase() == lowered)
     {
         return Err(StoreError::Conflict(format!(
-            "A shelf named '{name}' already exists."
+            "A shelf named “{name}” already exists."
         )));
     }
     Ok(())
@@ -964,7 +964,7 @@ mod tests {
             store
                 .rename_shelf(&alice.id, &created.id, "second")
                 .unwrap_err(),
-            StoreError::Conflict("A shelf named 'second' already exists.".into())
+            StoreError::Conflict("A shelf named “second” already exists.".into())
         );
     }
 

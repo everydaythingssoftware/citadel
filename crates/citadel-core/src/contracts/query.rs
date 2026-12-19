@@ -154,6 +154,10 @@ pub struct LibraryBookQuery {
     /// before querying; `LibraryService` never reads it.
     #[serde(default)]
     pub source_shelf_id: Option<String>,
+    /// Draft source feeds chosen in Edit Shelf; hosts resolve each feed's
+    /// matches into `source_book_ids` before querying.
+    #[serde(default)]
+    pub draft_source_feeds: Vec<crate::contracts::SourceFeedRef>,
     /// Only the included books (none when empty), still narrowed by the rest.
     #[serde(default)]
     pub only_included: bool,

@@ -432,6 +432,60 @@ impl CitadelStore {
         })
     }
 
+    /// Links `to_shelf_id` to every feed `from_shelf_id` uses, in the same
+    /// order, after any feeds it already has. Both shelves are the reader's;
+    /// the feeds' snapshots are shared, so nothing is fetched.
+    pub fn copy_shelf_sources(
+        &self,
+        user_id: &str,
+        from_shelf_id: &str,
+        to_shelf_id: &str,
+    ) -> Result<Vec<ShelfSourceRecord>> {
+        let now = super::unix_now();
+        let mut connection = self.connection();
+        connection.immediate_transaction(|connection| {
+            shelf_library(connection, user_id, from_shelf_id)?;
+            shelf_library(connection, user_id, to_shelf_id)?;
+            let from: Vec<ShelfSourceRow> = shelf_sources::table
+                .filter(shelf_sources::shelf_id.eq(from_shelf_id))
+                .order((shelf_sources::position, shelf_sources::created_at))
+                .select(SHELF_SOURCE_COLUMNS)
+                .load(connection)?;
+            for row in from.into_iter().map(shelf_source_from_row) {
+                let exists: bool = diesel::select(diesel::dsl::exists(
+                    shelf_sources::table
+                        .filter(shelf_sources::shelf_id.eq(to_shelf_id))
+                        .filter(shelf_sources::source.eq(&row.source))
+                        .filter(shelf_sources::feed_id.eq(&row.feed_id)),
+                ))
+                .get_result(connection)?;
+                if exists {
+                    continue;
+                }
+                let position = next_source_position(connection, to_shelf_id)?;
+                diesel::insert_into(shelf_sources::table)
+                    .values((
+                        shelf_sources::id.eq(uuid::Uuid::new_v4().to_string()),
+                        shelf_sources::shelf_id.eq(to_shelf_id),
+                        shelf_sources::source.eq(&row.source),
+                        shelf_sources::feed_id.eq(&row.feed_id),
+                        shelf_sources::feed_kind.eq(&row.feed_kind),
+                        shelf_sources::feed_name.eq(&row.feed_name),
+                        shelf_sources::feed_web_url.eq(row.feed_web_url.as_deref()),
+                        shelf_sources::position.eq(position),
+                        shelf_sources::created_at.eq(now),
+                    ))
+                    .execute(connection)?;
+            }
+            let rows: Vec<ShelfSourceRow> = shelf_sources::table
+                .filter(shelf_sources::shelf_id.eq(to_shelf_id))
+                .order((shelf_sources::position, shelf_sources::created_at))
+                .select(SHELF_SOURCE_COLUMNS)
+                .load(connection)?;
+            Ok(rows.into_iter().map(shelf_source_from_row).collect())
+        })
+    }
+
     pub fn remove_shelf_source(
         &self,
         user_id: &str,
@@ -793,6 +847,24 @@ impl CitadelStore {
         .optional()?
         .map(|row| row.feed_kind);
         Ok(row)
+    }
+
+    pub fn snapshot_book_ids(&self, snapshot_id: i32, library_id: &str) -> Result<Vec<String>> {
+        #[derive(QueryableByName)]
+        struct Row {
+            #[diesel(sql_type = SqlText)]
+            book_id: String,
+        }
+        let rows: Vec<Row> = diesel::sql_query(
+            "SELECT DISTINCT book_id \
+             FROM source_matches \
+             WHERE snapshot_id = ? AND library_id = ? \
+             ORDER BY CAST(book_id AS INTEGER), book_id",
+        )
+        .bind::<SqlInteger, _>(snapshot_id)
+        .bind::<SqlText, _>(library_id)
+        .load(&mut *self.connection())?;
+        Ok(rows.into_iter().map(|row| row.book_id).collect())
     }
 
     pub fn source_book_ids(
