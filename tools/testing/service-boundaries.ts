@@ -66,6 +66,12 @@ export const commandsByAdapter: Record<string, readonly string[]> = {
 		"clbCmdDeleteShelf",
 		"clbCmdReorderShelves",
 		"clbCmdImportLegacyShelves",
+		"clbQuerySourceConnections",
+		"clbQuerySourceFeeds",
+		"clbCmdAddShelfSource",
+		"clbCmdRemoveShelfSource",
+		"clbCmdRefreshShelfSource",
+		"clbQueryShelfSources",
 	],
 	"src/lib/services/opds/tauri.ts": [
 		"clbQueryOpdsStatus",

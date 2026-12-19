@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use tauri::Manager;
 
 use crate::account::LocalAccount;
@@ -118,7 +120,7 @@ pub fn clb_cmd_delete_book_identifier(
 pub async fn clb_cmd_set_book_cover_from_metadata(
     state: tauri::State<'_, CitadelState>,
     account: tauri::State<'_, LocalAccount>,
-    metadata: tauri::State<'_, citadel_metadata::MetadataClient>,
+    metadata: tauri::State<'_, Arc<citadel_metadata::MetadataClient>>,
     book_id: String,
     cover_id: String,
 ) -> Result<(), String> {

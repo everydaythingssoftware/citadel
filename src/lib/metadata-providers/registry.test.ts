@@ -23,9 +23,9 @@ const hardcover: BookMetadata = {
 describe("Hardcover deep links", () => {
 	it("uses stable id URLs and accepts older slug identifiers", () => {
 		expect(deepLinkFor(hardcover)).toBe("https://hardcover.app/id/book/900");
-		expect(
-			deepLinkFor({ ...hardcover, provider_id: "", slug: "dune" }),
-		).toBe("https://hardcover.app/books/dune");
+		expect(deepLinkFor({ ...hardcover, provider_id: "", slug: "dune" })).toBe(
+			"https://hardcover.app/books/dune",
+		);
 		expect(deepLinkForIdentifier("hardcover", "900")).toBe(
 			"https://hardcover.app/id/book/900",
 		);
@@ -34,7 +34,11 @@ describe("Hardcover deep links", () => {
 		);
 		expect(deepLinkForIdentifier("hardcover", "not a slug!")).toBeNull();
 		expect(
-			deepLinkFor({ ...hardcover, provider_id: "meditations", slug: "meditations" }),
+			deepLinkFor({
+				...hardcover,
+				provider_id: "meditations",
+				slug: "meditations",
+			}),
 		).toBe("https://hardcover.app/books/meditations");
 	});
 });

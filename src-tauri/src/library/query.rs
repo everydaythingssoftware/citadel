@@ -7,13 +7,30 @@ use citadel_core::{
         FilterValuesQuery, LibraryBookFacets, LibraryBookPage, LibraryBookQuery, LibraryPublisher,
         LibrarySeries, LibraryTag, SubjectViewQuery, SubjectViewResponse,
     },
-    error::LibraryError,
+    error::{LibraryError, LibraryErrorCode},
     LibraryAuthor, LibraryBook,
 };
 use serde::{Deserialize, Serialize};
 
+use crate::account::LocalAccount;
 use crate::libs::cover_thumbs::{self, CoverThumbnail};
 use crate::state::CitadelState;
+
+fn resolve_source_query(
+    state: &CitadelState,
+    account: &LocalAccount,
+    query: &mut LibraryBookQuery,
+) -> Result<(), LibraryError> {
+    if query.source_shelf_id.is_none() {
+        return Ok(());
+    }
+    let library_id = state.active_library_id().map_err(LibraryError::from)?;
+    let user = account.user().map_err(|message| LibraryError {
+        code: LibraryErrorCode::Unavailable,
+        message,
+    })?;
+    citadel_core::sources::resolve_query_sources(account.store(), &user.id, &library_id, query)
+}
 
 use super::onboarding::{self, DetectedLibrary, SyncStatus};
 
@@ -58,8 +75,10 @@ pub fn clb_query_list_cover_thumbnails(
 #[specta::specta]
 pub fn clb_query_books(
     state: tauri::State<CitadelState>,
-    query: LibraryBookQuery,
+    account: tauri::State<LocalAccount>,
+    mut query: LibraryBookQuery,
 ) -> Result<LibraryBookPage, LibraryError> {
+    resolve_source_query(&state, &account, &mut query)?;
     state.with_library_service(|service| service.query_books_cached(state.book_pages(), query))
 }
 
@@ -67,8 +86,10 @@ pub fn clb_query_books(
 #[specta::specta]
 pub fn clb_query_book_view(
     state: tauri::State<CitadelState>,
-    request: BookViewQuery,
+    account: tauri::State<LocalAccount>,
+    mut request: BookViewQuery,
 ) -> Result<BookViewResponse, LibraryError> {
+    resolve_source_query(&state, &account, &mut request.query)?;
     state.with_library_service(|service| {
         service.query_book_view(state.filter_values(), state.book_pages(), request)
     })
@@ -87,8 +108,10 @@ pub fn clb_query_subject_view(
 #[specta::specta]
 pub fn clb_query_book_facets(
     state: tauri::State<CitadelState>,
-    query: LibraryBookQuery,
+    account: tauri::State<LocalAccount>,
+    mut query: LibraryBookQuery,
 ) -> Result<LibraryBookFacets, LibraryError> {
+    resolve_source_query(&state, &account, &mut query)?;
     state.with_library_service(|service| service.query_book_facets(state.filter_values(), query))
 }
 
@@ -96,8 +119,10 @@ pub fn clb_query_book_facets(
 #[specta::specta]
 pub fn clb_query_filter_values(
     state: tauri::State<CitadelState>,
-    request: FilterValuesQuery,
+    account: tauri::State<LocalAccount>,
+    mut request: FilterValuesQuery,
 ) -> Result<FilterValuePage, LibraryError> {
+    resolve_source_query(&state, &account, &mut request.query)?;
     state.with_library_service(|service| service.list_filter_values(state.filter_values(), request))
 }
 
@@ -105,8 +130,10 @@ pub fn clb_query_filter_values(
 #[specta::specta]
 pub fn clb_query_filter_fields(
     state: tauri::State<CitadelState>,
-    query: LibraryBookQuery,
+    account: tauri::State<LocalAccount>,
+    mut query: LibraryBookQuery,
 ) -> Result<Vec<BookListField>, LibraryError> {
+    resolve_source_query(&state, &account, &mut query)?;
     state.with_library_service(|service| service.list_filter_fields(state.filter_values(), query))
 }
 
