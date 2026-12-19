@@ -27,8 +27,8 @@ import {
 	unInclude,
 	withMembers,
 } from "@/lib/shelf-members";
-import { updateSmartShelfWithUndo } from "@/stores/settings/actions";
-import { useSettings } from "@/stores/settings/store";
+import { updateSmartShelfWithUndo } from "@/stores/shelves/actions";
+import { useShelves } from "@/stores/shelves/store";
 import { useLibraryStore } from "@/stores/library/store";
 import { useLibraryView } from "@/stores/library-view/store";
 import { acknowledgeShelf } from "@/stores/shelf-drop/store";
@@ -52,9 +52,9 @@ const saveMembers = (
 	members: ShelfMembers,
 	libraryId: string | undefined,
 ): Promise<void> => {
-	const shelf = useSettings
+	const shelf = useShelves
 		.getState()
-		.smartShelves.find((candidate) => candidate.id === shelfId);
+		.shelves.find((candidate) => candidate.id === shelfId);
 	if (shelf === undefined) return Promise.resolve();
 	return updateSmartShelfWithUndo(
 		shelfId,
@@ -73,9 +73,9 @@ const changeMembers = async (
 	libraryId: string | undefined,
 ): Promise<UndoEntry | null> => {
 	const current =
-		useSettings
+		useShelves
 			.getState()
-			.smartShelves.find((candidate) => candidate.id === shelf.id) ?? shelf;
+			.shelves.find((candidate) => candidate.id === shelf.id) ?? shelf;
 	const before = shelfMembers(current.filter);
 	const after = change(before);
 	const entry: UndoEntry = {
@@ -309,9 +309,9 @@ export const dropSelectionOnShelf = (
 	const shelfId = shelfOfDropKey(dropKey);
 	if (isLayerLeaveOutKey(dropKey))
 		return leaveSelectionOutOfShelfLayer(shelfId, dropKey);
-	const shelf = useSettings
+	const shelf = useShelves
 		.getState()
-		.smartShelves.find((candidate) => candidate.id === shelfId);
+		.shelves.find((candidate) => candidate.id === shelfId);
 	if (shelf === undefined) return Promise.resolve();
 	if (dropActionOf(dropKey) === SHELF_DROP.leaveOut)
 		return leaveSelectionOutOfShelf(shelf, libraryId, dropKey);

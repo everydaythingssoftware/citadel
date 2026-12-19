@@ -1,5 +1,6 @@
 import { useNavigate, useRouter } from "@tanstack/react-router";
 import { useEffect, useEffectEvent } from "react";
+import { toast } from "@/components/ui";
 import {
 	pageShortcuts,
 	shelfShortcuts,
@@ -65,9 +66,13 @@ const runUndo = (command: "undo" | "redo") => {
 			editor.value.undo.value();
 		return;
 	}
-	(command === "undo" ? undoLast() : redoLast()).catch((error: unknown) =>
-		console.error(`Couldn't ${command}:`, error),
-	);
+	(command === "undo" ? undoLast() : redoLast()).catch((error: unknown) => {
+		console.error(`Couldn't ${command}:`, error);
+		toast.show({
+			title: command === "undo" ? "Couldn’t undo" : "Couldn’t redo",
+			message: error instanceof Error ? error.message : String(error),
+		});
+	});
 };
 
 const hasUndo = (command: "undo" | "redo") => {

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { toast } from "@/components/ui";
 import { undoConfirmationLabel } from "@/lib/undo-history";
 import { undoLast, useUndoStore } from "@/stores/undo/store";
 
@@ -34,9 +35,13 @@ export const useRecentUndo = (enabled: boolean, navigationKey: string) => {
 		label: recent ? undoConfirmationLabel(recent.entry.name) : "",
 		dismiss: () => setHiddenAt(Date.now()),
 		undo: () => {
-			undoLast().catch((error: unknown) =>
-				console.error("Couldn't undo:", error),
-			);
+			undoLast().catch((error: unknown) => {
+				console.error("Couldn't undo:", error);
+				toast.show({
+					title: "Couldn’t undo",
+					message: error instanceof Error ? error.message : String(error),
+				});
+			});
 		},
 	};
 };

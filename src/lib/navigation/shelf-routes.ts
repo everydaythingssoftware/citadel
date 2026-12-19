@@ -48,3 +48,16 @@ export const shelfNavigation = (
 	params: { shelfId },
 	search: shelfViewSearch(search),
 });
+
+export type ShelfRouteState = "all" | "waiting" | "missing" | "found";
+
+/** Whether a path's shelf can be shown yet, is missing, or is no shelf path. */
+export const shelfRouteState = (
+	shelfId: string | undefined,
+	shelvesLoaded: boolean,
+	shelfIds: readonly string[],
+): ShelfRouteState => {
+	if (shelfId === undefined) return "all";
+	if (!shelvesLoaded) return "waiting";
+	return shelfIds.includes(shelfId) ? "found" : "missing";
+};

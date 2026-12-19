@@ -139,6 +139,10 @@ const loadInitial = (): Pick<
 		const parsed = JSON.parse(stored) as Partial<
 			Record<keyof typeof defaults | "language" | "format", unknown>
 		>;
+		if ("activeShelfId" in parsed) {
+			const { activeShelfId: _legacy, ...rest } = parsed;
+			window.localStorage.setItem(PREFS_KEY, JSON.stringify(rest));
+		}
 		const languages = stringList(parsed.languages, parsed.language);
 		const formats = stringList(parsed.formats, parsed.format);
 		const emptyFields = stringList(parsed.emptyFields, null).filter(
@@ -175,11 +179,7 @@ const loadInitial = (): Pick<
 					? parsed.hideRead
 					: defaults.hideRead,
 			view: parsed.view === "list" ? "list" : defaults.view,
-			activeShelfId:
-				typeof parsed.activeShelfId === "string" ||
-				parsed.activeShelfId === null
-					? parsed.activeShelfId
-					: defaults.activeShelfId,
+			activeShelfId: null,
 		};
 	} catch (_e) {
 		return defaults;
@@ -194,7 +194,6 @@ const persist = (state: LibraryViewState) => {
 			sortOrder: state.sortOrder,
 			hideRead: state.hideRead,
 			view: state.view,
-			activeShelfId: state.activeShelfId,
 			languages: state.languages,
 			formats: state.formats,
 			excludedLanguages: state.excludedLanguages,
@@ -245,9 +244,9 @@ export const useLibraryView = create<LibraryViewState>((set, get) => ({
 		persist(get());
 	},
 	setLeftOutBooks: (leftOutBooks) => set({ leftOutBooks }),
-	// Selecting a shelf applies its filter here and navigates to "/". Shelf
-	// identity intentionally stays out of the URL: the route remains clean and
-	// activeShelfId is restored from localStorage on relaunch instead.
+	// Selecting a shelf applies its filter here and navigates to "/". The
+	// shelf's own page carries its identity in /shelves/<id>; activeShelfId
+	// stays in memory for Undo and menu state.
 	applyShelf: (shelf) => {
 		const lists = shelfLists(shelf.filter);
 		set({
@@ -276,7 +275,6 @@ export const useLibraryView = create<LibraryViewState>((set, get) => ({
 	setActiveShelfId: (activeShelfId) => {
 		if (get().activeShelfId === activeShelfId) return;
 		set({ activeShelfId });
-		persist(get());
 	},
 	// Keeps the filters but stops claiming a shelf: used when the window
 	// leaves the shelf's place.
@@ -295,14 +293,13 @@ export const useLibraryView = create<LibraryViewState>((set, get) => ({
 		});
 		persist(get());
 	},
-	// activeShelfId persists in localStorage while shelves live in settings.json;
-	// if they desync (settings reset, sync, crash), detach the stale shelf id but
-	// keep the filters — they stay visible in the toolbar, so nothing is hidden.
+	// activeShelfId lives in memory; if it names a shelf that is gone, detach
+	// it but keep the filters — they stay visible in the toolbar, so nothing is
+	// hidden.
 	clearMissingActiveShelf: (existingShelfIds) => {
 		const { activeShelfId } = get();
 		if (activeShelfId !== null && !existingShelfIds.includes(activeShelfId)) {
 			set({ activeShelfId: null });
-			persist(get());
 		}
 	},
 }));
