@@ -47,6 +47,7 @@ mod metadata;
 mod server;
 mod session;
 mod setup;
+mod shelves;
 mod thumbnails;
 mod uploads;
 pub(crate) mod web;
@@ -685,6 +686,10 @@ fn routes() -> OpenApiRouter<ApiState> {
         .routes(routes!(set_cover_from_metadata))
         .routes(routes!(account::list))
         .routes(routes!(account::save, account::delete))
+        .routes(routes!(shelves::list, shelves::create))
+        .routes(routes!(shelves::update, shelves::delete))
+        .routes(routes!(shelves::rename))
+        .routes(routes!(shelves::reorder))
 }
 
 /// Upload chunks stream to disk and cover images have their own size limit,

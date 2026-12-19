@@ -3,6 +3,7 @@ pub mod custom_columns;
 mod matching;
 mod mutations;
 mod query;
+pub mod shelves;
 
 pub use author::NewAuthor;
 pub use matching::{BookCandidate, BookMatch, MatchReason};
@@ -14,4 +15,8 @@ pub use query::{
     FilterValuesQuery, LibraryBookFacets, LibraryBookFilter, LibraryBookPage, LibraryBookQuery,
     LibraryPublisher, LibrarySeries, LibraryTag, ListOperator, ReadState, SubjectViewKind,
     SubjectViewQuery, SubjectViewResponse,
+};
+pub use shelves::{
+    LegacyShelf, LegacyShelfImportReport, NewShelf, Shelf, ShelfOrder, ShelfRename, ShelfSortOrder,
+    ShelfUpdate, SkippedLegacyShelf,
 };

@@ -1199,6 +1199,10 @@ fn calibre_query(query: LibraryBookQuery) -> Result<libcalibre::BookQuery> {
     })
 }
 
+pub(crate) fn validate_filter_expression(expression: &FilterExpression) -> Result<()> {
+    calibre_rules(expression.clone()).map(drop)
+}
+
 fn calibre_rules(expression: FilterExpression) -> Result<libcalibre::BookRules> {
     calibre_rules_at(expression.match_, expression.items, 0)
 }

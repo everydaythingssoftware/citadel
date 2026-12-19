@@ -74,6 +74,20 @@ impl std::fmt::Display for LibraryError {
 }
 impl std::error::Error for LibraryError {}
 
+impl From<crate::store::StoreError> for LibraryError {
+    fn from(error: crate::store::StoreError) -> Self {
+        use crate::store::StoreError;
+        match error {
+            StoreError::Invalid(message) => Self::invalid(message),
+            StoreError::NotFound(message) => Self::new(LibraryErrorCode::NotFound, message),
+            StoreError::Conflict(message) => Self::new(LibraryErrorCode::Conflict, message),
+            StoreError::Storage(message) | StoreError::Unusable { message, .. } => {
+                Self::new(LibraryErrorCode::Internal, message)
+            }
+        }
+    }
+}
+
 impl From<libcalibre::book_file::RefusedBookFile> for LibraryError {
     fn from(refused: libcalibre::book_file::RefusedBookFile) -> Self {
         Self::new(LibraryErrorCode::Unprocessable, refused.reason())

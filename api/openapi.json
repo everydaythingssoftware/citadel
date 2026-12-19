@@ -3657,6 +3657,473 @@
         ]
       }
     },
+    "/api/v0/shelves": {
+      "get": {
+        "description": "The signed-in user's shelves for the served library, in sidebar order.",
+        "operationId": "listShelves",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Shelf"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "post": {
+        "description": "Create a shelf for the signed-in user in the served library. Names are unique per user and library, ignoring case.",
+        "operationId": "createShelf",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewShelf"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Shelf"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/v0/shelves/order": {
+      "put": {
+        "description": "Rewrite the sidebar order of the signed-in user's shelves in the served library.",
+        "operationId": "reorderShelves",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShelfOrder"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {},
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/v0/shelves/{shelf_id}": {
+      "put": {
+        "description": "Replace a shelf's name, rules, scalar settings and hand-picked members atomically.",
+        "operationId": "updateShelf",
+        "parameters": [
+          {
+            "name": "shelf_id",
+            "in": "path",
+            "description": "Shelf ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShelfUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Shelf"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "delete": {
+        "description": "Delete one of the signed-in user's shelves. Books in the library are untouched.",
+        "operationId": "deleteShelf",
+        "parameters": [
+          {
+            "name": "shelf_id",
+            "in": "path",
+            "description": "Shelf ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/v0/shelves/{shelf_id}/name": {
+      "put": {
+        "description": "Rename one of the signed-in user's shelves.",
+        "operationId": "renameShelf",
+        "parameters": [
+          {
+            "name": "shelf_id",
+            "in": "path",
+            "description": "Shelf ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShelfRename"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Shelf"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/v0/tags": {
       "get": {
         "operationId": "listTags",
@@ -6824,6 +7291,49 @@
           }
         }
       },
+      "NewShelf": {
+        "type": "object",
+        "description": "A new shelf. `id` is only supplied by legacy imports, to keep old shelf links.",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "excludeBookIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "hideRead": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "includeBookIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "name": {
+            "type": "string"
+          },
+          "query": {
+            "type": "string"
+          },
+          "rules": {
+            "$ref": "#/components/schemas/FilterExpression"
+          },
+          "sortOrder": {
+            "$ref": "#/components/schemas/ShelfSortOrder"
+          }
+        },
+        "additionalProperties": false
+      },
       "PaletteColor": {
         "type": "object",
         "description": "One of a cover's colours in OKLab, with how much of the cover it covers.",
@@ -7215,6 +7725,148 @@
             "description": "A library has been chosen (it may still be unreachable)."
           }
         }
+      },
+      "Shelf": {
+        "type": "object",
+        "description": "One shelf, with its rules, scalars and hand-picked members.",
+        "required": [
+          "id",
+          "libraryId",
+          "name",
+          "position",
+          "rules",
+          "query",
+          "sortOrder",
+          "hideRead",
+          "includeBookIds",
+          "excludeBookIds",
+          "createdAt",
+          "updatedAt"
+        ],
+        "properties": {
+          "createdAt": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "excludeBookIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "hideRead": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "includeBookIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "libraryId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "position": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "query": {
+            "type": "string"
+          },
+          "rules": {
+            "$ref": "#/components/schemas/FilterExpression"
+          },
+          "sortOrder": {
+            "$ref": "#/components/schemas/ShelfSortOrder"
+          },
+          "updatedAt": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "ShelfOrder": {
+        "type": "object",
+        "description": "The shelf ids of one library in their new sidebar order.",
+        "required": [
+          "orderedIds"
+        ],
+        "properties": {
+          "orderedIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "ShelfRename": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ShelfSortOrder": {
+        "type": "string",
+        "description": "How a shelf sorts its books. Mirrors the frontend's `LibraryBookSortOrderKey`.",
+        "enum": [
+          "nameAz",
+          "nameZa",
+          "authorAz",
+          "authorZa",
+          "addedNewest",
+          "addedOldest"
+        ]
+      },
+      "ShelfUpdate": {
+        "type": "object",
+        "description": "A full replacement of a shelf's name, rules, scalars and members.",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "excludeBookIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "hideRead": {
+            "type": "boolean"
+          },
+          "includeBookIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "name": {
+            "type": "string"
+          },
+          "query": {
+            "type": "string"
+          },
+          "rules": {
+            "$ref": "#/components/schemas/FilterExpression"
+          },
+          "sortOrder": {
+            "$ref": "#/components/schemas/ShelfSortOrder"
+          }
+        },
+        "additionalProperties": false
       },
       "SignInRequest": {
         "type": "object",
