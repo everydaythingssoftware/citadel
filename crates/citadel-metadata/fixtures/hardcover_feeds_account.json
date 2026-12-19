@@ -1,0 +1,18 @@
+{
+  "data": {
+    "me": [
+      {
+        "id": 42,
+        "username": "reader"
+      }
+    ],
+    "user_book_statuses": [
+      { "id": 1, "slug": "want-to-read", "status": "Want to Read" },
+      { "id": 2, "slug": "currently-reading", "status": "Currently Reading" },
+      { "id": 3, "slug": "read", "status": "Read" },
+      { "id": 4, "slug": "paused", "status": "Paused" },
+      { "id": 5, "slug": "did-not-finish", "status": "Did Not Finish" },
+      { "id": 6, "slug": "ignored", "status": "Ignored" }
+    ]
+  }
+}

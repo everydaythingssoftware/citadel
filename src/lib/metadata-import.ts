@@ -3,6 +3,13 @@ import { getAdapter } from "@/lib/metadata-providers/registry";
 import type { ResolvedProviderConfig } from "@/lib/metadata-providers/types";
 import { CoverExpiredError } from "@/lib/services/library/types";
 
+/**
+ * The value to store under a provider's identifier label. Native provider ids
+ * are stable; Hardcover's slug is only a fallback when a record has no id.
+ */
+export const storedIdentifierValue = (book: BookMetadata): string =>
+	book.provider_id || book.slug || "";
+
 /** A "title firstAuthor" query for a provider search. */
 const buildSearchQuery = (title: string, authors: string[]): string => {
 	const firstAuthor = authors.find((author) => author.trim().length > 0);

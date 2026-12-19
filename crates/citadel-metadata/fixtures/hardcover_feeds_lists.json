@@ -1,0 +1,20 @@
+{
+  "data": {
+    "lists": [
+      {
+        "id": 77,
+        "name": "Owned",
+        "books_count": 2,
+        "slug": "owned",
+        "updated_at": "2026-02-03T04:05:06Z"
+      },
+      {
+        "id": 78,
+        "name": "Private list",
+        "books_count": 0,
+        "slug": null,
+        "updated_at": null
+      }
+    ]
+  }
+}

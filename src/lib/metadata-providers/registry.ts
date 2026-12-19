@@ -90,7 +90,11 @@ const DESCRIPTORS: Record<ProviderId, ProviderDescriptor> = {
 			supportsFreeTextSearch: true,
 		},
 		deepLink: (book) =>
-			book.slug ? `https://hardcover.app/books/${book.slug}` : null,
+			/^\d+$/.test(book.provider_id)
+				? `https://hardcover.app/id/book/${book.provider_id}`
+				: book.slug
+					? `https://hardcover.app/books/${book.slug}`
+					: null,
 	},
 };
 
@@ -132,6 +136,9 @@ export const deepLinkForIdentifier = (
 	if (!value) return null;
 	switch (label.toLowerCase()) {
 		case "hardcover":
+			if (/^\d+$/.test(value)) {
+				return `https://hardcover.app/id/book/${value}`;
+			}
 			return /^[a-z0-9-]+$/.test(value)
 				? `https://hardcover.app/books/${value}`
 				: null;
