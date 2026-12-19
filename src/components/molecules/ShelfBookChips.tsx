@@ -13,7 +13,6 @@ export interface ShelfBookChipEntry {
 	onClear: () => void;
 	onMove?: () => void;
 	drop?: MemberChipDrop;
-	hasRules?: boolean;
 }
 
 /**

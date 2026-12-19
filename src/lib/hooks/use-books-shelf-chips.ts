@@ -38,7 +38,6 @@ export interface BooksShelfChipsOptions {
 	editingMembers: boolean;
 	/** Something besides the page's place narrows the grid. */
 	filtered: boolean;
-	hasRules: boolean;
 	layerExcluded: readonly string[];
 	leftOutBooks: readonly string[];
 	effectiveMembers: ShelfMembers;
@@ -54,7 +53,6 @@ export const useBooksShelfChips = ({
 	openShelf,
 	editingMembers,
 	filtered,
-	hasRules,
 	layerExcluded,
 	leftOutBooks,
 	effectiveMembers,
@@ -113,7 +111,6 @@ export const useBooksShelfChips = ({
 										chipDropKey(openShelf.value.shelf.id),
 										dropOffers.included,
 									),
-									hasRules,
 								},
 							]
 						: []),
@@ -131,7 +128,6 @@ export const useBooksShelfChips = ({
 										excludedKey,
 										dropOffers.excluded,
 									),
-									hasRules,
 								},
 							]
 						: []),

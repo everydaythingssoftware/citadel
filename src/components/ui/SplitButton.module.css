@@ -16,6 +16,15 @@
 	opacity: 0.45;
 }
 
+/* Busy is not unavailable: the action is under way, its spinner in view. */
+.split[data-busy] {
+	opacity: 1;
+}
+
+.spinner {
+	margin-inline-end: 6px;
+}
+
 .main,
 .chevron {
 	appearance: none;

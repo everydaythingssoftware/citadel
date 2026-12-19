@@ -11,6 +11,7 @@ import {
 	useState,
 } from "react";
 import { FilterChip } from "@/components/molecules/FilterChip";
+import { SourceChip } from "@/components/molecules/SourceChip";
 import {
 	HEADER_STATE,
 	useHeaderCollapse,
@@ -309,8 +310,10 @@ const useChipSlots = (chips: ReactNode, preserveOrder: boolean) => {
 	};
 };
 
+// Folded chips are rows of one list, × at each row's end, whatever kind.
 const popoverSlot = (slot: ReactNode) =>
-	isValidElement<{ row?: boolean }>(slot) && slot.type === FilterChip
+	isValidElement<{ row?: boolean }>(slot) &&
+	(slot.type === FilterChip || slot.type === SourceChip)
 		? cloneElement(slot, { row: true })
 		: slot;
 

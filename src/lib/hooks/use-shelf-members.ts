@@ -27,6 +27,11 @@ import {
 	unInclude,
 	withMembers,
 } from "@/lib/shelf-members";
+import {
+	excludeConfirmation,
+	type MatchingFeed,
+	sourceMatchedBookIds,
+} from "@/lib/shelf-sources";
 import { updateSmartShelfWithUndo } from "@/stores/shelves/actions";
 import { useShelves } from "@/stores/shelves/store";
 import { useLibraryStore } from "@/stores/library/store";
@@ -71,6 +76,7 @@ const changeMembers = async (
 	change: (members: ShelfMembers) => ShelfMembers,
 	undoName: string,
 	libraryId: string | undefined,
+	confirmation?: string,
 ): Promise<UndoEntry | null> => {
 	const current =
 		useShelves
@@ -80,6 +86,7 @@ const changeMembers = async (
 	const after = change(before);
 	const entry: UndoEntry = {
 		name: undoName,
+		...(confirmation !== undefined && { confirmation }),
 		undo: () => saveMembers(shelf.id, before, libraryId),
 		redo: () => saveMembers(shelf.id, after, libraryId),
 	};
@@ -324,12 +331,15 @@ export const dropSelectionOnShelf = (
 
 /**
  * Remove from Shelf, on the shelf: the books leave the grid, which is all
- * the confirmation there is; Undo puts them back.
+ * the confirmation there is; Undo puts them back. Books a source matched
+ * are excluded instead (Exclude from Shelf): a lasting change the grid
+ * can't show, so it is said in place, with Undo.
  */
 export const removeSelectionFromShelf = async (
 	shelf: SmartShelf,
 	rules: BookGridFilter,
 	libraryId: string | undefined,
+	feeds: readonly MatchingFeed[] = [],
 ): Promise<void> => {
 	const ids = (await resolveSelectedBooks()).map((book) => book.id);
 	if (ids.length === 0) return;
@@ -342,11 +352,17 @@ export const removeSelectionFromShelf = async (
 		failed(error);
 		return;
 	}
+	const matched = sourceMatchedBookIds(feeds);
+	const fromSources = ids.filter((id) => matched.has(id));
+	const excluding = fromSources.length > 0;
 	const entry = await changeMembers(
 		shelf,
 		(current) => removeBooks(current, ids, (id) => kept.has(id)),
-		"Remove from Shelf",
+		excluding ? "Exclude from Shelf" : "Remove from Shelf",
 		libraryId,
+		excluding
+			? excludeConfirmation({ shelfName: shelf.name, count: ids.length })
+			: undefined,
 	);
 	if (entry !== null) acknowledgeShelf(shelf.id, -ids.length);
 };

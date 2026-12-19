@@ -17,6 +17,12 @@ import { none, type Option, some } from "@/lib/option";
 export interface UndoEntry {
 	/** The action's name as the menu shows it after "Undo": "Mark as Finished". */
 	readonly name: string;
+	/**
+	 * What the action did, said where it happened with Undo beside it, on
+	 * every platform: for an action whose effect needs saying, such as
+	 * excluding a source's books from a shelf.
+	 */
+	readonly confirmation?: string;
 	undo(): Promise<void>;
 	redo(): Promise<void>;
 }
@@ -34,6 +40,7 @@ const UNDO_CONFIRMATION: Readonly<Record<string, string>> = {
 	"Add to Shelf": "Added to shelf",
 	"Remove from Shelf": "Removed from shelf",
 	"Leave Out of Shelf": "Excluded from shelf",
+	"Exclude from Shelf": "Excluded from shelf",
 	"Update Shelf": "Updated shelf",
 	Include: "Included on shelf",
 };
@@ -41,6 +48,24 @@ const UNDO_CONFIRMATION: Readonly<Record<string, string>> = {
 /** Sentence-case past-tense confirmation for the phone's bottom Undo pill. */
 export const undoConfirmationLabel = (name: string): string =>
 	UNDO_CONFIRMATION[name] ?? name;
+
+/** The inline Undo's words for an entry: its own, or its name's. */
+export const inlineUndoLabel = (entry: UndoEntry): string =>
+	entry.confirmation ?? undoConfirmationLabel(entry.name);
+
+/**
+ * Whether the inline Undo shows: a phone confirms every undoable action
+ * there; elsewhere only an entry with its own confirmation does. Either
+ * way not once hidden (dismissed, or navigated away) since.
+ */
+export const inlineUndoShown = (
+	recent: RecentUndo | null,
+	hiddenAt: number,
+	phone: boolean,
+): boolean =>
+	recent !== null &&
+	recent.at > hiddenAt &&
+	(phone || recent.entry.confirmation !== undefined);
 
 /** How many steps Undo can go back, as NSUndoManager's levelsOfUndo. */
 export const UNDO_LIMIT = 50;

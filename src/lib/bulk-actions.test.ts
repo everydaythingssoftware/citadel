@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
+import type { LibraryBook } from "@/bindings";
 import { bookMenuEntries } from "@/lib/book-menu";
+import { emptySelection, selectAll, selectOnly } from "@/lib/book-selection";
 import { isMenuItem, tidyEntries } from "@/lib/context-menu";
 import type { SmartShelf } from "@/lib/platform/settings/types";
 import {
@@ -7,6 +9,7 @@ import {
 	bulkItemsThatFit,
 	bulkMoreMenu,
 	phoneBulkItems,
+	selectionExcludesSourceBooks,
 	shelfMenuEntries,
 } from "./bulk-actions";
 
@@ -31,6 +34,7 @@ const SHELVES = {
 	shelves: [shelf("1", "French fantasy"), shelf("2", "Unread")],
 	addToShelf: noop,
 	removeFromShelf: null,
+	excludesSourceBooks: false,
 };
 
 const labels = (entries: ReturnType<typeof bulkMoreMenu>) =>
@@ -121,6 +125,67 @@ describe("the books' shelf menu", () => {
 		expect(
 			labels(shelfMenuEntries({ ...SHELVES, removeFromShelf: noop })),
 		).toEqual(["Add to Shelf", "Remove from Shelf"]);
+	});
+
+	it("says Exclude from Shelf when a source matched any of the books", () => {
+		expect(
+			labels(
+				shelfMenuEntries({
+					...SHELVES,
+					removeFromShelf: noop,
+					excludesSourceBooks: true,
+				}),
+			),
+		).toEqual(["Add to Shelf", "Exclude from Shelf"]);
+	});
+});
+
+describe("the selection bar on a linked shelf", () => {
+	it("reads Exclude from shelf for source books", () => {
+		const exclude = bulkItems(ALL, noop, {
+			...SHELVES,
+			removeFromShelf: noop,
+			excludesSourceBooks: true,
+		}).find((item) => item.id === "remove-from-shelf");
+		expect(exclude?.label).toBe("Exclude from shelf");
+		expect(exclude?.menuLabel).toBe("Exclude from Shelf");
+	});
+});
+
+describe("whether a selection excludes source books", () => {
+	const book = (id: string) => ({ id }) as LibraryBook;
+	const books = [book("1"), book("2"), undefined, book("4")];
+
+	it("does when a selected book is source-matched", () => {
+		expect(
+			selectionExcludesSourceBooks(
+				selectOnly(1, "2"),
+				books,
+				new Set(["2", "9"]),
+			),
+		).toBe(true);
+	});
+
+	it("doesn't for books added by hand only", () => {
+		expect(
+			selectionExcludesSourceBooks(selectOnly(0, "1"), books, new Set(["2"])),
+		).toBe(false);
+	});
+
+	it("doesn't on a shelf without source books", () => {
+		expect(
+			selectionExcludesSourceBooks(selectAll(emptySelection), books, new Set()),
+		).toBe(false);
+	});
+
+	it("assumes it does when the selection reaches unloaded books", () => {
+		expect(
+			selectionExcludesSourceBooks(
+				selectAll(emptySelection),
+				books,
+				new Set(["99"]),
+			),
+		).toBe(true);
 	});
 });
 

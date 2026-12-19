@@ -1,5 +1,11 @@
 import { BOOK_COMMAND, type BookMenuEntry } from "@/lib/book-menu";
+import {
+	type BookSelection,
+	selectedBooks,
+	unresolvedRange,
+} from "@/lib/book-selection";
 import type { ContextMenuEntry } from "@/lib/context-menu";
+import type { LibraryBook } from "@/bindings";
 import type { SmartShelf } from "@/lib/platform/settings/types";
 
 /** The selection bar shows from this many books: one is a selection too. */
@@ -34,7 +40,38 @@ export interface BulkShelfOptions {
 	addToShelf: (shelf: SmartShelf) => void;
 	/** On a shelf: Remove from shelf takes the books off it. */
 	removeFromShelf: (() => void) | null;
+	/**
+	 * Some of the books are on the shelf because a source matched them:
+	 * taking them off excludes them, so the action says Exclude.
+	 */
+	excludesSourceBooks: boolean;
 }
+
+/** Remove from shelf, or Exclude from shelf when source books are in it. */
+const removeLabels = (excludes: boolean) =>
+	excludes
+		? { label: "Exclude from shelf", menuLabel: "Exclude from Shelf" }
+		: { label: "Remove from shelf", menuLabel: "Remove from Shelf" };
+
+/**
+ * Whether taking the selection off the shelf excludes any book a source
+ * matched. Books the grid hasn't loaded can't be checked, so a selection
+ * reaching them counts as excluding when the shelf has source books.
+ */
+export const selectionExcludesSourceBooks = (
+	selection: BookSelection,
+	books: readonly (LibraryBook | undefined)[],
+	matched: ReadonlySet<string>,
+): boolean => {
+	if (matched.size === 0) return false;
+	if (selectedBooks(selection, books).some((book) => matched.has(book.id)))
+		return true;
+	const range = unresolvedRange(selection, books.length);
+	if (range === null) return false;
+	for (let index = range.start; index <= range.end; index++)
+		if (books[index] === undefined) return true;
+	return false;
+};
 
 const entryFor = (entries: readonly BookMenuEntry[], command: string) => {
 	const entry = entries.find(
@@ -87,8 +124,7 @@ export const bulkItems = (
 		items.push({
 			kind: "button",
 			id: "remove-from-shelf",
-			label: "Remove from shelf",
-			menuLabel: "Remove from Shelf",
+			...removeLabels(shelves.excludesSourceBooks),
 			destructive: false,
 			onSelect: shelves.removeFromShelf,
 		});
@@ -188,8 +224,8 @@ export const bulkMoreMenu = (items: readonly BulkItem[]): ContextMenuEntry[] =>
 	});
 
 /**
- * Add to Shelf ▸ and, on a shelf, Remove from Shelf, for the books'
- * right-click menu.
+ * Add to Shelf ▸ and, on a shelf, Remove from Shelf (Exclude from Shelf
+ * for source books), for the books' right-click menu.
  */
 export const shelfMenuEntries = (
 	options: BulkShelfOptions,
@@ -206,7 +242,7 @@ export const shelfMenuEntries = (
 		: [
 				{
 					id: "remove-from-shelf",
-					label: "Remove from Shelf",
+					label: removeLabels(options.excludesSourceBooks).menuLabel,
 					onSelect: options.removeFromShelf,
 				},
 			]),
