@@ -34,3 +34,21 @@ fn test_empty_library_state() {
 
     assert_yaml_snapshot!(snapshot);
 }
+
+#[test]
+fn added_book_has_a_calibre_relative_path() {
+    let (_temp, mut lib) = setup_with_library();
+    let book = lib.add_book(standard_test_book()).expect("add book");
+
+    assert!(
+        !book.book_dir_path.contains('\\'),
+        "stored path has a backslash: {}",
+        book.book_dir_path
+    );
+    assert_eq!(
+        book.book_dir_path.split('/').count(),
+        2,
+        "stored path is not Author/Book: {}",
+        book.book_dir_path
+    );
+}
