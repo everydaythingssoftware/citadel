@@ -179,7 +179,7 @@ fn resolve_query_source(
     user_id: &str,
     query: &mut LibraryBookQuery,
 ) -> Result<(), LibraryError> {
-    if query.source_shelf_id.is_none() {
+    if query.source_shelf_id.is_none() && query.draft_source_feeds.is_empty() {
         return Ok(());
     }
     let library_id = served
@@ -735,7 +735,9 @@ fn routes() -> OpenApiRouter<ApiState> {
         .routes(routes!(sources::connections))
         .routes(routes!(sources::feeds))
         .routes(routes!(sources::shelf_sources, sources::add_shelf_source))
+        .routes(routes!(sources::copy_shelf_sources))
         .routes(routes!(sources::remove_shelf_source))
+        .routes(routes!(sources::prepare_feed))
         .routes(routes!(sources::refresh))
 }
 

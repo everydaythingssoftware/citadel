@@ -77,7 +77,9 @@ export const commandsByAdapter: Record<string, readonly string[]> = {
 	"src/lib/services/sources/tauri.ts": [
 		"clbQuerySourceConnections",
 		"clbQuerySourceFeeds",
+		"clbCmdPrepareSourceFeed",
 		"clbCmdAddShelfSource",
+		"clbCmdCopyShelfSources",
 		"clbCmdRemoveShelfSource",
 		"clbCmdRefreshShelfSource",
 		"clbQueryShelfSources",

@@ -72,6 +72,7 @@ describe("source drafts and saves", () => {
 		status: "ok",
 		errorCode: null,
 		errorMessage: null,
+		matchedBookIds: [],
 		unmatchedEntries: [],
 	};
 

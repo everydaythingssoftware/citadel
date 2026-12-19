@@ -239,9 +239,25 @@ async clbCmdAddShelfSource(shelfId: string, source: SourceId, feedId: string) : 
     else return { status: "error", error: e  as any };
 }
 },
+async clbCmdCopyShelfSources(fromShelfId: string, toShelfId: string) : Promise<Result<ShelfSourceStatus[], string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("clb_cmd_copy_shelf_sources", { fromShelfId, toShelfId }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 async clbCmdRemoveShelfSource(shelfId: string, source: SourceId, feedId: string) : Promise<Result<null, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("clb_cmd_remove_shelf_source", { shelfId, source, feedId }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async clbCmdPrepareSourceFeed(source: SourceId, feedId: string) : Promise<Result<PreparedSourceFeed, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("clb_cmd_prepare_source_feed", { source, feedId }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -1417,6 +1433,11 @@ source_book_ids?: string[];
  */
 source_shelf_id?: string | null; 
 /**
+ * Draft source feeds chosen in Edit Shelf; hosts resolve each feed's
+ * matches into `source_book_ids` before querying.
+ */
+draft_source_feeds?: SourceFeedRef[]; 
+/**
  * Only the included books (none when empty), still narrowed by the rest.
  */
 only_included?: boolean; 
@@ -1644,6 +1665,11 @@ export type PaletteColor = { l: number; a: number; b: number;
  * Share of the cover's counted pixels in this colour, 0–1.
  */
 share: number }
+/**
+ * A feed prepared for Edit Shelf: its snapshot state and matches against
+ * one library.
+ */
+export type PreparedSourceFeed = { source: SourceId; feedId: string; feedName: string; feedWebUrl: string | null; fetchedAt: number | null; lastAttemptAt: number; status: SnapshotStatus; errorCode: string | null; errorMessage: string | null; matchedBookIds: string[]; unmatchedCount: number; unmatchedEntries: UnmatchedSourceEntry[] }
 export type ProviderCredentialSummary = { provider: MetadataProvider; displayName: string; accountName: string | null; createdAt: number; verifiedAt: number | null; needsReentry: boolean }
 export type ProviderStatus = { provider: MetadataProvider; is_valid: boolean; message: string }
 export type ReadState = "Read" | "Unread"
@@ -1665,7 +1691,12 @@ export type ShelfSortOrder = "nameAz" | "nameZa" | "authorAz" | "authorZa" | "ad
 /**
  * A shelf's source with its snapshot state and unmatched entries.
  */
-export type ShelfSourceStatus = { id: string; shelfId: string; source: SourceId; feedId: string; feedName: string; feedWebUrl: string | null; position: number; createdAt: number; fetchedAt: number | null; lastAttemptAt: number; status: SnapshotStatus; errorCode: string | null; errorMessage: string | null; unmatchedEntries: UnmatchedSourceEntry[] }
+export type ShelfSourceStatus = { id: string; shelfId: string; source: SourceId; feedId: string; feedName: string; feedWebUrl: string | null; position: number; createdAt: number; fetchedAt: number | null; lastAttemptAt: number; status: SnapshotStatus; errorCode: string | null; errorMessage: string | null; 
+/**
+ * The library's books this feed matched, which the shelf shows unless
+ * left out by hand.
+ */
+matchedBookIds: string[]; unmatchedEntries: UnmatchedSourceEntry[] }
 /**
  * A full replacement of a shelf's name, rules, scalars and members.
  */
@@ -1703,6 +1734,10 @@ export type SourceConnection = { source: SourceId; displayName: string;
  * The provider account's name, when it reported one.
  */
 accountName: string | null; capabilities: Capability[]; createdAt: number; verifiedAt: number | null; needsReentry: boolean }
+/**
+ * A feed the reader has chosen in Edit Shelf but not yet saved.
+ */
+export type SourceFeedRef = { source: SourceId; feedId: string }
 export type SourceId = string
 /**
  * A snapshot's refresh state, as returned by a manual refresh.

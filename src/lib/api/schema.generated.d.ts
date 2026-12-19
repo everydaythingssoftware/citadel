@@ -815,6 +815,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v0/shelves/{shelf_id}/sources/copy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Link a shelf to every source feed another of the reader's shelves uses, in the same order, reusing their snapshots. Fetches nothing. */
+        post: operations["copyShelfSources"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v0/shelves/{shelf_id}/sources/{source}/{feed_id}": {
         parameters: {
             query?: never;
@@ -860,6 +877,23 @@ export interface paths {
         get: operations["listSourceFeeds"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v0/sources/{source}/feeds/{feed_id}/prepare": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Ensure a feed snapshot is fresh, match it against the served library and report its state without linking it to a shelf. */
+        post: operations["prepareSourceFeed"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1709,6 +1743,11 @@ export interface components {
              */
             author_ids?: string[];
             /**
+             * @description Draft source feeds chosen in Edit Shelf; hosts resolve each feed's
+             *     matches into `source_book_ids` before querying.
+             */
+            draft_source_feeds?: components["schemas"]["SourceFeedRef"][];
+            /**
              * @description Fields in which a book has no value ("Series: none"): no series, no
              *     tags, no publisher, no language, no file. No value counts as one
              *     more value of the field's list, so with the field in `match_any` a
@@ -1903,6 +1942,27 @@ export interface components {
              */
             share: number;
         };
+        /**
+         * @description A feed prepared for Edit Shelf: its snapshot state and matches against
+         *     one library.
+         */
+        PreparedSourceFeed: {
+            errorCode: string | null;
+            errorMessage: string | null;
+            feedId: string;
+            feedName: string;
+            feedWebUrl: string | null;
+            /** Format: int64 */
+            fetchedAt: number | null;
+            /** Format: int64 */
+            lastAttemptAt: number;
+            matchedBookIds: string[];
+            source: components["schemas"]["SourceId"];
+            status: components["schemas"]["SnapshotStatus"];
+            /** Format: int32 */
+            unmatchedCount: number;
+            unmatchedEntries: components["schemas"]["UnmatchedSourceEntry"][];
+        };
         ProviderCredentialInfo: {
             /** @description The provider account the key belongs to, when the provider says. */
             accountName: string | null;
@@ -2084,12 +2144,24 @@ export interface components {
             id: string;
             /** Format: int64 */
             lastAttemptAt: number;
+            /**
+             * @description The library's books this feed matched, which the shelf shows unless
+             *     left out by hand.
+             */
+            matchedBookIds: string[];
             /** Format: int32 */
             position: number;
             shelfId: string;
             source: components["schemas"]["SourceId"];
             status: components["schemas"]["SnapshotStatus"];
             unmatchedEntries: components["schemas"]["UnmatchedSourceEntry"][];
+        };
+        /**
+         * @description The request to link a shelf to every feed another of the reader's shelves
+         *     uses, as a shelf saved or duplicated from it does.
+         */
+        ShelfSourcesCopy: {
+            fromShelfId: string;
         };
         /** @description A full replacement of a shelf's name, rules, scalars and members. */
         ShelfUpdate: {
@@ -2119,6 +2191,11 @@ export interface components {
             source: components["schemas"]["SourceId"];
             /** Format: int64 */
             verifiedAt: number | null;
+        };
+        /** @description A feed the reader has chosen in Edit Shelf but not yet saved. */
+        SourceFeedRef: {
+            feedId: string;
+            source: components["schemas"]["SourceId"];
         };
         SourceId: string;
         /** @description A snapshot's refresh state, as returned by a manual refresh. */
@@ -5972,6 +6049,72 @@ export interface operations {
             };
         };
     };
+    copyShelfSources: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Shelf ID that takes the feeds */
+                shelf_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShelfSourcesCopy"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShelfSourceStatus"][];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryError"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryError"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryError"];
+                };
+            };
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryError"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryError"];
+                };
+            };
+        };
+    };
     removeShelfSource: {
         parameters: {
             query?: never;
@@ -6100,6 +6243,78 @@ export interface operations {
                 };
             };
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryError"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryError"];
+                };
+            };
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryError"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryError"];
+                };
+            };
+        };
+    };
+    prepareSourceFeed: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Source ID */
+                source: string;
+                /** @description Feed ID */
+                feed_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreparedSourceFeed"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryError"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryError"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

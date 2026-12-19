@@ -576,11 +576,11 @@ mod tests {
         assert_eq!(
             statuses,
             [
-                "Want to Read",
-                "Currently Reading",
+                "Want to read",
+                "Currently reading",
                 "Read",
                 "Paused",
-                "Did Not Finish",
+                "Did not finish",
                 "Ignored"
             ]
         );
