@@ -8,7 +8,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("@/components/ui", () => ({ toast: { show: mocks.show } }));
-vi.mock("@/stores/settings/actions", () => ({
+vi.mock("@/stores/shelves/actions", () => ({
 	deleteSmartShelf: mocks.deleteSmartShelf,
 	renameSmartShelf: vi.fn(),
 }));

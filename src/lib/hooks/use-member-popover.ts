@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { toast } from "@/components/ui";
 import type { LibraryBook } from "@/bindings";
 import type { MemberList } from "@/lib/hooks/use-shelf-members";
 import { type MemberRow, memberRows } from "@/lib/shelf-member-chips";
@@ -62,7 +63,13 @@ export const useMemberPopover = (
 			return next;
 		});
 		setRestoring((current) => new Set(current).add(book.id));
-		void undoEntry(entry).catch((error: unknown) => console.error(error));
+		void undoEntry(entry).catch((error: unknown) => {
+			console.error(error);
+			toast.show({
+				title: "Couldn’t undo",
+				message: error instanceof Error ? error.message : String(error),
+			});
+		});
 	};
 	return {
 		open,

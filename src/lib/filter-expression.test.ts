@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { FilterExpression as WireFilterExpression } from "@/bindings";
 import {
 	addValue,
 	EMPTY_CATALOG,
@@ -18,6 +19,7 @@ import {
 	emptyExpression,
 	type FilterExpression,
 	expressionFromState,
+	fromRules,
 	MAX_GROUP_DEPTH,
 	removeCondition,
 	removeItem,
@@ -344,5 +346,169 @@ describe("wire rules and shelf rules", () => {
 		};
 		expect(canonicalExpression(a)).toEqual(canonicalExpression(b));
 		expect(EMPTY_CATALOG.tags).toEqual([]);
+	});
+});
+
+describe("fromRules round-trips stored wire rules", () => {
+	const list = (
+		field: "Tags" | "Authors" | "Languages" | "Formats" | "Series",
+		operator: "AllOf" | "AnyOf" | "NoneOf",
+		values: (string | number)[],
+		none: boolean,
+	) => ({
+		kind: "Condition" as const,
+		field: "List" as const,
+		list: field,
+		operator,
+		values,
+		none,
+	});
+	const wires: WireFilterExpression[] = [
+		{ match: "All" as const, items: [] },
+		{
+			match: "All" as const,
+			items: [
+				{
+					kind: "Condition" as const,
+					field: "ReadState" as const,
+					state: "Read" as const,
+				},
+			],
+		},
+		{
+			match: "Any" as const,
+			items: [
+				{
+					kind: "Condition" as const,
+					field: "ReadState" as const,
+					state: "Unread" as const,
+				},
+			],
+		},
+		{
+			match: "All" as const,
+			items: [
+				{
+					kind: "Condition" as const,
+					field: "Sequence" as const,
+					sequence: "FirstInSeries" as const,
+				},
+			],
+		},
+		{
+			match: "All" as const,
+			items: [
+				{
+					kind: "Condition" as const,
+					field: "Sequence" as const,
+					sequence: "InSeries" as const,
+				},
+				{
+					kind: "Condition" as const,
+					field: "Sequence" as const,
+					sequence: "Standalone" as const,
+				},
+			],
+		},
+		{ match: "All", items: [list("Tags", "AllOf", [7], false)] },
+		{ match: "All", items: [list("Tags", "AllOf", [1, 2], false)] },
+		{ match: "All", items: [list("Series", "AllOf", [], true)] },
+		{ match: "All", items: [list("Authors", "AnyOf", ["a1"], false)] },
+		{ match: "All", items: [list("Authors", "AnyOf", ["a1", "a2"], false)] },
+		{ match: "All", items: [list("Languages", "AnyOf", [], true)] },
+		{ match: "All", items: [list("Languages", "AnyOf", ["fra", "eng"], true)] },
+		{ match: "All", items: [list("Formats", "NoneOf", ["PDF"], false)] },
+		{
+			match: "All",
+			items: [list("Formats", "NoneOf", ["PDF", "MOBI"], false)],
+		},
+		{ match: "All", items: [list("Formats", "NoneOf", [], true)] },
+		{ match: "All", items: [list("Tags", "NoneOf", [5, 6], true)] },
+		{
+			match: "Any" as const,
+			items: [
+				list("Tags", "AnyOf", [1, 2], false),
+				{
+					kind: "Group" as const,
+					match: "All" as const,
+					items: [
+						list("Languages", "NoneOf", ["fra"], false),
+						{
+							kind: "Condition" as const,
+							field: "ReadState" as const,
+							state: "Read" as const,
+						},
+					],
+				},
+				{
+					kind: "Group" as const,
+					match: "Any" as const,
+					items: [list("Formats", "AllOf", ["EPUB"], false)],
+				},
+			],
+		},
+	];
+
+	it.each(wires)("maps wire rules back and forth losslessly: %j", (wire) => {
+		const back = fromRules(wire);
+		expect(toRules(back)).toEqual(wire);
+		expect(fromRules(toRules(back))).toEqual(back);
+	});
+
+	it("round-trips every frontend condition verb and group shape", () => {
+		const expression: FilterExpression = {
+			match: "any",
+			items: [
+				condition("status", "is", ["Unread"]),
+				condition("sequence", "is", ["Standalone"]),
+				condition("tags", "is", [1]),
+				condition("tags", "isNot", [2]),
+				condition("tags", "allOf", [3, 4]),
+				condition("tags", "anyOf", [5, 6]),
+				condition("tags", "noneOf", [7, 8]),
+				condition("series", "is", [NO_VALUE]),
+				condition("languages", "isNot", [NO_VALUE]),
+				condition("languages", "anyOf", [NO_VALUE, "fra"]),
+				{
+					kind: "group",
+					match: "all",
+					items: [
+						condition("authors", "is", ["a1"]),
+						condition("formats", "noneOf", [NO_VALUE, "PDF"]),
+					],
+				},
+			],
+		};
+		const wire = toRules(expression);
+		const back = fromRules(wire);
+		expect(toRules(back)).toEqual(wire);
+		expect(sameExpression(back, expression)).toBe(true);
+	});
+
+	it("rejects nested groups and invalid None with AllOf", () => {
+		expect(() =>
+			fromRules({
+				match: "All",
+				items: [
+					{
+						kind: "Group",
+						match: "Any",
+						items: [
+							{
+								kind: "Group",
+								match: "All",
+								items: [],
+							},
+						],
+					},
+				],
+			}),
+		).toThrow("A filter group can't hold another group");
+		expect(() =>
+			fromRules({
+				match: "All",
+				items: [list("Tags", "AllOf", [1], true)],
+			}),
+		).toThrow("require None together with values using all of");
 	});
 });

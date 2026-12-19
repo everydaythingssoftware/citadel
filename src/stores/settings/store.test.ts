@@ -6,7 +6,6 @@ import {
 	type SettingsManager,
 	type SettingsSchema,
 	type SettingsValue,
-	type SmartShelfFilter,
 } from "@/lib/platform/settings/types";
 
 // An in-memory stand-in for the citadel.db registry behind LibraryCatalog.
@@ -14,7 +13,18 @@ import {
 const registry = vi.hoisted(() => ({
 	libraries: [] as LibraryEntry[],
 }));
+const shelfImport = vi.hoisted(() => ({
+	importLegacy: vi.fn(),
+}));
 const idFor = (path: string) => `calibre-${path}`;
+vi.mock("@/lib/services/shelves", async (importOriginal) => {
+	const actual =
+		await importOriginal<typeof import("@/lib/services/shelves")>();
+	return {
+		...actual,
+		shelves: { ...actual.shelves, importLegacy: shelfImport.importLegacy },
+	};
+});
 vi.mock("@/lib/services/library-catalog", () => ({
 	libraryCatalog: {
 		list: async () => [...registry.libraries],
@@ -63,6 +73,8 @@ vi.mock("@/lib/services/library-catalog", () => ({
 
 beforeEach(() => {
 	registry.libraries = [];
+	shelfImport.importLegacy.mockReset();
+	shelfImport.importLegacy.mockResolvedValue({ imported: [], skipped: [] });
 });
 
 const setSetting = <K extends SettingsKey>(
@@ -131,197 +143,196 @@ const importStore = async (manager: SettingsManager) => {
 	return useSettings;
 };
 
-const filter: SmartShelfFilter = {
-	query: "dune",
-	sortOrder: "nameAz",
-	hideRead: false,
+const legacyShelf = (
+	overrides: Partial<SettingsSchema["smartShelves"][number]> = {},
+): SettingsSchema["smartShelves"][number] => ({
+	id: "shelf-1",
+	name: "Reading",
+	filter: {
+		query: "dune",
+		sortOrder: "nameAz",
+		hideRead: false,
+		tagIds: [7],
+		...overrides.filter,
+	},
+	...overrides,
+});
+
+const seedLegacyShelves = async (
+	manager: SettingsManager,
+	shelves: SettingsSchema["smartShelves"],
+	version = 5,
+) => {
+	await manager.initialize();
+	await manager.set("smartShelves", shelves);
+	await manager.set("settingsSchemaVersion", version);
 };
 
-describe("useSettings smart shelves", () => {
-	it("init hydrates smartShelves with the built-in Unread shelf", async () => {
-		const useSettings = await importStore(createFakeSettingsManager());
+describe("useSettings shelf import", () => {
+	it("init has no built-in shelf in settings and marks schema v6", async () => {
+		const manager = createFakeSettingsManager();
+		const useSettings = await importStore(manager);
 
 		const state = useSettings.getState();
 		expect(state.hydrated).toBe(true);
-		expect(state.smartShelves).toEqual([
-			{
-				id: "builtin-unread",
-				name: "Unread",
+		expect(state.smartShelves).toEqual([]);
+		expect(state.settingsSchemaVersion).toBe(6);
+		expect(await manager.get("smartShelves")).toEqual([]);
+		expect(await manager.get("settingsSchemaVersion")).toBe(6);
+		expect(shelfImport.importLegacy).not.toHaveBeenCalled();
+	});
+
+	it("imports legacy shelves with mapped library ids, then clears them and bumps to v6", async () => {
+		const manager = createFakeSettingsManager();
+		await manager.initialize();
+		await manager.set("libraryPaths", [
+			{ id: "old-1", displayName: "Fiction", absolutePath: "/books/fiction" },
+		]);
+		await manager.set("activeLibraryId", "old-1");
+		await manager.set("smartShelves", [
+			legacyShelf({
+				id: "shelf-1",
+				name: "Reading",
+				filter: {
+					query: "dune",
+					sortOrder: "nameAz",
+					hideRead: false,
+					tagIds: [7],
+					libraryId: "old-1",
+				},
+			}),
+		]);
+		await manager.set("settingsSchemaVersion", 5);
+		shelfImport.importLegacy.mockResolvedValue({
+			imported: [],
+			skipped: [],
+		});
+
+		const useSettings = await importStore(manager);
+		const state = useSettings.getState();
+
+		expect(shelfImport.importLegacy).toHaveBeenCalledWith([
+			expect.objectContaining({
+				id: "shelf-1",
+				name: "Reading",
+				libraryId: idFor("/books/fiction"),
+				query: "dune",
+				sortOrder: "nameAz",
+				hideRead: false,
+				rules: {
+					match: "All",
+					items: [
+						{
+							kind: "Condition",
+							field: "List",
+							list: "Tags",
+							operator: "AllOf",
+							values: [7],
+							none: false,
+						},
+					],
+				},
+			}),
+		]);
+		expect(state.smartShelves).toEqual([]);
+		expect(state.settingsSchemaVersion).toBe(6);
+		expect(await manager.get("smartShelves")).toEqual([]);
+		expect(await manager.get("settingsSchemaVersion")).toBe(6);
+	});
+
+	it("keeps legacy shelves and surfaces the error when the import fails", async () => {
+		const manager = createFakeSettingsManager();
+		const shelves = [legacyShelf()];
+		await seedLegacyShelves(manager, shelves);
+		shelfImport.importLegacy.mockRejectedValue(new Error("disk full"));
+
+		const useSettings = await importStore(manager);
+		const state = useSettings.getState();
+
+		expect(state.smartShelves).toEqual(shelves);
+		expect(state.shelfImportError).toBe("disk full");
+		expect(state.settingsSchemaVersion).toBe(5);
+		expect(await manager.get("smartShelves")).toEqual(shelves);
+		expect(await manager.get("settingsSchemaVersion")).toBe(5);
+	});
+
+	it("retries after a failure, succeeds, and does not import again on restart", async () => {
+		const manager = createFakeSettingsManager();
+		const shelves = [legacyShelf()];
+		await seedLegacyShelves(manager, shelves);
+		shelfImport.importLegacy.mockRejectedValueOnce(new Error("offline"));
+		await importStore(manager);
+		expect(await manager.get("smartShelves")).toEqual(shelves);
+
+		const second = await importStore(manager);
+		expect(shelfImport.importLegacy).toHaveBeenCalledTimes(2);
+		expect(second.getState().smartShelves).toEqual([]);
+		expect(await manager.get("smartShelves")).toEqual([]);
+		expect(await manager.get("settingsSchemaVersion")).toBe(6);
+
+		await importStore(manager);
+		expect(shelfImport.importLegacy).toHaveBeenCalledTimes(2);
+	});
+
+	it("reports a shelf for an unregistered library as skipped and clears settings", async () => {
+		const manager = createFakeSettingsManager();
+		const shelves = [
+			legacyShelf({
+				id: "shelf-gone",
+				name: "Old library shelf",
 				filter: {
 					query: "",
 					sortOrder: "authorAz",
-					hideRead: true,
-					rules: {
-						match: "all",
-						items: [
-							{
-								kind: "condition",
-								field: "status",
-								verb: "is",
-								values: ["Unread"],
-							},
-						],
-					},
+					hideRead: false,
+					libraryId: "missing-library",
 				},
+			}),
+		];
+		await seedLegacyShelves(manager, shelves);
+		shelfImport.importLegacy.mockResolvedValue({
+			imported: [],
+			skipped: [
+				{
+					id: "shelf-gone",
+					name: "Old library shelf",
+					libraryId: "missing-library",
+				},
+			],
+		});
+
+		const useSettings = await importStore(manager);
+		const state = useSettings.getState();
+
+		expect(state.skippedShelves).toEqual([
+			{
+				id: "shelf-gone",
+				name: "Old library shelf",
+				libraryId: "missing-library",
 			},
 		]);
-	});
-
-	it("createSmartShelf trims the name, returns the shelf, and persists it", async () => {
-		const manager = createFakeSettingsManager();
-		const useSettings = await importStore(manager);
-
-		const shelf = await useSettings
-			.getState()
-			.createSmartShelf("  Sci-Fi  ", filter);
-
-		expect(shelf.name).toBe("Sci-Fi");
-		expect(shelf.filter).toEqual(filter);
-		expect(useSettings.getState().smartShelves).toHaveLength(2);
-		expect(useSettings.getState().smartShelves).toContainEqual(shelf);
-
-		const persisted = await manager.get("smartShelves");
-		expect(persisted).toContainEqual(shelf);
-	});
-
-	it("keeps a created shelf across an app restart with the same manager", async () => {
-		const manager = createFakeSettingsManager();
-		const first = await importStore(manager);
-		const shelf = await first.getState().createSmartShelf("Sci-Fi", filter);
-
-		// Simulate restart: fresh store module, same persisted settings
-		const second = await importStore(manager);
-
-		expect(second.getState().smartShelves).toContainEqual(shelf);
-		expect(second.getState().smartShelves).toHaveLength(2);
-	});
-
-	it("createSmartShelf rejects a case-insensitive duplicate name without changing state", async () => {
-		const manager = createFakeSettingsManager();
-		const useSettings = await importStore(manager);
-
-		await expect(
-			useSettings.getState().createSmartShelf("unread", filter),
-		).rejects.toThrow('A shelf named "unread" already exists');
-
-		expect(useSettings.getState().smartShelves).toHaveLength(1);
-		expect(await manager.get("smartShelves")).toHaveLength(1);
-	});
-
-	it("createSmartShelf rejects empty and whitespace-only names without changing state", async () => {
-		const manager = createFakeSettingsManager();
-		const useSettings = await importStore(manager);
-
-		await expect(
-			useSettings.getState().createSmartShelf("", filter),
-		).rejects.toThrow("Shelf name cannot be empty");
-		await expect(
-			useSettings.getState().createSmartShelf("   ", filter),
-		).rejects.toThrow("Shelf name cannot be empty");
-
-		expect(useSettings.getState().smartShelves).toHaveLength(1);
-		expect(await manager.get("smartShelves")).toHaveLength(1);
-	});
-
-	it("renameSmartShelf renames the shelf and persists it", async () => {
-		const manager = createFakeSettingsManager();
-		const useSettings = await importStore(manager);
-		const shelf = await useSettings
-			.getState()
-			.createSmartShelf("Sci-Fi", filter);
-
-		await useSettings.getState().renameSmartShelf(shelf.id, "  Space Opera  ");
-
-		const renamed = useSettings
-			.getState()
-			.smartShelves.find((s) => s.id === shelf.id);
-		expect(renamed?.name).toBe("Space Opera");
-
-		const persisted = await manager.get("smartShelves");
-		expect(persisted).toContainEqual({ ...shelf, name: "Space Opera" });
-	});
-
-	it("renameSmartShelf rejects a name held by another shelf", async () => {
-		const useSettings = await importStore(createFakeSettingsManager());
-		const shelf = await useSettings
-			.getState()
-			.createSmartShelf("Sci-Fi", filter);
-
-		await expect(
-			useSettings.getState().renameSmartShelf(shelf.id, "UNREAD"),
-		).rejects.toThrow('A shelf named "UNREAD" already exists');
-
-		expect(
-			useSettings.getState().smartShelves.find((s) => s.id === shelf.id)?.name,
-		).toBe("Sci-Fi");
-	});
-
-	it("renameSmartShelf allows changing only the casing of the same shelf", async () => {
-		const manager = createFakeSettingsManager();
-		const useSettings = await importStore(manager);
-
-		// The duplicate check excludes the target shelf, so a case-change
-		// rename of the same shelf is allowed.
-		await useSettings.getState().renameSmartShelf("builtin-unread", "UNREAD");
-
-		expect(
-			useSettings.getState().smartShelves.find((s) => s.id === "builtin-unread")
-				?.name,
-		).toBe("UNREAD");
-		const persisted = await manager.get("smartShelves");
-		expect(persisted.find((s) => s.id === "builtin-unread")?.name).toBe(
-			"UNREAD",
-		);
-	});
-
-	it("renameSmartShelf throws for an unknown id", async () => {
-		const useSettings = await importStore(createFakeSettingsManager());
-
-		await expect(
-			useSettings.getState().renameSmartShelf("no-such-shelf", "Anything"),
-		).rejects.toThrow("No shelf with id no-such-shelf");
-	});
-
-	it("deleteSmartShelf removes the shelf and persists the removal", async () => {
-		const manager = createFakeSettingsManager();
-		const useSettings = await importStore(manager);
-		const shelf = await useSettings
-			.getState()
-			.createSmartShelf("Sci-Fi", filter);
-
-		await useSettings.getState().deleteSmartShelf(shelf.id);
-
-		expect(useSettings.getState().smartShelves).not.toContainEqual(shelf);
-		expect(await manager.get("smartShelves")).not.toContainEqual(shelf);
-	});
-
-	it("deleting the built-in shelf persists an empty array that survives restart", async () => {
-		const manager = createFakeSettingsManager();
-		const first = await importStore(manager);
-
-		await first.getState().deleteSmartShelf("builtin-unread");
-
-		expect(first.getState().smartShelves).toEqual([]);
+		expect(state.smartShelves).toEqual([]);
 		expect(await manager.get("smartShelves")).toEqual([]);
-
-		// Restart: initialize only seeds missing keys, so the persisted empty
-		// array must not be overwritten by the defaults.
-		const second = await importStore(manager);
-		expect(second.getState().smartShelves).toEqual([]);
+		expect(await manager.get("settingsSchemaVersion")).toBe(6);
 	});
 
-	it("deleteSmartShelf is a no-op for an unknown id", async () => {
+	it("keeps global shelves in settings when no library is registered yet", async () => {
 		const manager = createFakeSettingsManager();
-		const setSpy = vi.spyOn(manager, "set");
+		const shelves = [
+			legacyShelf({
+				filter: { query: "", sortOrder: "authorAz", hideRead: false },
+			}),
+		];
+		await seedLegacyShelves(manager, shelves);
+		shelfImport.importLegacy.mockResolvedValue({
+			imported: [],
+			skipped: [{ id: "shelf-1", name: "Reading", libraryId: null }],
+		});
+
 		const useSettings = await importStore(manager);
-		// init persists a one-time settings migration; ignore those writes and
-		// assert only on what the delete itself does.
-		setSpy.mockClear();
 
-		await useSettings.getState().deleteSmartShelf("no-such-shelf");
-
-		expect(setSpy).not.toHaveBeenCalled();
-		expect(useSettings.getState().smartShelves).toHaveLength(1);
+		expect(useSettings.getState().smartShelves).toEqual(shelves);
+		expect(await manager.get("smartShelves")).toEqual(shelves);
+		expect(await manager.get("settingsSchemaVersion")).toBe(5);
 	});
 });
 

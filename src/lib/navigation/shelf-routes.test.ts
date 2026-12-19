@@ -8,6 +8,7 @@ import {
 	shelfIdAtPath,
 	shelfNavigation,
 	shelfPath,
+	shelfRouteState,
 	shelfViewSearch,
 } from "./shelf-routes";
 
@@ -94,5 +95,18 @@ describe("clean shelf URLs", () => {
 		expect(layerRoute(grouped)).toEqual({ rules });
 		expect(layerWithRoute(EMPTY_LAYER, {}).rules).toBeUndefined();
 		expect(layerRoute(EMPTY_LAYER)).toEqual({});
+	});
+});
+
+describe("shelf route loading gate", () => {
+	it("waits for shelves before deciding a link is missing", () => {
+		expect(shelfRouteState("s1", false, [])).toBe("waiting");
+		expect(shelfRouteState("s1", false, ["s1"])).toBe("waiting");
+	});
+
+	it("finds or reports a shelf once loaded, and leaves non-shelf routes alone", () => {
+		expect(shelfRouteState(undefined, false, [])).toBe("all");
+		expect(shelfRouteState("s1", true, ["s1"])).toBe("found");
+		expect(shelfRouteState("s1", true, ["s2"])).toBe("missing");
 	});
 });
