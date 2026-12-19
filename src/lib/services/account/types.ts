@@ -24,4 +24,9 @@ export interface AccountService {
 	testProviderCredential(
 		provider: MetadataProvider,
 	): Promise<{ ok: boolean; message: string }>;
+	/** Desktop only: move a pre-vault key from settings into the vault. */
+	importLegacyProviderKey?(
+		provider: MetadataProvider,
+		apiKey: string,
+	): Promise<void>;
 }

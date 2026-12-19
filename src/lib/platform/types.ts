@@ -139,6 +139,12 @@ export interface WindowAdapter {
 	hide(): Promise<void>;
 	readonly toggleFullscreen: Option<() => Promise<void>>;
 	openSettings(): Promise<void>;
+	/** Opens Settings on Sources, where provider API keys are entered. */
+	openSettingsSources(): Promise<void>;
+	/** An open Settings window is asked to show Sources. */
+	onShowSourcesRequested(handler: () => void): Promise<() => void>;
+	/** A new Settings window takes a pending Sources request once. */
+	consumeSettingsSourcesRequest(): Promise<boolean>;
 	setTheme(theme: "dark" | "light" | null): Promise<void>;
 	setBackgroundColor(color: [number, number, number, number]): Promise<void>;
 	hideOnClose(): Promise<() => void>;

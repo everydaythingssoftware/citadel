@@ -6,6 +6,8 @@ import type {
 } from "@/bindings";
 import type { Option } from "@/lib/option";
 import { none, some } from "@/lib/option";
+import { isDesktop } from "@/lib/platform/runtime";
+import { accountService } from "@/lib/services/account";
 import {
 	CURRENT_SCHEMA_VERSION,
 	migrateSettings,
@@ -32,6 +34,8 @@ interface SettingsStore extends SettingsSchema {
 	skippedShelves: SkippedLegacyShelf[];
 	/** The legacy shelves import failed; settings keep the shelves to retry. */
 	shelfImportError: string | null;
+	/** Desktop: whether the local user's vault holds a key per provider. */
+	providerKeys: Partial<Record<MetadataProvider, boolean>>;
 
 	// Lifecycle
 	init: (settingsManager: SettingsManager) => Promise<void>;
@@ -55,6 +59,8 @@ interface SettingsStore extends SettingsSchema {
 	setProviderEnabled: (id: MetadataProvider, enabled: boolean) => Promise<void>;
 	setAutoLookupOnImport: (enabled: boolean) => Promise<void>;
 	setHiddenUpdateVersion: (version: string) => Promise<void>;
+	setProviderKeyPresent: (id: MetadataProvider, present: boolean) => void;
+	refreshProviderKeys: () => Promise<void>;
 }
 
 const upsertLibrary = (libraries: LibraryPath[], library: LibraryPath) =>
@@ -136,6 +142,7 @@ export const useSettings = create<SettingsStore>((set, get) => ({
 	droppedLibraries: [],
 	skippedShelves: [],
 	shelfImportError: null,
+	providerKeys: {},
 
 	init: async (settingsManager: SettingsManager) => {
 		set({ settingsManager });
@@ -151,7 +158,50 @@ export const useSettings = create<SettingsStore>((set, get) => ({
 
 			// One-time schema migration (e.g. flat Hardcover keys -> provider
 			// block). Persist only when the version actually advanced.
-			const migrated = migrateSettings(initialSettings);
+			let migrated = migrateSettings(initialSettings);
+			let providerSettingsChanged =
+				migrated.settingsSchemaVersion !==
+				initialSettings.settingsSchemaVersion;
+			const legacyHardcoverKey =
+				migrated.metadataProviders.configs.hardcover?.apiKey.trim() ?? "";
+			const providerKeys: Partial<Record<MetadataProvider, boolean>> = {};
+			if (isDesktop) {
+				if (legacyHardcoverKey.length > 0) {
+					try {
+						await accountService.importLegacyProviderKey?.(
+							"hardcover",
+							legacyHardcoverKey,
+						);
+						const hardcover = migrated.metadataProviders.configs.hardcover;
+						if (hardcover !== undefined) {
+							migrated = {
+								...migrated,
+								metadataProviders: {
+									...migrated.metadataProviders,
+									configs: {
+										...migrated.metadataProviders.configs,
+										hardcover: { ...hardcover, apiKey: "" },
+									},
+								},
+							};
+						}
+						providerSettingsChanged = true;
+					} catch (error) {
+						console.error(
+							"Failed to move the Hardcover key to the vault:",
+							error,
+						);
+					}
+				}
+				try {
+					const credentials = await accountService.listProviderCredentials();
+					for (const credential of credentials) {
+						providerKeys[credential.provider] = true;
+					}
+				} catch (error) {
+					console.error("Failed to read saved provider keys:", error);
+				}
+			}
 			const libraries = await loadLibraries(settingsManager, migrated).catch(
 				(error: unknown) => {
 					console.error("Failed to load libraries:", error);
@@ -163,13 +213,15 @@ export const useSettings = create<SettingsStore>((set, get) => ({
 					};
 				},
 			);
-			if (
-				migrated.settingsSchemaVersion !== initialSettings.settingsSchemaVersion
-			) {
+			if (providerSettingsChanged) {
 				await settingsManager.set(
 					"metadataProviders",
 					migrated.metadataProviders,
 				);
+			}
+			if (
+				migrated.settingsSchemaVersion !== initialSettings.settingsSchemaVersion
+			) {
 				await settingsManager.set(
 					"settingsSchemaVersion",
 					migrated.settingsSchemaVersion,
@@ -221,6 +273,7 @@ export const useSettings = create<SettingsStore>((set, get) => ({
 				settingsSchemaVersion,
 				skippedShelves,
 				shelfImportError,
+				providerKeys,
 				hydrated: true,
 			});
 
@@ -237,6 +290,8 @@ export const useSettings = create<SettingsStore>((set, get) => ({
 				)
 					return;
 				set({ [key]: value } as Partial<SettingsStore>);
+				if (key === "metadataProviders" && isDesktop)
+					void get().refreshProviderKeys();
 			});
 			void libraryCatalog.onChange((libraryPaths) => set({ libraryPaths }));
 		} catch (e) {
@@ -334,6 +389,26 @@ export const useSettings = create<SettingsStore>((set, get) => ({
 
 	setSharing: async (sharing) => {
 		await persistSetting(set, get, "sharing", sharing);
+	},
+
+	setProviderKeyPresent: (id, present) => {
+		set((state) => ({
+			providerKeys: { ...state.providerKeys, [id]: present },
+		}));
+	},
+
+	refreshProviderKeys: async () => {
+		if (!isDesktop) return;
+		try {
+			const credentials = await accountService.listProviderCredentials();
+			const providerKeys: Partial<Record<MetadataProvider, boolean>> = {};
+			for (const credential of credentials) {
+				providerKeys[credential.provider] = true;
+			}
+			set({ providerKeys });
+		} catch (error) {
+			console.error("Failed to read saved provider keys:", error);
+		}
 	},
 }));
 
