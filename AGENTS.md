@@ -87,7 +87,12 @@ each get isolated ports, desktop bundle ID (`…dev.<slug>`), `citadel.db`, and
 an auto-seeded v28 sample library + loose sample books (`tools/dev/worktree.ts`,
 `tools/fixtures/`). `dev:server` also creates a dev admin (`admin` / `citadel-dev`).
 Pass `-- --fresh` to skip seeding/admin; override defaults via uncommitted
-`citadel-dev.local.json` (`autoSeed`, `preset`, `libraryPath`, `serverAdmin`).
+`citadel-dev.local.json` (`autoSeed`, `fakeHardcover`, `preset`, `libraryPath`, `serverAdmin`).
+Seeded worktree dev launches use a debug-only in-process fake Hardcover
+(`fakeHardcover: true`, also controlled by `CITADEL_FAKE_HARDCOVER=0|1`) that
+serves `@sample-reader`, the six reading statuses and two lists from the
+sample library, and seeds the `dev-fake-hardcover` key in the dev vault so
+Add source works on first launch; release builds compile it out.
 Main checkout keeps 1420/8081/8080. Commands: `bun run dev [-- --fresh]`,
 `bun run dev:server [-- --fresh --host]`, `bun run dev:web`, `bun run dev:ports`,
 `bun run dev:prune [-- --dry-run]`, `bun run fixtures:library [-- --size small|large|xl]`,

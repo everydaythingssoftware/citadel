@@ -4668,6 +4668,102 @@
         ]
       }
     },
+    "/api/v0/sources/{source}/feeds/{feed_id}/prepare": {
+      "post": {
+        "description": "Ensure a feed snapshot is fresh, match it against the served library and report its state without linking it to a shelf.",
+        "operationId": "prepareSourceFeed",
+        "parameters": [
+          {
+            "name": "source",
+            "in": "path",
+            "description": "Source ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "feed_id",
+            "in": "path",
+            "description": "Feed ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreparedSourceFeed"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/v0/sources/{source}/feeds/{feed_id}/refresh": {
       "post": {
         "description": "Refresh one feed snapshot now. Capped per reader and source; over the cap answers 429 with Retry-After.",
@@ -7589,6 +7685,13 @@
             },
             "description": "Every filter combines with every other, and each list keeps only the\nbooks that have all of its values: two tags means books with both.\nA list named in `match_any` keeps the books that have any of them."
           },
+          "draft_source_feeds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SourceFeedRef"
+            },
+            "description": "Draft source feeds chosen in Edit Shelf; hosts resolve each feed's\nmatches into `source_book_ids` before querying."
+          },
           "empty_fields": {
             "type": "array",
             "items": {
@@ -8172,6 +8275,84 @@
             "type": "number",
             "format": "double",
             "description": "Share of the cover's counted pixels in this colour, 0–1."
+          }
+        }
+      },
+      "PreparedSourceFeed": {
+        "type": "object",
+        "description": "A feed prepared for Edit Shelf: its snapshot state and matches against\none library.",
+        "required": [
+          "source",
+          "feedId",
+          "feedName",
+          "feedWebUrl",
+          "fetchedAt",
+          "lastAttemptAt",
+          "status",
+          "errorCode",
+          "errorMessage",
+          "matchedBookIds",
+          "unmatchedCount",
+          "unmatchedEntries"
+        ],
+        "properties": {
+          "errorCode": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "errorMessage": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "feedId": {
+            "type": "string"
+          },
+          "feedName": {
+            "type": "string"
+          },
+          "feedWebUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "fetchedAt": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "lastAttemptAt": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "matchedBookIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "source": {
+            "$ref": "#/components/schemas/SourceId"
+          },
+          "status": {
+            "$ref": "#/components/schemas/SnapshotStatus"
+          },
+          "unmatchedCount": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "unmatchedEntries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UnmatchedSourceEntry"
+            }
           }
         }
       },
@@ -8845,6 +9026,23 @@
             "format": "int64"
           }
         }
+      },
+      "SourceFeedRef": {
+        "type": "object",
+        "description": "A feed the reader has chosen in Edit Shelf but not yet saved.",
+        "required": [
+          "source",
+          "feedId"
+        ],
+        "properties": {
+          "feedId": {
+            "type": "string"
+          },
+          "source": {
+            "$ref": "#/components/schemas/SourceId"
+          }
+        },
+        "additionalProperties": false
       },
       "SourceId": {
         "type": "string"

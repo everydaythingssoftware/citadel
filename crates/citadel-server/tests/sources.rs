@@ -401,6 +401,68 @@ async fn source_routes_add_match_query_narrow_and_isolate_readers() {
     assert_eq!(status, StatusCode::OK, "{feeds}");
     assert_eq!(feeds.as_array().unwrap().len(), 8);
 
+    // Preparing a draft feed fetches and matches it without linking it to a shelf.
+    let (status, _, prepared) = request(
+        &f.router,
+        "POST",
+        "/api/v0/sources/hardcover/feeds/status:1/prepare",
+        Value::Null,
+        Some(&reader),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{prepared}");
+    assert_eq!(prepared["status"], "ok");
+    assert_eq!(prepared["feedName"], "Want to read");
+    let mut prepared_ids: Vec<&str> = prepared["matchedBookIds"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|id| id.as_str().unwrap())
+        .collect();
+    prepared_ids.sort();
+    let mut expected_ids = [f.dune.as_str(), f.second.as_str()];
+    expected_ids.sort();
+    assert_eq!(prepared_ids, expected_ids);
+    assert_eq!(prepared["unmatchedCount"], 0);
+
+    let (status, _, draft_page) = request(
+        &f.router,
+        "POST",
+        "/api/v0/books/query",
+        json!({
+            "text": null,
+            "hide_read": false,
+            "only_included": true,
+            "draft_source_feeds": [{"source": "hardcover", "feedId": "status:1"}],
+            "limit": 50,
+            "offset": 0,
+            "sort": "TitleAsc"
+        }),
+        Some(&reader),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{draft_page}");
+    assert_eq!(draft_page["total"], 2);
+
+    let (status, _, other_draft_page) = request(
+        &f.router,
+        "POST",
+        "/api/v0/books/query",
+        json!({
+            "text": null,
+            "hide_read": false,
+            "only_included": true,
+            "draft_source_feeds": [{"source": "hardcover", "feedId": "status:1"}],
+            "limit": 50,
+            "offset": 0,
+            "sort": "TitleAsc"
+        }),
+        Some(&other),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{other_draft_page}");
+    assert_eq!(other_draft_page["total"], 0);
+
     let (status, _, shelf) = request(
         &f.router,
         "POST",
@@ -433,7 +495,7 @@ async fn source_routes_add_match_query_narrow_and_isolate_readers() {
     .await;
     assert_eq!(status, StatusCode::CREATED, "{added}");
     assert_eq!(added["status"], "ok");
-    assert_eq!(added["feedName"], "Want to Read");
+    assert_eq!(added["feedName"], "Want to read");
     assert_eq!(added["unmatchedEntries"], json!([]));
 
     let (status, _, list) = request(
@@ -460,7 +522,7 @@ async fn source_routes_add_match_query_narrow_and_isolate_readers() {
     assert_eq!(book_shelves.as_array().unwrap().len(), 1);
     assert_eq!(book_shelves[0]["shelfName"], "To read next");
     assert_eq!(book_shelves[0]["source"]["source"], "hardcover");
-    assert_eq!(book_shelves[0]["source"]["feedName"], "Want to Read");
+    assert_eq!(book_shelves[0]["source"]["feedName"], "Want to read");
     assert_eq!(
         book_shelves[0]["source"]["entryWebUrl"],
         "https://hardcover.app/books/dune"
@@ -569,6 +631,10 @@ async fn source_routes_add_match_query_narrow_and_isolate_readers() {
     assert_eq!(status, StatusCode::TOO_MANY_REQUESTS, "{error}");
     assert!(headers.contains_key("retry-after"));
     assert_eq!(error["code"], "rateLimited");
+    assert!(error["message"]
+        .as_str()
+        .unwrap()
+        .starts_with("You can refresh again in about "));
 
     // A 401 from Hardcover marks the snapshot stale but keeps the shelf's books.
     f.stub.lock().unwrap().unauthorized = true;

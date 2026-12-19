@@ -20,11 +20,12 @@ const baseModel = (
 	fetchedAt: NOW - 2 * 60 * 60,
 	status: "ok",
 	errorMessage: null,
+	prepareError: null,
 	unmatched: [
 		{
 			entryId: "1",
 			title: "Predictably Irrational",
-			authors: ["Dan Ariely"],
+			authors: ["Dan Ariely", "Second Author"],
 			addedAt: null,
 			position: 0,
 			webUrl: "https://hardcover.app/books/predictably-irrational",
@@ -38,6 +39,7 @@ const baseModel = (
 			webUrl: "https://hardcover.app/books/american-war",
 		},
 	],
+	loading: false,
 	refreshing: false,
 	refreshError: null,
 	now: NOW,
@@ -45,41 +47,62 @@ const baseModel = (
 });
 
 const noop = () => {};
+const actions = {
+	onRefresh: noop,
+	onReplaceKey: noop,
+	onRetry: noop,
+	onRemove: noop,
+};
 const renderPopover = (model: SourcePopoverModel) =>
 	renderToStaticMarkup(
 		createElement(
 			PlatformProvider,
 			{ value: createWebPlatform() },
-			createElement(SourcePopoverView, {
-				model,
-				actions: {
-					onRefresh: noop,
-					onReplaceKey: noop,
-					onRemove: noop,
-				},
-			}),
+			createElement(SourcePopoverView, { model, actions }),
 		),
+	);
+const renderChip = (model: SourcePopoverModel, phone = false) =>
+	renderToStaticMarkup(
+		createElement(SourceChipView, {
+			model,
+			actions,
+			open: false,
+			onOpenChange: noop,
+			phone,
+		}),
 	);
 
 describe("SourcePopoverView", () => {
-	it("shows the feed, account, refresh time, unmatched books and remove", () => {
+	it("links the feed name, shows account and freshness without repeating the chip", () => {
 		const html = renderPopover(baseModel());
-		expect(html).toContain("Hardcover · Want to read");
-		expect(html).toContain("View on Hardcover");
-		expect(html).toContain("https://hardcover.app/@reader/books/want-to-read");
-		expect(html).toContain("@reader");
-		expect(html).toContain("updated 2 h ago");
-		expect(html).toContain("Refresh");
-		expect(html).toContain("2 books aren&#x27;t in this library");
-		expect(html).toContain("Predictably Irrational");
-		expect(html).toContain("Dan Ariely");
+		expect(html).toContain(">Want to read<");
 		expect(html).toContain(
-			"https://hardcover.app/books/predictably-irrational",
+			'href="https://hardcover.app/@reader/books/want-to-read"',
 		);
-		expect(html).toContain("Remove source");
+		expect(html).toContain("@reader");
+		expect(html).toContain(", ");
+		expect(html).toContain("updated 2 hours ago");
+		expect(html).toContain("Refresh");
+		expect(html).toContain("↗");
+		expect(html).not.toContain("Hardcover \u00b7");
+		expect(html).not.toContain("View on Hardcover");
+		expect(html).not.toContain("Remove source");
+		expect(html).not.toContain("\u00b7");
 	});
 
-	it("shows a stale state with the error and Replace key…", () => {
+	it("shows the unmatched list as a collapsed dense disclosure without per-book links", () => {
+		const html = renderPopover(baseModel());
+		expect(html).toContain("<details");
+		expect(html).not.toContain("<details open");
+		expect(html).toContain("2 books aren&#x27;t in this library");
+		expect(html).toContain("Predictably Irrational — Dan Ariely");
+		expect(html).not.toContain("Second Author");
+		expect(html).not.toContain(
+			"https://hardcover.app/books/predictably-irrational",
+		);
+	});
+
+	it("shows a stale state with Replace key… and Retry", () => {
 		const html = renderPopover(
 			baseModel({
 				status: "stale",
@@ -88,10 +111,10 @@ describe("SourcePopoverView", () => {
 		);
 		expect(html).toContain("Hardcover rejected the API key");
 		expect(html).toContain("Replace key…");
-		expect(html).toContain("Remove source");
+		expect(html).toContain("Retry");
 	});
 
-	it("shows a failed state with what went wrong and Replace key…", () => {
+	it("shows a failed state with what went wrong and Retry", () => {
 		const html = renderPopover(
 			baseModel({
 				status: "failed",
@@ -99,46 +122,66 @@ describe("SourcePopoverView", () => {
 			}),
 		);
 		expect(html).toContain("Hardcover is rate limiting requests");
-		expect(html).toContain("Replace key…");
+		expect(html).toContain("Retry");
 	});
 
-	it("shows refreshing and capped refresh states in place", () => {
+	it("shows a prepare failure and a fetching state", () => {
+		const failed = renderPopover(
+			baseModel({
+				status: null,
+				fetchedAt: null,
+				prepareError: "Couldn't reach Hardcover",
+			}),
+		);
+		expect(failed).toContain("Couldn&#x27;t reach Hardcover");
+		expect(failed).toContain("Retry");
+		const loading = renderPopover(baseModel({ loading: true }));
+		expect(loading).toContain("Fetching…");
+		expect(loading).toMatch(/disabled/);
+	});
+
+	it("shows refreshing and human cap messages in place", () => {
 		const refreshing = renderPopover(baseModel({ refreshing: true }));
 		expect(refreshing).toContain("Refreshing…");
 		expect(refreshing).toMatch(/disabled/);
 		const capped = renderPopover(
 			baseModel({
-				refreshError:
-					"Refreshing Hardcover is limited to 3 times every 10 minutes — try again in 300s.",
+				refreshError: "You can refresh again in about 10 minutes.",
 			}),
 		);
 		expect(capped).toContain('role="alert"');
-		expect(capped).toContain("try again in 300s");
+		expect(capped).toContain("You can refresh again in about 10 minutes.");
 	});
+});
 
-	it("shows a newly added source waiting for Save", () => {
-		const html = renderPopover(
-			baseModel({ status: null, fetchedAt: null, accountName: null }),
-		);
-		expect(html).toContain("Hardcover · Want to read");
-		expect(html).toContain("Not saved yet");
-		expect(html).not.toContain("Refreshing");
-		expect(html).not.toContain("books aren&#x27;t in this library");
-		expect(html).toContain("Remove source");
-	});
-
-	it("renders the chip with its icon and feed label", () => {
-		const html = renderToStaticMarkup(
-			createElement(SourceChipView, {
-				model: baseModel(),
-				actions: { onRefresh: noop, onReplaceKey: noop, onRemove: noop },
-				open: false,
-				onOpenChange: noop,
-				phone: false,
-			}),
-		);
-		expect(html).toContain("Hardcover · Want to read");
-		expect(html).toContain('aria-label="Hardcover"');
+describe("SourceChipView", () => {
+	it("shows the logo, feed name and × remove, with no Hardcover text label", () => {
+		const html = renderChip(baseModel());
+		expect(html).toContain('alt="Hardcover"');
+		expect(html).toContain(">Want to read<");
+		expect(html).toContain('aria-label="Remove Want to read source"');
+		expect(html).not.toContain("Hardcover \u00b7");
 		expect(html).not.toContain("2 books");
+	});
+
+	it("replaces the logo with a spinner while loading and tones errors", () => {
+		const loading = renderChip(baseModel({ loading: true }));
+		expect(loading).toContain('aria-label="Loading Want to read"');
+		expect(loading).not.toContain('alt="Hardcover"');
+		expect(loading).not.toContain("data-error");
+		const failed = renderChip(
+			baseModel({ status: "failed", errorMessage: "Offline" }),
+		);
+		expect(failed).toContain("data-error");
+		const prepareFailed = renderChip(
+			baseModel({ status: null, prepareError: "Offline" }),
+		);
+		expect(prepareFailed).toContain("data-error");
+	});
+
+	it("renders the × as a row button on a phone", () => {
+		const html = renderChip(baseModel(), true);
+		expect(html).toContain("data-row");
+		expect(html).toContain("data-phone");
 	});
 });

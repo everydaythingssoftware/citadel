@@ -1,15 +1,19 @@
 import type {
 	Feed,
+	PreparedSourceFeed,
 	ShelfSourceStatus,
 	SourceConnection,
+	SourceFeedRef,
 	SourceId,
 	SourceSnapshot,
 } from "@/bindings";
 
 export type {
 	Feed,
+	PreparedSourceFeed,
 	ShelfSourceStatus,
 	SourceConnection,
+	SourceFeedRef,
 	SourceId,
 	SourceSnapshot,
 };
@@ -17,6 +21,7 @@ export type {
 export interface Sources {
 	connections(): Promise<SourceConnection[]>;
 	feeds(source: SourceId): Promise<Feed[]>;
+	prepareFeed(source: SourceId, feedId: string): Promise<PreparedSourceFeed>;
 	shelfSources(shelfId: string): Promise<ShelfSourceStatus[]>;
 	addToShelf(
 		shelfId: string,

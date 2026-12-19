@@ -2,7 +2,11 @@ import { useState } from "react";
 import { useNow } from "@/lib/hooks/use-now";
 import { removeSourceFromDraft } from "@/lib/hooks/use-shelf-sources";
 import { useOpenProviderKeySettings } from "@/lib/hooks/use-open-provider-key-settings";
-import type { ShelfSourceDraft } from "@/lib/shelf-sources";
+import {
+	feedNameFromId,
+	sourceKey,
+	type ShelfSourceDraft,
+} from "@/lib/shelf-sources";
 import { useSources } from "@/stores/sources/store";
 import {
 	SourceChipView,
@@ -17,53 +21,67 @@ interface SourceChipProps {
 }
 
 /**
- * A shelf source's chip in Edit Shelf, wired to its server snapshot, manual
- * refresh and draft removal.
+ * A shelf source's chip in Edit Shelf, wired to its server snapshot, draft
+ * preparation, manual refresh and draft removal.
  */
 export const SourceChip = ({ shelfId, draft, phone }: SourceChipProps) => {
 	const [open, setOpen] = useState(false);
-	const [refreshing, setRefreshing] = useState(false);
 	const [refreshError, setRefreshError] = useState<string | null>(null);
 	const now = useNow(30_000);
+	const key = sourceKey(draft.source, draft.feedId);
 	const status = useSources((state) =>
 		state.byShelf[shelfId]?.find(
 			(item) => item.source === draft.source && item.feedId === draft.feedId,
 		),
 	);
+	const prepared = useSources((state) => state.prepared[key]);
+	const prepareError = useSources((state) => state.prepareErrors[key] ?? null);
+	const loading = useSources((state) => state.fetching[key] === true);
 	const connection = useSources((state) =>
 		state.connections.find((item) => item.source === draft.source),
 	);
 	const openProviderKeySettings = useOpenProviderKeySettings();
+	const saved = status !== undefined;
+	const snapshot = status ?? prepared;
 
 	const model: SourcePopoverModel = {
 		source: draft.source,
-		feedName: draft.feedName,
-		feedWebUrl: draft.feedWebUrl ?? status?.feedWebUrl ?? null,
+		feedName: feedNameFromId(
+			draft.feedId,
+			snapshot?.feedName ?? draft.feedName,
+		),
+		feedWebUrl:
+			snapshot?.feedWebUrl ?? draft.feedWebUrl ?? prepared?.feedWebUrl ?? null,
 		accountName: connection?.accountName ?? null,
-		fetchedAt: status?.fetchedAt ?? null,
-		status: status?.status ?? null,
-		errorMessage: status?.errorMessage ?? null,
-		unmatched: status?.unmatchedEntries ?? [],
-		refreshing,
+		fetchedAt: snapshot?.fetchedAt ?? null,
+		status: snapshot?.status ?? null,
+		errorMessage: snapshot?.errorMessage ?? null,
+		prepareError,
+		unmatched: snapshot?.unmatchedEntries ?? [],
+		loading,
+		refreshing: false,
 		refreshError,
 		now: Math.floor(now.getTime() / 1000),
 	};
 
-	const actions: SourcePopoverActions = {
-		onRefresh: () => {
-			if (refreshing) return;
-			setRefreshing(true);
-			setRefreshError(null);
+	const failRefresh = (error: unknown) => {
+		setRefreshError(error instanceof Error ? error.message : String(error));
+	};
+	const refresh = () => {
+		if (loading) return;
+		setRefreshError(null);
+		if (saved) {
 			void useSources
 				.getState()
 				.refreshShelfSource(draft.source, draft.feedId)
-				.catch((error: unknown) => {
-					setRefreshError(
-						error instanceof Error ? error.message : String(error),
-					);
-				})
-				.finally(() => setRefreshing(false));
-		},
+				.catch(failRefresh);
+			return;
+		}
+		void useSources.getState().prepareFeed(draft.source, draft.feedId);
+	};
+	const actions: SourcePopoverActions = {
+		onRefresh: refresh,
+		onRetry: refresh,
 		onReplaceKey: () => {
 			setOpen(false);
 			openProviderKeySettings();

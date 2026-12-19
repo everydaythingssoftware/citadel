@@ -11,7 +11,12 @@ import {
 
 const NOW = 1_800_000_000;
 const noop = () => {};
-const actions = { onRefresh: noop, onReplaceKey: noop, onRemove: noop };
+const actions = {
+	onRefresh: noop,
+	onReplaceKey: noop,
+	onRetry: noop,
+	onRemove: noop,
+};
 
 const baseModel = (
 	overrides: Partial<SourcePopoverModel> = {},
@@ -23,6 +28,7 @@ const baseModel = (
 	fetchedAt: NOW - 2 * 60 * 60,
 	status: "ok",
 	errorMessage: null,
+	prepareError: null,
 	unmatched: [
 		{
 			entryId: "1",
@@ -41,6 +47,7 @@ const baseModel = (
 			webUrl: "https://hardcover.app/books/american-war",
 		},
 	],
+	loading: false,
 	refreshing: false,
 	refreshError: null,
 	now: NOW,
@@ -114,6 +121,10 @@ export const Failed: Story = {
 	},
 };
 
+export const Loading: Story = {
+	args: { model: baseModel({ loading: true }) },
+};
+
 export const Refreshing: Story = {
 	args: { model: baseModel({ refreshing: true }) },
 };
@@ -121,18 +132,18 @@ export const Refreshing: Story = {
 export const Capped: Story = {
 	args: {
 		model: baseModel({
-			refreshError:
-				"Refreshing Hardcover is limited to 3 times every 10 minutes — try again in 300s.",
+			refreshError: "You can refresh again in about 10 minutes.",
 		}),
 	},
 };
 
-export const NotSavedYet: Story = {
+export const PrepareFailed: Story = {
 	args: {
 		model: baseModel({
 			status: null,
 			fetchedAt: null,
 			accountName: null,
+			prepareError: "Couldn't reach Hardcover",
 			unmatched: [],
 		}),
 	},

@@ -21,7 +21,7 @@ fn resolve_source_query(
     account: &LocalAccount,
     query: &mut LibraryBookQuery,
 ) -> Result<(), LibraryError> {
-    if query.source_shelf_id.is_none() {
+    if query.source_shelf_id.is_none() && query.draft_source_feeds.is_empty() {
         return Ok(());
     }
     let library_id = state.active_library_id().map_err(LibraryError::from)?;

@@ -6,14 +6,10 @@ import type {
 	SourceId,
 	UnmatchedSourceEntry,
 } from "@/bindings";
-import { HardcoverGlyph } from "@/components/icons/HardcoverGlyph";
-import { InlineLink } from "@/components/ui";
+import { HardcoverLogo } from "@/components/icons/HardcoverLogo";
+import { InlineLink, Spinner } from "@/components/ui";
 import { formatCount } from "@/lib/book-count";
-import {
-	formatRelativeTime,
-	sourceDisplayName,
-	sourceFeedLabel,
-} from "@/lib/shelf-sources";
+import { formatRelativeTime } from "@/lib/shelf-sources";
 import styles from "./SourceChip.module.css";
 
 export interface SourcePopoverModel {
@@ -22,10 +18,12 @@ export interface SourcePopoverModel {
 	feedWebUrl: string | null;
 	accountName: string | null;
 	fetchedAt: number | null;
-	/** Null while a newly added source waits for Save. */
+	/** Null while a newly chosen source has no snapshot yet. */
 	status: SnapshotStatus | null;
 	errorMessage: string | null;
+	prepareError: string | null;
 	unmatched: readonly UnmatchedSourceEntry[];
+	loading: boolean;
 	refreshing: boolean;
 	refreshError: string | null;
 	/** Unix seconds, for the relative "updated" time. */
@@ -35,6 +33,7 @@ export interface SourcePopoverModel {
 export interface SourcePopoverActions {
 	onRefresh: () => void;
 	onReplaceKey: () => void;
+	onRetry: () => void;
 	onRemove: () => void;
 }
 
@@ -52,6 +51,22 @@ const unmatchedLabel = (count: number): string =>
 		? "1 book isn't in this library"
 		: `${formatCount(count)} books aren't in this library`;
 
+const errorTone = (model: SourcePopoverModel): boolean =>
+	model.prepareError !== null ||
+	model.status === "failed" ||
+	model.status === "stale";
+
+const RemoveGlyph = () => (
+	<svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
+		<path
+			d="m2 2 6 6M8 2 2 8"
+			stroke="currentColor"
+			strokeWidth="1.5"
+			strokeLinecap="round"
+		/>
+	</svg>
+);
+
 export const SourcePopoverView = ({
 	model,
 	actions,
@@ -59,16 +74,16 @@ export const SourcePopoverView = ({
 	model: SourcePopoverModel;
 	actions: SourcePopoverActions;
 }) => {
-	const sourceName = sourceDisplayName(model.source);
 	const failed =
 		model.status === "stale" || model.status === "failed" ? model.status : null;
 	const problem =
-		failed === null
+		model.prepareError ??
+		(failed === null
 			? null
 			: (model.errorMessage ??
 				(failed === "stale"
 					? "The API key stopped working."
-					: "The last refresh failed."));
+					: "The last refresh failed.")));
 	const metaParts: { key: string; content: ReactNode }[] = [];
 	if (model.status !== null) {
 		if (model.accountName) {
@@ -87,67 +102,47 @@ export const SourcePopoverView = ({
 				</span>
 			),
 		});
-		metaParts.push({
-			key: "refresh",
-			content: (
-				<button
-					type="button"
-					className={styles.metaButton}
-					disabled={model.refreshing}
-					onClick={actions.onRefresh}
-				>
-					{model.refreshing ? "Refreshing…" : "Refresh"}
-				</button>
-			),
-		});
 	}
+	const metaText =
+		metaParts.length > 0 ? (
+			<span>
+				{metaParts.map((part, index) => (
+					<FragmentPart key={part.key} index={index} part={part.content} />
+				))}
+			</span>
+		) : null;
+	const showMeta = model.loading || model.status !== null || problem === null;
 	return (
 		<>
-			<div className={styles.header}>
-				<strong className={styles.title}>
-					<span className={styles.chipGlyph}>
-						<HardcoverGlyph size={13} label={sourceName} />
-					</span>
-					<span className={styles.titleText}>
-						{sourceFeedLabel(model.source, model.feedName)}
-					</span>
-				</strong>
-				{model.feedWebUrl !== null && (
+			<div className={styles.feedLine}>
+				<HardcoverLogo size={14} className={styles.popoverLogo} />
+				{model.feedWebUrl !== null ? (
 					<InlineLink
 						href={model.feedWebUrl}
 						isExternal
-						className={styles.viewLink}
+						className={styles.feedLink}
 					>
-						View on {sourceName}
+						{model.feedName}
 					</InlineLink>
+				) : (
+					<span className={styles.feedName}>{model.feedName}</span>
 				)}
 			</div>
-			{model.status === null ? (
-				<p className={styles.meta}>Not saved yet</p>
-			) : (
-				<p className={styles.meta}>
-					{metaParts.map((part, index) => (
-						<span key={part.key}>
-							{index > 0 && (
-								<span className={styles.metaDot} aria-hidden="true">
-									{" · "}
-								</span>
-							)}
-							{part.content}
-						</span>
-					))}
-				</p>
-			)}
-			{problem !== null && (
-				<div className={styles.problem}>
-					<span className={styles.problemText}>{problem}</span>
-					<button
-						type="button"
-						className={styles.replaceKey}
-						onClick={actions.onReplaceKey}
-					>
-						Replace key…
-					</button>
+			{showMeta && (
+				<div className={styles.metaLine}>
+					<p className={styles.meta}>
+						{model.loading ? "Fetching…" : (metaText ?? "Not fetched yet")}
+					</p>
+					{model.status !== null && (
+						<button
+							type="button"
+							className={styles.metaButton}
+							disabled={model.refreshing || model.loading}
+							onClick={actions.onRefresh}
+						>
+							{model.refreshing || model.loading ? "Refreshing…" : "Refresh"}
+						</button>
+					)}
 				</div>
 			)}
 			{model.refreshError !== null && (
@@ -155,45 +150,59 @@ export const SourcePopoverView = ({
 					{model.refreshError}
 				</p>
 			)}
+			{problem !== null && (
+				<div className={styles.problem}>
+					<span className={styles.problemText}>{problem}</span>
+					<span className={styles.problemActions}>
+						{failed === "stale" && (
+							<button
+								type="button"
+								className={styles.replaceKey}
+								onClick={actions.onReplaceKey}
+							>
+								Replace key…
+							</button>
+						)}
+						<button
+							type="button"
+							className={styles.retry}
+							disabled={model.loading || model.refreshing}
+							onClick={actions.onRetry}
+						>
+							Retry
+						</button>
+					</span>
+				</div>
+			)}
 			{model.status !== null && model.unmatched.length > 0 && (
-				<>
-					<div className={styles.listLabel}>
+				<details className={styles.unmatchedDetails}>
+					<summary className={styles.unmatchedSummary}>
 						{unmatchedLabel(model.unmatched.length)}
-					</div>
+					</summary>
 					<ul className={styles.unmatched}>
 						{model.unmatched.map((entry) => (
 							<li key={entry.entryId} className={styles.unmatchedRow}>
 								<span className={styles.unmatchedText}>
 									{entry.title}
-									{entry.authors.length > 0
-										? ` — ${entry.authors.join(", ")}`
+									{entry.authors[0] !== undefined
+										? ` — ${entry.authors[0]}`
 										: ""}
 								</span>
-								{entry.webUrl !== null && (
-									<InlineLink
-										href={entry.webUrl}
-										isExternal
-										className={styles.unmatchedLink}
-										aria-label={`Open “${entry.title}” on ${sourceName}`}
-									/>
-								)}
 							</li>
 						))}
 					</ul>
-				</>
+				</details>
 			)}
-			<div className={styles.footer}>
-				<button
-					type="button"
-					className={styles.removeSource}
-					onClick={actions.onRemove}
-				>
-					Remove source
-				</button>
-			</div>
 		</>
 	);
 };
+
+const FragmentPart = ({ index, part }: { index: number; part: ReactNode }) => (
+	<>
+		{index > 0 && ", "}
+		{part}
+	</>
+);
 
 export const SourceChipView = ({
 	model,
@@ -203,21 +212,41 @@ export const SourceChipView = ({
 	onCloseAutoFocus,
 	phone,
 }: SourceChipViewProps) => {
-	const sourceName = sourceDisplayName(model.source);
-	const label = sourceFeedLabel(model.source, model.feedName);
+	const label = model.feedName;
 	const chip = (
-		<button
-			type="button"
-			className={styles.chip}
-			aria-haspopup="dialog"
-			aria-label={`${label}: source details`}
-			onClick={() => onOpenChange(!open)}
+		// biome-ignore lint/a11y/useSemanticElements: a group of a chip's parts, not a form's fieldset.
+		<span
+			role="group"
+			aria-label={`${label} source`}
+			className={styles.chipGroup}
+			data-row={phone || undefined}
+			data-phone={phone || undefined}
+			data-error={errorTone(model) || undefined}
 		>
-			<span className={styles.chipGlyph}>
-				<HardcoverGlyph size={12} label={sourceName} />
-			</span>
-			<span className={styles.chipLabel}>{label}</span>
-		</button>
+			<button
+				type="button"
+				className={styles.chipMain}
+				aria-haspopup="dialog"
+				onClick={() => onOpenChange(!open)}
+			>
+				<span className={styles.chipGlyph}>
+					{model.loading ? (
+						<Spinner size={12} aria-label={`Loading ${label}`} />
+					) : (
+						<HardcoverLogo size={12} />
+					)}
+				</span>
+				<span className={styles.chipLabel}>{label}</span>
+			</button>
+			<button
+				type="button"
+				className={styles.chipRemove}
+				aria-label={`Remove ${label} source`}
+				onClick={actions.onRemove}
+			>
+				<RemoveGlyph />
+			</button>
+		</span>
 	);
 	if (phone)
 		return (

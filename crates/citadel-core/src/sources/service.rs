@@ -18,8 +18,8 @@ use super::{
 use crate::{
     contracts::{
         Capability, Feed, FeedEntry, FeedKind, FeedRef, Identifier, IdentifierKind,
-        ShelfSourceStatus, SnapshotStatus, SourceConnection, SourceId, SourceSnapshot,
-        UnmatchedSourceEntry,
+        PreparedSourceFeed, ShelfSourceStatus, SnapshotStatus, SourceConnection, SourceFeedRef,
+        SourceId, SourceSnapshot, UnmatchedSourceEntry,
     },
     error::{LibraryError, LibraryErrorCode},
     store::{CitadelStore, NewShelfSourceRecord, SnapshotRecord, StoreError},
@@ -261,6 +261,133 @@ impl<'a> SourceService<'a> {
         self.shelf_source_status_for(user_id, shelf_id, source, feed_id)
     }
 
+    /// Ensures a feed's snapshot is fresh enough, matches it against
+    /// `library_id` and reports its state without linking it to a shelf.
+    pub async fn prepare_feed(
+        &self,
+        user_id: &str,
+        library_id: &str,
+        source: &str,
+        feed_id: &str,
+        now: i64,
+    ) -> Result<PreparedSourceFeed, SourceError> {
+        let definition = shelf_feed_source(source)?;
+        self.store.library(library_id)?;
+        let credential = self.credential(user_id, source)?;
+        let feeds = self
+            .client
+            .list_feeds(source, &credential)
+            .await
+            .map_err(|error| list_fetch_error(definition.display_name, error))?;
+        let feed = feeds
+            .into_iter()
+            .find(|feed| feed.id == feed_id)
+            .ok_or_else(|| {
+                SourceError::invalid(format!(
+                    "{} has no feed '{feed_id}'.",
+                    definition.display_name
+                ))
+            })?;
+
+        let existing = self.store.snapshot(user_id, source, feed_id)?;
+        let needs_fetch = match &existing {
+            None => true,
+            Some(snapshot) => match snapshot.fetched_at {
+                None => true,
+                Some(fetched_at) => {
+                    fetched_at <= now.saturating_sub(BACKGROUND_REFRESH_INTERVAL_SECONDS)
+                }
+            },
+        };
+        let snapshot = if needs_fetch {
+            match self
+                .client
+                .fetch_entries(source, &credential, &feed.as_ref())
+                .await
+            {
+                Ok(entries) => {
+                    let saved = self
+                        .store
+                        .save_snapshot_success(user_id, source, feed_id, now, &entries, None)?;
+                    self.rematch_snapshot_if_needed(saved.id, library_id, now)?;
+                    saved
+                }
+                Err(error) => match error.kind {
+                    SourceFetchErrorKind::InvalidArgument => {
+                        return Err(SourceError::invalid(error.message))
+                    }
+                    SourceFetchErrorKind::Unauthorized => {
+                        let message = format!(
+                            "{} rejected the API key. Replace it in Settings.",
+                            definition.display_name
+                        );
+                        self.store.save_snapshot_failure(
+                            user_id,
+                            source,
+                            feed_id,
+                            now,
+                            SnapshotStatus::Stale,
+                            Some("unauthorized"),
+                            Some(&message),
+                        )?
+                    }
+                    SourceFetchErrorKind::RateLimited { retry_after_secs } => {
+                        let message = format!(
+                            "{} is rate limiting requests — try again in {}s.",
+                            definition.display_name,
+                            retry_after_secs.max(1)
+                        );
+                        self.store.save_snapshot_failure(
+                            user_id,
+                            source,
+                            feed_id,
+                            now,
+                            SnapshotStatus::Failed,
+                            Some("rate_limited"),
+                            Some(&message),
+                        )?
+                    }
+                    SourceFetchErrorKind::Unavailable => self.store.save_snapshot_failure(
+                        user_id,
+                        source,
+                        feed_id,
+                        now,
+                        SnapshotStatus::Failed,
+                        Some("network"),
+                        Some(&error.message),
+                    )?,
+                },
+            }
+        } else {
+            let snapshot = existing.expect("checked above");
+            self.rematch_snapshot_if_needed(snapshot.id, library_id, now)?;
+            snapshot
+        };
+
+        let status = SnapshotStatus::parse(&snapshot.status).ok_or_else(|| {
+            SourceError::internal(format!(
+                "citadel.db: unknown snapshot status '{}'",
+                snapshot.status
+            ))
+        })?;
+        let matched_book_ids = self.store.snapshot_book_ids(snapshot.id, library_id)?;
+        let unmatched_entries = self.unmatched_entries(snapshot.id, library_id)?;
+        Ok(PreparedSourceFeed {
+            source: SourceId(source.to_string()),
+            feed_id: feed_id.to_string(),
+            feed_name: feed.name,
+            feed_web_url: feed.web_url,
+            fetched_at: snapshot.fetched_at,
+            last_attempt_at: snapshot.last_attempt_at,
+            status,
+            error_code: snapshot.error_code,
+            error_message: snapshot.error_message,
+            matched_book_ids,
+            unmatched_count: u32::try_from(unmatched_entries.len()).unwrap_or(u32::MAX),
+            unmatched_entries,
+        })
+    }
+
     pub fn remove_shelf_source(
         &self,
         user_id: &str,
@@ -281,7 +408,7 @@ impl<'a> SourceService<'a> {
         feed_id: &str,
         now: i64,
     ) -> Result<SourceSnapshot, SourceError> {
-        let definition = shelf_feed_source(source)?;
+        shelf_feed_source(source)?;
         let credential = match self.refresh_credential(user_id, source)? {
             Ok(credential) => credential,
             Err((code, message)) => {
@@ -304,14 +431,10 @@ impl<'a> SourceService<'a> {
             MANUAL_REFRESH_LIMIT,
             MANUAL_REFRESH_WINDOW_SECONDS,
         )? {
+            let retry_after = retry_after.max(1) as u64;
             return Err(SourceError::rate_limited(
-                format!(
-                    "Refreshing {} is limited to {MANUAL_REFRESH_LIMIT} times every {} minutes — try again in {}s.",
-                    definition.display_name,
-                    MANUAL_REFRESH_WINDOW_SECONDS / 60,
-                    retry_after.max(1)
-                ),
-                retry_after.max(1) as u64,
+                format!("You can refresh again {}.", human_retry_after(retry_after)),
+                retry_after,
             ));
         }
         self.refresh_snapshot(user_id, source, feed_id, &credential, now)
@@ -609,6 +732,35 @@ impl<'a> SourceService<'a> {
         Ok(())
     }
 
+    fn unmatched_entries(
+        &self,
+        snapshot_id: i32,
+        library_id: &str,
+    ) -> Result<Vec<UnmatchedSourceEntry>, SourceError> {
+        let unmatched = self
+            .store
+            .snapshot_unmatched_entries(snapshot_id, library_id)?;
+        unmatched
+            .into_iter()
+            .map(|entry| {
+                let authors: Vec<String> =
+                    serde_json::from_str(&entry.authors_json).map_err(|error| {
+                        SourceError::internal(format!(
+                            "citadel.db: invalid snapshot authors: {error}"
+                        ))
+                    })?;
+                Ok(UnmatchedSourceEntry {
+                    entry_id: entry.entry_id,
+                    title: entry.title,
+                    authors,
+                    added_at: entry.added_at,
+                    position: entry.position,
+                    web_url: entry.web_url,
+                })
+            })
+            .collect()
+    }
+
     fn status_from_record(
         &self,
         user_id: &str,
@@ -627,28 +779,7 @@ impl<'a> SourceService<'a> {
                             snapshot.status
                         ))
                     })?;
-                    let unmatched = self
-                        .store
-                        .snapshot_unmatched_entries(snapshot.id, library_id)?;
-                    let unmatched_entries = unmatched
-                        .into_iter()
-                        .map(|entry| {
-                            let authors: Vec<String> = serde_json::from_str(&entry.authors_json)
-                                .map_err(|error| {
-                                    SourceError::internal(format!(
-                                        "citadel.db: invalid snapshot authors: {error}"
-                                    ))
-                                })?;
-                            Ok(UnmatchedSourceEntry {
-                                entry_id: entry.entry_id,
-                                title: entry.title,
-                                authors,
-                                added_at: entry.added_at,
-                                position: entry.position,
-                                web_url: entry.web_url,
-                            })
-                        })
-                        .collect::<Result<Vec<_>, SourceError>>()?;
+                    let unmatched_entries = self.unmatched_entries(snapshot.id, library_id)?;
                     (
                         snapshot.fetched_at,
                         snapshot.last_attempt_at,
@@ -695,10 +826,27 @@ pub fn resolve_query_sources(
     if let Some(shelf_id) = query.source_shelf_id.take() {
         let ids = store.source_book_ids(user_id, &shelf_id, library_id)?;
         query.source_book_ids.extend(ids);
-        query.source_book_ids.sort();
-        query.source_book_ids.dedup();
     }
+    let draft_feeds: Vec<SourceFeedRef> = std::mem::take(&mut query.draft_source_feeds);
+    for feed in draft_feeds {
+        if let Some(snapshot) = store.snapshot(user_id, &feed.source.0, &feed.feed_id)? {
+            query
+                .source_book_ids
+                .extend(store.snapshot_book_ids(snapshot.id, library_id)?);
+        }
+    }
+    query.source_book_ids.sort();
+    query.source_book_ids.dedup();
     Ok(())
+}
+
+fn human_retry_after(seconds: u64) -> String {
+    if seconds < 90 {
+        "in a minute".to_string()
+    } else {
+        let minutes = seconds.div_ceil(60);
+        format!("in about {minutes} minutes")
+    }
 }
 
 fn shelf_feed_source(source: &str) -> Result<&'static super::SourceDefinition, SourceError> {
@@ -813,4 +961,18 @@ pub fn library_identifiers_hash(path: impl AsRef<Path>) -> Result<String, Source
     let books = load_library_identifiers(path)
         .map_err(|error| SourceError::unavailable(format!("Couldn't read the library: {error}")))?;
     Ok(library_hash(&books))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::human_retry_after;
+
+    #[test]
+    fn manual_refresh_cap_messages_use_human_time() {
+        assert_eq!(human_retry_after(1), "in a minute");
+        assert_eq!(human_retry_after(89), "in a minute");
+        assert_eq!(human_retry_after(90), "in about 2 minutes");
+        assert_eq!(human_retry_after(300), "in about 5 minutes");
+        assert_eq!(human_retry_after(582), "in about 10 minutes");
+    }
 }

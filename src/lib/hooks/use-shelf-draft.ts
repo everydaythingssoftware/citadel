@@ -14,7 +14,8 @@ import type {
 } from "@/lib/platform/settings/types";
 import { foldLayer, layerRoute, type ShelfLayer } from "@/lib/shelf-layer";
 import {
-	saveShelfSourceChanges,
+	draftFromStatus,
+	reconcileShelfSources,
 	shelfSourceChanges,
 	sourcesChanged as shelfSourcesChanged,
 } from "@/lib/shelf-sources";
@@ -148,19 +149,23 @@ export const useShelfDraft = (
 			? s.editingSourceBaseline
 			: null,
 	);
-	const sourceChanges =
-		editingSources !== null && editingSourceBaseline !== null
-			? shelfSourceChanges(editingSourceBaseline, editingSources)
-			: null;
 	const sourcesChanged =
 		editingSources !== null &&
 		editingSourceBaseline !== null &&
 		shelfSourcesChanged(editingSourceBaseline, editingSources);
 	const persistSources = async (shelfId: string): Promise<void> => {
-		if (sourceChanges === null) return;
-		if (sourceChanges.added.length === 0 && sourceChanges.removed.length === 0)
-			return;
-		await saveShelfSourceChanges(shelfId, sourceChanges, sourcesService);
+		if (editingSources === null) return;
+		const current = (await sourcesService.shelfSources(shelfId)).map(
+			draftFromStatus,
+		);
+		const changes = shelfSourceChanges(current, editingSources);
+		if (changes.added.length === 0 && changes.removed.length === 0) return;
+		await reconcileShelfSources(
+			shelfId,
+			current,
+			editingSources,
+			sourcesService,
+		);
 		await useSources.getState().loadShelfSources(shelfId, true);
 		useLibraryStore.getState().actions.invalidateBooks();
 	};

@@ -88,6 +88,7 @@ import {
 	seriesShelves,
 } from "@/lib/series-shelves";
 import { layerActive, layerShown } from "@/lib/shelf-layer";
+import { feedRefOfDraft, sourceKey } from "@/lib/shelf-sources";
 import {
 	type BookRouteFilters,
 	hasRouteFilters,
@@ -119,6 +120,7 @@ import {
 	useSeriesList,
 	useStaleBookSnapshot,
 } from "@/stores/library/store";
+import { useSources } from "@/stores/sources/store";
 import { BooksPageView } from "./BooksPageView";
 
 interface BookSearchOptions {
@@ -348,6 +350,22 @@ export const Books = ({ route: incomingRoute, shelfId }: BookSearchOptions) => {
 			? s.editingSources
 			: null,
 	);
+	const editingSourcesActive = editMode.chrome.members;
+	const querySourceShelfId = editingSourcesActive ? null : sourceShelfId;
+	const draftSourceFeeds = useMemo(
+		() =>
+			editingSourcesActive && editingSources !== null
+				? editingSources.map(feedRefOfDraft)
+				: [],
+		[editingSourcesActive, editingSources],
+	);
+	const fetchingSources = useSources((state) => state.fetching);
+	const sourceLoading =
+		editingSourcesActive &&
+		(editingSources ?? []).some(
+			(draft) =>
+				fetchingSources[sourceKey(draft.source, draft.feedId)] === true,
+		);
 	const sourceMenu = useShelfSourceMenu(sourceShelfId, editMode.chrome.members);
 	const filter = useMemo<BookGridFilter>(
 		() =>
@@ -361,7 +379,8 @@ export const Books = ({ route: incomingRoute, shelfId }: BookSearchOptions) => {
 				sortOrder,
 				bySeries,
 				onlyIncluded: manualShelf,
-				sourceShelfId,
+				sourceShelfId: querySourceShelfId,
+				draftSourceFeeds,
 			}),
 		[
 			shown,
@@ -373,7 +392,8 @@ export const Books = ({ route: incomingRoute, shelfId }: BookSearchOptions) => {
 			sortOrder,
 			bySeries,
 			manualShelf,
-			sourceShelfId,
+			querySourceShelfId,
+			draftSourceFeeds,
 		],
 	);
 	// On a shelf with filters laid over it, the shelf as it is, books added
@@ -386,10 +406,19 @@ export const Books = ({ route: incomingRoute, shelfId }: BookSearchOptions) => {
 						members,
 						bySeries,
 						onlyIncluded: manualShelf,
-						sourceShelfId,
+						sourceShelfId: querySourceShelfId,
+						draftSourceFeeds,
 					})
 				: null,
-		[layered, shown, members, bySeries, manualShelf, sourceShelfId],
+		[
+			layered,
+			shown,
+			members,
+			bySeries,
+			manualShelf,
+			querySourceShelfId,
+			draftSourceFeeds,
+		],
 	);
 	// The place before any filter or search: its quick language chip, and a
 	// series' authors for its trail and byline, hold still while those change.
@@ -454,9 +483,13 @@ export const Books = ({ route: incomingRoute, shelfId }: BookSearchOptions) => {
 	const total = queryResolved ? cache.total : (staleSnapshot?.total ?? 0);
 
 	// True loading = no resolved data at all (fresh library open, no stale
-	// snapshot to show). During a search transition we are "searching", not
-	// "loading" — the stale grid stays visible.
-	const loading = !libraryReady || (!queryResolved && staleSnapshot === null);
+	// snapshot to show), or a draft source feed being fetched. During a
+	// search transition we are "searching", not "loading" — the stale grid
+	// stays visible.
+	const loading =
+		!libraryReady ||
+		sourceLoading ||
+		(!queryResolved && staleSnapshot === null);
 	// Dimming hint shown over the stale grid while the new query fetches.
 	const isSearching = libraryReady && !queryResolved && staleSnapshot !== null;
 

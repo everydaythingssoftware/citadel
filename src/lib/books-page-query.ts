@@ -1,3 +1,4 @@
+import type { SourceFeedRef } from "@/bindings";
 import { ALL_BOOKS_FILTER, type BookGridFilter } from "@/lib/book-page-cache";
 import { stateFromExpression } from "@/lib/filter-expression";
 import { pageGridFilter } from "@/lib/page-grid-filter";
@@ -158,6 +159,7 @@ export const booksPageFilter = ({
 	bySeries,
 	onlyIncluded,
 	sourceShelfId = null,
+	draftSourceFeeds = [],
 }: {
 	shown: ShownView;
 	query: string;
@@ -169,6 +171,7 @@ export const booksPageFilter = ({
 	bySeries: boolean;
 	onlyIncluded: boolean;
 	sourceShelfId?: string | null;
+	draftSourceFeeds?: SourceFeedRef[];
 }): BookGridFilter =>
 	pageGridFilter({
 		view: shown,
@@ -183,6 +186,7 @@ export const booksPageFilter = ({
 		bySeries,
 		onlyIncluded,
 		sourceShelfId,
+		draftSourceFeeds,
 	});
 
 /** The shelf as it is, before the layer laid over it narrows the grid. */
@@ -192,12 +196,14 @@ export const shelfOnlyFilter = ({
 	bySeries,
 	onlyIncluded,
 	sourceShelfId = null,
+	draftSourceFeeds = [],
 }: {
 	shown: ShownView;
 	members: ShelfMembers;
 	bySeries: boolean;
 	onlyIncluded: boolean;
 	sourceShelfId?: string | null;
+	draftSourceFeeds?: SourceFeedRef[];
 }): BookGridFilter =>
 	pageGridFilter({
 		view: shown,
@@ -206,6 +212,7 @@ export const shelfOnlyFilter = ({
 		bySeries,
 		onlyIncluded,
 		sourceShelfId,
+		draftSourceFeeds,
 	});
 
 /** The grid query for the page's place alone, before filters or search. */

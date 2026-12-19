@@ -48,7 +48,7 @@ export const ServerProviderKey = ({
 				<p className={classes.rowDescription}>
 					Added {formatShortDate(saved.createdAt)}
 					{saved.verifiedAt &&
-						` · last checked ${formatShortDate(saved.verifiedAt)}`}
+						`, last checked ${formatShortDate(saved.verifiedAt)}`}
 				</p>
 			)}
 			{saved?.needsReentry && (

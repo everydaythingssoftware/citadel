@@ -4,8 +4,9 @@ use std::sync::Arc;
 
 use citadel_core::{
     contracts::{
-        BookShelfPlacement, Feed, LegacyShelf, LegacyShelfImportReport, NewShelf, Shelf,
-        ShelfSourceStatus, ShelfUpdate, SourceConnection, SourceId, SourceSnapshot,
+        BookShelfPlacement, Feed, LegacyShelf, LegacyShelfImportReport, NewShelf,
+        PreparedSourceFeed, Shelf, ShelfSourceStatus, ShelfUpdate, SourceConnection, SourceId,
+        SourceSnapshot,
     },
     shelves::ShelfService,
     sources::{unix_now, SourceService},
@@ -13,6 +14,7 @@ use citadel_core::{
 use citadel_metadata::MetadataClient;
 
 use crate::account::LocalAccount;
+use crate::state::CitadelState;
 
 fn user_id(account: &LocalAccount) -> Result<String, String> {
     account.user().map(|user| user.id)
@@ -190,6 +192,26 @@ pub fn clb_cmd_remove_shelf_source(
     let vault = account.vault();
     SourceService::new(account.store(), vault.as_ref(), &**metadata)
         .remove_shelf_source(&user_id, &shelf_id, &source.0, &feed_id)
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn clb_cmd_prepare_source_feed(
+    state: tauri::State<'_, CitadelState>,
+    account: tauri::State<'_, LocalAccount>,
+    metadata: tauri::State<'_, Arc<MetadataClient>>,
+    source: SourceId,
+    feed_id: String,
+) -> Result<PreparedSourceFeed, String> {
+    let user_id = user_id(&account)?;
+    let library_id = state
+        .active_library_id()
+        .map_err(|error| error.to_string())?;
+    let vault = account.vault();
+    SourceService::new(account.store(), vault.as_ref(), &**metadata)
+        .prepare_feed(&user_id, &library_id, &source.0, &feed_id, unix_now())
+        .await
         .map_err(|error| error.to_string())
 }
 

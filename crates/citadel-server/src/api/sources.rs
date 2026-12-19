@@ -8,7 +8,9 @@ use axum::{
     Json,
 };
 use citadel_core::{
-    contracts::{NewShelfSource, ShelfSourceStatus, SourceConnection, SourceSnapshot},
+    contracts::{
+        NewShelfSource, PreparedSourceFeed, ShelfSourceStatus, SourceConnection, SourceSnapshot,
+    },
     error::{LibraryError, LibraryErrorCode},
     sources::{unix_now, SourceError, SourceService},
     store::CitadelStore,
@@ -17,6 +19,14 @@ use citadel_core::{
 use citadel_metadata::MetadataClient;
 
 use super::{session::SignedIn, ApiState};
+
+fn served_library(state: &ApiState) -> Result<String, SourceFailure> {
+    state
+        .access
+        .served
+        .library_id()
+        .ok_or_else(|| SourceFailure(crate::served::no_library_yet().into()))
+}
 
 pub(super) struct SourceFailure(pub(super) SourceError);
 
@@ -200,6 +210,30 @@ pub(super) async fn remove_shelf_source(
     })
     .await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+#[utoipa::path(post, path = "/api/v0/sources/{source}/feeds/{feed_id}/prepare",
+    operation_id = "prepareSourceFeed",
+    params(("source" = String, Path, description = "Source ID"),
+        ("feed_id" = String, Path, description = "Feed ID")),
+    description = "Ensure a feed snapshot is fresh, match it against the served library and report its state without linking it to a shelf.",
+    responses((status = 200, body = PreparedSourceFeed), (status = 400, body = LibraryError),
+        (status = 401, body = LibraryError), (status = 404, body = LibraryError),
+        (status = 429, body = LibraryError), (status = 503, body = LibraryError),
+        (status = 500, body = LibraryError)),
+    security(("session" = [])))]
+pub(super) async fn prepare_feed(
+    State(state): State<ApiState>,
+    Extension(SignedIn(user)): Extension<SignedIn>,
+    Path((source, feed_id)): Path<(String, String)>,
+) -> Result<Json<PreparedSourceFeed>, SourceFailure> {
+    let library_id = served_library(&state)?;
+    let client = state.metadata.client();
+    let service = SourceService::new(&state.access.accounts, &state.secrets, &*client);
+    let prepared = service
+        .prepare_feed(&user.id, &library_id, &source, &feed_id, unix_now())
+        .await?;
+    Ok(Json(prepared))
 }
 
 #[utoipa::path(post, path = "/api/v0/sources/{source}/feeds/{feed_id}/refresh",

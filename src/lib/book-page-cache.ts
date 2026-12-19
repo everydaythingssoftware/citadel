@@ -18,6 +18,7 @@ import type {
 	LibraryBookFilter,
 	LibraryBookQuery,
 	ReadState,
+	SourceFeedRef,
 } from "@/bindings";
 import {
 	canonicalExpression,
@@ -79,6 +80,8 @@ export interface BookGridFilter {
 	onlyIncluded?: boolean;
 	/** A shelf whose linked source matches join its books (ADR 0024 step 4). */
 	sourceShelfId?: string | null;
+	/** Draft source feeds in Edit Shelf whose matches preview in the grid. */
+	draftSourceFeeds?: SourceFeedRef[];
 	/**
 	 * Filters laid over the rest, which narrow what it keeps, books added
 	 * by hand included: a shelf's temporary filters and find text. Only
@@ -189,6 +192,15 @@ export const serializeBookFilter = (filter: BookGridFilter): string =>
 			: [{ narrow: serializeBookFilter({ ...filter.narrow, narrow: null }) }]),
 		...(filter.onlyIncluded === true ? [true] : []),
 		...(filter.sourceShelfId ? [{ sourceShelfId: filter.sourceShelfId }] : []),
+		...((filter.draftSourceFeeds?.length ?? 0) > 0
+			? [
+					{
+						draftSourceFeeds: [...(filter.draftSourceFeeds ?? [])]
+							.map((feed) => `${feed.source}\u0000${feed.feedId}`)
+							.sort(),
+					},
+				]
+			: []),
 		...(filter.baseFilter === undefined || filter.baseFilter === null
 			? []
 			: [
@@ -250,6 +262,7 @@ export const toBookQuery = (
 	include_book_ids: filter.includeBookIds ?? [],
 	exclude_book_ids: filter.excludeBookIds ?? [],
 	source_shelf_id: filter.sourceShelfId ?? null,
+	draft_source_feeds: filter.draftSourceFeeds ?? [],
 	narrow:
 		filter.narrow === undefined || filter.narrow === null
 			? null
@@ -310,6 +323,8 @@ export const withBaseFilter = (
 	const same =
 		filter.narrow === undefined || filter.narrow === null
 			? (filter.sourceShelfId ?? null) === (base.sourceShelfId ?? null) &&
+				JSON.stringify(filter.draftSourceFeeds ?? []) ===
+					JSON.stringify(base.draftSourceFeeds ?? []) &&
 				JSON.stringify(toBookFilter(filter)) ===
 					JSON.stringify(toBookFilter(base))
 			: false;

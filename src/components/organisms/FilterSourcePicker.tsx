@@ -1,4 +1,5 @@
 import {
+	Fragment,
 	type KeyboardEvent,
 	useEffect,
 	useMemo,
@@ -11,10 +12,12 @@ import type {
 	SourceId,
 	ShelfSourceStatus,
 } from "@/bindings";
-import { HardcoverGlyph } from "@/components/icons/HardcoverGlyph";
+import { HardcoverLogo } from "@/components/icons/HardcoverLogo";
+import { Spinner } from "@/components/ui";
 import {
-	orderedFeeds,
-	sourceDisplayName,
+	feedNameFromFeed,
+	groupedFeeds,
+	sourceKey,
 	type ShelfSourceDraft,
 } from "@/lib/shelf-sources";
 import styles from "./FilterMenu.module.css";
@@ -22,6 +25,7 @@ import styles from "./FilterMenu.module.css";
 export interface FilterSourceMenuModel {
 	shelfId: string;
 	added: readonly ShelfSourceDraft[];
+	fetchingKeys?: readonly string[];
 	hasKey: boolean;
 	connections: readonly SourceConnection[];
 	connectionsLoading: boolean;
@@ -43,7 +47,10 @@ interface Row {
 	description?: string;
 	onSelect: () => void;
 	checked?: boolean;
+	working?: boolean;
+	disabled?: boolean;
 	icon?: boolean;
+	section?: string;
 }
 
 export const FilterSourcePicker = ({
@@ -71,32 +78,46 @@ export const FilterSourcePicker = ({
 	const feedsSource = selected === null ? null : selected.source;
 	const feedsLoading =
 		feedsSource !== null && menu.feedsLoading === feedsSource;
-	const feeds = useMemo(
+	const grouped = useMemo(
 		() =>
-			feedsSource === null
-				? []
-				: orderedFeeds(menu.feedsBySource[feedsSource] ?? []),
+			groupedFeeds(
+				feedsSource === null ? [] : (menu.feedsBySource[feedsSource] ?? []),
+			),
 		[feedsSource, menu.feedsBySource],
 	);
+	const feeds = useMemo(
+		() => [...grouped.statuses, ...grouped.lists],
+		[grouped],
+	);
+	const fetchingKeys = menu.fetchingKeys ?? [];
 	const usable = menu.connections.filter(
 		(connection) => !connection.needsReentry,
 	);
 	const rows: Row[] = useMemo(() => {
 		if (selected !== null) {
-			return feeds.map((feed) => {
+			const feedRow = (feed: Feed, section: string): Row => {
 				const checked = menu.added.some(
 					(item) => item.source === selected.source && item.feedId === feed.id,
 				);
+				const working = fetchingKeys.includes(
+					sourceKey(selected.source, feed.id),
+				);
 				return {
 					key: `${selected.source}:${feed.id}`,
-					label: feed.name,
+					label: feedNameFromFeed(feed),
+					section,
 					checked,
+					working,
+					disabled: checked,
 					onSelect: () => {
 						menu.onAddFeed(selected, feed);
-						onClose();
 					},
 				};
-			});
+			};
+			return [
+				...grouped.statuses.map((feed) => feedRow(feed, "Reading status")),
+				...grouped.lists.map((feed) => feedRow(feed, "Lists")),
+			];
 		}
 		if (menu.connectionsLoading) return [];
 		if (usable.length === 0) {
@@ -124,7 +145,7 @@ export const FilterSourcePicker = ({
 				menu.loadFeeds(connection.source, true);
 			},
 		}));
-	}, [selected, feeds, usable, menu, onClose]);
+	}, [selected, grouped, usable, menu, onClose, fetchingKeys]);
 
 	// biome-ignore lint/correctness/useExhaustiveDependencies: refocus on each stage and list size change
 	useEffect(() => {
@@ -140,7 +161,8 @@ export const FilterSourcePicker = ({
 	}, [selected, feeds.length]);
 
 	const activate = (row: Row | undefined) => {
-		row?.onSelect();
+		if (row === undefined || row.disabled === true) return;
+		row.onSelect();
 	};
 
 	const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -240,49 +262,60 @@ export const FilterSourcePicker = ({
 					aria-label={selected === null ? "Connections" : "Feeds"}
 					className={styles.rows}
 				>
-					{rows.map((row, index) => (
-						// biome-ignore lint/a11y/useKeyWithClickEvents: the listbox container handles arrow and Enter keys.
-						<div
-							key={row.key}
-							role="option"
-							aria-selected={index === highlighted}
-							aria-checked={row.checked === true ? true : undefined}
-							tabIndex={-1}
-							className={styles.menuRow}
-							data-highlighted={index === highlighted || undefined}
-							onMouseMove={() => {
-								if (highlighted !== index) setHighlighted(index);
-							}}
-							onMouseDown={(event) => event.preventDefault()}
-							onClick={() => activate(row)}
-						>
-							<span className={styles.groupRowText}>
-								<span className={styles.rowLabel}>
-									{row.icon && (
-										<span
-											style={{
-												display: "inline-flex",
-												marginRight: 6,
-												verticalAlign: "-2px",
-											}}
-										>
-											<HardcoverGlyph
-												size={12}
-												label={sourceDisplayName(row.key)}
-											/>
-										</span>
-									)}
-									{row.label}
-								</span>
-								{row.description !== undefined && (
-									<span className={styles.rowDescription}>
-										{row.description}
-									</span>
+					{rows.map((row, index) => {
+						const previous = rows[index - 1];
+						const startsSection =
+							row.section !== undefined && row.section !== previous?.section;
+						return (
+							<Fragment key={`${row.section ?? ""}:${row.key}`}>
+								{startsSection && (
+									<div
+										role="presentation"
+										className={styles.pickerSectionTitle}
+									>
+										{row.section}
+									</div>
 								)}
-							</span>
-							{row.checked && <CheckGlyph />}
-						</div>
-					))}
+								{/* biome-ignore lint/a11y/useKeyWithClickEvents: the listbox container handles arrow and Enter keys. */}
+								<div
+									role="option"
+									aria-selected={index === highlighted}
+									aria-checked={row.checked === true ? true : undefined}
+									aria-disabled={row.disabled === true ? true : undefined}
+									tabIndex={-1}
+									className={styles.menuRow}
+									data-highlighted={index === highlighted || undefined}
+									data-disabled={row.disabled || undefined}
+									onMouseMove={() => {
+										if (highlighted !== index) setHighlighted(index);
+									}}
+									onMouseDown={(event) => event.preventDefault()}
+									onClick={() => activate(row)}
+								>
+									<span className={styles.groupRowText}>
+										<span className={styles.rowLabel}>
+											{row.icon && (
+												<span className={styles.rowIcon}>
+													<HardcoverLogo size={12} />
+												</span>
+											)}
+											{row.label}
+										</span>
+										{row.description !== undefined && (
+											<span className={styles.rowDescription}>
+												{row.description}
+											</span>
+										)}
+									</span>
+									{row.working ? (
+										<Spinner size={12} aria-label={`Loading ${row.label}`} />
+									) : (
+										row.checked && <CheckGlyph />
+									)}
+								</div>
+							</Fragment>
+						);
+					})}
 				</div>
 			)}
 		</div>

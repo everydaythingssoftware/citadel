@@ -2,6 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { Feed, SourceConnection } from "@/bindings";
+import { sourceKey } from "@/lib/shelf-sources";
 import {
 	FilterSourcePicker,
 	type FilterSourceMenuModel,
@@ -31,6 +32,7 @@ const model = (
 ): FilterSourceMenuModel => ({
 	shelfId: "s1",
 	added: [],
+	fetchingKeys: [],
 	hasKey: true,
 	connections: [connection],
 	connectionsLoading: false,
@@ -60,12 +62,13 @@ const render = (
 	);
 
 describe("FilterSourcePicker", () => {
-	it("lists connections that can feed shelves", () => {
+	it("lists connections that can feed shelves with the real Hardcover logo", () => {
 		const html = render(model());
 		expect(html).toContain('aria-label="Add source"');
 		expect(html).toContain("Hardcover");
 		expect(html).toContain("@reader");
 		expect(html).toContain('aria-label="Connections"');
+		expect(html).toContain('alt="Hardcover"');
 	});
 
 	it("offers Connect Hardcover… when there is no usable connection", () => {
@@ -77,15 +80,19 @@ describe("FilterSourcePicker", () => {
 		expect(html).toContain("Connect Hardcover…");
 	});
 
-	it("lists reading statuses before lists and ticks feeds already on the shelf", () => {
+	it("groups reading statuses above lists in sentence case, checked and disabled", () => {
 		const feeds = [
 			feed("list:9", "Favourites", "list"),
-			feed("status:1", "Want to read", { readingStatus: "wantToRead" }),
+			feed("status:2", "Currently Reading", {
+				readingStatus: "currentlyReading",
+			}),
+			feed("status:1", "Want to Read", { readingStatus: "wantToRead" }),
 			feed("status:3", "Read", { readingStatus: "read" }),
 		];
 		const html = render(
 			model({
 				feedsBySource: { hardcover: feeds },
+				fetchingKeys: [sourceKey("hardcover", "status:2")],
 				added: [
 					{
 						source: "hardcover",
@@ -97,13 +104,34 @@ describe("FilterSourcePicker", () => {
 			}),
 			connection,
 		);
-		const want = html.indexOf("Want to read");
-		const read = html.indexOf("Read");
-		const list = html.indexOf("Favourites");
-		expect(want).toBeGreaterThan(-1);
-		expect(read).toBeGreaterThan(want);
-		expect(list).toBeGreaterThan(read);
+		expect(html).toContain("Reading status");
+		expect(html).toContain("Lists");
+		expect(html.indexOf("Reading status")).toBeLessThan(html.indexOf("Lists"));
+		expect(html.indexOf("Currently reading")).toBeLessThan(
+			html.indexOf("Favourites"),
+		);
+		expect(html).not.toContain("Currently Reading");
+		expect(html).not.toContain("Want to Read");
 		expect(html).toContain('aria-checked="true"');
+		expect(html).toContain('aria-disabled="true"');
+		expect(html).toContain('aria-label="Loading Currently reading"');
+	});
+
+	it("hides a section that has no items", () => {
+		const html = render(
+			model({
+				feedsBySource: {
+					hardcover: [
+						feed("status:1", "Want to read", {
+							readingStatus: "wantToRead",
+						}),
+					],
+				},
+			}),
+			connection,
+		);
+		expect(html).toContain("Reading status");
+		expect(html).not.toContain(">Lists<");
 	});
 
 	it("shows loading and error states", () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { ShelfSourceDraft } from "@/lib/shelf-sources";
+import { sourcesChanged, type ShelfSourceDraft } from "@/lib/shelf-sources";
 import {
 	initEditingShelfSources,
 	revertEditingShelfSources,
@@ -43,5 +43,39 @@ describe("Edit Shelf source draft", () => {
 		expect(
 			useShelfSession.getState().editingSources?.map((source) => source.feedId),
 		).toEqual(["list:1"]);
+	});
+
+	it("reverts after removing, adding, and removing then re-adding the same feed", () => {
+		const baseline = [draft("status:1"), draft("status:2")];
+		setEditingShelf("s3", { included: [], excluded: [] });
+		initEditingShelfSources("s3", baseline);
+		const state = () => useShelfSession.getState();
+		const ids = () => state().editingSources?.map((source) => source.feedId);
+
+		setEditingShelfSources("s3", [draft("status:2")]);
+		expect(ids()).toEqual(["status:2"]);
+		expect(
+			sourcesChanged(
+				state().editingSourceBaseline ?? [],
+				state().editingSources ?? [],
+			),
+		).toBe(true);
+		revertEditingShelfSources("s3");
+		expect(ids()).toEqual(["status:1", "status:2"]);
+
+		setEditingShelfSources("s3", [...baseline, draft("list:7")]);
+		expect(ids()).toEqual(["status:1", "status:2", "list:7"]);
+		revertEditingShelfSources("s3");
+		expect(ids()).toEqual(["status:1", "status:2"]);
+
+		setEditingShelfSources("s3", [draft("status:2"), draft("status:1")]);
+		expect(
+			sourcesChanged(
+				state().editingSourceBaseline ?? [],
+				state().editingSources ?? [],
+			),
+		).toBe(false);
+		revertEditingShelfSources("s3");
+		expect(ids()).toEqual(["status:1", "status:2"]);
 	});
 });

@@ -1099,7 +1099,7 @@ mod tests {
         assert_eq!(feeds.len(), 8);
         let want = &feeds[0];
         assert_eq!(want.id, "status:1");
-        assert_eq!(want.name, "Want to Read");
+        assert_eq!(want.name, "Want to read");
         assert_eq!(
             want.kind,
             FeedKind::ReadingStatus(ReadingStatus::WantToRead)

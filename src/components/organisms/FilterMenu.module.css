@@ -539,6 +539,24 @@
 	cursor: default;
 }
 
+.menuRow[data-disabled] {
+	opacity: 0.55;
+}
+
+.pickerSectionTitle {
+	padding: 8px 8px 2px;
+	font-size: var(--ctd-text-footnote);
+	line-height: var(--ctd-leading-footnote);
+	font-weight: 600;
+	color: var(--ctd-ink-soft);
+}
+
+.rowIcon {
+	display: inline-flex;
+	margin-right: 6px;
+	vertical-align: -2px;
+}
+
 .menuRow[data-highlighted] {
 	background: oklch(from var(--ctd-ink) l c h / 0.08);
 }

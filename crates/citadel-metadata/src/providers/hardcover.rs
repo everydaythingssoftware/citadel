@@ -575,7 +575,8 @@ struct GqlMeRow {
 struct GqlStatusRow {
     id: i32,
     slug: String,
-    status: String,
+    #[serde(rename = "status")]
+    _status: String,
 }
 
 #[derive(Deserialize)]
@@ -713,7 +714,7 @@ fn status_feed(row: GqlStatusRow, username: Option<&str>) -> Option<Feed> {
     });
     Some(Feed {
         id: format!("status:{}", row.id),
-        name: row.status,
+        name: reading_status.display_name().to_string(),
         kind: FeedKind::ReadingStatus(reading_status),
         entry_count: None,
         updated_at: None,

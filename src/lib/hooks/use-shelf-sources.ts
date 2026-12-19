@@ -1,4 +1,4 @@
-import { useCallback, useEffect } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import type { Feed, SourceConnection, SourceId } from "@/bindings";
 import type { FilterSourceMenuModel } from "@/components/organisms/FilterSourcePicker";
 import { useOpenProviderKeySettings } from "@/lib/hooks/use-open-provider-key-settings";
@@ -6,6 +6,7 @@ import {
 	addDraftSource,
 	draftFromFeed,
 	draftFromStatus,
+	draftSourceKey,
 	removeDraftSource,
 } from "@/lib/shelf-sources";
 import {
@@ -13,8 +14,25 @@ import {
 	setEditingShelfSources,
 	useShelfSession,
 } from "@/stores/library-view/shelf-session";
+import { useBookCache } from "@/stores/library/store";
 import { useProviderKeyAvailable } from "@/stores/settings/metadata-providers";
 import { useSources } from "@/stores/sources/store";
+
+export const refreshSourceData = () => {
+	const session = useShelfSession.getState();
+	const shelfId = session.editingShelfId;
+	if (shelfId !== null && useSources.getState().loadedShelves[shelfId]) {
+		void useSources.getState().loadShelfSources(shelfId, true);
+	}
+	const baseline = new Set(
+		(session.editingSourceBaseline ?? []).map(draftSourceKey),
+	);
+	for (const draft of session.editingSources ?? []) {
+		if (baseline.has(draftSourceKey(draft))) continue;
+		if (useSources.getState().fetching[draftSourceKey(draft)]) continue;
+		void useSources.getState().prepareFeed(draft.source, draft.feedId, true);
+	}
+};
 
 /** Loads a shelf's sources and seeds edit mode's source baseline. */
 export const useShelfSourceSession = (
@@ -29,6 +47,8 @@ export const useShelfSourceSession = (
 	const statuses = useSources((state) =>
 		shelfId === null ? undefined : state.byShelf[shelfId],
 	);
+	const generation = useBookCache().generation;
+	const previousGeneration = useRef(generation);
 
 	useEffect(() => {
 		if (shelfId === null) return;
@@ -48,6 +68,32 @@ export const useShelfSourceSession = (
 			return;
 		initEditingShelfSources(shelfId, statuses.map(draftFromStatus));
 	}, [editing, shelfId, editingShelfId, editingSources, loaded, statuses]);
+
+	useEffect(() => {
+		if (previousGeneration.current === generation) return;
+		previousGeneration.current = generation;
+		void useSources.getState().reloadShelfSources();
+		refreshSourceData();
+	}, [generation]);
+
+	useEffect(() => {
+		const onRefresh = () => {
+			if (!useShelfSession.getState().editingShelfId) {
+				void useSources.getState().reloadShelfSources();
+				return;
+			}
+			refreshSourceData();
+		};
+		const onVisibility = () => {
+			if (document.visibilityState === "visible") onRefresh();
+		};
+		window.addEventListener("focus", onRefresh);
+		document.addEventListener("visibilitychange", onVisibility);
+		return () => {
+			window.removeEventListener("focus", onRefresh);
+			document.removeEventListener("visibilitychange", onVisibility);
+		};
+	}, []);
 };
 
 /**
@@ -58,7 +104,9 @@ export const ensureEditingSources = (shelfId: string): void => {
 	const session = useShelfSession.getState();
 	if (session.editingShelfId !== shelfId || session.editingSources !== null)
 		return;
-	const statuses = useSources.getState().byShelf[shelfId] ?? [];
+	const sources = useSources.getState();
+	if (sources.loadedShelves[shelfId] !== true) return;
+	const statuses = sources.byShelf[shelfId] ?? [];
 	initEditingShelfSources(shelfId, statuses.map(draftFromStatus));
 };
 
@@ -67,12 +115,31 @@ export const addSourceToDraft = (
 	connection: SourceConnection,
 	feed: Feed,
 ): void => {
-	ensureEditingSources(shelfId);
-	const current = useShelfSession.getState().editingSources ?? [];
-	setEditingShelfSources(
-		shelfId,
-		addDraftSource(current, draftFromFeed(connection, feed)),
-	);
+	if (useShelfSession.getState().editingShelfId !== shelfId) return;
+	const draft = draftFromFeed(connection, feed);
+	const apply = () => {
+		ensureEditingSources(shelfId);
+		const session = useShelfSession.getState();
+		if (session.editingShelfId !== shelfId) return;
+		const current = session.editingSources ?? [];
+		const exists = current.some(
+			(item) => item.source === draft.source && item.feedId === draft.feedId,
+		);
+		if (!exists) {
+			setEditingShelfSources(shelfId, addDraftSource(current, draft));
+		}
+		void useSources.getState().prepareFeed(draft.source, draft.feedId);
+	};
+	const session = useShelfSession.getState();
+	const sourceState = useSources.getState();
+	if (
+		session.editingSources === null &&
+		sourceState.loadedShelves[shelfId] !== true
+	) {
+		void sourceState.loadShelfSources(shelfId).then(apply);
+		return;
+	}
+	apply();
 };
 
 export const removeSourceFromDraft = (
@@ -80,8 +147,9 @@ export const removeSourceFromDraft = (
 	source: SourceId,
 	feedId: string,
 ): void => {
-	ensureEditingSources(shelfId);
-	const current = useShelfSession.getState().editingSources ?? [];
+	const session = useShelfSession.getState();
+	if (session.editingShelfId !== shelfId) return;
+	const current = session.editingSources ?? [];
 	setEditingShelfSources(shelfId, removeDraftSource(current, source, feedId));
 };
 
@@ -96,6 +164,7 @@ export const useShelfSourceMenu = (
 	const feedsBySource = useSources((state) => state.feedsBySource);
 	const feedsLoading = useSources((state) => state.feedsLoading);
 	const feedsError = useSources((state) => state.feedsError);
+	const fetching = useSources((state) => state.fetching);
 	const editingShelfId = useShelfSession((state) => state.editingShelfId);
 	const editingSources = useShelfSession((state) => state.editingSources);
 	const keyAvailable = useProviderKeyAvailable();
@@ -123,6 +192,7 @@ export const useShelfSourceMenu = (
 	return {
 		shelfId,
 		added: editingSources ?? [],
+		fetchingKeys: Object.keys(fetching).filter((key) => fetching[key]),
 		hasKey,
 		connections,
 		connectionsLoading,

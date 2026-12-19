@@ -98,6 +98,10 @@ pub fn clb_cmd_import_legacy_provider_key(
     api_key: String,
 ) -> Result<(), String> {
     let provider = keyed_provider(&provider)?;
+    #[cfg(debug_assertions)]
+    if provider.id() == "hardcover" && crate::metadata::fake_hardcover_enabled() {
+        return Ok(());
+    }
     let secret = normalize_secret(&api_key)?;
     let user = account.user()?;
     account

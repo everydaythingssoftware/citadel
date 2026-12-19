@@ -1,6 +1,7 @@
 import type { BookShelfPlacement } from "@/bindings";
+import { HardcoverLogo } from "@/components/icons/HardcoverLogo";
 import { shelfPath } from "@/lib/navigation/shelf-routes";
-import { sourceDisplayName } from "@/lib/shelf-sources";
+import { feedNameFromId } from "@/lib/shelf-sources";
 import styles from "./BookShelves.module.css";
 
 /**
@@ -34,8 +35,10 @@ export const BookShelves = ({
 						</a>
 						{placement.source !== null && (
 							<span className={styles.sourceText}>
-								{" · from "}
-								{sourceDisplayName(placement.source.source)}{" "}
+								{", from "}
+								{placement.source.source === "hardcover" && (
+									<HardcoverLogo size={12} className={styles.logo} />
+								)}
 								{placement.source.entryWebUrl !== null ? (
 									<a
 										href={placement.source.entryWebUrl}
@@ -43,7 +46,10 @@ export const BookShelves = ({
 										rel="noopener noreferrer"
 										className={styles.sourceLink}
 									>
-										{placement.source.feedName}
+										{feedNameFromId(
+											placement.source.feedId,
+											placement.source.feedName,
+										)}
 										<span className={styles.arrow} aria-hidden="true">
 											↗
 										</span>
@@ -53,7 +59,10 @@ export const BookShelves = ({
 										</span>
 									</a>
 								) : (
-									placement.source.feedName
+									feedNameFromId(
+										placement.source.feedId,
+										placement.source.feedName,
+									)
 								)}
 							</span>
 						)}

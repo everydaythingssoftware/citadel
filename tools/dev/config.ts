@@ -13,6 +13,7 @@ export const DEFAULT_ADMIN_PASSWORD = "citadel-dev";
 
 export interface LocalDevConfig {
 	autoSeed: boolean;
+	fakeHardcover: boolean;
 	preset: FixtureSize;
 	libraryPath: string | null;
 	serverAdmin: {
@@ -24,6 +25,7 @@ export interface LocalDevConfig {
 
 interface RawLocalDevConfig {
 	autoSeed?: unknown;
+	fakeHardcover?: unknown;
 	preset?: unknown;
 	libraryPath?: unknown;
 	serverAdmin?: {
@@ -45,6 +47,8 @@ export const parseLocalDevConfig = (
 	home: string = homedir(),
 ): LocalDevConfig => {
 	const autoSeed = typeof raw.autoSeed === "boolean" ? raw.autoSeed : true;
+	const fakeHardcover =
+		typeof raw.fakeHardcover === "boolean" ? raw.fakeHardcover : true;
 	const preset =
 		typeof raw.preset === "string" && isFixtureSize(raw.preset)
 			? raw.preset
@@ -66,6 +70,7 @@ export const parseLocalDevConfig = (
 
 	return {
 		autoSeed,
+		fakeHardcover,
 		preset,
 		libraryPath: rawLibrary,
 		serverAdmin: { username, password },

@@ -94,6 +94,25 @@ fn normalize_query(query: &LibraryBookQuery) -> LibraryBookQuery {
         .map(str::trim)
         .filter(|id| !id.is_empty())
         .map(str::to_string);
+    out.draft_source_feeds = {
+        let mut feeds: Vec<_> = query
+            .draft_source_feeds
+            .iter()
+            .map(|feed| crate::contracts::SourceFeedRef {
+                source: crate::contracts::SourceId(feed.source.0.trim().to_string()),
+                feed_id: feed.feed_id.trim().to_string(),
+            })
+            .filter(|feed| !feed.source.0.is_empty() && !feed.feed_id.is_empty())
+            .collect();
+        feeds.sort_by(|a, b| {
+            a.source
+                .0
+                .cmp(&b.source.0)
+                .then_with(|| a.feed_id.cmp(&b.feed_id))
+        });
+        feeds.dedup();
+        feeds
+    };
     out.match_any = normalize_fields(&query.match_any);
     out.empty_fields = normalize_fields(&query.empty_fields);
     out.excluded_empty_fields = normalize_fields(&query.excluded_empty_fields);

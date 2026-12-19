@@ -11,6 +11,8 @@ const unwrap = <T>(
 export const tauriSources: Sources = {
 	connections: async () => unwrap(await commands.clbQuerySourceConnections()),
 	feeds: async (source) => unwrap(await commands.clbQuerySourceFeeds(source)),
+	prepareFeed: async (source, feedId) =>
+		unwrap(await commands.clbCmdPrepareSourceFeed(source, feedId)),
 	shelfSources: async (shelfId) =>
 		unwrap(await commands.clbQueryShelfSources(shelfId)),
 	addToShelf: async (shelfId, source, feedId) =>

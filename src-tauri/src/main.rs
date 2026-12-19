@@ -76,6 +76,7 @@ fn command_builder() -> Builder<tauri::Wry> {
             shelves::clb_query_source_feeds,
             shelves::clb_cmd_add_shelf_source,
             shelves::clb_cmd_remove_shelf_source,
+            shelves::clb_cmd_prepare_source_feed,
             shelves::clb_cmd_refresh_shelf_source,
             shelves::clb_query_shelf_sources,
             metadata::commands::clb_cmd_import_legacy_provider_key,
@@ -227,6 +228,8 @@ fn run_tauri_backend() -> std::io::Result<()> {
                     return Ok(());
                 }
             };
+            #[cfg(debug_assertions)]
+            metadata::seed_fake_hardcover_key(&account);
             let sharing = citadel_opds::OpdsService::with_ephemeral_credentials(
                 Arc::new(opds_state.clone()),
                 Vec::new(),

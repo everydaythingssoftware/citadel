@@ -143,6 +143,34 @@ describe("a shelf's grid query", () => {
 		expect(view.base_query?.source_shelf_id).toBe("to-read-next");
 	});
 
+	it("passes draft source feeds for an Edit Shelf preview", () => {
+		const feeds = [{ source: "hardcover", feedId: "status:2" }];
+		const withDrafts = pageGridFilter({
+			view: shelf,
+			text: "",
+			members,
+			bySeries: false,
+			onlyIncluded: true,
+			draftSourceFeeds: feeds,
+		});
+		expect(toBookQuery(withDrafts, 0).draft_source_feeds).toEqual(feeds);
+		expect(toBookQuery(withDrafts, 0).source_shelf_id).toBeNull();
+		expect(serializeBookFilter(withDrafts)).not.toBe(
+			serializeBookFilter(grid(null)),
+		);
+		const layered = pageGridFilter({
+			view: shelf,
+			text: "",
+			members,
+			layer: { view: layerView(unreadFrench, "nameAz"), text: "" },
+			bySeries: false,
+			draftSourceFeeds: feeds,
+		});
+		const view = toBookViewQuery(layered, 0, { include: ["BaseTotal"] });
+		expect(view.query.draft_source_feeds).toEqual(feeds);
+		expect(view.base_query?.draft_source_feeds).toEqual(feeds);
+	});
+
 	it("gets a cache key of its own for each layer", () => {
 		const keys = new Set(
 			[

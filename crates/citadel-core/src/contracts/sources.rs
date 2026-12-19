@@ -69,6 +69,17 @@ impl ReadingStatus {
         }
     }
 
+    pub fn display_name(self) -> &'static str {
+        match self {
+            Self::WantToRead => "Want to read",
+            Self::CurrentlyReading => "Currently reading",
+            Self::Read => "Read",
+            Self::Paused => "Paused",
+            Self::DidNotFinish => "Did not finish",
+            Self::Ignored => "Ignored",
+        }
+    }
+
     pub fn status_id(self) -> i32 {
         match self {
             Self::WantToRead => 1,
@@ -286,6 +297,39 @@ pub struct UnmatchedSourceEntry {
     pub position: Option<i64>,
     #[cfg_attr(feature = "openapi", schema(required = true))]
     pub web_url: Option<String>,
+}
+
+/// A feed the reader has chosen in Edit Shelf but not yet saved.
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[derive(Serialize, Deserialize, specta::Type, Clone, Debug, PartialEq, Eq, Hash)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SourceFeedRef {
+    pub source: SourceId,
+    pub feed_id: String,
+}
+
+/// A feed prepared for Edit Shelf: its snapshot state and matches against
+/// one library.
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[derive(Serialize, Deserialize, specta::Type, Clone, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct PreparedSourceFeed {
+    pub source: SourceId,
+    pub feed_id: String,
+    pub feed_name: String,
+    #[cfg_attr(feature = "openapi", schema(required = true))]
+    pub feed_web_url: Option<String>,
+    #[cfg_attr(feature = "openapi", schema(required = true))]
+    pub fetched_at: Option<i64>,
+    pub last_attempt_at: i64,
+    pub status: SnapshotStatus,
+    #[cfg_attr(feature = "openapi", schema(required = true))]
+    pub error_code: Option<String>,
+    #[cfg_attr(feature = "openapi", schema(required = true))]
+    pub error_message: Option<String>,
+    pub matched_book_ids: Vec<String>,
+    pub unmatched_count: u32,
+    pub unmatched_entries: Vec<UnmatchedSourceEntry>,
 }
 
 /// A shelf's source with its snapshot state and unmatched entries.

@@ -27,7 +27,7 @@ const placements: BookShelfPlacement[] = [
 ];
 
 describe("BookShelves", () => {
-	it("shows plain shelves and source-linked shelves with their Hardcover link", () => {
+	it("shows plain shelves and source-linked shelves with the logo and no dot", () => {
 		const html = renderToStaticMarkup(
 			createElement(BookShelves, {
 				placements,
@@ -37,10 +37,12 @@ describe("BookShelves", () => {
 		expect(html).toContain("On shelves");
 		expect(html).toContain("Favourites");
 		expect(html).toContain("To read next");
-		expect(html).toContain("from Hardcover");
+		expect(html).toContain(", from ");
+		expect(html).toContain('alt="Hardcover"');
 		expect(html).toContain("Want to read");
 		expect(html).toContain("https://hardcover.app/books/dune");
 		expect(html).toContain("↗");
+		expect(html).not.toContain("\u00b7");
 	});
 
 	it("renders nothing when the book is on no shelf", () => {

@@ -795,6 +795,24 @@ impl CitadelStore {
         Ok(row)
     }
 
+    pub fn snapshot_book_ids(&self, snapshot_id: i32, library_id: &str) -> Result<Vec<String>> {
+        #[derive(QueryableByName)]
+        struct Row {
+            #[diesel(sql_type = SqlText)]
+            book_id: String,
+        }
+        let rows: Vec<Row> = diesel::sql_query(
+            "SELECT DISTINCT book_id \
+             FROM source_matches \
+             WHERE snapshot_id = ? AND library_id = ? \
+             ORDER BY CAST(book_id AS INTEGER), book_id",
+        )
+        .bind::<SqlInteger, _>(snapshot_id)
+        .bind::<SqlText, _>(library_id)
+        .load(&mut *self.connection())?;
+        Ok(rows.into_iter().map(|row| row.book_id).collect())
+    }
+
     pub fn source_book_ids(
         &self,
         user_id: &str,

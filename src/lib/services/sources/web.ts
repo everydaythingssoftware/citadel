@@ -38,6 +38,12 @@ export const createWebSources = (
 					params: { path: { source } },
 				}),
 			),
+		prepareFeed: async (source, feedId) =>
+			unwrap(
+				client.POST("/api/v0/sources/{source}/feeds/{feed_id}/prepare", {
+					params: { path: { source, feed_id: feedId } },
+				}),
+			),
 		shelfSources: async (shelfId) =>
 			unwrap(
 				client.GET("/api/v0/shelves/{shelf_id}/sources", {

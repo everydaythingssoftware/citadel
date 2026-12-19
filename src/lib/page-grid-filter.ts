@@ -1,4 +1,5 @@
 import type { BookGridFilter } from "@/lib/book-page-cache";
+import type { SourceFeedRef } from "@/bindings";
 import type { SmartShelfFilter } from "@/lib/platform/settings/types";
 import type { ShelfMembers } from "@/lib/shelf-members";
 import {
@@ -101,6 +102,7 @@ export const pageGridFilter = ({
 	shelf = null,
 	onlyIncluded,
 	sourceShelfId = null,
+	draftSourceFeeds = [],
 }: {
 	view: ShownView;
 	/** The find text, as the grid searches it (debounced). */
@@ -115,6 +117,8 @@ export const pageGridFilter = ({
 	onlyIncluded?: boolean;
 	/** The open shelf whose linked sources contribute matched books. */
 	sourceShelfId?: string | null;
+	/** Draft source feeds chosen in Edit Shelf, previewed before Save. */
+	draftSourceFeeds?: SourceFeedRef[];
 }): BookGridFilter => ({
 	...viewGridFilter(view, text, bySeries),
 	// A manual shelf with no rules holds only its hand-added books.
@@ -125,5 +129,6 @@ export const pageGridFilter = ({
 	includeBookIds: members.included,
 	excludeBookIds: members.excluded,
 	...(sourceShelfId ? { sourceShelfId } : {}),
+	...(draftSourceFeeds.length > 0 ? { draftSourceFeeds } : {}),
 	narrow: layer === null ? null : viewGridFilter(layer.view, layer.text, false),
 });

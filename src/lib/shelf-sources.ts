@@ -1,7 +1,9 @@
 import type {
 	Feed,
+	ReadingStatus,
 	ShelfSourceStatus,
 	SourceConnection,
+	SourceFeedRef,
 	SourceId,
 } from "@/bindings";
 
@@ -25,8 +27,35 @@ export const sourceDisplayName = (source: SourceId): string => {
 		: source.charAt(0).toUpperCase() + source.slice(1);
 };
 
-export const sourceFeedLabel = (source: SourceId, feedName: string): string =>
-	`${sourceDisplayName(source)} · ${feedName}`;
+export const READING_STATUS_NAMES: Record<ReadingStatus, string> = {
+	wantToRead: "Want to read",
+	currentlyReading: "Currently reading",
+	read: "Read",
+	paused: "Paused",
+	didNotFinish: "Did not finish",
+	ignored: "Ignored",
+};
+
+const READING_STATUS_BY_ID: Record<string, ReadingStatus> = {
+	"1": "wantToRead",
+	"2": "currentlyReading",
+	"3": "read",
+	"4": "paused",
+	"5": "didNotFinish",
+	"6": "ignored",
+};
+
+export const feedNameFromFeed = (feed: Feed): string =>
+	typeof feed.kind === "object"
+		? READING_STATUS_NAMES[feed.kind.readingStatus]
+		: feed.name;
+
+export const feedNameFromId = (feedId: string, fallback: string): string => {
+	const prefix = "status:";
+	if (!feedId.startsWith(prefix)) return fallback;
+	const status = READING_STATUS_BY_ID[feedId.slice(prefix.length)];
+	return status === undefined ? fallback : READING_STATUS_NAMES[status];
+};
 
 export const formatRelativeTime = (
 	seconds: number,
@@ -35,11 +64,12 @@ export const formatRelativeTime = (
 	const elapsed = Math.max(1, Math.floor(nowSeconds - seconds));
 	if (elapsed < 60) return "just now";
 	const minutes = Math.floor(elapsed / 60);
-	if (minutes < 60) return `${minutes} min ago`;
+	if (minutes < 60)
+		return minutes === 1 ? "1 minute ago" : `${minutes} minutes ago`;
 	const hours = Math.floor(minutes / 60);
-	if (hours < 24) return `${hours} h ago`;
+	if (hours < 24) return hours === 1 ? "1 hour ago" : `${hours} hours ago`;
 	const days = Math.floor(hours / 24);
-	return `${days} d ago`;
+	return days === 1 ? "1 day ago" : `${days} days ago`;
 };
 
 export const draftFromStatus = (
@@ -47,13 +77,27 @@ export const draftFromStatus = (
 ): ShelfSourceDraft => ({
 	source: status.source,
 	feedId: status.feedId,
-	feedName: status.feedName,
+	feedName: feedNameFromId(status.feedId, status.feedName),
 	feedWebUrl: status.feedWebUrl,
 });
 
+export const groupedFeeds = (
+	feeds: readonly Feed[],
+): { statuses: Feed[]; lists: Feed[] } => {
+	const statusOrder = (feed: Feed): number =>
+		typeof feed.kind === "object"
+			? Object.keys(READING_STATUS_NAMES).indexOf(feed.kind.readingStatus)
+			: Number.MAX_SAFE_INTEGER;
+	return {
+		statuses: feeds
+			.filter((feed) => typeof feed.kind === "object")
+			.sort((a, b) => statusOrder(a) - statusOrder(b)),
+		lists: feeds.filter((feed) => typeof feed.kind !== "object"),
+	};
+};
+
 export const orderedFeeds = (feeds: readonly Feed[]): Feed[] => {
-	const statuses = feeds.filter((feed) => typeof feed.kind === "object");
-	const lists = feeds.filter((feed) => typeof feed.kind !== "object");
+	const { statuses, lists } = groupedFeeds(feeds);
 	return [...statuses, ...lists];
 };
 
@@ -63,8 +107,13 @@ export const draftFromFeed = (
 ): ShelfSourceDraft => ({
 	source: connection.source,
 	feedId: feed.id,
-	feedName: feed.name,
+	feedName: feedNameFromFeed(feed),
 	feedWebUrl: feed.webUrl,
+});
+
+export const feedRefOfDraft = (draft: ShelfSourceDraft): SourceFeedRef => ({
+	source: draft.source,
+	feedId: draft.feedId,
 });
 
 export const hasDraftSource = (
@@ -142,4 +191,19 @@ export const saveShelfSourceChanges = async (
 	for (const source of changes.added) {
 		await commands.addToShelf(shelfId, source.source, source.feedId);
 	}
+};
+
+/**
+ * Save against the shelf's actual current sources, so a stale edit-mode
+ * baseline never re-adds a feed that is already saved.
+ */
+export const reconcileShelfSources = async (
+	shelfId: string,
+	current: readonly ShelfSourceDraft[],
+	draft: readonly ShelfSourceDraft[],
+	commands: ShelfSourceCommands,
+): Promise<void> => {
+	const changes = shelfSourceChanges(current, draft);
+	if (changes.added.length === 0 && changes.removed.length === 0) return;
+	await saveShelfSourceChanges(shelfId, changes, commands);
 };
