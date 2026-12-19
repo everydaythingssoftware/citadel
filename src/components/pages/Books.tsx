@@ -5,6 +5,7 @@ import { DeleteShelfDialog } from "@/components/molecules/DeleteShelfDialog";
 import { FilterBarActions } from "@/components/molecules/FilterBarActions";
 import { MobileUndoBar } from "@/components/molecules/MobileUndoBar";
 import { ShelfSheet } from "@/components/molecules/ShelfSheet";
+import { SourceChip } from "@/components/molecules/SourceChip";
 import { BooksHeader } from "@/components/organisms/BooksHeader";
 import { BooksResults } from "@/components/organisms/BooksResults";
 import { BulkBar } from "@/components/organisms/BulkBar";
@@ -70,6 +71,10 @@ import { useRecentUndo } from "@/lib/hooks/use-recent-undo";
 import { useShelfRename } from "@/lib/hooks/use-shelf-actions";
 import { useShelfDraft, useShelfSheet } from "@/lib/hooks/use-shelf-draft";
 import { useShelfEditMode } from "@/lib/hooks/use-shelf-edit-mode";
+import {
+	useShelfSourceMenu,
+	useShelfSourceSession,
+} from "@/lib/hooks/use-shelf-sources";
 import { useShownEntryKey } from "@/lib/hooks/use-shown-entry-key";
 import { useStableValue } from "@/lib/hooks/use-stable-value";
 import { keyboardBusyAt, overlayOpen } from "@/lib/keyboard-owner";
@@ -185,6 +190,10 @@ export const Books = ({ route: incomingRoute, shelfId }: BookSearchOptions) => {
 	const authorShelves = bySeries && series_id === undefined;
 	const openShelf = useOpenShelf();
 	const editMode = useShelfEditMode(openShelf);
+	useShelfSourceSession(
+		openShelf.isSome ? openShelf.value.shelf.id : null,
+		editMode.editing,
+	);
 	const editingDraft = useShelfSession((s) =>
 		openShelf.isSome && s.editingShelfId === openShelf.value.shelf.id
 			? s.editingDraft
@@ -333,6 +342,13 @@ export const Books = ({ route: incomingRoute, shelfId }: BookSearchOptions) => {
 		layered ? layer.query : "",
 		QUERY_DEBOUNCE_MS,
 	);
+	const sourceShelfId = openShelf.isSome ? openShelf.value.shelf.id : null;
+	const editingSources = useShelfSession((s) =>
+		openShelf.isSome && s.editingShelfId === openShelf.value.shelf.id
+			? s.editingSources
+			: null,
+	);
+	const sourceMenu = useShelfSourceMenu(sourceShelfId, editMode.chrome.members);
 	const filter = useMemo<BookGridFilter>(
 		() =>
 			booksPageFilter({
@@ -345,6 +361,7 @@ export const Books = ({ route: incomingRoute, shelfId }: BookSearchOptions) => {
 				sortOrder,
 				bySeries,
 				onlyIncluded: manualShelf,
+				sourceShelfId,
 			}),
 		[
 			shown,
@@ -356,6 +373,7 @@ export const Books = ({ route: incomingRoute, shelfId }: BookSearchOptions) => {
 			sortOrder,
 			bySeries,
 			manualShelf,
+			sourceShelfId,
 		],
 	);
 	// On a shelf with filters laid over it, the shelf as it is, books added
@@ -368,9 +386,10 @@ export const Books = ({ route: incomingRoute, shelfId }: BookSearchOptions) => {
 						members,
 						bySeries,
 						onlyIncluded: manualShelf,
+						sourceShelfId,
 					})
 				: null,
-		[layered, shown, members, bySeries, manualShelf],
+		[layered, shown, members, bySeries, manualShelf, sourceShelfId],
 	);
 	// The place before any filter or search: its quick language chip, and a
 	// series' authors for its trail and byline, hold still while those change.
@@ -682,6 +701,20 @@ export const Books = ({ route: incomingRoute, shelfId }: BookSearchOptions) => {
 		libraryId,
 		phone,
 	});
+	const sourceChips =
+		editMode.chrome.members && sourceShelfId !== null && editingSources !== null
+			? editingSources.map((draft) => (
+					<SourceChip
+						key={`${draft.source}:${draft.feedId}`}
+						shelfId={sourceShelfId}
+						draft={draft}
+						phone={phone}
+					/>
+				))
+			: [];
+	const allExtraChips = [...sourceChips, ...(extraChips ?? [])];
+	const shownExtraChips =
+		allExtraChips.length > 0 || extraChips !== null ? allExtraChips : null;
 	// Escape leaves edit mode when nothing is left to save, before the grid
 	// takes it (it would only empty an empty selection).
 	useKeymap(
@@ -773,9 +806,10 @@ export const Books = ({ route: incomingRoute, shelfId }: BookSearchOptions) => {
 					shelfActions={editMode.chrome.shelfActions}
 					pageLeftOut={pageLeftOut}
 					clearShown={clearShown}
-					extraChips={extraChips}
+					extraChips={shownExtraChips}
 					onClearFilters={onClearFilters}
 					onEditRules={editMode.enter}
+					sourceMenu={sourceMenu}
 					barActions={barActions}
 					view={view}
 					onViewChange={setView}

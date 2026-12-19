@@ -13,6 +13,10 @@ import { useFilterMenu } from "@/lib/hooks/use-filter-menu";
 import { useValuePicker } from "@/lib/hooks/use-value-picker";
 import { usePlatform } from "@/lib/platform";
 import {
+	FilterSourcePicker,
+	type FilterSourceMenuModel,
+} from "./FilterSourcePicker";
+import {
 	type AppliedSectionRow,
 	FieldPickerView,
 	FilterAppliedSectionView,
@@ -40,6 +44,8 @@ interface FilterMenuProps {
 	onClear?: () => void;
 	/** On a saved shelf out of edit mode: opens Edit Shelf. */
 	onEditRules?: () => void;
+	/** In Edit Shelf: Add source… or Connect Hardcover… at the menu's end. */
+	sourceMenu?: FilterSourceMenuModel;
 }
 
 export interface AppliedSection {
@@ -62,6 +68,7 @@ export const FilterMenu = ({
 	applied,
 	onClear,
 	onEditRules,
+	sourceMenu,
 }: FilterMenuProps) => {
 	const setOpen = filters.setMenuOpen;
 	const close = () => setOpen(false);
@@ -101,6 +108,7 @@ export const FilterMenu = ({
 					}
 					phone
 					autoFocus={false}
+					sourceMenu={sourceMenu}
 				/>
 			</FilterMenuSheetFrame>
 		);
@@ -116,6 +124,7 @@ export const FilterMenu = ({
 				filters={filters}
 				close={close}
 				onEditRules={editRules}
+				sourceMenu={sourceMenu}
 				autoFocus
 			/>
 		</FilterMenuPopoverFrame>
@@ -131,6 +140,7 @@ export const FilterMenuBody = ({
 	phone = false,
 	autoFocus = applied === undefined,
 	onEditRules,
+	sourceMenu,
 }: {
 	filters: BookFilters;
 	close: () => void;
@@ -143,9 +153,37 @@ export const FilterMenuBody = ({
 	autoFocus?: boolean;
 	/** A saved shelf out of edit mode: a quiet row to Edit Shelf. */
 	onEditRules?: () => void;
+	sourceMenu?: FilterSourceMenuModel;
 }) => {
-	const menu = useFilterMenu(filters, close, initialField);
+	const [sourceOpen, setSourceOpen] = useState(false);
+	const menu = useFilterMenu(
+		filters,
+		close,
+		initialField,
+		sourceMenu === undefined
+			? undefined
+			: {
+					label: sourceMenu.hasKey ? "Add source…" : "Connect Hardcover…",
+					hasKey: sourceMenu.hasKey,
+					onChoose: () => {
+						if (!sourceMenu.hasKey) {
+							close();
+							sourceMenu.onConnect();
+							return;
+						}
+						setSourceOpen(true);
+					},
+				},
+	);
 	const isMac = usePlatform().os === "macos";
+	if (sourceOpen && sourceMenu !== undefined)
+		return (
+			<FilterSourcePicker
+				menu={sourceMenu}
+				onBack={() => setSourceOpen(false)}
+				onClose={close}
+			/>
+		);
 	return menu.field === null ? (
 		<FilterMenuRowsView
 			query={menu.query}

@@ -1,4 +1,5 @@
 import type {
+	BookShelfPlacement,
 	LegacyShelf,
 	LegacyShelfImportReport,
 	LibraryIdChange,
@@ -16,6 +17,7 @@ import type {
 import { rulesFromShelfFilter, shelfFilterFromRules } from "@/lib/shelves";
 
 export type {
+	BookShelfPlacement,
 	LegacyShelf,
 	LegacyShelfImportReport,
 	NewShelf,
@@ -31,6 +33,11 @@ export interface ShelfWrite {
 
 export interface Shelves {
 	list(libraryId: string): Promise<SmartShelf[]>;
+	ensureDefault(
+		libraryId: string,
+		shelf: ShelfWrite,
+	): Promise<SmartShelf | null>;
+	listForBook(libraryId: string, bookId: string): Promise<BookShelfPlacement[]>;
 	create(libraryId: string, shelf: ShelfWrite): Promise<SmartShelf>;
 	update(shelfId: string, shelf: ShelfWrite): Promise<SmartShelf>;
 	rename(shelfId: string, name: string): Promise<SmartShelf>;

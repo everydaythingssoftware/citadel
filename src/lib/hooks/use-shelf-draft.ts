@@ -14,6 +14,11 @@ import type {
 } from "@/lib/platform/settings/types";
 import { foldLayer, layerRoute, type ShelfLayer } from "@/lib/shelf-layer";
 import {
+	saveShelfSourceChanges,
+	shelfSourceChanges,
+	sourcesChanged as shelfSourcesChanged,
+} from "@/lib/shelf-sources";
+import {
 	leaveOut,
 	membersChanged,
 	NO_MEMBERS,
@@ -34,11 +39,15 @@ import {
 } from "@/stores/menu-requests/store";
 import {
 	clearShelfLayer,
+	revertEditingShelfSources,
 	setEditingShelf,
 	setEditingShelfShown,
 	setShelfLayer,
 	useShelfSession,
 } from "@/stores/library-view/shelf-session";
+import { useLibraryStore } from "@/stores/library/store";
+import { useSources } from "@/stores/sources/store";
+import { sources as sourcesService } from "@/lib/services/sources";
 import { acknowledgeShelf } from "@/stores/shelf-drop/store";
 import {
 	createSmartShelf,
@@ -129,6 +138,32 @@ export const useShelfDraft = (
 		membersChanged(editingMembers, shelfMembers(openShelf.value.shelf.filter))
 			? editingMembers
 			: null;
+	const editingSources = useShelfSession((s) =>
+		openShelf.isSome && s.editingShelfId === openShelf.value.shelf.id
+			? s.editingSources
+			: null,
+	);
+	const editingSourceBaseline = useShelfSession((s) =>
+		openShelf.isSome && s.editingShelfId === openShelf.value.shelf.id
+			? s.editingSourceBaseline
+			: null,
+	);
+	const sourceChanges =
+		editingSources !== null && editingSourceBaseline !== null
+			? shelfSourceChanges(editingSourceBaseline, editingSources)
+			: null;
+	const sourcesChanged =
+		editingSources !== null &&
+		editingSourceBaseline !== null &&
+		shelfSourcesChanged(editingSourceBaseline, editingSources);
+	const persistSources = async (shelfId: string): Promise<void> => {
+		if (sourceChanges === null) return;
+		if (sourceChanges.added.length === 0 && sourceChanges.removed.length === 0)
+			return;
+		await saveShelfSourceChanges(shelfId, sourceChanges, sourcesService);
+		await useSources.getState().loadShelfSources(shelfId, true);
+		useLibraryStore.getState().actions.invalidateBooks();
+	};
 	const savedShelf = (id: string) =>
 		useShelves.getState().shelves.find((candidate) => candidate.id === id);
 	// The shelf as saved, with `layer` over it (or none), if it is still the
@@ -180,6 +215,15 @@ export const useShelfDraft = (
 				fold(shelf, folded);
 				return;
 			}
+			if (sourcesChanged) {
+				persistSources(shelf.id)
+					.then(() => {
+						onSettled();
+						acknowledgeShelf(shelf.id);
+					})
+					.catch((error: unknown) => failed("update the shelf", error));
+				return;
+			}
 			// Member changes saved as they happened; Save settles edit mode.
 			if (membersToRestore !== null) {
 				onSettled();
@@ -187,16 +231,21 @@ export const useShelfDraft = (
 			}
 			return;
 		}
-		// The rules change; the books added and left out by hand stay.
-		write(
-			shelf,
-			withMembers(
-				shelfFilterOf(shown, libraryId),
-				shelfMembers(shelf.filter),
-				libraryId,
-			),
-			null,
-		)
+		// Sources reconcile first: a failed add (a bad key, a network miss)
+		// leaves the shelf's rules draft as it was so Save can be retried.
+		persistSources(shelf.id)
+			.then(() =>
+				// The rules change; the books added and left out by hand stay.
+				write(
+					shelf,
+					withMembers(
+						shelfFilterOf(shown, libraryId),
+						shelfMembers(shelf.filter),
+						libraryId,
+					),
+					null,
+				),
+			)
 			.then(() => {
 				onSettled();
 				// The chips leave as edit mode ends; the shelf's row flashes to
@@ -222,7 +271,9 @@ export const useShelfDraft = (
 			const { shelf } = openShelf.value;
 			// The rules go back as saved, in place; a shelf opened for editing
 			// stays in edit mode, its Revert dimmed again. Books added and left
-			// out while editing go back too. The View filters in the URL stay.
+			// out while editing go back too, and sources back to their baseline.
+			// The View filters in the URL stay.
+			if (sourcesChanged) revertEditingShelfSources(shelf.id);
 			if (membersToRestore !== null) {
 				void updateSmartShelf(
 					shelf.id,
@@ -237,7 +288,9 @@ export const useShelfDraft = (
 			setEditingShelfShown(shelf.id, shownFromShelfFilter(shelf.filter));
 		},
 		canRevert:
-			(openShelf.isSome && openShelf.value.edited) || membersToRestore !== null,
+			(openShelf.isSome && openShelf.value.edited) ||
+			membersToRestore !== null ||
+			sourcesChanged,
 		saveAsNew: () => setShelfSheetOpen(true),
 		duplicate: (shelf) =>
 			openShelfSheet({ kind: "duplicate", shelfId: shelf.id }),

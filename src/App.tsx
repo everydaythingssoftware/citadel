@@ -7,6 +7,7 @@ import {
 	toast,
 } from "@/components/ui";
 import { IS_DEV } from "@/lib/env";
+import { isDesktop } from "@/lib/platform/runtime";
 import { useInitializeLibraryStore } from "@/lib/hooks/use-initialize-library-store";
 import { useLibrarySwitch } from "@/lib/hooks/use-library-switch";
 import { useRestoredDatabaseNotice } from "@/lib/hooks/use-restored-database-notice";
@@ -121,6 +122,15 @@ export const App = () => {
 			window.clearTimeout(capTimer);
 		};
 	}, [hydrated, readyToShow, platform]);
+
+	// The separate Settings window writes provider keys to the vault; coming
+	// back to the library window picks up a replaced or removed key.
+	useEffect(() => {
+		if (!isDesktop) return;
+		const refresh = () => void useSettings.getState().refreshProviderKeys();
+		window.addEventListener("focus", refresh);
+		return () => window.removeEventListener("focus", refresh);
+	}, []);
 
 	const droppedLibraries = useSettings((state) => state.droppedLibraries);
 	useEffect(() => {

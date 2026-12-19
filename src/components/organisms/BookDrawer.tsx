@@ -18,6 +18,7 @@ import { EditGlyph } from "@/components/icons/EditGlyph";
 import { TablerCopy } from "@/components/icons/TablerCopy";
 import { BookFileList } from "@/components/molecules/BookFileList";
 import { BookSeries } from "@/components/molecules/BookSeries";
+import { BookShelves } from "@/components/molecules/BookShelves";
 import { Button, ContextMenu, Drawer, Tooltip } from "@/components/ui";
 import { safeAsyncEventHandler } from "@/lib/async";
 import {
@@ -30,10 +31,12 @@ import { coverWash } from "@/lib/cover-palette";
 import { bookCoverProps } from "@/lib/covers/book-cover";
 import { formatStoredDate } from "@/lib/dates";
 import { useBookDrawerResize } from "@/lib/hooks/use-book-drawer-resize";
+import { useBookShelves } from "@/lib/hooks/use-book-shelves";
 import { type BookFiles, useBookFiles } from "@/lib/hooks/use-book-files";
 import { useDetailsPanelFocus } from "@/lib/hooks/use-details-panel-focus";
 import { useScrolled } from "@/lib/hooks/use-scrolled";
 import { languageNameForCode } from "@/lib/languages";
+import { shelfNavigation } from "@/lib/navigation/shelf-routes";
 import { usePlatform } from "@/lib/platform/context";
 import {
 	useLibraryActions,
@@ -100,7 +103,9 @@ export const BookDetailsDrawer = ({
  * about, its tags, files and details.
  */
 export const BookDrawer = ({ book, onClose }: BookDrawerProps) => {
+	const navigate = useNavigate();
 	const files = useBookFiles(book.file_list);
+	const { placements, loading: shelvesLoading } = useBookShelves(book.id);
 	const thumb = useLibraryStore((state) => state.coverThumbs.get(book.id));
 	const colors = coverWash(thumb);
 	const bodyRef = useRef<HTMLDivElement>(null);
@@ -153,6 +158,15 @@ export const BookDrawer = ({ book, onClose }: BookDrawerProps) => {
 			<Actions book={book} className={styles.phoneActions} />
 			<div ref={bodyRef} className={clsx(styles.body, "ctd-scroller")}>
 				<Description key={book.id} html={book.description} />
+				{!shelvesLoading && (
+					<BookShelves
+						placements={placements}
+						onOpenShelf={(shelfId) => {
+							onClose();
+							void navigate(shelfNavigation(shelfId));
+						}}
+					/>
+				)}
 				<Tags book={book} onClose={onClose} />
 				<Files files={files} />
 				<Details book={book} />

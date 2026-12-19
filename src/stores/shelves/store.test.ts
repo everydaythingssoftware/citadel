@@ -6,6 +6,8 @@ import type {
 
 const service = vi.hoisted(() => ({
 	list: vi.fn(),
+	ensureDefault: vi.fn(),
+	listForBook: vi.fn(),
 	create: vi.fn(),
 	update: vi.fn(),
 	rename: vi.fn(),
@@ -60,11 +62,11 @@ describe("useShelves loading", () => {
 	it("creates the default Unread shelf once when a new library has none", async () => {
 		const unread = shelf("u1", "Unread");
 		service.list.mockResolvedValue([]);
-		service.create.mockResolvedValue(unread);
+		service.ensureDefault.mockResolvedValue(unread);
 		const useShelves = await importStore();
 		await useShelves.getState().setLibrary("lib-a");
 
-		expect(service.create).toHaveBeenCalledWith("lib-a", {
+		expect(service.ensureDefault).toHaveBeenCalledWith("lib-a", {
 			name: "Unread",
 			filter: {
 				query: "",
@@ -88,13 +90,23 @@ describe("useShelves loading", () => {
 
 		service.list.mockResolvedValue([]);
 		await useShelves.getState().refresh();
-		expect(service.create).toHaveBeenCalledTimes(1);
+		expect(service.ensureDefault).toHaveBeenCalledTimes(1);
+	});
+
+	it("does not bring back a deleted default shelf when the backend says it is settled", async () => {
+		service.list.mockResolvedValue([]);
+		service.ensureDefault.mockResolvedValue(null);
+		const useShelves = await importStore();
+		await useShelves.getState().setLibrary("lib-a");
+
+		expect(useShelves.getState().shelves).toEqual([]);
+		expect(useShelves.getState().loaded).toBe(true);
 	});
 
 	it("recovers the default shelf race by listing again after a create conflict", async () => {
 		const unread = shelf("u1", "Unread");
 		service.list.mockResolvedValueOnce([]).mockResolvedValueOnce([unread]);
-		service.create.mockRejectedValue(new Error("already exists"));
+		service.ensureDefault.mockRejectedValue(new Error("already exists"));
 		const useShelves = await importStore();
 		await useShelves.getState().setLibrary("lib-a");
 

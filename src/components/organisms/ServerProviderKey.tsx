@@ -37,8 +37,10 @@ export const ServerProviderKey = ({
 	const descriptor = getDescriptor(id);
 	const { saved, loading, busy, notice } = controller;
 	const [draft, setDraft] = useState("");
+	const [replacing, setReplacing] = useState(false);
 	const working = busy !== CREDENTIAL_BUSY.idle;
-	const showForm = !saved || saved.needsReentry;
+	const missing = saved === null || saved.needsReentry;
+	const showForm = missing || replacing;
 
 	return (
 		<>
@@ -51,7 +53,7 @@ export const ServerProviderKey = ({
 			)}
 			{saved?.needsReentry && (
 				<p className={classes.inlineNote} data-tone="error">
-					This server can no longer read your saved key. Enter it again to keep
+					Citadel can no longer read your saved key. Enter it again to keep
 					using {descriptor.displayName}.
 				</p>
 			)}
@@ -61,7 +63,9 @@ export const ServerProviderKey = ({
 					onSubmit={(event) => {
 						event.preventDefault();
 						void controller.save(draft).then((ok) => {
-							if (ok) setDraft("");
+							if (!ok) return;
+							setDraft("");
+							setReplacing(false);
 						});
 					}}
 				>
@@ -69,12 +73,29 @@ export const ServerProviderKey = ({
 						className={classes.keyInput}
 						type="password"
 						autoComplete="off"
-						placeholder="API key"
-						aria-label={`${descriptor.displayName} API key`}
+						placeholder={replacing ? "New API key" : "API key"}
+						aria-label={
+							replacing
+								? `New ${descriptor.displayName} API key`
+								: `${descriptor.displayName} API key`
+						}
 						value={draft}
 						onChange={(event) => setDraft(event.currentTarget.value)}
 					/>
 					<div className={classes.rowActions}>
+						{replacing && saved && !saved.needsReentry && (
+							<Button
+								variant="default"
+								type="button"
+								disabled={working}
+								onClick={() => {
+									setReplacing(false);
+									setDraft("");
+								}}
+							>
+								Cancel
+							</Button>
+						)}
 						<Button
 							variant="primary"
 							type="submit"
@@ -86,6 +107,13 @@ export const ServerProviderKey = ({
 				</form>
 			) : (
 				<div className={classes.rowActions}>
+					<Button
+						variant="default"
+						disabled={working}
+						onClick={() => setReplacing(true)}
+					>
+						Replace key
+					</Button>
 					<Button
 						variant="default"
 						disabled={working}

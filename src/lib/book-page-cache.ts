@@ -77,6 +77,8 @@ export interface BookGridFilter {
 	excludeBookIds?: string[];
 	/** Only the included books (none when empty), still narrowed: a manual shelf. */
 	onlyIncluded?: boolean;
+	/** A shelf whose linked source matches join its books (ADR 0024 step 4). */
+	sourceShelfId?: string | null;
 	/**
 	 * Filters laid over the rest, which narrow what it keeps, books added
 	 * by hand included: a shelf's temporary filters and find text. Only
@@ -186,6 +188,7 @@ export const serializeBookFilter = (filter: BookGridFilter): string =>
 			? []
 			: [{ narrow: serializeBookFilter({ ...filter.narrow, narrow: null }) }]),
 		...(filter.onlyIncluded === true ? [true] : []),
+		...(filter.sourceShelfId ? [{ sourceShelfId: filter.sourceShelfId }] : []),
 		...(filter.baseFilter === undefined || filter.baseFilter === null
 			? []
 			: [
@@ -246,6 +249,7 @@ export const toBookQuery = (
 	...toBookFilter(filter),
 	include_book_ids: filter.includeBookIds ?? [],
 	exclude_book_ids: filter.excludeBookIds ?? [],
+	source_shelf_id: filter.sourceShelfId ?? null,
 	narrow:
 		filter.narrow === undefined || filter.narrow === null
 			? null
@@ -305,8 +309,9 @@ export const withBaseFilter = (
 	if (base === null) return filter;
 	const same =
 		filter.narrow === undefined || filter.narrow === null
-			? JSON.stringify(toBookFilter(filter)) ===
-				JSON.stringify(toBookFilter(base))
+			? (filter.sourceShelfId ?? null) === (base.sourceShelfId ?? null) &&
+				JSON.stringify(toBookFilter(filter)) ===
+					JSON.stringify(toBookFilter(base))
 			: false;
 	return same ? filter : { ...filter, baseFilter: base };
 };
@@ -354,7 +359,9 @@ export const toBookViewQuery = (
 		(include.includes("BaseTotal") || include.includes("BaseFacets"));
 	return {
 		query: toBookQuery(filter, pageIndex, pageSize),
-		...(wantsBase && base !== null ? { base_query: toBookFilter(base) } : {}),
+		...(wantsBase && base !== null
+			? { base_query: { ...toBookQuery(base, 0), limit: 0 } }
+			: {}),
 		...(cursor !== null && cursor.length > 0 ? { cursor } : {}),
 		include,
 	};

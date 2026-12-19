@@ -35,7 +35,7 @@ import { matchRank } from "@/lib/suggestions";
 export interface FilterMenuRow {
 	/** Stable across renders, e.g. "field:tags" or "tags:12". */
 	key: string;
-	kind: "field" | "value" | "group";
+	kind: "field" | "value" | "group" | "source";
 	field: FilterField;
 	/** The value a value row adds; none on a field row. */
 	value?: FilterValue;

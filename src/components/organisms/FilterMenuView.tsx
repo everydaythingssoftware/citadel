@@ -285,7 +285,7 @@ export const FilterMenuRowsView = ({
 							aria-label={
 								row.kind === "field"
 									? `${row.label}, choose values`
-									: row.kind === "group"
+									: row.kind === "group" || row.kind === "source"
 										? row.label
 										: `${row.fieldLabel} is ${row.label}`
 							}
@@ -317,6 +317,8 @@ export const FilterMenuRowsView = ({
 										</span>
 									)}
 								</span>
+							) : row.kind === "source" ? (
+								<span className={styles.rowLabel}>{row.label}</span>
 							) : (
 								<>
 									<span className={styles.rowLabel}>

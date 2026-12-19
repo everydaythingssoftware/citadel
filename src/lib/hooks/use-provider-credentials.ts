@@ -48,6 +48,9 @@ export const useProviderCredential = (
 	const [notice, setNotice] = useState<CredentialNotice | null>(null);
 	const refreshAvailability = useMetadataAvailability((state) => state.refresh);
 	const setProviderEnabled = useSettings((state) => state.setProviderEnabled);
+	const setProviderKeyPresent = useSettings(
+		(state) => state.setProviderKeyPresent,
+	);
 
 	useEffect(() => {
 		let cancelled = false;
@@ -74,6 +77,7 @@ export const useProviderCredential = (
 			setNotice(null);
 			try {
 				setSaved(await accountService.saveProviderCredential(provider, secret));
+				setProviderKeyPresent(provider, true);
 				await setProviderEnabled(provider, true);
 				await refreshAvailability();
 				setNotice({ tone: "ok", message: "Key checked and saved." });
@@ -85,7 +89,7 @@ export const useProviderCredential = (
 				setBusy(CREDENTIAL_BUSY.idle);
 			}
 		},
-		[provider, refreshAvailability, setProviderEnabled],
+		[provider, refreshAvailability, setProviderEnabled, setProviderKeyPresent],
 	);
 
 	const test = useCallback(async () => {
@@ -109,13 +113,14 @@ export const useProviderCredential = (
 		try {
 			await accountService.removeProviderCredential(provider);
 			setSaved(null);
+			setProviderKeyPresent(provider, false);
 			await refreshAvailability();
 		} catch (error) {
 			setNotice({ tone: "error", message: messageOf(error) });
 		} finally {
 			setBusy(CREDENTIAL_BUSY.idle);
 		}
-	}, [provider, refreshAvailability]);
+	}, [provider, refreshAvailability, setProviderKeyPresent]);
 
 	return { saved, loading, busy, notice, save, test, remove };
 };

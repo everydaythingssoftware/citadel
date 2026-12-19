@@ -31,6 +31,22 @@ const ADD_GROUP_ROW: FilterMenuRow = {
 	on: false,
 };
 
+export interface FilterSourceAction {
+	/** "Add source…", or "Connect Hardcover…" when there is no key yet. */
+	label: string;
+	hasKey: boolean;
+	onChoose: () => void;
+}
+
+const sourceRow = (label: string): FilterMenuRow => ({
+	key: "action:add-source",
+	kind: "source",
+	field: FILTER_FIELD.tags,
+	fieldLabel: "",
+	label,
+	on: false,
+});
+
 export interface FilterMenuModel {
 	query: string;
 	setQuery: (query: string) => void;
@@ -62,6 +78,7 @@ export const useFilterMenu = (
 	/** Closes the menu once a value is added. */
 	close: () => void,
 	initialField: FilterField | null = null,
+	sourceAction?: FilterSourceAction,
 ): FilterMenuModel => {
 	const [query, setQueryState] = useState("");
 	const [field, setField] = useState<FilterField | null>(initialField);
@@ -136,8 +153,14 @@ export const useFilterMenu = (
 				? []
 				: query.trim().length > 0 && baseRows.length === 0
 					? []
-					: [...baseRows, ADD_GROUP_ROW],
-		[field, query, baseRows],
+					: [
+							...baseRows,
+							ADD_GROUP_ROW,
+							...(sourceAction === undefined
+								? []
+								: [sourceRow(sourceAction.label)]),
+						],
+		[field, query, baseRows, sourceAction],
 	);
 	const setQuery = (next: string) => {
 		setQueryState(next);
@@ -153,6 +176,10 @@ export const useFilterMenu = (
 			filters.addGroup();
 			setQuery("");
 			setHighlighted(0);
+			return;
+		}
+		if (row.kind === "source") {
+			sourceAction?.onChoose();
 			return;
 		}
 		if (row.value === undefined) return;

@@ -100,6 +100,7 @@ export const pageGridFilter = ({
 	bySeries,
 	shelf = null,
 	onlyIncluded,
+	sourceShelfId = null,
 }: {
 	view: ShownView;
 	/** The find text, as the grid searches it (debounced). */
@@ -112,6 +113,8 @@ export const pageGridFilter = ({
 	shelf?: SmartShelfFilter | null;
 	/** Whether the grid shows only hand-added books; detected from `shelf`. */
 	onlyIncluded?: boolean;
+	/** The open shelf whose linked sources contribute matched books. */
+	sourceShelfId?: string | null;
 }): BookGridFilter => ({
 	...viewGridFilter(view, text, bySeries),
 	// A manual shelf with no rules holds only its hand-added books.
@@ -121,5 +124,6 @@ export const pageGridFilter = ({
 	// Books added by hand show whatever the rules say.
 	includeBookIds: members.included,
 	excludeBookIds: members.excluded,
+	...(sourceShelfId ? { sourceShelfId } : {}),
 	narrow: layer === null ? null : viewGridFilter(layer.view, layer.text, false),
 });

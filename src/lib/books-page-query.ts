@@ -157,6 +157,7 @@ export const booksPageFilter = ({
 	sortOrder,
 	bySeries,
 	onlyIncluded,
+	sourceShelfId = null,
 }: {
 	shown: ShownView;
 	query: string;
@@ -167,6 +168,7 @@ export const booksPageFilter = ({
 	sortOrder: BookGridFilter["sortOrder"];
 	bySeries: boolean;
 	onlyIncluded: boolean;
+	sourceShelfId?: string | null;
 }): BookGridFilter =>
 	pageGridFilter({
 		view: shown,
@@ -180,6 +182,7 @@ export const booksPageFilter = ({
 			: null,
 		bySeries,
 		onlyIncluded,
+		sourceShelfId,
 	});
 
 /** The shelf as it is, before the layer laid over it narrows the grid. */
@@ -188,11 +191,13 @@ export const shelfOnlyFilter = ({
 	members,
 	bySeries,
 	onlyIncluded,
+	sourceShelfId = null,
 }: {
 	shown: ShownView;
 	members: ShelfMembers;
 	bySeries: boolean;
 	onlyIncluded: boolean;
+	sourceShelfId?: string | null;
 }): BookGridFilter =>
 	pageGridFilter({
 		view: shown,
@@ -200,6 +205,7 @@ export const shelfOnlyFilter = ({
 		members,
 		bySeries,
 		onlyIncluded,
+		sourceShelfId,
 	});
 
 /** The grid query for the page's place alone, before filters or search. */

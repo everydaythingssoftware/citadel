@@ -4,6 +4,7 @@ import {
 	BOOK_PAGE_SIZE,
 	serializeBookFilter,
 	toBookQuery,
+	toBookViewQuery,
 } from "./book-page-cache";
 import { filterScope } from "./filter-values";
 import {
@@ -113,6 +114,33 @@ describe("a shelf's grid query", () => {
 		);
 		expect(query.text).toBe("space");
 		expect(query.narrow?.text).toBe("dune");
+	});
+
+	it("passes a shelf's source matches to the query and its baseline", () => {
+		const withSource = pageGridFilter({
+			view: shelf,
+			text: "",
+			members,
+			bySeries: false,
+			sourceShelfId: "to-read-next",
+		});
+		expect(toBookQuery(withSource, 0).source_shelf_id).toBe("to-read-next");
+		expect(serializeBookFilter(withSource)).not.toBe(
+			serializeBookFilter(grid(null)),
+		);
+		const layered = pageGridFilter({
+			view: shelf,
+			text: "",
+			members,
+			layer: { view: layerView(unreadFrench, "nameAz"), text: "dune" },
+			bySeries: false,
+			sourceShelfId: "to-read-next",
+		});
+		const view = toBookViewQuery(layered, 0, {
+			include: ["BaseTotal"],
+		});
+		expect(view.query.source_shelf_id).toBe("to-read-next");
+		expect(view.base_query?.source_shelf_id).toBe("to-read-next");
 	});
 
 	it("gets a cache key of its own for each layer", () => {
