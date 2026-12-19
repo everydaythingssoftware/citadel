@@ -5,6 +5,7 @@ use std::{path::Path, sync::Arc};
 
 use citadel_core::{
     store::{CitadelStore, DeviceKey, DeviceKeyVerifier, NewDeviceKey, StoreError, User},
+    vault::{self, Vault},
     Actor,
 };
 use serde::{Deserialize, Serialize};
@@ -17,6 +18,7 @@ pub const EXISTING_PASSWORD_KEY: &str = "Existing password";
 
 pub struct LocalAccount {
     store: Arc<CitadelStore>,
+    vault: Arc<Vault>,
     user_id: String,
 }
 
@@ -42,6 +44,8 @@ impl LocalAccount {
         let io = |error: std::io::Error| StoreError::Storage(error.to_string());
         std::fs::create_dir_all(app_data_dir).map_err(io)?;
         let store = CitadelStore::open(&app_data_dir.join(DATABASE))?;
+        let vault =
+            Vault::open_or_create(&vault::directory(app_data_dir)).map_err(StoreError::Storage)?;
         let legacy_path = app_data_dir.join(LEGACY_CREDENTIALS);
         // Unreadable files (pre-reveal verifier formats) carry no usable
         // password; they are dropped like the old loader ignored them.
@@ -57,6 +61,7 @@ impl LocalAccount {
         let user = store.local_user(&default_name)?;
         let account = Self {
             store: Arc::new(store),
+            vault: Arc::new(vault),
             user_id: user.id.clone(),
         };
         if legacy_path.exists() {
@@ -81,6 +86,10 @@ impl LocalAccount {
 
     pub fn shared_store(&self) -> Arc<CitadelStore> {
         self.store.clone()
+    }
+
+    pub fn vault(&self) -> Arc<Vault> {
+        self.vault.clone()
     }
 
     pub fn actor(&self) -> Actor {
@@ -168,6 +177,36 @@ mod tests {
         let reopened = LocalAccount::open(directory.path()).unwrap();
         assert_eq!(reopened.actor(), actor);
         assert_eq!(reopened.user().unwrap().username, "reader");
+    }
+
+    #[test]
+    fn provider_keys_live_in_the_desktop_vault_across_reopen() {
+        let directory = tempfile::tempdir().unwrap();
+        let account = LocalAccount::open(directory.path()).unwrap();
+        let user = account.user().unwrap();
+        let vault = account.vault();
+        assert_eq!(
+            account
+                .store()
+                .provider_credential_secret(vault.as_ref(), &user.id, "hardcover")
+                .unwrap(),
+            None
+        );
+        account
+            .store()
+            .save_provider_credential(vault.as_ref(), &user.id, "hardcover", "key-1", None)
+            .unwrap();
+        drop(account);
+        let reopened = LocalAccount::open(directory.path()).unwrap();
+        assert_eq!(
+            reopened
+                .store()
+                .provider_credential_secret(reopened.vault().as_ref(), &user.id, "hardcover")
+                .unwrap(),
+            Some(citadel_core::store::CredentialSecret::Available(
+                "key-1".into()
+            ))
+        );
     }
 
     #[test]

@@ -69,6 +69,13 @@ fn command_builder() -> Builder<tauri::Wry> {
             shelves::clb_cmd_delete_shelf,
             shelves::clb_cmd_reorder_shelves,
             shelves::clb_cmd_import_legacy_shelves,
+            // Shelf source commands (ADR 0023, ADR 0024)
+            shelves::clb_query_source_connections,
+            shelves::clb_query_source_feeds,
+            shelves::clb_cmd_add_shelf_source,
+            shelves::clb_cmd_remove_shelf_source,
+            shelves::clb_cmd_refresh_shelf_source,
+            shelves::clb_query_shelf_sources,
             // Book query commands
             library::query::clb_query_search_books,
             library::query::clb_query_books,
@@ -233,8 +240,52 @@ fn run_tauri_backend() -> std::io::Result<()> {
                 }
             });
             opds::broadcast_status_changes(&sharing, app.handle().clone());
+            let source_store = account.shared_store();
+            let source_vault = account.vault();
             app.manage(account);
             app.manage(sharing);
+
+            let source_client = app
+                .state::<Arc<citadel_metadata::MetadataClient>>()
+                .inner()
+                .clone();
+            {
+                let store = source_store.clone();
+                let vault = source_vault.clone();
+                let client = source_client.clone();
+                let listener: Arc<dyn Fn() + Send + Sync> = Arc::new(move || {
+                    let service =
+                        citadel_core::sources::SourceService::new(&store, &vault, &*client);
+                    if let Err(error) =
+                        service.rematch_changed_libraries(citadel_core::sources::unix_now())
+                    {
+                        log::warn!("could not re-match shelf sources: {error}");
+                    }
+                });
+                app.state::<state::CitadelState>()
+                    .set_library_change_listener(listener);
+            }
+            tauri::async_runtime::spawn(async move {
+                let mut interval = tokio::time::interval(std::time::Duration::from_secs(
+                    citadel_core::sources::SCHEDULER_TICK_SECONDS,
+                ));
+                interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+                loop {
+                    interval.tick().await;
+                    let now = citadel_core::sources::unix_now();
+                    let service = citadel_core::sources::SourceService::new(
+                        &source_store,
+                        &source_vault,
+                        &*source_client,
+                    );
+                    if let Err(error) = service.rematch_changed_libraries(now) {
+                        log::warn!("could not re-match shelf sources: {error}");
+                    }
+                    if let Err(error) = service.refresh_due(now).await {
+                        log::warn!("could not refresh shelf sources: {error}");
+                    }
+                }
+            });
 
             // The macOS menu bar (Citadel · Library · Edit · Book · View ·
             // Go · Window · Help); Windows and Linux keep none.

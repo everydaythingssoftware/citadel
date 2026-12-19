@@ -20,6 +20,8 @@ struct CitadelStateInner {
     library_transitioning: AtomicBool,
     filter_values: citadel_core::filter_values::FilterValueCache,
     book_pages: citadel_core::library::BookPageCache,
+    last_library_token: Mutex<Option<libcalibre::ChangeToken>>,
+    library_change_listener: Mutex<Option<Arc<dyn Fn() + Send + Sync>>>,
 }
 
 impl CitadelState {
@@ -32,7 +34,29 @@ impl CitadelState {
                 library_transitioning: AtomicBool::new(false),
                 filter_values: Default::default(),
                 book_pages: Default::default(),
+                last_library_token: Mutex::new(None),
+                library_change_listener: Mutex::new(None),
             }),
+        }
+    }
+
+    pub fn set_library_change_listener(&self, listener: Arc<dyn Fn() + Send + Sync>) {
+        *self
+            .inner
+            .library_change_listener
+            .lock()
+            .expect("Library change listener mutex poisoned") = Some(listener);
+    }
+
+    fn notify_library_changed(&self) {
+        let listener = self
+            .inner
+            .library_change_listener
+            .lock()
+            .expect("Library change listener mutex poisoned")
+            .clone();
+        if let Some(listener) = listener {
+            listener();
         }
     }
 
@@ -53,10 +77,16 @@ impl CitadelState {
             if !libcalibre::is_library(&library_path) {
                 return Err(format!("Invalid library path: {}", library_path));
             }
-            let library = Library::open(&library_path)
+            let mut library = Library::open(&library_path)
                 .map_err(|error| format!("Failed to open library: {error}"))?;
+            let token = library.change_token().ok();
 
             *self.inner.library.lock().expect("Library mutex poisoned") = Some(library);
+            *self
+                .inner
+                .last_library_token
+                .lock()
+                .expect("Library token mutex poisoned") = token;
             self.inner.filter_values.clear();
             self.inner.book_pages.clear();
             *self
@@ -80,11 +110,42 @@ impl CitadelState {
     where
         F: FnOnce(&mut Library) -> R,
     {
-        let mut lib_guard = self.inner.library.lock().expect("Library mutex poisoned");
-        match lib_guard.as_mut() {
-            Some(lib) => Ok(f(lib)),
-            None => Err("No library initialized. Please load a library first.".to_string()),
+        let (result, changed) = {
+            let mut lib_guard = self.inner.library.lock().expect("Library mutex poisoned");
+            match lib_guard.as_mut() {
+                Some(lib) => {
+                    let before = lib.change_token().ok();
+                    let previous = *self
+                        .inner
+                        .last_library_token
+                        .lock()
+                        .expect("Library token mutex poisoned");
+                    let stale = match (previous, before) {
+                        (Some(previous), Some(before)) => !previous.covers(&before),
+                        _ => false,
+                    };
+                    let result = f(lib);
+                    let after = lib.change_token().ok();
+                    if let Some(after) = after {
+                        *self
+                            .inner
+                            .last_library_token
+                            .lock()
+                            .expect("Library token mutex poisoned") = Some(after);
+                    }
+                    let changed = stale || (before.is_some() && before != after);
+                    (Ok(result), changed)
+                }
+                None => (
+                    Err("No library initialized. Please load a library first.".to_string()),
+                    false,
+                ),
+            }
+        };
+        if changed {
+            self.notify_library_changed();
         }
+        result
     }
 
     pub fn with_library_service<T>(
