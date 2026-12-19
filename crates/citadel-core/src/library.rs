@@ -281,10 +281,8 @@ impl<'a> LibraryService<'a> {
         } else {
             None
         };
-        let base_calibre = if (wants_base_total || wants_base_facets) && base_query.is_some() {
-            Some(calibre_query(LibraryBookQuery::from(
-                base_query.clone().expect("checked above"),
-            ))?)
+        let base_calibre = if wants_base_total || wants_base_facets {
+            base_query.clone().map(calibre_query).transpose()?
         } else {
             None
         };

@@ -4336,7 +4336,8 @@ async fn shelf_view_batched_response() {
         .unwrap()["id"]
         .as_i64()
         .unwrap();
-    let base_query = json!({ "tag_ids": [sf] });
+    let mut base_query = query(json!(10));
+    base_query["tag_ids"] = json!([sf]);
     let mut query = query(json!(10));
     query["tag_ids"] = json!([sf]);
     query["narrow"] = json!({ "text": "Alpha" });

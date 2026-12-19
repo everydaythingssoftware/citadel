@@ -354,7 +354,9 @@ export const toBookViewQuery = (
 		(include.includes("BaseTotal") || include.includes("BaseFacets"));
 	return {
 		query: toBookQuery(filter, pageIndex, pageSize),
-		...(wantsBase && base !== null ? { base_query: toBookFilter(base) } : {}),
+		...(wantsBase && base !== null
+			? { base_query: { ...toBookQuery(base, 0), limit: 0 } }
+			: {}),
 		...(cursor !== null && cursor.length > 0 ? { cursor } : {}),
 		include,
 	};

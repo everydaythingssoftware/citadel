@@ -25,6 +25,8 @@ export const tauriShelves: Shelves = {
 		);
 		return created === null ? null : smartShelfFromDto(created);
 	},
+	listForBook: async (libraryId, bookId) =>
+		unwrap(await commands.clbQueryBookShelves(libraryId, bookId)),
 	create: async (libraryId, shelf) =>
 		smartShelfFromDto(
 			unwrap(

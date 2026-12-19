@@ -59,6 +59,7 @@ export const commandsByAdapter: Record<string, readonly string[]> = {
 	],
 	"src/lib/services/shelves/tauri.ts": [
 		"clbQueryShelves",
+		"clbQueryBookShelves",
 		"clbCmdCreateShelf",
 		"clbCmdUpdateShelf",
 		"clbCmdEnsureDefaultShelf",

@@ -447,6 +447,35 @@ async fn source_routes_add_match_query_narrow_and_isolate_readers() {
     assert_eq!(status, StatusCode::OK, "{list}");
     assert_eq!(list.as_array().unwrap().len(), 1);
 
+    // The book drawer's shelf list names the source that put a book there.
+    let (status, _, book_shelves) = request(
+        &f.router,
+        "GET",
+        &format!("/api/v0/shelves/by-book/{}", f.dune),
+        Value::Null,
+        Some(&reader),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{book_shelves}");
+    assert_eq!(book_shelves.as_array().unwrap().len(), 1);
+    assert_eq!(book_shelves[0]["shelfName"], "To read next");
+    assert_eq!(book_shelves[0]["source"]["source"], "hardcover");
+    assert_eq!(book_shelves[0]["source"]["feedName"], "Want to Read");
+    assert_eq!(
+        book_shelves[0]["source"]["entryWebUrl"],
+        "https://hardcover.app/books/dune"
+    );
+    let (status, _, other_shelves) = request(
+        &f.router,
+        "GET",
+        &format!("/api/v0/shelves/by-book/{}", f.dune),
+        Value::Null,
+        Some(&other),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{other_shelves}");
+    assert_eq!(other_shelves, json!([]));
+
     // Server-side query resolution: source_shelf_id returns the matched books.
     let (status, _, page) = request(
         &f.router,

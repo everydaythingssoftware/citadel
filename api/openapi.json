@@ -3802,6 +3802,78 @@
         ]
       }
     },
+    "/api/v0/shelves/by-book/{book_id}": {
+      "get": {
+        "description": "The signed-in user's shelves holding a book, with the source feed that matched it when one did.",
+        "operationId": "listBookShelves",
+        "parameters": [
+          {
+            "name": "book_id",
+            "in": "path",
+            "description": "Book ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BookShelfPlacement"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/v0/shelves/default": {
       "post": {
         "description": "Create the default shelf for the signed-in user in the served library once. Returns it when created, or null when shelves already exist or the default was settled.",
@@ -5751,6 +5823,76 @@
           "Standalone"
         ]
       },
+      "BookShelfPlacement": {
+        "type": "object",
+        "description": "A shelf holding a book, and the source feed that put it there if any.",
+        "required": [
+          "shelfId",
+          "shelfName",
+          "position",
+          "source"
+        ],
+        "properties": {
+          "position": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "shelfId": {
+            "type": "string"
+          },
+          "shelfName": {
+            "type": "string"
+          },
+          "source": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/BookShelfSource"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "BookShelfSource": {
+        "type": "object",
+        "description": "A source feed that matched a book on a shelf, for the book drawer's line.",
+        "required": [
+          "source",
+          "feedId",
+          "feedName",
+          "feedWebUrl",
+          "entryTitle",
+          "entryWebUrl"
+        ],
+        "properties": {
+          "entryTitle": {
+            "type": "string"
+          },
+          "entryWebUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "feedId": {
+            "type": "string"
+          },
+          "feedName": {
+            "type": "string"
+          },
+          "feedWebUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source": {
+            "$ref": "#/components/schemas/SourceId"
+          }
+        }
+      },
       "BookSortOrder": {
         "type": "string",
         "enum": [
@@ -5864,7 +6006,7 @@
           "base_query": {
             "oneOf": [
               {
-                "$ref": "#/components/schemas/LibraryBookFilter",
+                "$ref": "#/components/schemas/LibraryBookQuery",
                 "description": "The shelf or place baseline whose total (`base_total`) and facets\n(`base_facets`) can be requested alongside the narrowed result."
               },
               {

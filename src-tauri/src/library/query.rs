@@ -90,6 +90,9 @@ pub fn clb_query_book_view(
     mut request: BookViewQuery,
 ) -> Result<BookViewResponse, LibraryError> {
     resolve_source_query(&state, &account, &mut request.query)?;
+    if let Some(base) = &mut request.base_query {
+        resolve_source_query(&state, &account, base)?;
+    }
     state.with_library_service(|service| {
         service.query_book_view(state.filter_values(), state.book_pages(), request)
     })

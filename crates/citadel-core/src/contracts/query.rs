@@ -533,7 +533,7 @@ pub struct BookViewQuery {
     /// The shelf or place baseline whose total (`base_total`) and facets
     /// (`base_facets`) can be requested alongside the narrowed result.
     #[serde(default)]
-    pub base_query: Option<LibraryBookFilter>,
+    pub base_query: Option<LibraryBookQuery>,
     /// A stateless base64url keyset cursor from a previous response's
     /// `next_cursor`. When present it takes precedence over `query.offset`.
     #[serde(default)]
