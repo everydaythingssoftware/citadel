@@ -189,7 +189,21 @@ if (mode === "ports") {
 		);
 	}
 	if (seeded) console.log(`[worktree-dev] seeded settings at ${seeded}`);
-	run(bun, ["x", "tauri", "dev", "--config", tauriConfig], web);
+	const fakeOverride = process.env.CITADEL_FAKE_HARDCOVER;
+	const fakeHardcover =
+		shouldSeed &&
+		(fakeOverride !== undefined
+			? !["0", "false", "off"].includes(fakeOverride.toLowerCase())
+			: config.fakeHardcover);
+	const appEnv: Record<string, string | undefined> = {
+		...web,
+		CITADEL_DEV_FAKE_HARDCOVER: fakeHardcover ? "1" : undefined,
+		CITADEL_DEV_LIBRARY_PATH: fakeHardcover ? fixtures?.libraryPath : undefined,
+	};
+	if (fakeHardcover) {
+		console.log("[worktree-dev] fake Hardcover is on for the sample library");
+	}
+	run(bun, ["x", "tauri", "dev", "--config", tauriConfig], appEnv);
 } else if (mode === "server") {
 	if (!at.linked) {
 		const busy = await findBusyPorts(chosen);

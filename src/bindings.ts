@@ -263,6 +263,53 @@ async clbQueryShelfSources(shelfId: string) : Promise<Result<ShelfSourceStatus[]
     else return { status: "error", error: e  as any };
 }
 },
+/**
+ * Hand a legacy key from `settings.json` to the local user's vault row,
+ * after which the frontend clears the settings copy.
+ */
+async clbCmdImportLegacyProviderKey(provider: string, apiKey: string) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("clb_cmd_import_legacy_provider_key", { provider, apiKey }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * The local user's saved provider keys, described without their secrets.
+ */
+async clbQueryProviderCredentials() : Promise<Result<ProviderCredentialSummary[], string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("clb_query_provider_credentials") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Check a provider key with the provider, then save or replace it in the
+ * local user's vault. The key is never logged or returned.
+ */
+async clbCmdSaveProviderCredential(provider: string, secret: string) : Promise<Result<ProviderCredentialSummary, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("clb_cmd_save_provider_credential", { provider, secret }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Forget the local user's vault key for a provider. Returns whether one was
+ * there to remove.
+ */
+async clbCmdDeleteProviderCredential(provider: string) : Promise<Result<boolean, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("clb_cmd_delete_provider_credential", { provider }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 async clbQuerySearchBooks(query: string) : Promise<Result<LibraryBook[], string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("clb_query_search_books", { query }) };
@@ -715,6 +762,15 @@ async clbQueryOpdsStatus() : Promise<Result<OpdsServiceStatus, OpdsStatusError>>
 async clbCmdOpenSettings() : Promise<void> {
     await TAURI_INVOKE("clb_cmd_open_settings");
 },
+async clbCmdOpenSettingsSources() : Promise<void> {
+    await TAURI_INVOKE("clb_cmd_open_settings_sources");
+},
+/**
+ * A new Settings window's first render asks whether it was opened on Sources.
+ */
+async clbQuerySettingsSourcesRequest() : Promise<boolean> {
+    return await TAURI_INVOKE("clb_query_settings_sources_request");
+},
 async clbCmdOpenSoftwareUpdate() : Promise<void> {
     await TAURI_INVOKE("clb_cmd_open_software_update");
 },
@@ -781,6 +837,7 @@ librariesChanged: LibrariesChanged,
 menuCommandChosen: MenuCommandChosen,
 opdsDeviceKeyUsed: OpdsDeviceKeyUsed,
 opdsStatusChanged: OpdsStatusChanged,
+showSettingsSources: ShowSettingsSources,
 showSoftwareUpdate: ShowSoftwareUpdate,
 softwareUpdateChanged: SoftwareUpdateChanged
 }>({
@@ -788,6 +845,7 @@ librariesChanged: "libraries-changed",
 menuCommandChosen: "menu-command-chosen",
 opdsDeviceKeyUsed: "opds-device-key-used",
 opdsStatusChanged: "opds-status-changed",
+showSettingsSources: "show-settings-sources",
 showSoftwareUpdate: "show-software-update",
 softwareUpdateChanged: "software-update-changed"
 })
@@ -1586,6 +1644,7 @@ export type PaletteColor = { l: number; a: number; b: number;
  * Share of the cover's counted pixels in this colour, 0–1.
  */
 share: number }
+export type ProviderCredentialSummary = { provider: MetadataProvider; displayName: string; accountName: string | null; createdAt: number; verifiedAt: number | null; needsReentry: boolean }
 export type ProviderStatus = { provider: MetadataProvider; is_valid: boolean; message: string }
 export type ReadState = "Read" | "Unread"
 export type ReadingStatus = "wantToRead" | "currentlyReading" | "read" | "paused" | "didNotFinish" | "ignored"
@@ -1611,6 +1670,10 @@ export type ShelfSourceStatus = { id: string; shelfId: string; source: SourceId;
  * A full replacement of a shelf's name, rules, scalars and members.
  */
 export type ShelfUpdate = { name: string; rules?: FilterExpression; query?: string; sortOrder?: ShelfSortOrder; hideRead?: boolean; includeBookIds?: string[]; excludeBookIds?: string[] }
+/**
+ * Asks an open Settings window to show Sources, to enter a provider key.
+ */
+export type ShowSettingsSources = null
 /**
  * Asks an open Settings window to show General → Software Update.
  */
