@@ -16,6 +16,15 @@ const unwrap = <T>(
 export const tauriShelves: Shelves = {
 	list: async (libraryId) =>
 		unwrap(await commands.clbQueryShelves(libraryId)).map(smartShelfFromDto),
+	ensureDefault: async (libraryId, shelf) => {
+		const created = unwrap(
+			await commands.clbCmdEnsureDefaultShelf(
+				libraryId,
+				newShelfFromWrite(shelf),
+			),
+		);
+		return created === null ? null : smartShelfFromDto(created);
+	},
 	create: async (libraryId, shelf) =>
 		smartShelfFromDto(
 			unwrap(

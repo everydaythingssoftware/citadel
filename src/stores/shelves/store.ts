@@ -51,15 +51,15 @@ let requestToken = 0;
 
 const withDefaultShelf = async (libraryId: string): Promise<SmartShelf[]> => {
 	let listed = await shelvesService.list(libraryId);
-	if (defaultEnsured.has(libraryId)) return listed;
+	if (defaultEnsured.has(libraryId) || listed.length > 0) return listed;
 	defaultEnsured.add(libraryId);
-	if (listed.length > 0) return listed;
 	try {
-		const created = await shelvesService.create(libraryId, {
+		const created = await shelvesService.ensureDefault(libraryId, {
 			name: "Unread",
 			filter: defaultUnreadFilter(),
 		});
-		listed = [created];
+		if (created !== null) return [created];
+		listed = await shelvesService.list(libraryId);
 		return listed;
 	} catch (error) {
 		const again = await shelvesService.list(libraryId).catch(() => []);

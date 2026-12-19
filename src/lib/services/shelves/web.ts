@@ -38,6 +38,14 @@ export const createWebShelves = (
 	return {
 		list: async () =>
 			(await unwrap(client.GET("/api/v0/shelves"))).map(smartShelfFromDto),
+		ensureDefault: async (_libraryId, shelf) => {
+			const created = await unwrap(
+				client.POST("/api/v0/shelves/default", {
+					body: newShelfFromWrite(shelf),
+				}),
+			);
+			return created === null ? null : smartShelfFromDto(created);
+		},
 		create: async (_libraryId, shelf) =>
 			smartShelfFromDto(
 				await unwrap(

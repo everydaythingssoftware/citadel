@@ -64,6 +64,7 @@ fn command_builder() -> Builder<tauri::Wry> {
             shelves::clb_query_shelves,
             shelves::clb_cmd_create_shelf,
             shelves::clb_cmd_update_shelf,
+            shelves::clb_cmd_ensure_default_shelf,
             shelves::clb_cmd_rename_shelf,
             shelves::clb_cmd_delete_shelf,
             shelves::clb_cmd_reorder_shelves,

@@ -80,6 +80,31 @@ impl<'a> ShelfService<'a> {
         shelf_from_record(record)
     }
 
+    pub fn ensure_default_shelf(
+        &self,
+        user_id: &str,
+        library_id: &str,
+        shelf: NewShelf,
+    ) -> Result<Option<Shelf>, LibraryError> {
+        self.store
+            .ensure_default_shelf(
+                user_id,
+                library_id,
+                NewShelfRecord {
+                    id: shelf.id,
+                    name: shelf.name,
+                    rules_json: rules_json(&shelf.rules)?,
+                    query: shelf.query,
+                    sort_order: shelf.sort_order.as_str().to_string(),
+                    hide_read: shelf.hide_read,
+                    include_book_ids: shelf.include_book_ids,
+                    exclude_book_ids: shelf.exclude_book_ids,
+                },
+            )?
+            .map(shelf_from_record)
+            .transpose()
+    }
+
     pub fn rename_shelf(
         &self,
         user_id: &str,
@@ -177,6 +202,15 @@ pub fn update_shelf(
     update: ShelfUpdate,
 ) -> Result<Shelf, LibraryError> {
     ShelfService::new(store).update_shelf(user_id, shelf_id, update)
+}
+
+pub fn ensure_default_shelf(
+    store: &CitadelStore,
+    user_id: &str,
+    library_id: &str,
+    shelf: NewShelf,
+) -> Result<Option<Shelf>, LibraryError> {
+    ShelfService::new(store).ensure_default_shelf(user_id, library_id, shelf)
 }
 
 pub fn rename_shelf(

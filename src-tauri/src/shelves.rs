@@ -51,6 +51,19 @@ pub fn clb_cmd_update_shelf(
 
 #[tauri::command]
 #[specta::specta]
+pub fn clb_cmd_ensure_default_shelf(
+    account: tauri::State<'_, LocalAccount>,
+    library_id: String,
+    shelf: NewShelf,
+) -> Result<Option<Shelf>, String> {
+    let user_id = user_id(&account)?;
+    ShelfService::new(account.store())
+        .ensure_default_shelf(&user_id, &library_id, shelf)
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+#[specta::specta]
 pub fn clb_cmd_rename_shelf(
     account: tauri::State<'_, LocalAccount>,
     shelf_id: String,

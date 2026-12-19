@@ -3,6 +3,7 @@ import type { Shelf } from "@/bindings";
 
 const ipc = vi.hoisted(() => ({
 	clbQueryShelves: vi.fn(),
+	clbCmdEnsureDefaultShelf: vi.fn(),
 	clbCmdCreateShelf: vi.fn(),
 	clbCmdUpdateShelf: vi.fn(),
 	clbCmdRenameShelf: vi.fn(),
@@ -235,6 +236,10 @@ describe("desktop shelves adapter", () => {
 		expect(await adapter.list("lib-a")).toEqual([smartShelfFromDto(wireShelf)]);
 		expect(ipc.clbQueryShelves).toHaveBeenCalledWith("lib-a");
 
+		ipc.clbCmdEnsureDefaultShelf.mockResolvedValue({
+			status: "ok",
+			data: wireShelf,
+		});
 		ipc.clbCmdCreateShelf.mockResolvedValue({ status: "ok", data: wireShelf });
 		ipc.clbCmdUpdateShelf.mockResolvedValue({ status: "ok", data: wireShelf });
 		ipc.clbCmdRenameShelf.mockResolvedValue({ status: "ok", data: wireShelf });
@@ -243,6 +248,22 @@ describe("desktop shelves adapter", () => {
 		ipc.clbCmdImportLegacyShelves.mockResolvedValue({
 			status: "ok",
 			data: { imported: [wireShelf], skipped: [] },
+		});
+
+		expect(
+			await adapter.ensureDefault("lib-a", {
+				name: smartShelf.name,
+				filter: smartShelf.filter,
+			}),
+		).toEqual(smartShelfFromDto(wireShelf));
+		expect(ipc.clbCmdEnsureDefaultShelf).toHaveBeenCalledWith("lib-a", {
+			name: "Unread",
+			rules: expect.any(Object),
+			query: "",
+			sortOrder: "authorAz",
+			hideRead: false,
+			includeBookIds: [],
+			excludeBookIds: [],
 		});
 
 		expect(
