@@ -71,7 +71,11 @@ export const useShelfSourceSession = (
 			statuses === undefined
 		)
 			return;
-		initEditingShelfSources(shelfId, statuses.map(draftFromStatus));
+		initEditingShelfSources(
+			shelfId,
+			useSources.getState().savingSources[shelfId] ??
+				statuses.map(draftFromStatus),
+		);
 	}, [editing, shelfId, editingShelfId, editingSources, loaded, statuses]);
 
 	useEffect(() => {
@@ -112,7 +116,10 @@ export const ensureEditingSources = (shelfId: string): void => {
 	const sources = useSources.getState();
 	if (sources.loadedShelves[shelfId] !== true) return;
 	const statuses = sources.byShelf[shelfId] ?? [];
-	initEditingShelfSources(shelfId, statuses.map(draftFromStatus));
+	initEditingShelfSources(
+		shelfId,
+		sources.savingSources[shelfId] ?? statuses.map(draftFromStatus),
+	);
 };
 
 export const addSourceToDraft = (

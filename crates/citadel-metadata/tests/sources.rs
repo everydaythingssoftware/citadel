@@ -28,6 +28,7 @@ struct Stub {
     unauthorized: bool,
     fail: bool,
     status_fetches: usize,
+    feed_listings: usize,
 }
 
 type SharedStub = Arc<Mutex<Stub>>;
@@ -105,6 +106,7 @@ async fn graphql(State(stub): State<SharedStub>, Json(body): Json<Value>) -> Res
     }
     let query = body["query"].as_str().unwrap_or_default();
     if query.contains("HardcoverAccountAndStatuses") {
+        state.feed_listings += 1;
         Json(
             serde_json::from_str::<Value>(include_str!("../fixtures/hardcover_feeds_account.json"))
                 .unwrap(),
@@ -170,6 +172,7 @@ fn fixture() -> Fixture {
         unauthorized: false,
         fail: false,
         status_fetches: 0,
+        feed_listings: 0,
     }));
     let router = Router::new()
         .route("/graphql", post(graphql))
@@ -714,4 +717,28 @@ async fn copying_shelf_sources_keeps_feeds_and_books_without_fetching() {
     assert!(service
         .copy_shelf_sources(&f.bob, &f.shelf, &copy.id, 1_020)
         .is_err());
+}
+
+#[tokio::test]
+async fn adding_a_feed_just_picked_asks_hardcover_nothing_more() {
+    let f = fixture();
+    let service = SourceService::new(&f.store, &f.vault, &f.client);
+    service.list_feeds(&f.alice, "hardcover").await.unwrap();
+    service
+        .prepare_feed(&f.alice, &f.library_id, "hardcover", "status:1", 1_000)
+        .await
+        .unwrap();
+    let listings = f.stub.lock().unwrap().feed_listings;
+    let fetches = f.stub.lock().unwrap().status_fetches;
+    assert_eq!(listings, 1);
+
+    service
+        .add_shelf_source(&f.alice, &f.shelf, "hardcover", "status:1", 1_010)
+        .await
+        .unwrap();
+    assert_eq!(f.stub.lock().unwrap().feed_listings, listings);
+    assert_eq!(f.stub.lock().unwrap().status_fetches, fetches);
+
+    service.list_feeds(&f.alice, "hardcover").await.unwrap();
+    assert_eq!(f.stub.lock().unwrap().feed_listings, listings + 1);
 }

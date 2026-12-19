@@ -354,13 +354,18 @@ export const Books = ({ route: incomingRoute, shelfId }: BookSearchOptions) => {
 			: null,
 	);
 	const editingSourcesActive = editMode.chrome.members;
-	const querySourceShelfId = editingSourcesActive ? null : sourceShelfId;
+	// Sources still saving in the background show as saved.
+	const savingSources = useSources((state) =>
+		sourceShelfId === null ? undefined : state.savingSources[sourceShelfId],
+	);
+	const shownSources = editingSourcesActive
+		? editingSources
+		: (savingSources ?? null);
+	const querySourceShelfId =
+		editingSourcesActive || savingSources !== undefined ? null : sourceShelfId;
 	const draftSourceFeeds = useMemo(
-		() =>
-			editingSourcesActive && editingSources !== null
-				? editingSources.map(feedRefOfDraft)
-				: [],
-		[editingSourcesActive, editingSources],
+		() => (shownSources !== null ? shownSources.map(feedRefOfDraft) : []),
+		[shownSources],
 	);
 	const fetchingSources = useSources((state) => state.fetching);
 	const sourceLoading =

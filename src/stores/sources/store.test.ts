@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { PreparedSourceFeed } from "@/bindings";
+import type { Feed, PreparedSourceFeed, SourceConnection } from "@/bindings";
 
 const service = vi.hoisted(() => ({
 	connections: vi.fn(),
@@ -12,7 +12,7 @@ const service = vi.hoisted(() => ({
 }));
 vi.mock("@/lib/services/sources", () => ({ sources: service }));
 
-import { sourceKey } from "@/lib/shelf-sources";
+import { type ShelfSourceDraft, sourceKey } from "@/lib/shelf-sources";
 import { useSources } from "./store";
 
 const prepared: PreparedSourceFeed = {
@@ -45,6 +45,7 @@ beforeEach(() => {
 		prepared: {},
 		prepareErrors: {},
 		fetching: {},
+		savingSources: {},
 	});
 });
 
@@ -95,5 +96,112 @@ describe("sources store preparation", () => {
 		});
 		await useSources.getState().reloadShelfSources();
 		expect(service.shelfSources).toHaveBeenCalledWith("s1");
+	});
+});
+
+describe("sources store feeds", () => {
+	const connection = {
+		source: "hardcover",
+		displayName: "Hardcover",
+		accountName: "reader",
+		needsReentry: false,
+	} as SourceConnection;
+	const feed = {
+		id: "status:1",
+		name: "Want to read",
+		kind: { readingStatus: "wantToRead" },
+		webUrl: null,
+	} as Feed;
+
+	it("fetches a connection's feeds as soon as the connection is known", async () => {
+		service.connections.mockResolvedValue([connection]);
+		service.feeds.mockResolvedValue([feed]);
+		await useSources.getState().loadConnections();
+		await vi.waitFor(() =>
+			expect(useSources.getState().feedsBySource.hardcover).toEqual([feed]),
+		);
+		expect(service.feeds).toHaveBeenCalledWith("hardcover");
+	});
+
+	it("refreshes known feeds without a loading state, keeping them on error", async () => {
+		useSources.setState({ feedsBySource: { hardcover: [feed] } });
+		let fail: (error: Error) => void = () => {};
+		service.feeds.mockReturnValue(
+			new Promise((_, reject) => {
+				fail = reject;
+			}),
+		);
+		const pending = useSources.getState().loadFeeds("hardcover", true);
+		expect(useSources.getState().feedsLoading).toBeNull();
+		fail(new Error("offline"));
+		await pending;
+		expect(useSources.getState().feedsBySource.hardcover).toEqual([feed]);
+		expect(useSources.getState().feedsError).toBeNull();
+	});
+
+	it("refreshes known connections without a loading state", async () => {
+		useSources.setState({ connections: [connection], connectionsLoaded: true });
+		let finish: (value: SourceConnection[]) => void = () => {};
+		service.connections.mockReturnValue(
+			new Promise<SourceConnection[]>((done) => {
+				finish = done;
+			}),
+		);
+		service.feeds.mockResolvedValue([]);
+		const pending = useSources.getState().loadConnections(true);
+		expect(useSources.getState().connectionsLoading).toBe(false);
+		finish([connection]);
+		await pending;
+	});
+});
+
+describe("sources store background saves", () => {
+	const draft = {
+		source: "hardcover",
+		feedId: "status:1",
+		feedName: "Want to read",
+	} as unknown as ShelfSourceDraft;
+
+	const deferred = () => {
+		const control = {
+			started: false,
+			resolve: () => {},
+			reject: (_error: Error) => {},
+		};
+		const work = () =>
+			new Promise<void>((resolve, reject) => {
+				control.started = true;
+				control.resolve = resolve;
+				control.reject = reject;
+			});
+		return { control, work };
+	};
+
+	it("shows a shelf's sources as saved at once and clears them once saved", async () => {
+		const { control, work } = deferred();
+		const saving = useSources
+			.getState()
+			.saveShelfSources("shelf", [draft], work);
+		expect(useSources.getState().savingSources.shelf).toEqual([draft]);
+		await vi.waitFor(() => expect(control.started).toBe(true));
+		control.resolve();
+		await saving;
+		expect(useSources.getState().savingSources.shelf).toBeUndefined();
+	});
+
+	it("runs saves one after another, and clears a failed one", async () => {
+		const { control, work } = deferred();
+		let secondRan = false;
+		const first = useSources.getState().saveShelfSources("a", [draft], work);
+		const second = useSources.getState().saveShelfSources("b", [], async () => {
+			secondRan = true;
+		});
+		await vi.waitFor(() => expect(control.started).toBe(true));
+		expect(secondRan).toBe(false);
+		control.reject(new Error("offline"));
+		await expect(first).rejects.toThrow("offline");
+		await second;
+		expect(secondRan).toBe(true);
+		expect(useSources.getState().savingSources).toEqual({});
 	});
 });

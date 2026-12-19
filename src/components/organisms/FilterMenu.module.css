@@ -549,11 +549,28 @@
 }
 
 .pickerSectionTitle {
-	padding: 8px 8px 2px;
+	padding: 6px var(--ctd-menu-item-pad-x) 4px;
 	font-size: var(--ctd-text-footnote);
 	line-height: var(--ctd-leading-footnote);
 	font-weight: 600;
 	color: var(--ctd-ink-soft);
+}
+
+/* A later section starts below a rule, with room on both sides of it. */
+.pickerSectionTitle[data-later] {
+	position: relative;
+	margin-top: 9px;
+	padding-top: 14px;
+}
+
+.pickerSectionTitle[data-later]::before {
+	content: "";
+	position: absolute;
+	top: 0;
+	right: var(--ctd-menu-item-pad-x);
+	left: var(--ctd-menu-item-pad-x);
+	height: 0.5px;
+	background: oklch(from var(--ctd-ink) l c h / 0.16);
 }
 
 .rowIcon {

@@ -33,6 +33,8 @@ use providers::{hardcover, openlibrary, source, sru};
 
 const HARDCOVER_FEED_INTERVAL: Duration = Duration::from_millis(1100);
 const HARDCOVER_FEED_MAX_WAIT: Duration = Duration::from_secs(60);
+/// How long a listing of someone's feeds answers `recent_feeds`.
+const HARDCOVER_FEED_LIST_TTL: Duration = Duration::from_secs(10 * 60);
 const HARDCOVER_FEED_RETRIES: u32 = 2;
 
 #[derive(Default)]
@@ -119,6 +121,7 @@ pub struct MetadataClient {
     endpoints: Endpoints,
     misses: Mutex<HashMap<(MetadataProvider, String), Instant>>,
     hardcover_feeds: Mutex<HashMap<u64, HardcoverFeedState>>,
+    hardcover_feed_lists: Mutex<HashMap<u64, (Instant, Vec<Feed>)>>,
     hardcover_feed_hasher: RandomState,
 }
 
@@ -149,6 +152,7 @@ impl MetadataClient {
             endpoints,
             misses: Mutex::default(),
             hardcover_feeds: Mutex::default(),
+            hardcover_feed_lists: Mutex::default(),
             hardcover_feed_hasher: RandomState::new(),
         })
     }
@@ -553,10 +557,36 @@ impl SourceFeedClient for MetadataClient {
                     format!("Unknown source '{source}'."),
                 ));
             }
-            self.hardcover_list_feeds(Some(credential))
+            let feeds = self
+                .hardcover_list_feeds(Some(credential))
                 .await
-                .map_err(source_fetch_error)
+                .map_err(source_fetch_error)?;
+            let key = self.hardcover_feed_hasher.hash_one(credential);
+            self.hardcover_feed_lists
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                .insert(key, (Instant::now(), feeds.clone()));
+            Ok(feeds)
         })
+    }
+
+    fn recent_feeds<'a>(
+        &'a self,
+        source: &'a str,
+        credential: &'a str,
+    ) -> SourceFuture<'a, Vec<Feed>> {
+        let key = self.hardcover_feed_hasher.hash_one(credential);
+        let recent = self
+            .hardcover_feed_lists
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .get(&key)
+            .filter(|(listed_at, _)| listed_at.elapsed() < HARDCOVER_FEED_LIST_TTL)
+            .map(|(_, feeds)| feeds.clone());
+        match recent {
+            Some(feeds) if source == HARDCOVER_SOURCE_ID => Box::pin(async move { Ok(feeds) }),
+            _ => self.list_feeds(source, credential),
+        }
     }
 
     fn fetch_entries<'a>(

@@ -7,7 +7,7 @@ import type {
 	SourceId,
 } from "@/bindings";
 import { sources as sourcesService } from "@/lib/services/sources";
-import { sourceKey } from "@/lib/shelf-sources";
+import { type ShelfSourceDraft, sourceKey } from "@/lib/shelf-sources";
 import { useLibraryStore } from "@/stores/library/store";
 
 const feedKey = (source: SourceId, feedId: string) => sourceKey(source, feedId);
@@ -34,6 +34,17 @@ interface SourcesState {
 	prepared: Readonly<Record<string, PreparedSourceFeed>>;
 	prepareErrors: Readonly<Record<string, string>>;
 	fetching: Readonly<Record<string, boolean>>;
+	/** Sources a shelf is saving in the background, shown as if saved. */
+	savingSources: Readonly<Record<string, readonly ShelfSourceDraft[]>>;
+	/**
+	 * Saves a shelf's sources in the background: the shelf shows `drafts`
+	 * at once, and saves run one after another. Resolves when saved.
+	 */
+	saveShelfSources: (
+		shelfId: string,
+		drafts: readonly ShelfSourceDraft[],
+		save: () => Promise<void>,
+	) => Promise<void>;
 	loadConnections: (force?: boolean) => Promise<void>;
 	loadFeeds: (source: SourceId, force?: boolean) => Promise<void>;
 	prepareFeed: (
@@ -50,6 +61,10 @@ interface SourcesState {
 const message = (error: unknown) =>
 	error instanceof Error ? error.message : String(error);
 
+let connectionsInFlight = false;
+let savingChain: Promise<void> = Promise.resolve();
+const feedsInFlight = new Set<string>();
+
 export const useSources = create<SourcesState>((set, get) => ({
 	connections: [],
 	connectionsLoaded: false,
@@ -63,12 +78,32 @@ export const useSources = create<SourcesState>((set, get) => ({
 	prepared: {},
 	prepareErrors: {},
 	fetching: {},
+	savingSources: {},
+
+	saveShelfSources: (shelfId, drafts, save) => {
+		set((state) => ({
+			savingSources: { ...state.savingSources, [shelfId]: drafts },
+		}));
+		const run = savingChain.then(save);
+		savingChain = run.catch(() => undefined);
+		return run.finally(() => {
+			set((state) =>
+				state.savingSources[shelfId] === drafts
+					? { savingSources: without(state.savingSources, shelfId) }
+					: {},
+			);
+			useLibraryStore.getState().actions.invalidateBooks();
+		});
+	},
 
 	loadConnections: async (force = false) => {
 		const state = get();
-		if (state.connectionsLoading) return;
+		if (connectionsInFlight) return;
 		if (state.connectionsLoaded && !force) return;
-		set({ connectionsLoading: true, connectionsError: null });
+		// With connections already known, refresh them without a loading state.
+		const quiet = state.connectionsLoaded;
+		connectionsInFlight = true;
+		if (!quiet) set({ connectionsLoading: true, connectionsError: null });
 		try {
 			const connections = await sourcesService.connections();
 			set({
@@ -77,17 +112,27 @@ export const useSources = create<SourcesState>((set, get) => ({
 				connectionsLoading: false,
 				connectionsError: null,
 			});
+			for (const connection of connections) {
+				if (!connection.needsReentry) void get().loadFeeds(connection.source);
+			}
 		} catch (error) {
-			set({
-				connectionsLoading: false,
-				connectionsError: message(error),
-			});
+			set(
+				quiet
+					? { connectionsLoading: false }
+					: { connectionsLoading: false, connectionsError: message(error) },
+			);
+		} finally {
+			connectionsInFlight = false;
 		}
 	},
 
 	loadFeeds: async (source, force = false) => {
-		if (!force && get().feedsBySource[source] !== undefined) return;
-		set({ feedsLoading: source, feedsError: null });
+		const cached = get().feedsBySource[source] !== undefined;
+		if (!force && cached) return;
+		if (feedsInFlight.has(source)) return;
+		// Feeds already shown stay up while they refresh in the background.
+		feedsInFlight.add(source);
+		if (!cached) set({ feedsLoading: source, feedsError: null });
 		try {
 			const feeds = await sourcesService.feeds(source);
 			set((state) => ({
@@ -98,8 +143,10 @@ export const useSources = create<SourcesState>((set, get) => ({
 		} catch (error) {
 			set((state) => ({
 				feedsLoading: state.feedsLoading === source ? null : state.feedsLoading,
-				feedsError: message(error),
+				...(cached ? {} : { feedsError: message(error) }),
 			}));
+		} finally {
+			feedsInFlight.delete(source);
 		}
 	},
 

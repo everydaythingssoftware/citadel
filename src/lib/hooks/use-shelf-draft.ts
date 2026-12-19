@@ -18,7 +18,6 @@ import {
 	carryShelfSources,
 	draftFromStatus,
 	reconcileShelfSources,
-	shelfSourceChanges,
 	sourcesChanged as shelfSourcesChanged,
 	sourcesToCarry,
 } from "@/lib/shelf-sources";
@@ -49,7 +48,6 @@ import {
 	setShelfLayer,
 	useShelfSession,
 } from "@/stores/library-view/shelf-session";
-import { useLibraryStore } from "@/stores/library/store";
 import { useSources } from "@/stores/sources/store";
 import { sources as sourcesService } from "@/lib/services/sources";
 import { acknowledgeShelf } from "@/stores/shelf-drop/store";
@@ -171,21 +169,22 @@ export const useShelfDraft = (
 		editingSources !== null &&
 		editingSourceBaseline !== null &&
 		shelfSourcesChanged(editingSourceBaseline, editingSources);
-	const persistSources = async (shelfId: string): Promise<void> => {
+	// Sources save in the background: the shelf shows them as saved at once,
+	// its books already matched in edit mode, and the slow part (a source's
+	// rate limit) never holds up Save.
+	const persistSources = (shelfId: string): void => {
 		if (editingSources === null) return;
-		const current = (await sourcesService.shelfSources(shelfId)).map(
-			draftFromStatus,
-		);
-		const changes = shelfSourceChanges(current, editingSources);
-		if (changes.added.length === 0 && changes.removed.length === 0) return;
-		await reconcileShelfSources(
-			shelfId,
-			current,
-			editingSources,
-			sourcesService,
-		);
-		await useSources.getState().loadShelfSources(shelfId, true);
-		useLibraryStore.getState().actions.invalidateBooks();
+		const drafts = editingSources;
+		void useSources
+			.getState()
+			.saveShelfSources(shelfId, drafts, async () => {
+				const current = (await sourcesService.shelfSources(shelfId)).map(
+					draftFromStatus,
+				);
+				await reconcileShelfSources(shelfId, current, drafts, sourcesService);
+				await useSources.getState().loadShelfSources(shelfId, true);
+			})
+			.catch((error: unknown) => failed("save the shelf’s sources", error));
 	};
 	const savedShelf = (id: string) =>
 		useShelves.getState().shelves.find((candidate) => candidate.id === id);
@@ -241,14 +240,9 @@ export const useShelfDraft = (
 				return;
 			}
 			if (sourcesChanged) {
-				whileSaving(() =>
-					persistSources(shelf.id)
-						.then(() => {
-							onSettled();
-							acknowledgeShelf(shelf.id);
-						})
-						.catch((error: unknown) => failed("update the shelf", error)),
-				);
+				persistSources(shelf.id);
+				onSettled();
+				acknowledgeShelf(shelf.id);
 				return;
 			}
 			// Member changes saved as they happened; Save settles edit mode.
@@ -258,23 +252,19 @@ export const useShelfDraft = (
 			}
 			return;
 		}
-		// Sources reconcile first: a failed add (a bad key, a network miss)
-		// leaves the shelf's rules draft as it was so Save can be retried.
 		whileSaving(() =>
-			persistSources(shelf.id)
-				.then(() =>
-					// The rules change; the books added and left out by hand stay.
-					write(
-						shelf,
-						withMembers(
-							shelfFilterOf(shown, libraryId),
-							shelfMembers(shelf.filter),
-							libraryId,
-						),
-						null,
-					),
-				)
+			// The rules change; the books added and left out by hand stay.
+			write(
+				shelf,
+				withMembers(
+					shelfFilterOf(shown, libraryId),
+					shelfMembers(shelf.filter),
+					libraryId,
+				),
+				null,
+			)
 				.then(() => {
+					if (sourcesChanged) persistSources(shelf.id);
 					onSettled();
 					// The chips leave as edit mode ends; the shelf's row flashes
 					// to say it kept them.

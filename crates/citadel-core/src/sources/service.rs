@@ -37,6 +37,16 @@ pub trait SourceFeedClient: Send + Sync {
         credential: &'a str,
     ) -> SourceFuture<'a, Vec<Feed>>;
 
+    /// Like `list_feeds`, but may answer from a recent listing, so naming a
+    /// feed the person just picked costs no request.
+    fn recent_feeds<'a>(
+        &'a self,
+        source: &'a str,
+        credential: &'a str,
+    ) -> SourceFuture<'a, Vec<Feed>> {
+        self.list_feeds(source, credential)
+    }
+
     fn fetch_entries<'a>(
         &'a self,
         source: &'a str,
@@ -215,20 +225,9 @@ impl<'a> SourceService<'a> {
         let shelf = self.store.get_shelf(user_id, shelf_id)?;
         let definition = shelf_feed_source(source)?;
         let credential = self.credential(user_id, source)?;
-        let feeds = self
-            .client
-            .list_feeds(source, &credential)
-            .await
-            .map_err(|error| list_fetch_error(definition.display_name, error))?;
-        let feed = feeds
-            .into_iter()
-            .find(|feed| feed.id == feed_id)
-            .ok_or_else(|| {
-                SourceError::invalid(format!(
-                    "{} has no feed '{feed_id}'.",
-                    definition.display_name
-                ))
-            })?;
+        let feed = self
+            .find_feed(source, definition.display_name, &credential, feed_id)
+            .await?;
         let feed_kind = serde_json::to_string(&feed.kind)
             .map_err(|error| SourceError::internal(error.to_string()))?;
 
@@ -274,20 +273,9 @@ impl<'a> SourceService<'a> {
         let definition = shelf_feed_source(source)?;
         self.store.library(library_id)?;
         let credential = self.credential(user_id, source)?;
-        let feeds = self
-            .client
-            .list_feeds(source, &credential)
-            .await
-            .map_err(|error| list_fetch_error(definition.display_name, error))?;
-        let feed = feeds
-            .into_iter()
-            .find(|feed| feed.id == feed_id)
-            .ok_or_else(|| {
-                SourceError::invalid(format!(
-                    "{} has no feed '{feed_id}'.",
-                    definition.display_name
-                ))
-            })?;
+        let feed = self
+            .find_feed(source, definition.display_name, &credential, feed_id)
+            .await?;
 
         let existing = self.store.snapshot(user_id, source, feed_id)?;
         let needs_fetch = match &existing {
@@ -586,6 +574,31 @@ impl<'a> SourceService<'a> {
             }
         }
         Ok(())
+    }
+
+    /// The feed named `feed_id`, from a recent listing if it is there.
+    async fn find_feed(
+        &self,
+        source: &str,
+        display_name: &str,
+        credential: &str,
+        feed_id: &str,
+    ) -> Result<Feed, SourceError> {
+        let recent = self
+            .client
+            .recent_feeds(source, credential)
+            .await
+            .map_err(|error| list_fetch_error(display_name, error))?;
+        if let Some(feed) = recent.into_iter().find(|feed| feed.id == feed_id) {
+            return Ok(feed);
+        }
+        self.client
+            .list_feeds(source, credential)
+            .await
+            .map_err(|error| list_fetch_error(display_name, error))?
+            .into_iter()
+            .find(|feed| feed.id == feed_id)
+            .ok_or_else(|| SourceError::invalid(format!("{display_name} has no feed '{feed_id}'.")))
     }
 
     fn credential(&self, user_id: &str, source: &str) -> Result<String, SourceError> {

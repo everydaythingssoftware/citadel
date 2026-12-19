@@ -288,6 +288,7 @@ export const FilterSourcePicker = ({
 									<div
 										role="presentation"
 										className={styles.pickerSectionTitle}
+										data-later={index > 0 || undefined}
 									>
 										{row.section}
 									</div>
