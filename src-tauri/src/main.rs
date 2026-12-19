@@ -24,6 +24,7 @@ mod metadata;
 mod native_files;
 mod opds;
 mod recovery;
+mod shelves;
 mod state;
 mod window;
 
@@ -59,6 +60,14 @@ fn command_builder() -> Builder<tauri::Wry> {
             library::registry::clb_cmd_rename_library,
             library::registry::clb_cmd_remove_library,
             library::registry::clb_cmd_import_legacy_libraries,
+            // Shelf commands (citadel.db, ADR 0024)
+            shelves::clb_query_shelves,
+            shelves::clb_cmd_create_shelf,
+            shelves::clb_cmd_update_shelf,
+            shelves::clb_cmd_rename_shelf,
+            shelves::clb_cmd_delete_shelf,
+            shelves::clb_cmd_reorder_shelves,
+            shelves::clb_cmd_import_legacy_shelves,
             // Book query commands
             library::query::clb_query_search_books,
             library::query::clb_query_books,

@@ -69,7 +69,32 @@ diesel::table! {
         last_used_at -> Nullable<BigInt>,
     }
 }
+diesel::table! {
+    shelves (id) {
+        id -> Text,
+        user_id -> Text,
+        library_id -> Text,
+        name -> Text,
+        position -> Integer,
+        rules_json -> Text,
+        query -> Text,
+        sort_order -> Text,
+        hide_read -> Bool,
+        created_at -> BigInt,
+        updated_at -> BigInt,
+    }
+}
+diesel::table! {
+    shelf_books (shelf_id, book_id) {
+        shelf_id -> Text,
+        book_id -> Text,
+        kind -> Text,
+    }
+}
 diesel::joinable!(sessions -> users (user_id));
+diesel::joinable!(shelves -> users (user_id));
+diesel::joinable!(shelves -> libraries (library_id));
+diesel::joinable!(shelf_books -> shelves (shelf_id));
 diesel::joinable!(device_keys -> users (user_id));
 diesel::joinable!(provider_credentials -> users (user_id));
 diesel::joinable!(library_grants -> users (user_id));
@@ -83,5 +108,7 @@ diesel::allow_tables_to_appear_in_same_query!(
     libraries,
     library_grants,
     properties,
-    provider_credentials
+    provider_credentials,
+    shelves,
+    shelf_books
 );

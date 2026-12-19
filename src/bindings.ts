@@ -143,6 +143,62 @@ async clbCmdImportLegacyLibraries(entries: LibraryEntry[]) : Promise<Result<Lega
     else return { status: "error", error: e  as any };
 }
 },
+async clbQueryShelves(libraryId: string) : Promise<Result<Shelf[], string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("clb_query_shelves", { libraryId }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async clbCmdCreateShelf(libraryId: string, shelf: NewShelf) : Promise<Result<Shelf, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("clb_cmd_create_shelf", { libraryId, shelf }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async clbCmdUpdateShelf(shelfId: string, update: ShelfUpdate) : Promise<Result<Shelf, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("clb_cmd_update_shelf", { shelfId, update }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async clbCmdRenameShelf(shelfId: string, name: string) : Promise<Result<Shelf, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("clb_cmd_rename_shelf", { shelfId, name }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async clbCmdDeleteShelf(shelfId: string) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("clb_cmd_delete_shelf", { shelfId }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async clbCmdReorderShelves(libraryId: string, orderedIds: string[]) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("clb_cmd_reorder_shelves", { libraryId, orderedIds }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async clbCmdImportLegacyShelves(entries: LegacyShelf[]) : Promise<Result<LegacyShelfImportReport, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("clb_cmd_import_legacy_shelves", { entries }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 async clbQuerySearchBooks(query: string) : Promise<Result<LibraryBook[], string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("clb_query_search_books", { query }) };
@@ -1105,6 +1161,23 @@ export type LegacyLibraryImport = { libraries: LibraryEntry[]; idChanges: Librar
  */
 dropped: LibraryEntry[] }
 /**
+ * A shelf from the desktop's old `settings.json`, ready to import.
+ */
+export type LegacyShelf = { id: string; name: string; 
+/**
+ * The registered Calibre UUID the shelf belonged to; none means every library.
+ */
+libraryId?: string | null; rules?: FilterExpression; query?: string; sortOrder?: ShelfSortOrder; hideRead?: boolean; includeBookIds?: string[]; excludeBookIds?: string[] }
+export type LegacyShelfImportReport = { 
+/**
+ * The imported shelves, including copies already present on a re-run.
+ */
+imported: Shelf[]; 
+/**
+ * Shelves skipped because their library isn't registered.
+ */
+skipped: SkippedLegacyShelf[] }
+/**
  * The full library list after any change, for every window.
  */
 export type LibrariesChanged = LibraryEntry[]
@@ -1388,6 +1461,10 @@ export type NewAuthor = { name: string; sortable_name: string | null }
  */
 export type NewDeviceKey = { key: DeviceKey; username: string; secret: string }
 /**
+ * A new shelf. `id` is only supplied by legacy imports, to keep old shelf links.
+ */
+export type NewShelf = { id?: string | null; name: string; rules?: FilterExpression; query?: string; sortOrder?: ShelfSortOrder; hideRead?: boolean; includeBookIds?: string[]; excludeBookIds?: string[] }
+/**
  * Where sharing listens. `AllInterfaces` is meant to be paired with
  * credentials (see the auth integration) since it serves every network the
  * computer can reach.
@@ -1433,9 +1510,22 @@ export type RecoveryStep =
 "update" | "restoreBackup" | "startFresh" | "tryAgain" | "quit"
 export type RemoteFile = { url: string }
 /**
+ * One shelf, with its rules, scalars and hand-picked members.
+ */
+export type Shelf = { id: string; libraryId: string; name: string; position: number; rules: FilterExpression; query: string; sortOrder: ShelfSortOrder; hideRead: boolean; includeBookIds: string[]; excludeBookIds: string[]; createdAt: number; updatedAt: number }
+/**
+ * How a shelf sorts its books. Mirrors the frontend's `LibraryBookSortOrderKey`.
+ */
+export type ShelfSortOrder = "nameAz" | "nameZa" | "authorAz" | "authorZa" | "addedNewest" | "addedOldest"
+/**
+ * A full replacement of a shelf's name, rules, scalars and members.
+ */
+export type ShelfUpdate = { name: string; rules?: FilterExpression; query?: string; sortOrder?: ShelfSortOrder; hideRead?: boolean; includeBookIds?: string[]; excludeBookIds?: string[] }
+/**
  * Asks an open Settings window to show General → Software Update.
  */
 export type ShowSoftwareUpdate = null
+export type SkippedLegacyShelf = { id: string; name: string; libraryId: string | null }
 /**
  * The update state after any change, for every window.
  */

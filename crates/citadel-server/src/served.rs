@@ -151,14 +151,7 @@ pub struct SchemaUpgradeInfo {
 }
 
 pub(crate) fn store_error(error: StoreError) -> LibraryError {
-    match error {
-        StoreError::Invalid(message) => LibraryError::invalid(message),
-        StoreError::NotFound(message) => LibraryError::new(LibraryErrorCode::NotFound, message),
-        StoreError::Conflict(message) => LibraryError::new(LibraryErrorCode::Conflict, message),
-        StoreError::Storage(message) | StoreError::Unusable { message, .. } => {
-            LibraryError::new(LibraryErrorCode::Internal, message)
-        }
-    }
+    error.into()
 }
 
 fn calibre_error(error: CalibreError) -> LibraryError {
