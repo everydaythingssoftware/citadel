@@ -258,28 +258,6 @@
 	list-style: none;
 }
 
-.tag {
-	display: inline-flex;
-	align-items: center;
-	height: 26px;
-	padding: 0 11px;
-	border: 1px solid var(--ctd-border);
-	border-radius: 13px;
-	font-size: var(--ctd-text-callout);
-	color: var(--ctd-ink);
-	white-space: nowrap;
-}
-
-.tag:any-link {
-	color: var(--ctd-ink);
-	text-decoration: none;
-}
-
-.tag:any-link:hover {
-	border-color: var(--ctd-border-strong);
-	background-color: var(--ctd-nav-hover-bg);
-}
-
 /* Label on the left in ink, value on the right in soft ink. */
 .details {
 	margin: 0;
@@ -452,12 +430,6 @@
 
 	.more {
 		margin-left: -14px;
-	}
-
-	.tag {
-		height: 30px;
-		padding: 0 13px;
-		border-radius: 15px;
 	}
 
 	.detail {

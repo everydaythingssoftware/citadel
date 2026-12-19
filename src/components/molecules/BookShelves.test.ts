@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { BookShelfPlacement } from "@/bindings";
 import { BookShelves } from "./BookShelves";
+import pill from "./Pill.module.css";
 
 const placements: BookShelfPlacement[] = [
 	{
@@ -27,7 +28,7 @@ const placements: BookShelfPlacement[] = [
 ];
 
 describe("BookShelves", () => {
-	it("shows plain shelves and source-linked shelves with the logo and no dot", () => {
+	it("lists each shelf by name, without the source that put the book there", () => {
 		const html = renderToStaticMarkup(
 			createElement(BookShelves, {
 				placements,
@@ -37,12 +38,22 @@ describe("BookShelves", () => {
 		expect(html).toContain("On shelves");
 		expect(html).toContain("Favourites");
 		expect(html).toContain("To read next");
-		expect(html).toContain(", from ");
-		expect(html).toContain('alt="Hardcover"');
-		expect(html).toContain("Want to read");
-		expect(html).toContain("https://hardcover.app/books/dune");
-		expect(html).toContain("↗");
-		expect(html).not.toContain("\u00b7");
+		expect(html).not.toContain("from");
+		expect(html).not.toContain("Hardcover");
+		expect(html).not.toContain("hardcover.app");
+	});
+
+	it("makes the whole pill a link to the shelf", () => {
+		const html = renderToStaticMarkup(
+			createElement(BookShelves, {
+				placements,
+				onOpenShelf: () => {},
+			}),
+		);
+		expect(html).toContain(
+			`<a href="/shelves/s1" class="${pill.pill}">Favourites</a>`,
+		);
+		expect(html).not.toContain("<li class=");
 	});
 
 	it("renders nothing when the book is on no shelf", () => {

@@ -1,0 +1,40 @@
+/* The drawer's small capsules: a book's tags and its shelves share this. */
+.pill {
+	display: inline-flex;
+	align-items: center;
+	height: 26px;
+	padding: 0 11px;
+	border: 1px solid var(--ctd-border);
+	border-radius: 13px;
+	font-size: var(--ctd-text-callout);
+	line-height: var(--ctd-leading-callout);
+	color: var(--ctd-ink);
+	white-space: nowrap;
+	transition:
+		background-color 120ms ease-out,
+		border-color 120ms ease-out;
+}
+
+.pill:any-link {
+	color: var(--ctd-ink);
+	text-decoration: none;
+}
+
+.pill:any-link:hover,
+.pill:any-link:active {
+	border-color: var(--ctd-border-strong);
+	background-color: var(--ctd-nav-hover-bg);
+}
+
+.pill:any-link:focus-visible {
+	outline: none;
+	box-shadow: var(--ctd-focus-shadow);
+}
+
+@media (pointer: coarse), (max-width: 36em) {
+	.pill {
+		height: 30px;
+		padding: 0 13px;
+		border-radius: 15px;
+	}
+}

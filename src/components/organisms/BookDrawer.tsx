@@ -19,6 +19,7 @@ import { TablerCopy } from "@/components/icons/TablerCopy";
 import { BookFileList } from "@/components/molecules/BookFileList";
 import { BookSeries } from "@/components/molecules/BookSeries";
 import { BookShelves } from "@/components/molecules/BookShelves";
+import pill from "@/components/molecules/Pill.module.css";
 import { Button, ContextMenu, Drawer, Tooltip } from "@/components/ui";
 import { safeAsyncEventHandler } from "@/lib/async";
 import {
@@ -355,12 +356,12 @@ const Tags = ({ book, onClose }: BookDrawerProps) => {
 									to="/tags/$tagId"
 									params={{ tagId: String(id) }}
 									onClick={onClose}
-									className={styles.tag}
+									className={pill.pill}
 								>
 									{name}
 								</Link>
 							) : (
-								<span className={styles.tag}>{name}</span>
+								<span className={pill.pill}>{name}</span>
 							)}
 						</li>
 					);
