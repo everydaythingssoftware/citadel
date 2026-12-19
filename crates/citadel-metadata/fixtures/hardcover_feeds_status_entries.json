@@ -1,0 +1,82 @@
+{
+  "data": {
+    "user_books": [
+      {
+        "id": 101,
+        "edition_id": 501,
+        "date_added": "2026-01-02",
+        "created_at": "2026-01-01T12:00:00Z",
+        "book": {
+          "id": 900,
+          "title": "Dune",
+          "slug": "dune",
+          "contributions": [{ "author": { "name": "Frank Herbert" } }],
+          "book_mappings": [
+            {
+              "external_id": "111",
+              "platform": { "name": "goodreads" }
+            },
+            {
+              "external_id": "111",
+              "platform": { "name": "goodreads" }
+            },
+            {
+              "external_id": "/books/OL1M",
+              "platform": { "name": "openlibrary" }
+            },
+            {
+              "external_id": "ignored-google",
+              "platform": { "name": "google" }
+            }
+          ],
+          "editions": [
+            {
+              "id": 501,
+              "isbn_10": "0441172717",
+              "isbn_13": "9780441172719",
+              "asin": "B00TESTAS1"
+            },
+            {
+              "id": 502,
+              "isbn_10": "0316556343",
+              "isbn_13": "9780316556347",
+              "asin": "B00TESTAS2"
+            },
+            {
+              "id": 503,
+              "isbn_10": "0316556343",
+              "isbn_13": "9780316556347",
+              "asin": null
+            }
+          ]
+        },
+        "edition": {
+          "id": 501,
+          "isbn_10": "0441172717",
+          "isbn_13": "9780441172719",
+          "asin": "B00TESTAS1"
+        }
+      },
+      {
+        "id": 102,
+        "edition_id": null,
+        "date_added": null,
+        "created_at": "2026-01-05T08:09:10Z",
+        "book": {
+          "id": 901,
+          "title": "Second Book",
+          "slug": null,
+          "contributions": [],
+          "book_mappings": [
+            {
+              "external_id": "222",
+              "platform": { "name": "goodreads" }
+            }
+          ],
+          "editions": []
+        },
+        "edition": null
+      }
+    ]
+  }
+}

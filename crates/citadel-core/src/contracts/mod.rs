@@ -4,6 +4,7 @@ mod matching;
 mod mutations;
 mod query;
 pub mod shelves;
+pub mod sources;
 
 pub use author::NewAuthor;
 pub use matching::{BookCandidate, BookMatch, MatchReason};
@@ -19,4 +20,8 @@ pub use query::{
 pub use shelves::{
     LegacyShelf, LegacyShelfImportReport, NewShelf, Shelf, ShelfOrder, ShelfRename, ShelfSortOrder,
     ShelfUpdate, SkippedLegacyShelf,
+};
+pub use sources::{
+    Capability, Feed, FeedEntry, FeedKind, FeedRef, Identifier, IdentifierKind, ReadingStatus,
+    SourceId,
 };

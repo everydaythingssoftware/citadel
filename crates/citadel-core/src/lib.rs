@@ -36,6 +36,7 @@ pub mod library;
 pub mod password;
 pub mod pdf_cover;
 pub mod shelves;
+pub mod sources;
 pub mod staging;
 pub mod store;
 pub mod vault;

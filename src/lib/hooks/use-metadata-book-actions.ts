@@ -1,7 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { BookMetadata, LibraryBook } from "@/bindings";
 import { normalizeIsbn } from "@/lib/isbn";
-import { applyMetadataCover, refreshCoverId } from "@/lib/metadata-import";
+import {
+	applyMetadataCover,
+	refreshCoverId,
+	storedIdentifierValue,
+} from "@/lib/metadata-import";
 import type {
 	AggregatedResult,
 	SearchHandle,
@@ -114,9 +118,8 @@ export const useMetadataBookActions = ({
 			}
 		}
 
-		// Store the provider's own id under its label (slug for Hardcover so its
-		// deep-link works; the native id otherwise). Triggers a book reload.
-		const identifierValue = chosen.slug ?? chosen.provider_id;
+		// Store the provider's own stable id under its label. Triggers a book reload.
+		const identifierValue = storedIdentifierValue(chosen);
 		if (identifierValue) {
 			const existing = book.identifier_list.find(
 				(id) => id.label.toLowerCase() === chosen.identifier_label,

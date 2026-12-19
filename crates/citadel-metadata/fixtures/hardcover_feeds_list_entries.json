@@ -1,0 +1,45 @@
+{
+  "data": {
+    "list_books": [
+      {
+        "id": 201,
+        "edition_id": 501,
+        "position": 3,
+        "date_added": "2026-02-04T05:06:07Z",
+        "created_at": "2026-02-04T05:06:07Z",
+        "book": {
+          "id": 900,
+          "title": "Dune",
+          "slug": "dune",
+          "contributions": [{ "author": { "name": "Frank Herbert" } }],
+          "book_mappings": [
+            {
+              "external_id": "/works/OL1W",
+              "platform": { "name": "openlibrary" }
+            }
+          ],
+          "editions": [
+            {
+              "id": 501,
+              "isbn_10": "0441172717",
+              "isbn_13": "9780441172719",
+              "asin": "B00TESTAS1"
+            },
+            {
+              "id": 602,
+              "isbn_10": "0596520689",
+              "isbn_13": "9780596520687",
+              "asin": "B00TESTAS3"
+            }
+          ]
+        },
+        "edition": {
+          "id": 501,
+          "isbn_10": "0441172717",
+          "isbn_13": "9780441172719",
+          "asin": "B00TESTAS1"
+        }
+      }
+    ]
+  }
+}

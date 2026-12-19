@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { BookMetadata } from "@/bindings";
-import { applyMetadataCover } from "./metadata-import";
+import { applyMetadataCover, storedIdentifierValue } from "./metadata-import";
 import { CoverExpiredError } from "./services/library/types";
 
 const book: BookMetadata = {
@@ -20,6 +20,33 @@ const book: BookMetadata = {
 	language_code: null,
 	slug: null,
 };
+
+describe("storedIdentifierValue", () => {
+	it("prefers the stable provider id over Hardcover's slug", () => {
+		expect(
+			storedIdentifierValue({
+				...book,
+				provider: "hardcover",
+				provider_id: "900",
+				identifier_label: "hardcover",
+				slug: "dune",
+			}),
+		).toBe("900");
+	});
+
+	it("falls back to the slug when a record has no provider id", () => {
+		expect(
+			storedIdentifierValue({
+				...book,
+				provider: "hardcover",
+				provider_id: "",
+				identifier_label: "hardcover",
+				slug: "dune",
+			}),
+		).toBe("dune");
+		expect(storedIdentifierValue(book)).toBe("OL1M");
+	});
+});
 
 describe("applyMetadataCover", () => {
 	it("refreshes an expired cover ID once, silently", async () => {
