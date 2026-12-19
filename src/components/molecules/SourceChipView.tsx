@@ -7,7 +7,7 @@ import type {
 	UnmatchedSourceEntry,
 } from "@/bindings";
 import { HardcoverLogo } from "@/components/icons/HardcoverLogo";
-import { InlineLink, Spinner } from "@/components/ui";
+import { Button, InlineLink, Spinner } from "@/components/ui";
 import { formatCount } from "@/lib/book-count";
 import { formatRelativeTime } from "@/lib/shelf-sources";
 import styles from "./SourceChip.module.css";
@@ -86,64 +86,63 @@ export const SourcePopoverView = ({
 				(failed === "stale"
 					? "The API key stopped working."
 					: "The last refresh failed.")));
-	const metaParts: { key: string; content: ReactNode }[] = [];
-	if (model.status !== null) {
-		if (model.accountName) {
-			metaParts.push({
-				key: "handle",
-				content: <span>@{model.accountName.replace(/^@/, "")}</span>,
-			});
-		}
-		metaParts.push({
-			key: "updated",
-			content: (
-				<span>
-					{model.fetchedAt === null
-						? "not updated yet"
-						: `updated ${formatRelativeTime(model.fetchedAt, model.now)}`}
-				</span>
-			),
-		});
-	}
-	const metaText =
-		metaParts.length > 0 ? (
-			<span>
-				{metaParts.map((part, index) => (
-					<FragmentPart key={part.key} index={index} part={part.content} />
-				))}
-			</span>
-		) : null;
-	const showMeta = model.loading || model.status !== null || problem === null;
-	return (
+	const account = model.accountName
+		? `@${model.accountName.replace(/^@/, "")} on Hardcover`
+		: "Hardcover";
+	const updated = model.loading
+		? "Fetching…"
+		: model.fetchedAt === null
+			? "Not updated yet"
+			: `Updated ${formatRelativeTime(model.fetchedAt, model.now)}`;
+	const identity = (
 		<>
-			<div className={styles.feedLine}>
-				<HardcoverLogo size={14} className={styles.popoverLogo} />
-				{model.feedWebUrl !== null ? (
-					<InlineLink
-						href={model.feedWebUrl}
-						isExternal
-						className={styles.feedLink}
-					>
-						{model.feedName}
-					</InlineLink>
-				) : (
-					<span className={styles.feedName}>{model.feedName}</span>
-				)}
-			</div>
-			{showMeta && (
-				<div className={styles.metaLine}>
-					<p className={styles.meta}>
-						{model.loading ? "Fetching…" : (metaText ?? "Not updated yet")}
-					</p>
+			<HardcoverLogo size={20} className={styles.identityLogo} />
+			<span className={styles.identityText}>
+				<span className={styles.feedName}>{model.feedName}</span>
+				<span className={styles.account}>{account}</span>
+			</span>
+		</>
+	);
+	return (
+		<div className={styles.details}>
+			{model.feedWebUrl !== null ? (
+				<InlineLink
+					href={model.feedWebUrl}
+					isExternal
+					bare
+					className={styles.identity}
+					title="Open in Hardcover"
+				>
+					{identity}
+				</InlineLink>
+			) : (
+				<div className={styles.identity}>{identity}</div>
+			)}
+			{problem !== null ? (
+				<div className={styles.problem}>
+					<p className={styles.problemText}>{problem}</p>
+					<div className={styles.statusActions}>
+						{failed === "stale" && (
+							<Button onClick={actions.onReplaceKey}>Replace key…</Button>
+						)}
+						<Button
+							disabled={model.loading || model.refreshing}
+							onClick={actions.onRetry}
+						>
+							Retry
+						</Button>
+					</div>
+				</div>
+			) : (
+				<div className={styles.status}>
+					<p className={styles.updated}>{updated}</p>
 					{model.status !== null && (
-						<button
-							type="button"
-							className={styles.metaButton}
+						<Button
 							disabled={model.refreshing || model.loading}
 							onClick={actions.onRefresh}
 						>
-							{model.refreshing || model.loading ? "Refreshing…" : "Refresh"}
-						</button>
+							{model.refreshing ? "Refreshing…" : "Refresh"}
+						</Button>
 					)}
 				</div>
 			)}
@@ -152,59 +151,47 @@ export const SourcePopoverView = ({
 					{model.refreshError}
 				</p>
 			)}
-			{problem !== null && (
-				<div className={styles.problem}>
-					<span className={styles.problemText}>{problem}</span>
-					<span className={styles.problemActions}>
-						{failed === "stale" && (
-							<button
-								type="button"
-								className={styles.replaceKey}
-								onClick={actions.onReplaceKey}
-							>
-								Replace key…
-							</button>
-						)}
-						<button
-							type="button"
-							className={styles.retry}
-							disabled={model.loading || model.refreshing}
-							onClick={actions.onRetry}
-						>
-							Retry
-						</button>
-					</span>
-				</div>
-			)}
 			{model.status !== null && model.unmatched.length > 0 && (
 				<details className={styles.unmatchedDetails}>
 					<summary className={styles.unmatchedSummary}>
 						{unmatchedLabel(model.unmatched.length)}
 					</summary>
 					<ul className={styles.unmatched}>
-						{model.unmatched.map((entry) => (
-							<li key={entry.entryId} className={styles.unmatchedRow}>
-								<span className={styles.unmatchedText}>
-									{entry.title}
-									{entry.authors[0] !== undefined
-										? ` — ${entry.authors[0]}`
-										: ""}
-								</span>
-							</li>
-						))}
+						{model.unmatched.map((entry) => {
+							const row = (
+								<>
+									<span className={styles.bookTitle}>{entry.title}</span>
+									{entry.authors[0] !== undefined && (
+										<span className={styles.bookAuthor}>
+											{entry.authors[0]}
+										</span>
+									)}
+								</>
+							);
+							return (
+								<li key={entry.entryId}>
+									{entry.webUrl !== null ? (
+										<InlineLink
+											href={entry.webUrl}
+											isExternal
+											bare
+											className={styles.bookRow}
+											title="Open in Hardcover"
+										>
+											{row}
+										</InlineLink>
+									) : (
+										<span className={styles.bookRow}>{row}</span>
+									)}
+								</li>
+							);
+						})}
 					</ul>
 				</details>
 			)}
-		</>
+		</div>
 	);
 };
-
-const FragmentPart = ({ index, part }: { index: number; part: ReactNode }) => (
-	<>
-		{index > 0 && ", "}
-		{part}
-	</>
-);
 
 export const SourceChipView = ({
 	model,

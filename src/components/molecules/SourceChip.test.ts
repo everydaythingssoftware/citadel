@@ -82,33 +82,43 @@ describe("SourceChipView rows", () => {
 });
 
 describe("SourcePopoverView", () => {
-	it("links the feed name, shows account and freshness without repeating the chip", () => {
+	it("opens the feed from its name and account, and says how fresh it is", () => {
 		const html = renderPopover(baseModel());
 		expect(html).toContain(">Want to read<");
 		expect(html).toContain(
 			'href="https://hardcover.app/@reader/books/want-to-read"',
 		);
-		expect(html).toContain("@reader");
-		expect(html).toContain(", ");
-		expect(html).toContain("updated 2 hours ago");
+		expect(html).toContain("@reader on Hardcover");
+		expect(html).toContain("Updated 2 hours ago");
 		expect(html).toContain("Refresh");
-		expect(html).toContain("↗");
 		expect(html).not.toContain("Hardcover \u00b7");
 		expect(html).not.toContain("View on Hardcover");
 		expect(html).not.toContain("Remove source");
 		expect(html).not.toContain("\u00b7");
 	});
 
-	it("shows the unmatched list as a collapsed dense disclosure without per-book links", () => {
+	it("collapses the unmatched list and links each book to the source", () => {
 		const html = renderPopover(baseModel());
 		expect(html).toContain("<details");
 		expect(html).not.toContain("<details open");
 		expect(html).toContain("2 books aren&#x27;t in this library");
-		expect(html).toContain("Predictably Irrational — Dan Ariely");
+		expect(html).toContain("Predictably Irrational");
+		expect(html).toContain("Dan Ariely");
+		expect(html).not.toContain("↗");
 		expect(html).not.toContain("Second Author");
-		expect(html).not.toContain(
-			"https://hardcover.app/books/predictably-irrational",
+		expect(html).toContain(
+			'href="https://hardcover.app/books/predictably-irrational"',
 		);
+	});
+
+	it("names the feed and account, opening the feed without link styling", () => {
+		const html = renderPopover(baseModel());
+		expect(html).toContain("on Hardcover");
+		expect(html).toContain('title="Open in Hardcover"');
+		expect(html).toContain("(opens in browser)");
+		expect(html).toContain(">Refresh<");
+		expect(html).not.toContain("↗");
+		expect(html).not.toContain("\u00b7");
 	});
 
 	it("shows a stale state with Replace key… and Retry", () => {
@@ -154,8 +164,8 @@ describe("SourcePopoverView", () => {
 			renderPopover(baseModel({ status: null, fetchedAt: null })),
 		).toContain("Not updated yet");
 		const linked = renderPopover(baseModel({ fetchedAt: null }));
-		expect(linked).toContain("@reader");
-		expect(linked).toContain("not updated yet");
+		expect(linked).toContain("@reader on Hardcover");
+		expect(linked).toContain("Not updated yet");
 		expect(linked).not.toContain("fetched");
 	});
 
