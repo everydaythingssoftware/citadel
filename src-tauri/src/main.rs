@@ -36,6 +36,7 @@ fn command_builder() -> Builder<tauri::Wry> {
             app_updates::SoftwareUpdateChanged,
             app_updates::ShowSoftwareUpdate,
             menu::MenuCommandChosen,
+            menu::ShowSettingsSources,
             opds::OpdsStatusChanged,
             opds::OpdsDeviceKeyUsed,
         ])
@@ -77,6 +78,10 @@ fn command_builder() -> Builder<tauri::Wry> {
             shelves::clb_cmd_remove_shelf_source,
             shelves::clb_cmd_refresh_shelf_source,
             shelves::clb_query_shelf_sources,
+            metadata::commands::clb_cmd_import_legacy_provider_key,
+            metadata::commands::clb_query_provider_credentials,
+            metadata::commands::clb_cmd_save_provider_credential,
+            metadata::commands::clb_cmd_delete_provider_credential,
             // Book query commands
             library::query::clb_query_search_books,
             library::query::clb_query_books,
@@ -140,6 +145,8 @@ fn command_builder() -> Builder<tauri::Wry> {
             opds::clb_query_opds_status,
             // Window commands
             menu::clb_cmd_open_settings,
+            menu::clb_cmd_open_settings_sources,
+            menu::clb_query_settings_sources_request,
             menu::clb_cmd_open_software_update,
             menu::clb_cmd_set_menu_state,
             // The system's view of book files (CDL-90)
@@ -220,6 +227,8 @@ fn run_tauri_backend() -> std::io::Result<()> {
                     return Ok(());
                 }
             };
+            #[cfg(debug_assertions)]
+            metadata::seed_fake_hardcover_key(&account);
             let sharing = citadel_opds::OpdsService::with_ephemeral_credentials(
                 Arc::new(opds_state.clone()),
                 Vec::new(),

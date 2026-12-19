@@ -39,6 +39,7 @@ describe("parseLocalDevConfig", () => {
 		});
 		expect(config).toEqual({
 			autoSeed: true,
+			fakeHardcover: true,
 			preset: "small",
 			libraryPath: null,
 			serverAdmin: {
@@ -53,6 +54,7 @@ describe("parseLocalDevConfig", () => {
 		const config = parseLocalDevConfig(
 			{
 				autoSeed: false,
+				fakeHardcover: false,
 				preset: "large",
 				libraryPath: "~/Sample Books",
 				serverAdmin: { username: "phil", password: "long-dev-password" },
@@ -61,6 +63,7 @@ describe("parseLocalDevConfig", () => {
 			"/Users/phil",
 		);
 		expect(config.autoSeed).toBe(false);
+		expect(config.fakeHardcover).toBe(false);
 		expect(config.preset).toBe("large");
 		expect(config.libraryPath).toBe(path.join("/Users/phil", "Sample Books"));
 		expect(config.serverAdmin).toEqual({

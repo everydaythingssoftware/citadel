@@ -226,7 +226,7 @@ export function generateLibrary(options: {
 			"INSERT INTO comments (book, text) VALUES (?, ?);",
 		);
 		const insertIdentifier = db.prepare(
-			"INSERT INTO identifiers (book, type, val) VALUES (?, 'isbn', ?);",
+			"INSERT INTO identifiers (book, type, val) VALUES (?, ?, ?);",
 		);
 		const insertData = db.prepare(
 			"INSERT INTO data (book, format, uncompressed_size, name) VALUES (?, ?, ?, 'book');",
@@ -347,7 +347,13 @@ export function generateLibrary(options: {
 				if (book.description) {
 					insertComment.run(bookId, book.description);
 				}
-				insertIdentifier.run(bookId, isbn);
+				insertIdentifier.run(bookId, "isbn", isbn);
+				if (bookId === 2) {
+					insertIdentifier.run(bookId, "hardcover", "the-sign-of-the-four");
+				}
+				if (bookId === 3) {
+					insertIdentifier.run(bookId, "asin", "B00FIXTUR1");
+				}
 				if (book.isRead) {
 					insertRead.run(bookId);
 				}
@@ -512,7 +518,7 @@ export function generateLibrary(options: {
 					insertBookPublisher.run(bookId, pick(publisherPool, rng));
 					insertBookLang.run(bookId, pick(langPool, rng));
 					insertComment.run(bookId, description);
-					insertIdentifier.run(bookId, isbn);
+					insertIdentifier.run(bookId, "isbn", isbn);
 
 					if (rng() < 0.3) {
 						insertRead.run(bookId);

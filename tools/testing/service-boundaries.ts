@@ -57,6 +57,12 @@ export const commandsByAdapter: Record<string, readonly string[]> = {
 		"clbCmdTestMetadataProvider",
 		"clbCmdPrefetchMetadataCover",
 	],
+	"src/lib/services/account/tauri.ts": [
+		"clbCmdImportLegacyProviderKey",
+		"clbQueryProviderCredentials",
+		"clbCmdSaveProviderCredential",
+		"clbCmdDeleteProviderCredential",
+	],
 	"src/lib/services/shelves/tauri.ts": [
 		"clbQueryShelves",
 		"clbQueryBookShelves",
@@ -87,6 +93,8 @@ export const commandsByAdapter: Record<string, readonly string[]> = {
 	],
 	"src/lib/platform/window/tauri.ts": [
 		"clbCmdOpenSettings",
+		"clbCmdOpenSettingsSources",
+		"clbQuerySettingsSourcesRequest",
 		"clbQueryFileIcon",
 		"clbQueryDragImage",
 	],
@@ -118,6 +126,7 @@ export const eventsByAdapter: Record<string, readonly string[]> = {
 		"softwareUpdateChanged",
 		"showSoftwareUpdate",
 	],
+	"src/lib/platform/window/tauri.ts": ["showSettingsSources"],
 };
 
 function resolve(file: string, specifier: string): string {
