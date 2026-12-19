@@ -687,6 +687,7 @@ fn routes() -> OpenApiRouter<ApiState> {
         .routes(routes!(account::list))
         .routes(routes!(account::save, account::delete))
         .routes(routes!(shelves::list, shelves::create))
+        .routes(routes!(shelves::ensure_default))
         .routes(routes!(shelves::update, shelves::delete))
         .routes(routes!(shelves::rename))
         .routes(routes!(shelves::reorder))

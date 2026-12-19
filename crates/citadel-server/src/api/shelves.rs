@@ -107,6 +107,27 @@ pub(super) async fn update(
     Ok(Json(updated))
 }
 
+#[utoipa::path(post, path = "/api/v0/shelves/default", operation_id = "ensureDefaultShelf",
+    request_body = NewShelf,
+    description = "Create the default shelf for the signed-in user in the served library once. Returns it when created, or null when shelves already exist or the default was settled.",
+    responses((status = 200, body = Option<Shelf>), (status = 400, body = LibraryError),
+        (status = 401, body = LibraryError), (status = 404, body = LibraryError),
+        (status = 503, body = LibraryError), (status = 500, body = LibraryError)),
+    security(("session" = [])))]
+pub(super) async fn ensure_default(
+    State(state): State<ApiState>,
+    Extension(SignedIn(user)): Extension<SignedIn>,
+    request: Result<Json<NewShelf>, JsonRejection>,
+) -> Result<Json<Option<Shelf>>, ApiFailure> {
+    let shelf = body(request, "shelf")?;
+    let library_id = served_library(&state)?;
+    let created = blocking(&state, move |accounts| {
+        ShelfService::new(accounts).ensure_default_shelf(&user.id, &library_id, shelf)
+    })
+    .await?;
+    Ok(Json(created))
+}
+
 #[utoipa::path(put, path = "/api/v0/shelves/{shelf_id}/name", operation_id = "renameShelf",
     params(("shelf_id" = String, Path, description = "Shelf ID")),
     request_body = ShelfRename,

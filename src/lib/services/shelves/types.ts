@@ -31,6 +31,10 @@ export interface ShelfWrite {
 
 export interface Shelves {
 	list(libraryId: string): Promise<SmartShelf[]>;
+	ensureDefault(
+		libraryId: string,
+		shelf: ShelfWrite,
+	): Promise<SmartShelf | null>;
 	create(libraryId: string, shelf: ShelfWrite): Promise<SmartShelf>;
 	update(shelfId: string, shelf: ShelfWrite): Promise<SmartShelf>;
 	rename(shelfId: string, name: string): Promise<SmartShelf>;

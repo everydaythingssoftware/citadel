@@ -61,6 +61,7 @@ export const commandsByAdapter: Record<string, readonly string[]> = {
 		"clbQueryShelves",
 		"clbCmdCreateShelf",
 		"clbCmdUpdateShelf",
+		"clbCmdEnsureDefaultShelf",
 		"clbCmdRenameShelf",
 		"clbCmdDeleteShelf",
 		"clbCmdReorderShelves",

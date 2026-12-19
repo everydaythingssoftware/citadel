@@ -91,7 +91,16 @@ diesel::table! {
         kind -> Text,
     }
 }
+diesel::table! {
+    shelf_defaults (user_id, library_id) {
+        user_id -> Text,
+        library_id -> Text,
+        created_at -> BigInt,
+    }
+}
 diesel::joinable!(sessions -> users (user_id));
+diesel::joinable!(shelf_defaults -> users (user_id));
+diesel::joinable!(shelf_defaults -> libraries (library_id));
 diesel::joinable!(shelves -> users (user_id));
 diesel::joinable!(shelves -> libraries (library_id));
 diesel::joinable!(shelf_books -> shelves (shelf_id));
@@ -110,5 +119,6 @@ diesel::allow_tables_to_appear_in_same_query!(
     properties,
     provider_credentials,
     shelves,
-    shelf_books
+    shelf_books,
+    shelf_defaults,
 );

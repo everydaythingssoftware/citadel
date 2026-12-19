@@ -308,6 +308,35 @@ fn reorder_keeps_dense_positions() {
 }
 
 #[test]
+fn default_shelf_is_settled_once_per_reader_and_library() {
+    let fixture = fixture();
+    let service = ShelfService::new(&fixture.store);
+    let created = service
+        .ensure_default_shelf(&fixture.alice, LIBRARY_ID, new_shelf("Unread"))
+        .unwrap()
+        .expect("created");
+    assert_eq!(created.name, "Unread");
+    assert!(service
+        .ensure_default_shelf(&fixture.alice, LIBRARY_ID, new_shelf("Unread"))
+        .unwrap()
+        .is_none());
+    service.delete_shelf(&fixture.alice, &created.id).unwrap();
+    assert!(service
+        .ensure_default_shelf(&fixture.alice, LIBRARY_ID, new_shelf("Unread"))
+        .unwrap()
+        .is_none());
+    // Another reader and another library have their own default.
+    assert!(service
+        .ensure_default_shelf(&fixture.bob, LIBRARY_ID, new_shelf("Unread"))
+        .unwrap()
+        .is_some());
+    assert!(service
+        .ensure_default_shelf(&fixture.alice, OTHER_LIBRARY_ID, new_shelf("Unread"))
+        .unwrap()
+        .is_some());
+}
+
+#[test]
 fn legacy_import_reports_skipped_and_copies_global_shelves() {
     let fixture = fixture();
     let service = ShelfService::new(&fixture.store);

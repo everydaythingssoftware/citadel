@@ -167,6 +167,14 @@ async clbCmdUpdateShelf(shelfId: string, update: ShelfUpdate) : Promise<Result<S
     else return { status: "error", error: e  as any };
 }
 },
+async clbCmdEnsureDefaultShelf(libraryId: string, shelf: NewShelf) : Promise<Result<Shelf | null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("clb_cmd_ensure_default_shelf", { libraryId, shelf }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 async clbCmdRenameShelf(shelfId: string, name: string) : Promise<Result<Shelf, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("clb_cmd_rename_shelf", { shelfId, name }) };
