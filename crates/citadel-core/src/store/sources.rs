@@ -65,6 +65,16 @@ pub struct SnapshotEntryRecord {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ShelfSourceMatchRecord {
+    pub source: String,
+    pub feed_id: String,
+    pub feed_name: String,
+    pub feed_web_url: Option<String>,
+    pub entry_title: String,
+    pub entry_web_url: Option<String>,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct DueFeedRecord {
     pub user_id: String,
     pub source: String,
@@ -818,6 +828,66 @@ impl CitadelStore {
         .bind::<SqlText, _>(shelf_id)
         .load(&mut *connection)?;
         Ok(rows.into_iter().map(|row| row.book_id).collect())
+    }
+
+    pub fn shelf_source_match_for_book(
+        &self,
+        user_id: &str,
+        shelf_id: &str,
+        library_id: &str,
+        book_id: &str,
+    ) -> Result<Option<ShelfSourceMatchRecord>> {
+        #[derive(QueryableByName)]
+        struct Row {
+            #[diesel(sql_type = SqlText)]
+            source: String,
+            #[diesel(sql_type = SqlText)]
+            feed_id: String,
+            #[diesel(sql_type = SqlText)]
+            feed_name: String,
+            #[diesel(sql_type = diesel::sql_types::Nullable<SqlText>)]
+            feed_web_url: Option<String>,
+            #[diesel(sql_type = SqlText)]
+            entry_title: String,
+            #[diesel(sql_type = diesel::sql_types::Nullable<SqlText>)]
+            entry_web_url: Option<String>,
+        }
+        let mut connection = self.connection();
+        let shelf_library_id = shelf_library(&mut connection, user_id, shelf_id)?;
+        if shelf_library_id != library_id {
+            return Err(StoreError::NotFound(format!(
+                "No shelf with ID '{shelf_id}' in this library."
+            )));
+        }
+        let row: Option<Row> = diesel::sql_query(
+            "SELECT ss.source AS source, ss.feed_id AS feed_id, ss.feed_name AS feed_name, \
+                    ss.feed_web_url AS feed_web_url, e.title AS entry_title, \
+                    e.web_url AS entry_web_url \
+             FROM shelf_sources ss \
+             JOIN source_snapshots sn \
+               ON sn.user_id = ? AND sn.source = ss.source AND sn.feed_id = ss.feed_id \
+             JOIN source_matches m \
+               ON m.snapshot_id = sn.id AND m.library_id = ? AND m.book_id = ? \
+             JOIN snapshot_entries e \
+               ON e.snapshot_id = sn.id AND e.entry_id = m.entry_id \
+             WHERE ss.shelf_id = ? \
+             ORDER BY ss.position, sn.id, m.entry_id \
+             LIMIT 1",
+        )
+        .bind::<SqlText, _>(user_id)
+        .bind::<SqlText, _>(library_id)
+        .bind::<SqlText, _>(book_id)
+        .bind::<SqlText, _>(shelf_id)
+        .get_result::<Row>(&mut *connection)
+        .optional()?;
+        Ok(row.map(|row| ShelfSourceMatchRecord {
+            source: row.source,
+            feed_id: row.feed_id,
+            feed_name: row.feed_name,
+            feed_web_url: row.feed_web_url,
+            entry_title: row.entry_title,
+            entry_web_url: row.entry_web_url,
+        }))
     }
 
     pub fn snapshots_for_library(&self, library_id: &str) -> Result<Vec<SnapshotRecord>> {

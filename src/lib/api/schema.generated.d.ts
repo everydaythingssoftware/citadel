@@ -711,6 +711,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v0/shelves/by-book/{book_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The signed-in user's shelves holding a book, with the source feed that matched it when one did. */
+        get: operations["listBookShelves"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v0/shelves/default": {
         parameters: {
             query?: never;
@@ -1126,6 +1143,23 @@ export interface components {
          * @enum {string}
          */
         BookSequence: "FirstInSeries" | "InSeries" | "Standalone";
+        /** @description A shelf holding a book, and the source feed that put it there if any. */
+        BookShelfPlacement: {
+            /** Format: int32 */
+            position: number;
+            shelfId: string;
+            shelfName: string;
+            source: components["schemas"]["BookShelfSource"] | null;
+        };
+        /** @description A source feed that matched a book on a shelf, for the book drawer's line. */
+        BookShelfSource: {
+            entryTitle: string;
+            entryWebUrl: string | null;
+            feedId: string;
+            feedName: string;
+            feedWebUrl: string | null;
+            source: components["schemas"]["SourceId"];
+        };
         /** @enum {string} */
         BookSortOrder: "TitleAsc" | "TitleDesc" | "AuthorAsc" | "AuthorDesc" | "AddedDesc" | "AddedAsc" | "PublishedDesc" | "PublishedAsc";
         BookUpdate: {
@@ -1163,7 +1197,7 @@ export interface components {
          *     one filtered, sorted page of books plus opt-in sidecars.
          */
         BookViewQuery: {
-            base_query?: components["schemas"]["LibraryBookFilter"] | null;
+            base_query?: components["schemas"]["LibraryBookQuery"] | null;
             /**
              * @description A stateless base64url keyset cursor from a previous response's
              *     `next_cursor`. When present it takes precedence over `query.offset`.
@@ -5399,6 +5433,60 @@ export interface operations {
                 };
             };
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryError"];
+                };
+            };
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryError"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryError"];
+                };
+            };
+        };
+    };
+    listBookShelves: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Book ID */
+                book_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BookShelfPlacement"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryError"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

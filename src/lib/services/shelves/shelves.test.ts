@@ -3,6 +3,7 @@ import type { Shelf } from "@/bindings";
 
 const ipc = vi.hoisted(() => ({
 	clbQueryShelves: vi.fn(),
+	clbQueryBookShelves: vi.fn(),
 	clbCmdEnsureDefaultShelf: vi.fn(),
 	clbCmdCreateShelf: vi.fn(),
 	clbCmdUpdateShelf: vi.fn(),
@@ -240,6 +241,17 @@ describe("desktop shelves adapter", () => {
 			status: "ok",
 			data: wireShelf,
 		});
+		ipc.clbQueryBookShelves.mockResolvedValue({
+			status: "ok",
+			data: [
+				{
+					shelfId: "s1",
+					shelfName: "Unread",
+					position: 0,
+					source: null,
+				},
+			],
+		});
 		ipc.clbCmdCreateShelf.mockResolvedValue({ status: "ok", data: wireShelf });
 		ipc.clbCmdUpdateShelf.mockResolvedValue({ status: "ok", data: wireShelf });
 		ipc.clbCmdRenameShelf.mockResolvedValue({ status: "ok", data: wireShelf });
@@ -265,6 +277,10 @@ describe("desktop shelves adapter", () => {
 			includeBookIds: [],
 			excludeBookIds: [],
 		});
+		expect(await adapter.listForBook("lib-a", "book-1")).toEqual([
+			{ shelfId: "s1", shelfName: "Unread", position: 0, source: null },
+		]);
+		expect(ipc.clbQueryBookShelves).toHaveBeenCalledWith("lib-a", "book-1");
 
 		expect(
 			await adapter.create("lib-a", {
@@ -343,10 +359,19 @@ describe("web shelves adapter", () => {
 			baseUrl: "https://citadel.test",
 			fetch: async (request) => {
 				requests.push(request);
+				const url = new URL(request.url);
+				if (url.pathname === "/api/v0/shelves/by-book/book-1")
+					return json([
+						{
+							shelfId: "s1",
+							shelfName: "Unread",
+							position: 0,
+							source: null,
+						},
+					]);
 				if (request.method === "GET") return json([wireShelf]);
 				if (request.method === "DELETE")
 					return new Response(null, { status: 204 });
-				const url = new URL(request.url);
 				if (url.pathname === "/api/v0/shelves/order")
 					return new Response(null, { status: 204 });
 				return json(wireShelf);
@@ -359,14 +384,31 @@ describe("web shelves adapter", () => {
 		expect(requests[0]?.method).toBe("GET");
 
 		expect(
-			await adapter.create("ignored", {
+			await adapter.ensureDefault("ignored", {
 				name: "Unread",
 				filter: smartShelf.filter,
 			}),
 		).toEqual(mapped);
 		expect(requests[1]?.method).toBe("POST");
-		expect(requests[1]?.url).toBe("https://citadel.test/api/v0/shelves");
-		expect(await requests[1]?.json()).toMatchObject({
+		expect(requests[1]?.url).toBe(
+			"https://citadel.test/api/v0/shelves/default",
+		);
+		expect(await adapter.listForBook("ignored", "book-1")).toEqual([
+			{ shelfId: "s1", shelfName: "Unread", position: 0, source: null },
+		]);
+		expect(requests[2]?.url).toBe(
+			"https://citadel.test/api/v0/shelves/by-book/book-1",
+		);
+
+		expect(
+			await adapter.create("ignored", {
+				name: "Unread",
+				filter: smartShelf.filter,
+			}),
+		).toEqual(mapped);
+		expect(requests[3]?.method).toBe("POST");
+		expect(requests[3]?.url).toBe("https://citadel.test/api/v0/shelves");
+		expect(await requests[3]?.json()).toMatchObject({
 			name: "Unread",
 			sortOrder: "authorAz",
 			hideRead: false,
@@ -379,23 +421,23 @@ describe("web shelves adapter", () => {
 				filter: smartShelf.filter,
 			}),
 		).toEqual(mapped);
-		expect(requests[2]?.method).toBe("PUT");
-		expect(requests[2]?.url).toBe("https://citadel.test/api/v0/shelves/s1");
-
-		expect(await adapter.rename("s1", "Renamed")).toEqual(mapped);
-		expect(requests[3]?.url).toBe(
-			"https://citadel.test/api/v0/shelves/s1/name",
-		);
-		expect(await requests[3]?.json()).toEqual({ name: "Renamed" });
-
-		await adapter.delete("s1");
-		expect(requests[4]?.method).toBe("DELETE");
+		expect(requests[4]?.method).toBe("PUT");
 		expect(requests[4]?.url).toBe("https://citadel.test/api/v0/shelves/s1");
 
+		expect(await adapter.rename("s1", "Renamed")).toEqual(mapped);
+		expect(requests[5]?.url).toBe(
+			"https://citadel.test/api/v0/shelves/s1/name",
+		);
+		expect(await requests[5]?.json()).toEqual({ name: "Renamed" });
+
+		await adapter.delete("s1");
+		expect(requests[6]?.method).toBe("DELETE");
+		expect(requests[6]?.url).toBe("https://citadel.test/api/v0/shelves/s1");
+
 		await adapter.reorder("ignored", ["s2", "s1"]);
-		expect(requests[5]?.method).toBe("PUT");
-		expect(requests[5]?.url).toBe("https://citadel.test/api/v0/shelves/order");
-		expect(await requests[5]?.json()).toEqual({ orderedIds: ["s2", "s1"] });
+		expect(requests[7]?.method).toBe("PUT");
+		expect(requests[7]?.url).toBe("https://citadel.test/api/v0/shelves/order");
+		expect(await requests[7]?.json()).toEqual({ orderedIds: ["s2", "s1"] });
 
 		await expect(adapter.importLegacy([])).rejects.toThrow("unavailable");
 	});

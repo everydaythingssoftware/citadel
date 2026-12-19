@@ -69,7 +69,14 @@ describe("Tauri Library batched views", () => {
 	it("passes a book view request and returns its batched response", async () => {
 		const request: BookViewQuery = {
 			query: { ...query, limit: 150 },
-			base_query: { tag_ids: [2] },
+			base_query: {
+				text: null,
+				tag_ids: [2],
+				hide_read: false,
+				sort: "TitleAsc",
+				limit: 0,
+				offset: 0,
+			},
 			include: ["Facets", "BaseTotal", "BaseFacets", "FilterFields"],
 		};
 		const view = {

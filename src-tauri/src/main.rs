@@ -62,6 +62,7 @@ fn command_builder() -> Builder<tauri::Wry> {
             library::registry::clb_cmd_import_legacy_libraries,
             // Shelf commands (citadel.db, ADR 0024)
             shelves::clb_query_shelves,
+            shelves::clb_query_book_shelves,
             shelves::clb_cmd_create_shelf,
             shelves::clb_cmd_update_shelf,
             shelves::clb_cmd_ensure_default_shelf,

@@ -16,6 +16,7 @@ fn fixture() -> (tempfile::TempDir, CitadelStore, Vault, String, String) {
         .register_library(LIBRARY_ID, &library_path, None)
         .unwrap();
     let vault = Vault::open_or_create(&directory.path().join("secrets")).unwrap();
+    let _ = &library_path;
     let alice = store.create_user("alice", "alice-password").unwrap();
     let bob = store.create_user("bob", "bob-password").unwrap();
     store
@@ -243,6 +244,145 @@ fn manual_refresh_cap_is_three_per_window_and_reports_retry_after() {
             .claim_manual_refresh(&alice, "hardcover", now + 600, 3, window)
             .unwrap(),
         None
+    );
+}
+
+#[test]
+fn book_shelves_reports_manual_rule_and_source_placements() {
+    let (directory, store, _vault, alice, _bob) = fixture();
+    let path = directory.path().join("library");
+    let mut library = libcalibre::Library::create_library_at(&path).unwrap();
+    let book = library
+        .add_book(libcalibre::BookAdd {
+            title: "Dune".into(),
+            author_names: vec!["Frank Herbert".into()],
+            tags: None,
+            series: None,
+            series_index: None,
+            publisher: None,
+            publication_date: None,
+            rating: None,
+            description: None,
+            identifiers: [("hardcover".to_string(), "dune".to_string())]
+                .into_iter()
+                .collect(),
+            language: None,
+            file_paths: Vec::new(),
+        })
+        .unwrap();
+    let book_id = book.id.as_i32().to_string();
+    let other = library
+        .add_book(libcalibre::BookAdd {
+            title: "Other".into(),
+            author_names: vec!["Someone".into()],
+            tags: None,
+            series: None,
+            series_index: None,
+            publisher: None,
+            publication_date: None,
+            rating: None,
+            description: None,
+            identifiers: Default::default(),
+            language: None,
+            file_paths: Vec::new(),
+        })
+        .unwrap();
+    let other_id = other.id.as_i32().to_string();
+    drop(library);
+
+    let shelves = ShelfService::new(&store);
+    let _manual = shelves
+        .create_shelf(
+            &alice,
+            LIBRARY_ID,
+            NewShelf {
+                name: "Favourites".into(),
+                include_book_ids: vec![book_id.clone()],
+                ..NewShelf::default()
+            },
+        )
+        .unwrap();
+    let _by_rules = shelves
+        .create_shelf(
+            &alice,
+            LIBRARY_ID,
+            NewShelf {
+                name: "Dune shelf".into(),
+                query: "Dune".into(),
+                ..NewShelf::default()
+            },
+        )
+        .unwrap();
+
+    let source_shelf = shelves
+        .create_shelf(&alice, LIBRARY_ID, new_shelf("To read next"))
+        .unwrap();
+    let entries = vec![
+        entry("1", "Dune", &[(IdentifierKind::HardcoverSlug, "dune")]),
+        entry("2", "Not here", &[(IdentifierKind::Goodreads, "999")]),
+    ];
+    let snapshot = store
+        .save_snapshot_success(&alice, "hardcover", "status:1", 100, &entries, None)
+        .unwrap();
+    store
+        .add_shelf_source(
+            &alice,
+            &source_shelf.id,
+            shelf_source("hardcover", "status:1"),
+        )
+        .unwrap();
+    store
+        .replace_snapshot_matches(
+            snapshot.id,
+            LIBRARY_ID,
+            "hash",
+            &[("1".into(), book_id.clone())],
+            100,
+        )
+        .unwrap();
+
+    let placed = shelves.book_shelves(&alice, LIBRARY_ID, &book_id).unwrap();
+    assert_eq!(
+        placed
+            .iter()
+            .map(|placement| placement.shelf_name.as_str())
+            .collect::<Vec<_>>(),
+        ["Favourites", "Dune shelf", "To read next"]
+    );
+    assert!(placed[0].source.is_none());
+    assert!(placed[1].source.is_none());
+    let source = placed[2].source.as_ref().expect("source placement");
+    assert_eq!(source.source.0, "hardcover");
+    assert_eq!(source.feed_name, "Want to Read");
+    assert_eq!(
+        source.entry_web_url.as_deref(),
+        Some("https://hardcover.app/books/1")
+    );
+    assert_eq!(source.entry_title, "Dune");
+    assert!(shelves
+        .book_shelves(&alice, LIBRARY_ID, &other_id)
+        .unwrap()
+        .is_empty());
+
+    // An excluded book is never on the shelf, even when a source matched it.
+    shelves
+        .update_shelf(
+            &alice,
+            &source_shelf.id,
+            citadel_core::contracts::ShelfUpdate {
+                name: "To read next".into(),
+                exclude_book_ids: vec![book_id.clone()],
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    let placed = shelves.book_shelves(&alice, LIBRARY_ID, &book_id).unwrap();
+    assert_eq!(
+        placed
+            .iter()
+            .map(|placement| placement.shelf_name.as_str())
+            .collect::<Vec<_>>(),
+        ["Favourites", "Dune shelf"]
     );
 }
 

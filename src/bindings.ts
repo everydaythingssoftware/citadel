@@ -151,6 +151,14 @@ async clbQueryShelves(libraryId: string) : Promise<Result<Shelf[], string>> {
     else return { status: "error", error: e  as any };
 }
 },
+async clbQueryBookShelves(libraryId: string, bookId: string) : Promise<Result<BookShelfPlacement[], string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("clb_query_book_shelves", { libraryId, bookId }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 async clbCmdCreateShelf(libraryId: string, shelf: NewShelf) : Promise<Result<Shelf, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("clb_cmd_create_shelf", { libraryId, shelf }) };
@@ -888,6 +896,14 @@ slug: string | null }
  * index of 1, so a prequel numbered 0 or 0.5 is not the start.
  */
 export type BookSequence = "FirstInSeries" | "InSeries" | "Standalone"
+/**
+ * A shelf holding a book, and the source feed that put it there if any.
+ */
+export type BookShelfPlacement = { shelfId: string; shelfName: string; position: number; source: BookShelfSource | null }
+/**
+ * A source feed that matched a book on a shelf, for the book drawer's line.
+ */
+export type BookShelfSource = { source: SourceId; feedId: string; feedName: string; feedWebUrl: string | null; entryTitle: string; entryWebUrl: string | null }
 export type BookSortOrder = "TitleAsc" | "TitleDesc" | "AuthorAsc" | "AuthorDesc" | "AddedDesc" | "AddedAsc" | "PublishedDesc" | "PublishedAsc"
 export type BookUpdate = { author_id_list: string[] | null; tag_list: string[] | null; title: string | null; timestamp: string | null; publication_date: string | null; is_read: boolean | null; description: string | null; 
 /**
@@ -945,7 +961,7 @@ query: LibraryBookQuery;
  * The shelf or place baseline whose total (`base_total`) and facets
  * (`base_facets`) can be requested alongside the narrowed result.
  */
-base_query?: LibraryBookFilter | null; 
+base_query?: LibraryBookQuery | null; 
 /**
  * A stateless base64url keyset cursor from a previous response's
  * `next_cursor`. When present it takes precedence over `query.offset`.

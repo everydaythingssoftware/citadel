@@ -1407,7 +1407,7 @@ impl Fixture {
         &mut self,
         pages: &BookPageCache,
         query: LibraryBookQuery,
-        base_query: Option<LibraryBookFilter>,
+        base_query: Option<LibraryBookQuery>,
         cursor: Option<String>,
         include: Vec<BookViewInclude>,
     ) -> citadel_core::contracts::BookViewResponse {
@@ -1550,9 +1550,9 @@ fn shelf_view_batched_response() {
     let mut f = fixture();
     let pages = BookPageCache::new();
     let sf = f.tag("sf");
-    let base = LibraryBookFilter {
+    let base = LibraryBookQuery {
         tag_ids: vec![sf],
-        ..LibraryBookFilter::default()
+        ..LibraryBookQuery::default()
     };
     let query = LibraryBookQuery {
         tag_ids: vec![sf],
@@ -1603,9 +1603,9 @@ fn shelf_view_batched_response() {
             limit: Some(10),
             ..LibraryBookQuery::default()
         },
-        Some(LibraryBookFilter {
+        Some(LibraryBookQuery {
             tag_ids: vec![sf],
-            ..LibraryBookFilter::default()
+            ..LibraryBookQuery::default()
         }),
         None,
         vec![BookViewInclude::BaseTotal],

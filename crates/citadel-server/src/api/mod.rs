@@ -313,6 +313,9 @@ async fn query_book_view(
     Ok(Json(
         run_read_resources(state, move |service, filter_values, pages| {
             resolve_query_source(&accounts, &served, &user.id, &mut request.query)?;
+            if let Some(base) = &mut request.base_query {
+                resolve_query_source(&accounts, &served, &user.id, base)?;
+            }
             service.query_book_view(filter_values, pages, request)
         })
         .await?,
@@ -724,6 +727,7 @@ fn routes() -> OpenApiRouter<ApiState> {
         .routes(routes!(account::list))
         .routes(routes!(account::save, account::delete))
         .routes(routes!(shelves::list, shelves::create))
+        .routes(routes!(shelves::book_shelves))
         .routes(routes!(shelves::ensure_default))
         .routes(routes!(shelves::update, shelves::delete))
         .routes(routes!(shelves::rename))

@@ -39,7 +39,8 @@ pub use shelves::{
     SkippedLegacyShelfRecord,
 };
 pub use sources::{
-    DueFeedRecord, NewShelfSourceRecord, ShelfSourceRecord, SnapshotEntryRecord, SnapshotRecord,
+    DueFeedRecord, NewShelfSourceRecord, ShelfSourceMatchRecord, ShelfSourceRecord,
+    SnapshotEntryRecord, SnapshotRecord,
 };
 pub use users::{Role, User, UserSummary};
 

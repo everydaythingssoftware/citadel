@@ -4,8 +4,8 @@ use std::sync::Arc;
 
 use citadel_core::{
     contracts::{
-        Feed, LegacyShelf, LegacyShelfImportReport, NewShelf, Shelf, ShelfSourceStatus,
-        ShelfUpdate, SourceConnection, SourceId, SourceSnapshot,
+        BookShelfPlacement, Feed, LegacyShelf, LegacyShelfImportReport, NewShelf, Shelf,
+        ShelfSourceStatus, ShelfUpdate, SourceConnection, SourceId, SourceSnapshot,
     },
     shelves::ShelfService,
     sources::{unix_now, SourceService},
@@ -27,6 +27,19 @@ pub fn clb_query_shelves(
     let user_id = user_id(&account)?;
     ShelfService::new(account.store())
         .list_shelves(&user_id, &library_id)
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn clb_query_book_shelves(
+    account: tauri::State<'_, LocalAccount>,
+    library_id: String,
+    book_id: String,
+) -> Result<Vec<BookShelfPlacement>, String> {
+    let user_id = user_id(&account)?;
+    ShelfService::new(account.store())
+        .book_shelves(&user_id, &library_id, &book_id)
         .map_err(|error| error.to_string())
 }
 
