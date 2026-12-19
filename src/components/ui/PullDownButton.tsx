@@ -50,9 +50,11 @@ export const PullDownButton = ({
 }: PullDownButtonProps) => {
 	const buttonRef = useRef<HTMLButtonElement>(null);
 	const [menu, setMenu] = useState<ContextMenuState | null>(null);
+	const [suppressTooltip, setSuppressTooltip] = useState(false);
 	const open = () => {
 		const rect = buttonRef.current?.getBoundingClientRect();
 		if (!rect) return;
+		setSuppressTooltip(true);
 		onOpen?.();
 		setMenu({
 			x: rect.left,
@@ -73,6 +75,8 @@ export const PullDownButton = ({
 			aria-expanded={menu !== null}
 			data-open={menu !== null || undefined}
 			data-active={active || undefined}
+			onPointerLeave={() => setSuppressTooltip(false)}
+			onBlur={() => setSuppressTooltip(false)}
 			onPointerDown={(event) => {
 				// Opens on press, as a menu does, not on release; pressing it
 				// again while open closes the menu.
@@ -104,7 +108,9 @@ export const PullDownButton = ({
 			{tooltip === undefined ? (
 				button
 			) : (
-				<Tooltip label={tooltip}>{button}</Tooltip>
+				<Tooltip label={tooltip} disabled={menu !== null || suppressTooltip}>
+					{button}
+				</Tooltip>
 			)}
 			<ContextMenu
 				menu={menu}

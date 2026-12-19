@@ -2,6 +2,7 @@ import clsx from "clsx";
 import { useRef, useState } from "react";
 import type { ContextMenuEntry, ContextMenuState } from "@/lib/context-menu";
 import { ContextMenu } from "./ContextMenu";
+import { Spinner } from "./Spinner";
 import styles from "./SplitButton.module.css";
 
 export interface SplitButtonProps {
@@ -17,6 +18,8 @@ export interface SplitButtonProps {
 	/** A tooltip for the main action, e.g. "Save (⌘S)". */
 	title?: string;
 	disabled?: boolean;
+	/** The action is under way: a spinner leads the label. */
+	busy?: boolean;
 	className?: string;
 }
 
@@ -33,6 +36,7 @@ export const SplitButton = ({
 	keyShortcuts,
 	title,
 	disabled = false,
+	busy = false,
 	className,
 }: SplitButtonProps) => {
 	const groupRef = useRef<HTMLDivElement>(null);
@@ -58,15 +62,18 @@ export const SplitButton = ({
 				className={clsx(styles.split, className)}
 				data-open={menu !== null || undefined}
 				data-disabled={disabled || undefined}
+				data-busy={busy || undefined}
 			>
 				<button
 					type="button"
 					className={styles.main}
 					disabled={disabled}
+					aria-busy={busy || undefined}
 					aria-keyshortcuts={keyShortcuts}
 					title={title}
 					onClick={onClick}
 				>
+					{busy && <Spinner size={12} className={styles.spinner} />}
 					{label}
 				</button>
 				<span className={styles.divider} aria-hidden="true" />

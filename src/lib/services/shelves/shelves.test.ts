@@ -344,10 +344,10 @@ describe("desktop shelves adapter", () => {
 		const adapter = desktopShelves;
 		ipc.clbCmdRenameShelf.mockResolvedValue({
 			status: "error",
-			error: "A shelf named 'X' already exists.",
+			error: "A shelf named “X” already exists.",
 		});
 		await expect(adapter.rename("s1", "X")).rejects.toThrow(
-			"A shelf named 'X' already exists.",
+			"A shelf named “X” already exists.",
 		);
 	});
 });
@@ -449,13 +449,13 @@ describe("web shelves adapter", () => {
 				json(
 					{
 						code: "conflict",
-						message: "A shelf named 'X' already exists.",
+						message: "A shelf named “X” already exists.",
 					},
 					409,
 				),
 		});
 		await expect(adapter.rename("s1", "X")).rejects.toThrow(
-			"A shelf named 'X' already exists.",
+			"A shelf named “X” already exists.",
 		);
 	});
 });

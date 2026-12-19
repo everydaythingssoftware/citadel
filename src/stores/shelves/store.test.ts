@@ -7,6 +7,7 @@ import type {
 const service = vi.hoisted(() => ({
 	list: vi.fn(),
 	ensureDefault: vi.fn(),
+	listForBook: vi.fn(),
 	create: vi.fn(),
 	update: vi.fn(),
 	rename: vi.fn(),
@@ -263,6 +264,13 @@ describe("useShelves writes", () => {
 		await expect(
 			useShelves.getState().renameShelf("missing", "Other"),
 		).rejects.toThrow("No shelf with id missing");
+		await expect(
+			useShelves.getState().createShelf("lib-a", "reading", {
+				query: "",
+				sortOrder: "authorAz",
+				hideRead: false,
+			}),
+		).rejects.toThrow("A shelf named “reading” already exists.");
 		expect(service.create).not.toHaveBeenCalled();
 		expect(service.rename).not.toHaveBeenCalled();
 	});

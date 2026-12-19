@@ -34,6 +34,8 @@ export interface TooltipProps {
 	children: ReactElement;
 	/** It explains or confirms a click (`EXPLAINING_HINT_DELAY_MS`), not a name. */
 	explains?: boolean;
+	/** Keeps the tooltip closed (e.g., while a menu owns focus or just closed). */
+	disabled?: boolean;
 }
 
 interface TooltipTriggerProps {
@@ -45,10 +47,12 @@ export const Tooltip = ({
 	label,
 	children,
 	explains = false,
+	disabled = false,
 }: TooltipProps) => {
 	const coarsePointer = useCoarsePointer();
 	const [open, setOpen] = useState(false);
 	if (coarsePointer) return children;
+	const isOpen = !disabled && open;
 	const child = isValidElement<TooltipTriggerProps>(children)
 		? cloneElement(children, {
 				onPointerDown: (event: PointerEvent<HTMLElement>) => {
@@ -63,8 +67,11 @@ export const Tooltip = ({
 		: children;
 	return (
 		<RadixTooltip.Root
-			open={open}
-			onOpenChange={setOpen}
+			open={isOpen}
+			onOpenChange={(next) => {
+				if (disabled && next) return;
+				setOpen(next);
+			}}
 			delayDuration={explains ? EXPLAINING_HINT_DELAY_MS : undefined}
 		>
 			{/* asChild: children must forward their ref to a DOM element. */}

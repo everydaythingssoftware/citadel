@@ -11,6 +11,8 @@ export interface BooksEmptyStateProps {
 	hiddenHint: string;
 	onClearSearch: () => void;
 	onAddFilter: () => void;
+	/** An empty shelf's other way to fill it: Add source… (or Connect Hardcover…). */
+	sourceAction?: { label: string; onChoose: () => void };
 	onClearFilters: () => void;
 }
 
@@ -27,6 +29,7 @@ export const BooksEmptyState = ({
 	hiddenHint,
 	onClearSearch,
 	onAddFilter,
+	sourceAction,
 	onClearFilters,
 }: BooksEmptyStateProps) => {
 	if (emptyLibrary) return <EmptyLibrary />;
@@ -48,11 +51,20 @@ export const BooksEmptyState = ({
 				art="shelf"
 				serif
 				title="No books on this shelf yet"
-				description="Drag books onto this shelf, or add a filter."
+				description={
+					sourceAction === undefined
+						? "Add a filter, or drag books here from All Books."
+						: "Add a filter or a source, or drag books here from All Books."
+				}
 			>
 				<Button variant="default" onClick={onAddFilter}>
 					Add filter
 				</Button>
+				{sourceAction !== undefined && (
+					<Button variant="default" onClick={sourceAction.onChoose}>
+						{sourceAction.label}
+					</Button>
+				)}
 			</EmptyState>
 		);
 	if (shelfActions)

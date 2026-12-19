@@ -1,5 +1,9 @@
 import { useEffect, useState } from "react";
-import { orderChipsNewestFirst, sameChipKeys } from "@/lib/chip-order";
+import {
+	initialChipOrder,
+	orderChipsNewestFirst,
+	sameChipKeys,
+} from "@/lib/chip-order";
 
 /** A newly added chip keeps its ring for about as long as the animation. */
 const RING_MS = 1400;
@@ -19,7 +23,7 @@ export const useChipOrder = (
 	keys: readonly string[],
 ): { keys: string[]; newest: string | null } => {
 	const [state, setState] = useState<ChipOrderState>(() => ({
-		order: [...keys],
+		order: initialChipOrder(keys),
 		lastKeys: [...keys],
 		newest: null,
 	}));
