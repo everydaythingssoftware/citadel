@@ -1,5 +1,9 @@
 import { NO_VALUE, type FilterState } from "@/lib/filter-conditions";
-import { expressionFromState, sameExpression } from "@/lib/filter-expression";
+import {
+	expressionFromState,
+	sameExpression,
+	stateFromExpression,
+} from "@/lib/filter-expression";
 import { isFlatExpression } from "@/lib/filter-groups";
 import type {
 	ShelfFilterField,
@@ -281,11 +285,18 @@ export const routeFiltersToShelf = (
 	};
 };
 
-/** Whether a shelf belongs in this library; shelves without ids are global. */
+/**
+ * Whether a shelf belongs in this library; shelves without ids are global,
+ * and an unknown library (the web app's served library has no local id) keeps
+ * every shelf its store loaded for it.
+ */
 export const shelfInLibrary = (
 	filter: SmartShelfFilter,
 	libraryId: string | undefined,
-): boolean => filter.libraryId === undefined || filter.libraryId === libraryId;
+): boolean =>
+	filter.libraryId === undefined ||
+	libraryId === undefined ||
+	filter.libraryId === libraryId;
 
 /**
  * This library's shelves, in the order they were made: the sidebar's order,
@@ -519,6 +530,24 @@ export const shelfFilterOf = (
 	};
 };
 
+/** The default Unread shelf a library with none starts with. */
+export const defaultUnreadFilter = (): SmartShelfFilter => ({
+	query: "",
+	sortOrder: "authorAz",
+	hideRead: true,
+	rules: {
+		match: "all",
+		items: [
+			{
+				kind: "condition",
+				field: "status",
+				verb: "is",
+				values: ["Unread"],
+			},
+		],
+	},
+});
+
 /** The fields where None is on or left out, as a shelf saves them. */
 const noneFields = (
 	route: BookRouteFilters,
@@ -532,5 +561,69 @@ const noneFields = (
 	return {
 		...(empty.length > 0 && { emptyFields: empty }),
 		...(notEmpty.length > 0 && { excludedEmptyFields: notEmpty }),
+	};
+};
+
+/**
+ * A shelf's filter from its stored rules, with the flat fields derived from
+ * flat rules so the existing shelf view logic reads the same as before.
+ */
+export const shelfFilterFromRules = (
+	rules: ShelfRules,
+	base: Pick<SmartShelfFilter, "query" | "sortOrder" | "hideRead"> & {
+		includedBookIds?: string[];
+		excludedBookIds?: string[];
+		libraryId?: string;
+	},
+): SmartShelfFilter => {
+	const members = {
+		...(base.includedBookIds !== undefined &&
+			base.includedBookIds.length > 0 && {
+				includedBookIds: [...base.includedBookIds],
+			}),
+		...(base.excludedBookIds !== undefined &&
+			base.excludedBookIds.length > 0 && {
+				excludedBookIds: [...base.excludedBookIds],
+			}),
+		...(base.libraryId !== undefined && { libraryId: base.libraryId }),
+	};
+	const state = isFlatExpression(rules) ? stateFromExpression(rules) : null;
+	if (state === null) {
+		return {
+			query: base.query,
+			sortOrder: base.sortOrder,
+			hideRead: base.hideRead,
+			languages: [],
+			formats: [],
+			excludedLanguages: [],
+			excludedFormats: [],
+			sequence: null,
+			readState: null,
+			anyOf: [],
+			...members,
+			rules,
+		};
+	}
+	const empty = [...(state.route.empty ?? []), ...state.view.emptyFields];
+	const notEmpty = [
+		...(state.route.notEmpty ?? []),
+		...state.view.excludedEmptyFields,
+	];
+	return {
+		query: base.query,
+		sortOrder: base.sortOrder,
+		hideRead: base.hideRead,
+		languages: [...state.view.languages],
+		formats: [...state.view.formats],
+		excludedLanguages: [...state.view.excludedLanguages],
+		excludedFormats: [...state.view.excludedFormats],
+		sequence: state.view.sequence ?? null,
+		readState: state.view.readState ?? null,
+		anyOf: [...(state.route.anyOf ?? []), ...state.view.anyOf],
+		...(empty.length > 0 && { emptyFields: empty }),
+		...(notEmpty.length > 0 && { excludedEmptyFields: notEmpty }),
+		...routeFiltersToShelf(state.route, base.libraryId),
+		...members,
+		rules,
 	};
 };

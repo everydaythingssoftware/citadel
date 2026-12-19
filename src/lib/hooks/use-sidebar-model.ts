@@ -46,6 +46,7 @@ import {
 import { LibraryState, useLibraryState } from "@/stores/library/store";
 import { useLibraryView } from "@/stores/library-view/store";
 import { useSettings } from "@/stores/settings/store";
+import { useShelves } from "@/stores/shelves/store";
 
 export interface SidebarRouteRow {
 	id: GoDestination;
@@ -110,7 +111,7 @@ export const useSidebarNavigation = () => {
 	const { pathname, search } = useRouterState({
 		select: (state) => state.location,
 	});
-	const allShelves = useSettings((s) => s.smartShelves);
+	const allShelves = useShelves((s) => s.shelves);
 	const libraryId = useLibrarySelection().activeLibrary?.id;
 	const shelves = useMemo(
 		() => libraryShelves(allShelves, libraryId),
@@ -165,20 +166,20 @@ export const useSidebarModel = (): Option<SidebarModel> => {
 	);
 
 	const libraryCount = useSettings((s) => s.libraryPaths.length);
-	const hydrated = useSettings((s) => s.hydrated);
+	const shelvesLoaded = useShelves((s) => s.loaded);
 	const resetToAllBooks = useLibraryView((s) => s.resetToAllBooks);
 	const setActiveShelfId = useLibraryView((s) => s.setActiveShelfId);
 	const clearMissingActiveShelf = useLibraryView(
 		(s) => s.clearMissingActiveShelf,
 	);
 
-	// activeShelfId comes from localStorage, shelves from settings.json; drop a
-	// shelf id that no longer exists once settings have hydrated.
+	// activeShelfId is in memory; drop a shelf id that no longer exists once
+	// the active library's shelves have loaded.
 	useEffect(() => {
-		if (hydrated) {
+		if (shelvesLoaded) {
 			clearMissingActiveShelf(smartShelves.map((shelf) => shelf.id));
 		}
-	}, [hydrated, smartShelves, clearMissingActiveShelf]);
+	}, [shelvesLoaded, smartShelves, clearMissingActiveShelf]);
 
 	if (state !== LibraryState.ready) return none();
 

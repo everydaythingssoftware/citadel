@@ -52,7 +52,7 @@ describe("useLibraryView", () => {
 		expect(state.activeShelfId).toBe(null);
 	});
 
-	it("remembers the layout without changing the active shelf or its filters", async () => {
+	it("remembers the layout and filters without persisting the active shelf id", async () => {
 		const storage = createFakeLocalStorage();
 		const { useLibraryView } = await importStore(storage);
 		useLibraryView.getState().applyShelf(shelf);
@@ -61,15 +61,32 @@ describe("useLibraryView", () => {
 		const restarted = await importStore(storage);
 		expect(restarted.useLibraryView.getState()).toMatchObject({
 			view: "list",
-			activeShelfId: shelf.id,
+			activeShelfId: null,
 			...shelf.filter,
 		});
+		expect(JSON.parse(storage.getItem(PREFS_KEY) ?? "{}")).not.toHaveProperty(
+			"activeShelfId",
+		);
 		restarted.useLibraryView.getState().resetToAllBooks();
 		expect(restarted.useLibraryView.getState().view).toBe("list");
 
 		restarted.useLibraryView.getState().setView("grid");
 		const switchedBack = await importStore(storage);
 		expect(switchedBack.useLibraryView.getState().view).toBe("grid");
+	});
+
+	it("ignores and clears a legacy activeShelfId in stored prefs", async () => {
+		const storage = createFakeLocalStorage();
+		storage.setItem(
+			PREFS_KEY,
+			JSON.stringify({ view: "list", query: "dune", activeShelfId: shelf.id }),
+		);
+		const { useLibraryView } = await importStore(storage);
+		expect(useLibraryView.getState().activeShelfId).toBeNull();
+		expect(useLibraryView.getState().query).toBe("dune");
+		const persisted = JSON.parse(storage.getItem(PREFS_KEY) ?? "{}");
+		expect(persisted).not.toHaveProperty("activeShelfId");
+		expect(persisted.query).toBe("dune");
 	});
 
 	it("reads the grid's old saved name as the grid", async () => {
@@ -103,12 +120,12 @@ describe("useLibraryView", () => {
 		expect(state.activeShelfId).toBe(null);
 		expect(state.query).toBe("sci-fi");
 		expect(state.sortOrder).toBe("nameZa");
-		expect(JSON.parse(storage.getItem(PREFS_KEY) ?? "{}").activeShelfId).toBe(
-			null,
+		expect(JSON.parse(storage.getItem(PREFS_KEY) ?? "{}")).not.toHaveProperty(
+			"activeShelfId",
 		);
 	});
 
-	it("applyShelf sets the filter fields and activeShelfId, and persists", async () => {
+	it("applyShelf sets the filter fields and in-memory activeShelfId, and persists filters", async () => {
 		const storage = createFakeLocalStorage();
 		const { useLibraryView } = await importStore(storage);
 
@@ -125,8 +142,8 @@ describe("useLibraryView", () => {
 			query: "sci-fi",
 			sortOrder: "nameZa",
 			hideRead: true,
-			activeShelfId: "shelf-1",
 		});
+		expect(persisted).not.toHaveProperty("activeShelfId");
 	});
 
 	it("setQuery edits the open shelf, keeping it open", async () => {
@@ -185,24 +202,21 @@ describe("useLibraryView", () => {
 		expect(state.hideRead).toBe(true);
 
 		const persisted = JSON.parse(storage.getItem(PREFS_KEY) ?? "{}");
-		expect(persisted.activeShelfId).toBe(null);
+		expect(persisted).not.toHaveProperty("activeShelfId");
 	});
 
-	it("setActiveShelfId syncs the legacy shelf id with its path and persists", async () => {
+	it("setActiveShelfId syncs the open shelf id in memory without persisting it", async () => {
 		const storage = createFakeLocalStorage();
 		const { useLibraryView } = await importStore(storage);
 
 		useLibraryView.getState().setActiveShelfId("shelf-1");
 		expect(useLibraryView.getState().activeShelfId).toBe("shelf-1");
-		expect(JSON.parse(storage.getItem(PREFS_KEY) ?? "{}").activeShelfId).toBe(
-			"shelf-1",
+		expect(JSON.parse(storage.getItem(PREFS_KEY) ?? "{}")).not.toHaveProperty(
+			"activeShelfId",
 		);
 
 		useLibraryView.getState().setActiveShelfId(null);
 		expect(useLibraryView.getState().activeShelfId).toBe(null);
-		expect(JSON.parse(storage.getItem(PREFS_KEY) ?? "{}").activeShelfId).toBe(
-			null,
-		);
 	});
 
 	it("clearMissingActiveShelf keeps an activeShelfId that still exists", async () => {
@@ -214,7 +228,7 @@ describe("useLibraryView", () => {
 		expect(useLibraryView.getState().activeShelfId).toBe(shelf.id);
 	});
 
-	it("restores persisted state, including activeShelfId, on restart", async () => {
+	it("restores persisted filters but not the open shelf on restart", async () => {
 		const storage = createFakeLocalStorage();
 		const first = await importStore(storage);
 		first.useLibraryView.getState().applyShelf(shelf);
@@ -224,7 +238,7 @@ describe("useLibraryView", () => {
 		expect(state.query).toBe("sci-fi");
 		expect(state.sortOrder).toBe("nameZa");
 		expect(state.hideRead).toBe(true);
-		expect(state.activeShelfId).toBe("shelf-1");
+		expect(state.activeShelfId).toBe(null);
 	});
 
 	it("does not persist grouped rules or restore them on reload", async () => {

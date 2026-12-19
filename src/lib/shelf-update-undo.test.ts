@@ -38,4 +38,18 @@ describe("Update shelf's Undo", () => {
 		expect(written.at(-1)).toEqual(rules([1, 2]));
 		expect(shown.at(-1)).toBeNull();
 	});
+
+	it("rejects the undo when the write fails and does not show the old layer", async () => {
+		const shown: (string | null)[] = [];
+		const entry = shelfUpdateUndo<string>({
+			before: { filter: rules([1]), layer: "Format is EPUB" },
+			after: { filter: rules([1, 2]), layer: null },
+			write: async () => {
+				throw new Error("network down");
+			},
+			show: (layer) => shown.push(layer),
+		});
+		await expect(entry.undo()).rejects.toThrow("network down");
+		expect(shown).toEqual([]);
+	});
 });

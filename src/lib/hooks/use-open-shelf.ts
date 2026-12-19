@@ -6,7 +6,7 @@ import type { SmartShelf } from "@/lib/platform/settings/types";
 import { shelfEdited } from "@/lib/shelves";
 import { useShelfSession } from "@/stores/library-view/shelf-session";
 import { useLibraryView } from "@/stores/library-view/store";
-import { useSettings } from "@/stores/settings/store";
+import { useShelves } from "@/stores/shelves/store";
 
 export interface OpenShelf {
 	shelf: SmartShelf;
@@ -19,7 +19,7 @@ export const useOpenShelf = (): Option<OpenShelf> => {
 	const pathname = useRouterState({
 		select: (state) => state.location.pathname,
 	});
-	const shelves = useSettings((s) => s.smartShelves);
+	const shelves = useShelves((s) => s.shelves);
 	const editingShelfId = useShelfSession((s) => s.editingShelfId);
 	const editingDraft = useShelfSession((s) => s.editingDraft);
 	const setActiveShelfId = useLibraryView((s) => s.setActiveShelfId);

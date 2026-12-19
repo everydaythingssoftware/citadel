@@ -44,10 +44,10 @@ import {
 	createSmartShelf,
 	updateSmartShelf,
 	updateSmartShelfWithUndo,
-} from "@/stores/settings/actions";
+} from "@/stores/shelves/actions";
+import { useShelves } from "@/stores/shelves/store";
 import { registerUndo } from "@/stores/undo/store";
 import { shelfUpdateUndo } from "@/lib/shelf-update-undo";
-import { useSettings } from "@/stores/settings/store";
 
 /** An updated shelf drops its one-of-each fields, now kept as lists. */
 const SHELF_LEGACY_CLEARED = {
@@ -130,9 +130,7 @@ export const useShelfDraft = (
 			? editingMembers
 			: null;
 	const savedShelf = (id: string) =>
-		useSettings
-			.getState()
-			.smartShelves.find((candidate) => candidate.id === id);
+		useShelves.getState().shelves.find((candidate) => candidate.id === id);
 	// The shelf as saved, with `layer` over it (or none), if it is still the
 	// one open; its sidebar row flashes to say it changed.
 	const show = (id: string, layer: ShelfLayer | null) => {
@@ -225,11 +223,17 @@ export const useShelfDraft = (
 			// The rules go back as saved, in place; a shelf opened for editing
 			// stays in edit mode, its Revert dimmed again. Books added and left
 			// out while editing go back too. The View filters in the URL stay.
-			if (membersToRestore !== null)
+			if (membersToRestore !== null) {
 				void updateSmartShelf(
 					shelf.id,
 					withMembers(shelf.filter, membersToRestore, libraryId),
-				).catch((error: unknown) => failed("revert the shelf", error));
+				)
+					.then(() =>
+						setEditingShelfShown(shelf.id, shownFromShelfFilter(shelf.filter)),
+					)
+					.catch((error: unknown) => failed("revert the shelf", error));
+				return;
+			}
 			setEditingShelfShown(shelf.id, shownFromShelfFilter(shelf.filter));
 		},
 		canRevert:
@@ -273,7 +277,7 @@ export const useShelfSheet = (
 	const setActiveShelfId = useLibraryView((s) => s.setActiveShelfId);
 	const open = useMenuRequests((s) => s.shelfSheetOpen);
 	const mode = useMenuRequests((s) => s.shelfSheetMode);
-	const shelves = useSettings((s) => s.smartShelves);
+	const shelves = useShelves((s) => s.shelves);
 	const shelf =
 		mode.kind === "duplicate"
 			? shelves.find((candidate) => candidate.id === mode.shelfId)
@@ -326,6 +330,7 @@ export const useShelfSheet = (
 								savedMembers,
 								libraryId,
 							),
+				libraryId,
 			);
 			setActiveShelfId(created.id);
 			onCreated();

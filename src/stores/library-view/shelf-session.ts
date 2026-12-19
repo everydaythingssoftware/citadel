@@ -93,3 +93,31 @@ export const setEditingShelfShown = (shelfId: string, shown: ShownView) => {
 	if (useShelfSession.getState().editingShelfId !== shelfId) return;
 	useShelfSession.setState({ editingDraft: { shelfId, shown } });
 };
+
+/** Drops the draft, saved-member snapshot and layer when their shelf goes. */
+export const settleShelfSession = (shelfIds: readonly string[]) => {
+	const state = useShelfSession.getState();
+	const editingGone =
+		state.editingShelfId !== null && !shelfIds.includes(state.editingShelfId);
+	const layerGone =
+		state.layerShelfId !== null && !shelfIds.includes(state.layerShelfId);
+	if (!editingGone && !layerGone) return;
+	useShelfSession.setState({
+		...(editingGone && {
+			editingShelfId: null,
+			editingMembers: null,
+			editingDraft: null,
+		}),
+		...(layerGone && { layerShelfId: null, layer: EMPTY_LAYER }),
+	});
+};
+
+/** Clears all shelf editing state, as a library switch must. */
+export const resetShelfSession = () =>
+	useShelfSession.setState({
+		editingShelfId: null,
+		editingMembers: null,
+		editingDraft: null,
+		layerShelfId: null,
+		layer: EMPTY_LAYER,
+	});

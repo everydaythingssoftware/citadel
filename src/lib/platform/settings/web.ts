@@ -18,8 +18,11 @@ export const createWebSettingsManager = (
 ): SettingsManager => {
 	return {
 		initialize: () => {
-			// Set default values for missing keys
+			// Browser shelves are dropped (ADR 0024): never read or keep legacy ones.
+			localStorage.removeItem("smartShelves");
+			// Set default values for missing keys, leaving shelf storage alone.
 			for (const [key, value] of Object.entries(defaultSettings)) {
+				if (key === "smartShelves") continue;
 				if (localStorage.getItem(key) === null) {
 					localStorage.setItem(key, JSON.stringify(value));
 				}
@@ -28,6 +31,10 @@ export const createWebSettingsManager = (
 			// Return fresh values from localStorage
 			const initialSettings = {} as SettingsSchema;
 			for (const key of Object.keys(defaultSettings) as SettingsKey[]) {
+				if (key === "smartShelves") {
+					initialSettings.smartShelves = [];
+					continue;
+				}
 				const item = localStorage.getItem(key);
 
 				const parsed = item
@@ -41,12 +48,18 @@ export const createWebSettingsManager = (
 		},
 
 		set: <K extends SettingsKey>(key: K, value: SettingsValue<K>) => {
+			if (key === "smartShelves") {
+				localStorage.removeItem("smartShelves");
+				return Promise.resolve();
+			}
 			localStorage.setItem(key, JSON.stringify(value));
 
 			return Promise.resolve();
 		},
 
 		get: <K extends SettingsKey>(key: K) => {
+			if (key === "smartShelves")
+				return Promise.resolve([] as unknown as SettingsValue<K>);
 			const item = localStorage.getItem(key);
 
 			if (!item) {

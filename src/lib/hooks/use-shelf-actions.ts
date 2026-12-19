@@ -5,7 +5,7 @@ import { shelfIdAtPath } from "@/lib/navigation/shelf-routes";
 import { none, type Option, some } from "@/lib/option";
 import type { SmartShelf } from "@/lib/platform/settings/types";
 import { useLibraryView } from "@/stores/library-view/store";
-import { deleteSmartShelf, renameSmartShelf } from "@/stores/settings/actions";
+import { deleteSmartShelf, renameSmartShelf } from "@/stores/shelves/actions";
 
 /**
  * Deletes a shelf; the books it showed stay in the library. If the shelf

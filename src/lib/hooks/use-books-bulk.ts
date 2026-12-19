@@ -17,7 +17,7 @@ import {
 } from "@/lib/hooks/use-shelf-members";
 import type { Option } from "@/lib/option";
 import { shelvesToAddTo } from "@/lib/shelf-members";
-import { useSettings } from "@/stores/settings/store";
+import { useShelves } from "@/stores/shelves/store";
 
 export interface BooksBulkOptions {
 	touchSelection: boolean;
@@ -47,7 +47,7 @@ export const useBooksBulk = ({
 	const afterBulkAction = touchSelection ? exitSelectMode : undefined;
 	const selectionActions = useBookSelectionActions(afterBulkAction);
 	const bulkEdit = useBulkEdit(afterBulkAction);
-	const smartShelves = useSettings((s) => s.smartShelves);
+	const smartShelves = useShelves((s) => s.shelves);
 	const selectionEntries =
 		selectedCount >= BULK_BAR_MIN ? selectionActions.menuEntries() : [];
 	const canEditBooks = selectionEntries.some(
