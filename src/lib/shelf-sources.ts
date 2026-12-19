@@ -1,9 +1,13 @@
 import type {
 	Feed,
+	PreparedSourceFeed,
+	ReadingStatus,
 	ShelfSourceStatus,
 	SourceConnection,
+	SourceFeedRef,
 	SourceId,
 } from "@/bindings";
+import { pluralize } from "@/lib/book-count";
 
 export interface ShelfSourceDraft {
 	source: SourceId;
@@ -25,8 +29,19 @@ export const sourceDisplayName = (source: SourceId): string => {
 		: source.charAt(0).toUpperCase() + source.slice(1);
 };
 
-export const sourceFeedLabel = (source: SourceId, feedName: string): string =>
-	`${sourceDisplayName(source)} · ${feedName}`;
+export const READING_STATUS_NAMES: Record<ReadingStatus, string> = {
+	wantToRead: "Want to read",
+	currentlyReading: "Currently reading",
+	read: "Read",
+	paused: "Paused",
+	didNotFinish: "Did not finish",
+	ignored: "Ignored",
+};
+
+export const feedNameFromFeed = (feed: Feed): string =>
+	typeof feed.kind === "object"
+		? READING_STATUS_NAMES[feed.kind.readingStatus]
+		: feed.name;
 
 export const formatRelativeTime = (
 	seconds: number,
@@ -35,11 +50,12 @@ export const formatRelativeTime = (
 	const elapsed = Math.max(1, Math.floor(nowSeconds - seconds));
 	if (elapsed < 60) return "just now";
 	const minutes = Math.floor(elapsed / 60);
-	if (minutes < 60) return `${minutes} min ago`;
+	if (minutes < 60)
+		return minutes === 1 ? "1 minute ago" : `${minutes} minutes ago`;
 	const hours = Math.floor(minutes / 60);
-	if (hours < 24) return `${hours} h ago`;
+	if (hours < 24) return hours === 1 ? "1 hour ago" : `${hours} hours ago`;
 	const days = Math.floor(hours / 24);
-	return `${days} d ago`;
+	return days === 1 ? "1 day ago" : `${days} days ago`;
 };
 
 export const draftFromStatus = (
@@ -51,9 +67,23 @@ export const draftFromStatus = (
 	feedWebUrl: status.feedWebUrl,
 });
 
+export const groupedFeeds = (
+	feeds: readonly Feed[],
+): { statuses: Feed[]; lists: Feed[] } => {
+	const statusOrder = (feed: Feed): number =>
+		typeof feed.kind === "object"
+			? Object.keys(READING_STATUS_NAMES).indexOf(feed.kind.readingStatus)
+			: Number.MAX_SAFE_INTEGER;
+	return {
+		statuses: feeds
+			.filter((feed) => typeof feed.kind === "object")
+			.sort((a, b) => statusOrder(a) - statusOrder(b)),
+		lists: feeds.filter((feed) => typeof feed.kind !== "object"),
+	};
+};
+
 export const orderedFeeds = (feeds: readonly Feed[]): Feed[] => {
-	const statuses = feeds.filter((feed) => typeof feed.kind === "object");
-	const lists = feeds.filter((feed) => typeof feed.kind !== "object");
+	const { statuses, lists } = groupedFeeds(feeds);
 	return [...statuses, ...lists];
 };
 
@@ -63,8 +93,13 @@ export const draftFromFeed = (
 ): ShelfSourceDraft => ({
 	source: connection.source,
 	feedId: feed.id,
-	feedName: feed.name,
+	feedName: feedNameFromFeed(feed),
 	feedWebUrl: feed.webUrl,
+});
+
+export const feedRefOfDraft = (draft: ShelfSourceDraft): SourceFeedRef => ({
+	source: draft.source,
+	feedId: draft.feedId,
 });
 
 export const hasDraftSource = (
@@ -83,6 +118,27 @@ export const addDraftSource = (
 	)
 		? [...draft]
 		: [...draft, source];
+
+/**
+ * A draft in the shelf's saved order: the saved sources it keeps, where
+ * the shelf has them, then the ones it adds, in the order they were added.
+ * Save stores them this way, so the chips keep one order throughout, and a
+ * saved source taken off and put back returns to its place.
+ */
+export const inSavedOrder = (
+	saved: readonly ShelfSourceDraft[],
+	draft: readonly ShelfSourceDraft[],
+): ShelfSourceDraft[] => {
+	const savedKeys = new Set(saved.map(draftSourceKey));
+	const byKey = new Map(draft.map((item) => [draftSourceKey(item), item]));
+	return [
+		...saved.flatMap((item) => {
+			const kept = byKey.get(draftSourceKey(item));
+			return kept === undefined ? [] : [kept];
+		}),
+		...draft.filter((item) => !savedKeys.has(draftSourceKey(item))),
+	];
+};
 
 export const removeDraftSource = (
 	draft: readonly ShelfSourceDraft[],
@@ -142,4 +198,133 @@ export const saveShelfSourceChanges = async (
 	for (const source of changes.added) {
 		await commands.addToShelf(shelfId, source.source, source.feedId);
 	}
+};
+
+/**
+ * Save against the shelf's actual current sources, so a stale edit-mode
+ * baseline never re-adds a feed that is already saved.
+ */
+export const reconcileShelfSources = async (
+	shelfId: string,
+	current: readonly ShelfSourceDraft[],
+	draft: readonly ShelfSourceDraft[],
+	commands: ShelfSourceCommands,
+): Promise<void> => {
+	const changes = shelfSourceChanges(current, draft);
+	if (changes.added.length === 0 && changes.removed.length === 0) return;
+	await saveShelfSourceChanges(shelfId, changes, commands);
+};
+
+/** The feeds a shelf's books come from: its saved feeds, or edit mode's. */
+export interface MatchingFeed {
+	source: SourceId;
+	matchedBookIds: readonly string[];
+}
+
+/**
+ * The feeds behind a shelf's books as the page shows them: its saved
+ * sources, or in Edit Shelf the draft's, each from its saved status or,
+ * when new, its prepared snapshot.
+ */
+export const matchingFeeds = (
+	statuses: readonly ShelfSourceStatus[],
+	drafts: readonly ShelfSourceDraft[] | null,
+	prepared: Readonly<Record<string, PreparedSourceFeed>>,
+): MatchingFeed[] => {
+	if (drafts === null) return [...statuses];
+	return drafts.map((draft) => {
+		const saved = statuses.find(
+			(status) =>
+				status.source === draft.source && status.feedId === draft.feedId,
+		);
+		return {
+			source: draft.source,
+			matchedBookIds:
+				saved?.matchedBookIds ??
+				prepared[draftSourceKey(draft)]?.matchedBookIds ??
+				[],
+		};
+	});
+};
+
+/** Every book a shelf's feeds match. */
+export const sourceMatchedBookIds = (
+	feeds: readonly MatchingFeed[],
+): ReadonlySet<string> => new Set(feeds.flatMap((feed) => feed.matchedBookIds));
+
+/** The in-place confirmation of excluding source books from a shelf. */
+export const excludeConfirmation = ({
+	shelfName,
+	count,
+}: {
+	shelfName: string;
+	/** How many books left the shelf. */
+	count: number;
+}): string => {
+	const what =
+		count === 1 ? "Excluded" : `Excluded ${pluralize(count, "book")}`;
+	return `${what} from “${shelfName}”.`;
+};
+
+/** Filter's source row, and an empty shelf's button: what choosing it does. */
+export const sourceActionLabel = (hasKey: boolean): string =>
+	hasKey ? "Add source…" : "Connect Hardcover…";
+
+export interface ShelfSourceCopyCommands extends ShelfSourceCommands {
+	copyToShelf(
+		fromShelfId: string,
+		toShelfId: string,
+	): Promise<ShelfSourceStatus[]>;
+}
+
+/**
+ * A shelf saved or duplicated from another keeps its sources: its saved
+ * feeds are copied in their order, then an unsaved draft's changes (feeds
+ * added or taken off in Edit Shelf) apply to the new shelf only.
+ */
+export const carryShelfSources = async (
+	fromShelfId: string,
+	toShelfId: string,
+	draft: readonly ShelfSourceDraft[] | null,
+	commands: ShelfSourceCopyCommands,
+): Promise<void> => {
+	const copied = (await commands.copyToShelf(fromShelfId, toShelfId)).map(
+		draftFromStatus,
+	);
+	if (draft === null) return;
+	await reconcileShelfSources(toShelfId, copied, draft, commands);
+};
+
+export interface ShelfSourceCarry {
+	/** The shelf whose saved sources are copied. */
+	shelfId: string;
+	/** Its unsaved Edit Shelf source draft, applied after the copy. */
+	draft: ShelfSourceDraft[] | null;
+}
+
+/**
+ * Which shelf's sources a new shelf keeps: Duplicate… copies the shelf as
+ * saved; Save as shelf… from an open shelf copies it with any unsaved
+ * source draft; a new empty shelf, or one saved from no shelf, has none.
+ */
+export const sourcesToCarry = (
+	mode:
+		| { kind: "new" }
+		| { kind: "empty" }
+		| { kind: "duplicate"; shelfId: string },
+	openShelfId: string | null,
+	editing: {
+		shelfId: string | null;
+		sources: readonly ShelfSourceDraft[] | null;
+	},
+): ShelfSourceCarry | null => {
+	if (mode.kind === "duplicate") return { shelfId: mode.shelfId, draft: null };
+	if (mode.kind === "empty" || openShelfId === null) return null;
+	return {
+		shelfId: openShelfId,
+		draft:
+			editing.shelfId === openShelfId && editing.sources !== null
+				? [...editing.sources]
+				: null,
+	};
 };

@@ -38,6 +38,12 @@ export const createWebSources = (
 					params: { path: { source } },
 				}),
 			),
+		prepareFeed: async (source, feedId) =>
+			unwrap(
+				client.POST("/api/v0/sources/{source}/feeds/{feed_id}/prepare", {
+					params: { path: { source, feed_id: feedId } },
+				}),
+			),
 		shelfSources: async (shelfId) =>
 			unwrap(
 				client.GET("/api/v0/shelves/{shelf_id}/sources", {
@@ -49,6 +55,13 @@ export const createWebSources = (
 				client.POST("/api/v0/shelves/{shelf_id}/sources", {
 					params: { path: { shelf_id: shelfId } },
 					body: { source, feedId },
+				}),
+			),
+		copyToShelf: async (fromShelfId, toShelfId) =>
+			unwrap(
+				client.POST("/api/v0/shelves/{shelf_id}/sources/copy", {
+					params: { path: { shelf_id: toShelfId } },
+					body: { fromShelfId },
 				}),
 			),
 		removeFromShelf: (shelfId, source, feedId) =>
