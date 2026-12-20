@@ -6,7 +6,13 @@
 
 Manage your ebook library with Citadel. Backwards compatible with Calibre.
 
-https://github.com/user-attachments/assets/7db593a9-2095-4ac9-8f38-45107cc059dd
+**Light mode**
+
+https://github.com/user-attachments/assets/41b33ea9-8a93-412a-8112-0b486d4fd9a1
+
+**Dark mode**
+
+https://github.com/user-attachments/assets/224118de-c38e-4b93-915d-1e5b6a0a4bf2
 
 ## Project goals
 
