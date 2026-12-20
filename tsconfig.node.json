@@ -10,6 +10,7 @@
   "include": [
     "vite.config.ts",
     "tools/dev",
+    "tools/demo",
     "tools/fixtures/cache.ts",
     "tools/fixtures/catalog.ts",
     "tools/fixtures/fetch.ts",
