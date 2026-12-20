@@ -53,7 +53,7 @@ jobs:
 
       - name: Test libcalibre (Windows)
         if: startsWith(matrix.platform, 'windows')
-        run: cargo test --locked -p libcalibre --test add_book_test
+        run: cargo test --locked -p libcalibre --lib --test add_book_test
 
       - name: Install node packages
         run: bun install --frozen-lockfile

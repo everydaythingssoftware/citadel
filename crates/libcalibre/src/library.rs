@@ -13,6 +13,7 @@ pub const MAX_DUPLICATES: usize = 5;
 use crate::{
     book_file::cover_image_data,
     book_links::{self, BookLinks, ChangeToken, FieldValue},
+    book_paths,
     changes::{self, LibraryChanges},
     custom_columns::{self, CustomColumn, CustomColumnKind, CustomColumnSpec, CustomValue},
     entities::book_file::NewBookFile,
@@ -48,13 +49,6 @@ pub struct Library {
 /// [`Library::with_read_column`] or [`Library::without_read_column`] says
 /// otherwise. `#read` is the common Calibre convention.
 pub const DEFAULT_READ_COLUMN: &str = "read";
-
-/// Calibre stores a book's folder relative to the library root with `/` on
-/// every platform (`Author/Book (12)`). [`std::path::Path`] uses `\` on
-/// Windows, so normalize before writing it to `books.path`.
-pub(crate) fn calibre_relative_path(path: &Path) -> String {
-    path.to_string_lossy().replace('\\', "/")
-}
 
 /// A book with its metadata, authors, files and read state, as returned by
 /// [`Library::get_book`], [`Library::query_books`] and the other book reads.
@@ -103,7 +97,7 @@ pub struct Book {
     pub created_at: NaiveDateTime,
     /// Calibre calls this `last_modified`. Updated when book metadata changes.
     pub updated_at: NaiveDateTime,
-    /// Relative to library root, what folder contains this book's files & cover
+    /// Relative to the library root, always `/`-separated (e.g. `Author/Book (12)`).
     pub book_dir_path: String,
 }
 
@@ -665,11 +659,13 @@ impl Library {
     /// upgraded here.
     ///
     /// Opening for writing switches the database to WAL mode and installs
-    /// Calibre's triggers. Use [`Library::open_read_only`] to only read.
+    /// Calibre's triggers. It also repairs legacy `books.path` rows. Use
+    /// [`Library::open_read_only`] to only read.
     pub fn open(library_root: impl AsRef<Path>) -> Result<Self, CalibreError> {
         let db_path = ValidDbPath::locate(library_root.as_ref())?;
         let mut conn = establish_connection(&db_path.database_path)?;
         schema_versions::supported_version(&mut conn)?;
+        book_paths::migrate_legacy_book_paths(&mut conn)?;
         Ok(Self {
             db_path,
             conn,
@@ -684,10 +680,18 @@ impl Library {
     /// database is never changed: not its journal mode, triggers or schema.
     /// Writes fail, and it is safe to read while Calibre has the library
     /// open.
+    ///
+    /// Fails with [`CalibreError::BookPathsNeedMigration`] when legacy
+    /// `books.path` rows remain.
     pub fn open_read_only(library_root: impl AsRef<Path>) -> Result<Self, CalibreError> {
         let db_path = ValidDbPath::locate(library_root.as_ref())?;
         let mut conn = establish_read_only_connection(&db_path.database_path)?;
         schema_versions::supported_version(&mut conn)?;
+        if book_paths::has_legacy_book_paths(&mut conn)? {
+            return Err(CalibreError::BookPathsNeedMigration(PathBuf::from(
+                &db_path.library_path,
+            )));
+        }
         Ok(Self {
             db_path,
             conn,
@@ -770,15 +774,7 @@ impl Library {
     /// The library's UUID, from its `library_id` table. Fails with
     /// [`CalibreError::DatabaseIntegrity`] when that table has no row.
     pub fn library_uuid(&mut self) -> Result<String, CalibreError> {
-        use crate::schema::library_id::dsl::{library_id, uuid};
-
-        library_id
-            .select(uuid)
-            .first::<String>(&mut self.conn)
-            .optional()?
-            .ok_or_else(|| {
-                CalibreError::DatabaseIntegrity("library_id has no identity row".to_string())
-            })
+        read_library_uuid(&mut self.conn)
     }
 
     /// When the catalogue last changed: the latest of every book's
@@ -935,6 +931,7 @@ impl Library {
         let author_dir_name = sanitise(&primary_author);
         let book_dir_name = sanitise(&format!("{} ({})", book.title, book_row.id));
         let book_dir_relative = Path::new(&author_dir_name).join(&book_dir_name);
+        let book_dir_path = book_paths::calibre_relative_path(&[&author_dir_name, &book_dir_name]);
         let library_root = Path::new(&self.db_path.library_path);
 
         std::fs::create_dir_all(library_root.join(&book_dir_relative))
@@ -945,7 +942,7 @@ impl Library {
             &mut self.conn,
             BookId(book_row.id),
             UpdateBookData {
-                path: Some(calibre_relative_path(&book_dir_relative)),
+                path: Some(book_dir_path),
                 ..Default::default()
             },
         );
@@ -2226,18 +2223,22 @@ impl Library {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::calibre_relative_path;
-    use std::path::Path;
+fn read_library_uuid(conn: &mut SqliteConnection) -> Result<String, CalibreError> {
+    use crate::schema::library_id::dsl::{library_id, uuid};
 
-    #[test]
-    fn calibre_relative_path_uses_forward_slashes() {
-        // A Windows-style path is a single component on Unix, which is exactly
-        // why this test can prove the normalization on every host.
-        assert_eq!(
-            calibre_relative_path(Path::new(r"Ursula K. Le Guin\The Dispossessed (42)")),
-            "Ursula K. Le Guin/The Dispossessed (42)"
-        );
-    }
+    library_id
+        .select(uuid)
+        .first::<String>(conn)
+        .optional()?
+        .ok_or_else(|| {
+            CalibreError::DatabaseIntegrity("library_id has no identity row".to_string())
+        })
+}
+
+/// Reads the library's UUID without requiring legacy book paths to be migrated.
+pub fn peek_library_uuid(library_root: impl AsRef<Path>) -> Result<String, CalibreError> {
+    let db_path = ValidDbPath::locate(library_root.as_ref())?;
+    let mut conn = establish_read_only_connection(&db_path.database_path)?;
+    schema_versions::supported_version(&mut conn)?;
+    read_library_uuid(&mut conn)
 }

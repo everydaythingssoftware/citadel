@@ -4,6 +4,7 @@
 mod assets;
 pub mod book_file;
 mod book_links;
+mod book_paths;
 mod casefold;
 mod changes;
 mod collation;
@@ -43,9 +44,9 @@ pub use create::{create_target_blocker, CreateTargetBlocker};
 pub use custom_columns::{CustomColumn, CustomColumnKind, CustomColumnSpec, CustomValue};
 pub use error::CalibreError;
 pub use library::{
-    Author, AuthorAdd, AuthorFacet, AuthorUpdate, Book, BookAdd, BookCursor, BookCursorPage,
-    BookFacets, BookFileInfo, BookIdentifier, BookListField, BookPage, BookQuery, BookRules,
-    BookSequence, BookSortOrder, BookUpdate, CatalogFacetKind, CatalogFacetSummary,
+    peek_library_uuid, Author, AuthorAdd, AuthorFacet, AuthorUpdate, Book, BookAdd, BookCursor,
+    BookCursorPage, BookFacets, BookFileInfo, BookIdentifier, BookListField, BookPage, BookQuery,
+    BookRules, BookSequence, BookSortOrder, BookUpdate, CatalogFacetKind, CatalogFacetSummary,
     CustomValueFilter, CustomValueSummary, Library, PublisherSummary, ReadState, ResolvedBookAsset,
     SeriesSummary, TagFacet, TagSummary, ValueFacet, DEFAULT_READ_COLUMN, MAX_DUPLICATES,
 };
