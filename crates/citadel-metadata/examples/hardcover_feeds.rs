@@ -2,7 +2,6 @@ use std::{
     collections::BTreeMap,
     env,
     io::Read,
-    os::unix::fs::PermissionsExt,
     path::{Path, PathBuf},
     sync::{
         atomic::{AtomicUsize, Ordering},
@@ -119,7 +118,7 @@ fn copy_metadata_read_only(metadata_path: &Path) -> Result<(tempfile::TempDir, P
     let mut permissions = std::fs::metadata(&copy_path)
         .map_err(|error| format!("stat metadata copy failed: {error}"))?
         .permissions();
-    permissions.set_mode(0o444);
+    permissions.set_readonly(true);
     std::fs::set_permissions(&copy_path, permissions)
         .map_err(|error| format!("chmod metadata copy failed: {error}"))?;
     let mut header = [0u8; 20];
@@ -134,7 +133,7 @@ fn copy_metadata_read_only(metadata_path: &Path) -> Result<(tempfile::TempDir, P
             let mut permissions = std::fs::metadata(&sidecar)
                 .map_err(|error| format!("stat WAL sidecar failed: {error}"))?
                 .permissions();
-            permissions.set_mode(0o444);
+            permissions.set_readonly(true);
             std::fs::set_permissions(&sidecar, permissions)
                 .map_err(|error| format!("chmod WAL sidecar failed: {error}"))?;
         }
