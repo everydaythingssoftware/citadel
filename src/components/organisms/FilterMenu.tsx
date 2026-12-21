@@ -12,11 +12,7 @@ import { useChipOrder } from "@/lib/hooks/use-chip-order";
 import { useFilterMenu } from "@/lib/hooks/use-filter-menu";
 import { useValuePicker } from "@/lib/hooks/use-value-picker";
 import { usePlatform } from "@/lib/platform";
-import { sourceActionLabel } from "@/lib/shelf-sources";
-import {
-	FilterSourcePicker,
-	type FilterSourceMenuModel,
-} from "./FilterSourcePicker";
+import { ADD_SOURCE_LABEL } from "@/lib/shelf-sources";
 import {
 	type AppliedSectionRow,
 	FieldPickerView,
@@ -25,6 +21,10 @@ import {
 	FilterMenuRowsView,
 	FilterMenuSheetFrame,
 } from "./FilterMenuView";
+import {
+	type FilterSourceMenuModel,
+	FilterSourcePicker,
+} from "./FilterSourcePicker";
 
 interface FilterMenuProps {
 	filters: BookFilters;
@@ -45,7 +45,7 @@ interface FilterMenuProps {
 	onClear?: () => void;
 	/** On a saved shelf out of edit mode: opens Edit Shelf. */
 	onEditRules?: () => void;
-	/** In Edit Shelf: Add source… or Connect Hardcover… at the menu's end. */
+	/** In Edit Shelf: Add source… at the menu's end, when a source is usable. */
 	sourceMenu?: FilterSourceMenuModel;
 }
 
@@ -157,7 +157,7 @@ export const FilterMenuBody = ({
 	sourceMenu?: FilterSourceMenuModel;
 }) => {
 	const [sourceOpen, setSourceOpen] = useState(
-		() => sourceMenu?.startInPicker === true && sourceMenu.hasKey,
+		() => sourceMenu?.startInPicker === true,
 	);
 	const onMenuOpened = sourceMenu?.onMenuOpened;
 	// biome-ignore lint/correctness/useExhaustiveDependencies: once, as the menu mounts.
@@ -171,16 +171,8 @@ export const FilterMenuBody = ({
 		sourceMenu === undefined
 			? undefined
 			: {
-					label: sourceActionLabel(sourceMenu.hasKey),
-					hasKey: sourceMenu.hasKey,
-					onChoose: () => {
-						if (!sourceMenu.hasKey) {
-							close();
-							sourceMenu.onConnect();
-							return;
-						}
-						setSourceOpen(true);
-					},
+					label: ADD_SOURCE_LABEL,
+					onChoose: () => setSourceOpen(true),
 				},
 	);
 	const isMac = usePlatform().os === "macos";
@@ -189,7 +181,6 @@ export const FilterMenuBody = ({
 			<FilterSourcePicker
 				menu={sourceMenu}
 				onBack={() => setSourceOpen(false)}
-				onClose={close}
 			/>
 		);
 	return menu.field === null ? (

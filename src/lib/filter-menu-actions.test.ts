@@ -30,15 +30,6 @@ describe("filterMenuActionRows", () => {
 		]);
 	});
 
-	it("finds Connect Hardcover… by its own name too", () => {
-		expect(
-			labels(filterMenuActionRows("connect", "Connect Hardcover…")),
-		).toEqual(["Connect Hardcover…"]);
-		expect(labels(filterMenuActionRows("hard", "Connect Hardcover…"))).toEqual([
-			"Connect Hardcover…",
-		]);
-	});
-
 	it("finds Add filter group by its name", () => {
 		expect(labels(filterMenuActionRows("group", "Add source…"))).toEqual([
 			"Add filter group",

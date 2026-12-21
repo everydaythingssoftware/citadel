@@ -1,17 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import type { Feed, SourceConnection, SourceId } from "@/bindings";
 import type { FilterSourceMenuModel } from "@/components/organisms/FilterSourcePicker";
-import { useOpenProviderKeySettings } from "@/lib/hooks/use-open-provider-key-settings";
 import {
+	ADD_SOURCE_LABEL,
 	addDraftSource,
+	availableSourceConnections,
 	draftFromFeed,
 	draftFromStatus,
 	draftSourceKey,
 	type MatchingFeed,
 	matchingFeeds,
 	removeDraftSource,
-	sourceActionLabel,
 } from "@/lib/shelf-sources";
+import { useBookCache } from "@/stores/library/store";
 import {
 	clearSourcePickerRequest,
 	initEditingShelfSources,
@@ -19,8 +20,7 @@ import {
 	setEditingShelfSources,
 	useShelfSession,
 } from "@/stores/library-view/shelf-session";
-import { useBookCache } from "@/stores/library/store";
-import { useProviderKeyAvailable } from "@/stores/settings/metadata-providers";
+import { useEnabledProviders } from "@/stores/settings/metadata-providers";
 import { useSources } from "@/stores/sources/store";
 
 export const refreshSourceData = () => {
@@ -87,11 +87,12 @@ export const useShelfSourceSession = (
 
 	useEffect(() => {
 		const onRefresh = () => {
-			if (!useShelfSession.getState().editingShelfId) {
+			if (useShelfSession.getState().editingShelfId) {
+				refreshSourceData();
+			} else {
 				void useSources.getState().reloadShelfSources();
-				return;
 			}
-			refreshSourceData();
+			void useSources.getState().loadConnections(true);
 		};
 		const onVisibility = () => {
 			if (document.visibilityState === "visible") onRefresh();
@@ -165,12 +166,27 @@ export const removeSourceFromDraft = (
 	setEditingShelfSources(shelfId, removeDraftSource(current, source, feedId));
 };
 
-/** The Edit Shelf Filter menu's source submenu model, or none off edit mode. */
+const useAvailableSourceConnections = (): SourceConnection[] => {
+	const connections = useSources((state) => state.connections);
+	const feedsBySource = useSources((state) => state.feedsBySource);
+	const enabledProviders = useEnabledProviders();
+	return useMemo(() => {
+		const enabledSources = new Set<string>(
+			enabledProviders.map((provider) => provider.id),
+		);
+		return availableSourceConnections(
+			connections,
+			enabledSources,
+			feedsBySource,
+		);
+	}, [connections, feedsBySource, enabledProviders]);
+};
+
+/** The Edit Shelf Filter menu's source submenu model, or none when none are usable. */
 export const useShelfSourceMenu = (
 	shelfId: string | null,
 	enabled: boolean,
 ): FilterSourceMenuModel | undefined => {
-	const connections = useSources((state) => state.connections);
 	const connectionsLoading = useSources((state) => state.connectionsLoading);
 	const connectionsError = useSources((state) => state.connectionsError);
 	const feedsBySource = useSources((state) => state.feedsBySource);
@@ -180,9 +196,7 @@ export const useShelfSourceMenu = (
 	const editingShelfId = useShelfSession((state) => state.editingShelfId);
 	const editingSources = useShelfSession((state) => state.editingSources);
 	const startInPicker = useShelfSession((state) => state.sourcePickerRequested);
-	const keyAvailable = useProviderKeyAvailable();
-	const openProviderKeySettings = useOpenProviderKeySettings();
-	const hasKey = keyAvailable("hardcover");
+	const availableConnections = useAvailableSourceConnections();
 
 	const loadConnections = useCallback((force = false) => {
 		void useSources.getState().loadConnections(force);
@@ -196,11 +210,13 @@ export const useShelfSourceMenu = (
 		},
 		[shelfId],
 	);
-	const onConnect = useCallback(() => {
-		openProviderKeySettings();
-	}, [openProviderKeySettings]);
 
-	if (!enabled || shelfId === null || editingShelfId !== shelfId)
+	if (
+		!enabled ||
+		shelfId === null ||
+		editingShelfId !== shelfId ||
+		availableConnections.length === 0
+	)
 		return undefined;
 	return {
 		shelfId,
@@ -208,8 +224,7 @@ export const useShelfSourceMenu = (
 		onMenuOpened: clearSourcePickerRequest,
 		added: editingSources ?? [],
 		fetchingKeys: Object.keys(fetching).filter((key) => fetching[key]),
-		hasKey,
-		connections,
+		connections: availableConnections,
 		connectionsLoading,
 		connectionsError,
 		feedsBySource,
@@ -218,7 +233,6 @@ export const useShelfSourceMenu = (
 		loadConnections,
 		loadFeeds,
 		onAddFeed,
-		onConnect,
 	};
 };
 
@@ -246,8 +260,7 @@ export const useShelfMatchingFeeds = (
 
 /**
  * An empty shelf's Add source…: Edit Shelf with Filter open on the source
- * picker; with no key yet, Connect Hardcover… opens Settings, as the menu's
- * own row does.
+ * picker, when a usable source exists.
  */
 export const useAddSourceAction = ({
 	enterEditing,
@@ -256,17 +269,12 @@ export const useAddSourceAction = ({
 	/** Enters Edit Shelf, if the shelf isn't in it already. */
 	enterEditing: () => void;
 	openFilterMenu: () => void;
-}): { label: string; onChoose: () => void } => {
-	const keyAvailable = useProviderKeyAvailable();
-	const openProviderKeySettings = useOpenProviderKeySettings();
-	const hasKey = keyAvailable("hardcover");
+}): { label: string; onChoose: () => void } | undefined => {
+	const availableConnections = useAvailableSourceConnections();
+	if (availableConnections.length === 0) return undefined;
 	return {
-		label: sourceActionLabel(hasKey),
+		label: ADD_SOURCE_LABEL,
 		onChoose: () => {
-			if (!hasKey) {
-				openProviderKeySettings();
-				return;
-			}
 			enterEditing();
 			requestSourcePicker();
 			openFilterMenu();

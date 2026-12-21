@@ -7,6 +7,8 @@ import type {
 } from "@/bindings";
 import {
 	addDraftSource,
+	availableSourceConnections,
+	carryShelfSources,
 	draftFromFeed,
 	draftFromStatus,
 	excludeConfirmation,
@@ -14,18 +16,17 @@ import {
 	formatRelativeTime,
 	groupedFeeds,
 	hasDraftSource,
+	inSavedOrder,
 	matchingFeeds,
 	orderedFeeds,
 	reconcileShelfSources,
-	carryShelfSources,
-	inSavedOrder,
-	sourcesToCarry,
 	removeDraftSource,
 	saveShelfSourceChanges,
 	shelfSourceChanges,
 	sourceDisplayName,
 	sourceMatchedBookIds,
 	sourcesChanged,
+	sourcesToCarry,
 } from "./shelf-sources";
 
 const draft = (source: string, feedId: string) => ({
@@ -118,6 +119,48 @@ describe("source labels and relative times", () => {
 			unmatchedEntries: [],
 		};
 		expect(draftFromStatus(status).feedName).toBe("Currently reading");
+	});
+});
+
+describe("available source connections", () => {
+	const connection: SourceConnection = {
+		source: "hardcover",
+		displayName: "Hardcover",
+		accountName: "reader",
+		capabilities: ["shelfFeeds"],
+		createdAt: 100,
+		verifiedAt: 100,
+		needsReentry: false,
+	};
+	const feeds = [{ id: "status:1" }] as Feed[];
+
+	it("keeps enabled connections whose feeds loaded", () => {
+		expect(
+			availableSourceConnections([connection], new Set(["hardcover"]), {
+				hardcover: feeds,
+			}),
+		).toEqual([connection]);
+	});
+
+	it("drops sources that are disabled, need reentry or have no loaded feeds", () => {
+		expect(
+			availableSourceConnections([connection], new Set(), { hardcover: feeds }),
+		).toEqual([]);
+		expect(
+			availableSourceConnections(
+				[{ ...connection, needsReentry: true }],
+				new Set(["hardcover"]),
+				{ hardcover: feeds },
+			),
+		).toEqual([]);
+		expect(
+			availableSourceConnections([connection], new Set(["hardcover"]), {
+				hardcover: [],
+			}),
+		).toEqual([]);
+		expect(
+			availableSourceConnections([connection], new Set(["hardcover"]), {}),
+		).toEqual([]);
 	});
 });
 

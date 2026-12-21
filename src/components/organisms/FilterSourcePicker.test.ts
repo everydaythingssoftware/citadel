@@ -4,8 +4,8 @@ import { describe, expect, it } from "vitest";
 import type { Feed, SourceConnection } from "@/bindings";
 import { sourceKey } from "@/lib/shelf-sources";
 import {
-	FilterSourcePicker,
 	type FilterSourceMenuModel,
+	FilterSourcePicker,
 } from "./FilterSourcePicker";
 
 const connection: SourceConnection = {
@@ -33,7 +33,6 @@ const model = (
 	shelfId: "s1",
 	added: [],
 	fetchingKeys: [],
-	hasKey: true,
 	connections: [connection],
 	connectionsLoading: false,
 	connectionsError: null,
@@ -43,7 +42,6 @@ const model = (
 	loadConnections: () => {},
 	loadFeeds: () => {},
 	onAddFeed: () => {},
-	onConnect: () => {},
 	...overrides,
 });
 
@@ -56,7 +54,6 @@ const render = (
 		createElement(FilterSourcePicker, {
 			menu,
 			onBack: noop,
-			onClose: noop,
 			initialSelected,
 		}),
 	);
@@ -71,13 +68,14 @@ describe("FilterSourcePicker", () => {
 		expect(html).toContain('alt="Hardcover"');
 	});
 
-	it("offers Connect Hardcover… when there is no usable connection", () => {
+	it("shows no source rows when there is no usable connection", () => {
 		const html = render(
 			model({
 				connections: [{ ...connection, needsReentry: true }],
 			}),
 		);
-		expect(html).toContain("Connect Hardcover…");
+		expect(html).toContain("No sources connected");
+		expect(html).not.toContain("Connect Hardcover…");
 	});
 
 	it("groups reading statuses above lists in sentence case, checked and disabled", () => {

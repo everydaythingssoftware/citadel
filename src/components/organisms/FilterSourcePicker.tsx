@@ -9,17 +9,17 @@ import {
 } from "react";
 import type {
 	Feed,
+	ShelfSourceStatus,
 	SourceConnection,
 	SourceId,
-	ShelfSourceStatus,
 } from "@/bindings";
 import { HardcoverLogo } from "@/components/icons/HardcoverLogo";
 import { Spinner } from "@/components/ui";
 import {
 	feedNameFromFeed,
 	groupedFeeds,
-	sourceKey,
 	type ShelfSourceDraft,
+	sourceKey,
 } from "@/lib/shelf-sources";
 import styles from "./FilterMenu.module.css";
 
@@ -31,7 +31,6 @@ export interface FilterSourceMenuModel {
 	onMenuOpened?: () => void;
 	added: readonly ShelfSourceDraft[];
 	fetchingKeys?: readonly string[];
-	hasKey: boolean;
 	connections: readonly SourceConnection[];
 	connectionsLoading: boolean;
 	connectionsError: string | null;
@@ -43,7 +42,6 @@ export interface FilterSourceMenuModel {
 	loadConnections: (force?: boolean) => void;
 	loadFeeds: (source: SourceId, force?: boolean) => void;
 	onAddFeed: (connection: SourceConnection, feed: Feed) => void;
-	onConnect: () => void;
 }
 
 interface Row {
@@ -61,12 +59,10 @@ interface Row {
 export const FilterSourcePicker = ({
 	menu,
 	onBack,
-	onClose,
 	initialSelected = null,
 }: {
 	menu: FilterSourceMenuModel;
 	onBack: () => void;
-	onClose: () => void;
 	initialSelected?: SourceConnection | null;
 }) => {
 	const [selected, setSelected] = useState<SourceConnection | null>(
@@ -128,18 +124,6 @@ export const FilterSourcePicker = ({
 			];
 		}
 		if (menu.connectionsLoading) return [];
-		if (usable.length === 0) {
-			return [
-				{
-					key: "connect-hardcover",
-					label: "Connect Hardcover…",
-					onSelect: () => {
-						onClose();
-						menu.onConnect();
-					},
-				},
-			];
-		}
 		return usable.map((connection) => ({
 			key: connection.source,
 			label: connection.displayName,
@@ -153,7 +137,7 @@ export const FilterSourcePicker = ({
 				menu.loadFeeds(connection.source, true);
 			},
 		}));
-	}, [selected, grouped, usable, menu, onClose, fetchingKeys]);
+	}, [selected, grouped, usable, menu, fetchingKeys]);
 
 	const loading = selected === null ? menu.connectionsLoading : feedsLoading;
 	const error = selected === null ? menu.connectionsError : menu.feedsError;

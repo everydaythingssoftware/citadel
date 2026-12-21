@@ -160,14 +160,7 @@ const ADD_GROUP_ROW: FilterMenuRow = {
 };
 
 const ADD_GROUP_TERMS = ["group"] as const;
-const SOURCE_TERMS = [
-	"source",
-	"hardcover",
-	"link",
-	"linked",
-	"connect",
-	"feed",
-] as const;
+const SOURCE_TERMS = ["source", "hardcover", "link", "linked", "feed"] as const;
 
 const sourceRow = (label: string): FilterMenuRow => ({
 	key: "action:add-source",
@@ -199,9 +192,8 @@ export const startsActions = (
 
 /**
  * The Filter menu's actions, after its filter rows: Add filter group, and
- * Add source… (or "Connect Hardcover…") on a shelf. Typed into, each is
- * found like any other row, by its name or what it reaches: "hard" finds
- * Add source….
+ * Add source… on a shelf. Typed into, each is found like any other row, by
+ * its name or what it reaches: "hard" finds Add source….
  */
 export const filterMenuActionRows = (
 	query: string,
