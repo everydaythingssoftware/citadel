@@ -11,7 +11,7 @@ export interface BooksEmptyStateProps {
 	hiddenHint: string;
 	onClearSearch: () => void;
 	onAddFilter: () => void;
-	/** An empty shelf's other way to fill it: Add source… (or Connect Hardcover…). */
+	/** An empty shelf's other way to fill it: Add source…, when a source is usable. */
 	sourceAction?: { label: string; onChoose: () => void };
 	onClearFilters: () => void;
 }

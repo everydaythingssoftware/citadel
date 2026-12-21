@@ -1,9 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-	sourceActionLabel,
-	sourcesChanged,
-	type ShelfSourceDraft,
-} from "@/lib/shelf-sources";
+import { type ShelfSourceDraft, sourcesChanged } from "@/lib/shelf-sources";
 import {
 	clearSourcePickerRequest,
 	initEditingShelfSources,
@@ -116,10 +112,5 @@ describe("an empty shelf's Add source…", () => {
 		requestSourcePicker();
 		setEditingShelf(null);
 		expect(useShelfSession.getState().sourcePickerRequested).toBe(false);
-	});
-
-	it("is named for what it does, with or without a key", () => {
-		expect(sourceActionLabel(true)).toBe("Add source…");
-		expect(sourceActionLabel(false)).toBe("Connect Hardcover…");
 	});
 });

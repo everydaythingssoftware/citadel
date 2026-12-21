@@ -266,9 +266,21 @@ export const excludeConfirmation = ({
 	return `${what} from “${shelfName}”.`;
 };
 
-/** Filter's source row, and an empty shelf's button: what choosing it does. */
-export const sourceActionLabel = (hasKey: boolean): string =>
-	hasKey ? "Add source…" : "Connect Hardcover…";
+/** Filter's source row, and an empty shelf's button. */
+export const ADD_SOURCE_LABEL = "Add source…";
+
+/** Connections that can feed shelves right now, with their feeds loaded. */
+export const availableSourceConnections = (
+	connections: readonly SourceConnection[],
+	enabledSources: ReadonlySet<string>,
+	feedsBySource: Readonly<Record<string, readonly Feed[]>>,
+): SourceConnection[] =>
+	connections.filter(
+		(connection) =>
+			!connection.needsReentry &&
+			enabledSources.has(connection.source) &&
+			(feedsBySource[connection.source]?.length ?? 0) > 0,
+	);
 
 export interface ShelfSourceCopyCommands extends ShelfSourceCommands {
 	copyToShelf(

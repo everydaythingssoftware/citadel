@@ -23,9 +23,8 @@ import type { BookFilters } from "@/lib/hooks/use-book-filters";
 import { useLatestAnswer } from "@/lib/hooks/use-latest-answer";
 
 export interface FilterSourceAction {
-	/** "Add source…", or "Connect Hardcover…" when there is no key yet. */
+	/** "Add source…" */
 	label: string;
-	hasKey: boolean;
 	onChoose: () => void;
 }
 
