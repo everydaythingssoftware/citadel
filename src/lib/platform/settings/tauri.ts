@@ -1,4 +1,4 @@
-import { load } from "@tauri-apps/plugin-store";
+import { commands, events } from "@/bindings";
 import type {
 	SettingsKey,
 	SettingsManager,
@@ -6,55 +6,71 @@ import type {
 	SettingsValue,
 } from "./types";
 
+const unwrap = <T>(
+	result: { status: "ok"; data: T } | { status: "error"; error: string },
+): T => {
+	if (result.status === "error") throw new Error(result.error);
+	return result.data;
+};
+
+const parseValue = <T>(key: string, raw: string | null): T => {
+	if (raw === null) throw new Error(`Settings store missing key ${key}`);
+	return JSON.parse(raw) as T;
+};
+
 export const createTauriSettingsManager = (
 	defaultSettings: SettingsSchema,
 ): SettingsManager => {
 	type MutableSettings = {
 		-readonly [K in keyof SettingsSchema]: SettingsSchema[K];
 	};
-
-	let store: Awaited<ReturnType<typeof load>>;
 	return {
 		initialize: async () => {
-			store = await load("settings.json");
+			// One-time move of the old settings.json store into citadel.db,
+			// before reading or seeding defaults.
+			unwrap(await commands.clbCmdImportLegacySettings());
 
-			// Initialize with default values if keys don't exist
-			for (const [key, defaultValue] of Object.entries(defaultSettings)) {
-				const existingValue = await store.get(key);
-				if (existingValue === null || existingValue === undefined) {
-					await store.set(key, defaultValue);
-				}
-			}
-
-			await store.save();
-
-			// Return fresh values from store
 			const initialSettings = {} as MutableSettings;
-			for (const key of Object.keys(defaultSettings)) {
-				const value = await store.get(key);
-				(initialSettings as Record<string, unknown>)[key] = value;
+			for (const [key, defaultValue] of Object.entries(defaultSettings)) {
+				const settingKey = key as SettingsKey;
+				let raw = unwrap(await commands.clbQuerySetting(settingKey));
+				if (raw === null) {
+					unwrap(
+						await commands.clbCmdSetSetting(
+							settingKey,
+							JSON.stringify(defaultValue),
+						),
+					);
+					raw = JSON.stringify(defaultValue);
+				}
+				(initialSettings as Record<string, unknown>)[settingKey] = parseValue(
+					settingKey,
+					raw,
+				);
 			}
 			return initialSettings as SettingsSchema;
 		},
 
 		set: async <K extends SettingsKey>(key: K, value: SettingsValue<K>) => {
-			await store.set(key, value);
-			await store.save();
+			unwrap(await commands.clbCmdSetSetting(key, JSON.stringify(value)));
 		},
 
 		get: async <K extends SettingsKey>(key: K) => {
-			const value = await store.get(key);
-
-			return value as SettingsValue<K>;
+			const raw = unwrap(await commands.clbQuerySetting(key));
+			return parseValue<SettingsValue<K>>(key, raw);
 		},
 
-		// The plugin store lives in the Rust core and is shared by every window;
-		// its change events are how the settings and main windows stay in sync.
-		onChange: (callback) =>
-			store.onChange((key, value) => {
+		onChange: async (callback) => {
+			const unlisten = await events.settingsChanged.listen((event) => {
+				const { key, valueJson } = event.payload;
 				if (key in defaultSettings) {
-					callback(key as SettingsKey, value as SettingsSchema[SettingsKey]);
+					callback(
+						key as SettingsKey,
+						JSON.parse(valueJson) as SettingsSchema[SettingsKey],
+					);
 				}
-			}),
+			});
+			return unlisten;
+		},
 	};
 };

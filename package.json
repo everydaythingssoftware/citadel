@@ -82,7 +82,6 @@
     "@tauri-apps/plugin-fs": "^2.5.1",
     "@tauri-apps/plugin-opener": "~2.5.4",
     "@tauri-apps/plugin-shell": "^2.3.5",
-    "@tauri-apps/plugin-store": "~2.4.3",
     "@types/dompurify": "^3.2.0",
     "clsx": "^2.1.1",
     "dompurify": "^3.4.11",

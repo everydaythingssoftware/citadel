@@ -13,6 +13,30 @@ async initClient(libraryPath: string) : Promise<Result<CalibreClientConfig, stri
     else return { status: "error", error: e  as any };
 }
 },
+async clbCmdImportLegacySettings() : Promise<Result<boolean, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("clb_cmd_import_legacy_settings") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async clbQuerySetting(key: string) : Promise<Result<string | null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("clb_query_setting", { key }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async clbCmdSetSetting(key: string, valueJson: string) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("clb_cmd_set_setting", { key, valueJson }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 async clbQueryDatabaseProblem() : Promise<DatabaseProblem | null> {
     return await TAURI_INVOKE("clb_query_database_problem");
 },
@@ -661,6 +685,7 @@ librariesChanged: LibrariesChanged,
 menuCommandChosen: MenuCommandChosen,
 opdsDeviceKeyUsed: OpdsDeviceKeyUsed,
 opdsStatusChanged: OpdsStatusChanged,
+settingsChanged: SettingsChanged,
 showSoftwareUpdate: ShowSoftwareUpdate,
 softwareUpdateChanged: SoftwareUpdateChanged
 }>({
@@ -668,6 +693,7 @@ librariesChanged: "libraries-changed",
 menuCommandChosen: "menu-command-chosen",
 opdsDeviceKeyUsed: "opds-device-key-used",
 opdsStatusChanged: "opds-status-changed",
+settingsChanged: "settings-changed",
 showSoftwareUpdate: "show-software-update",
 softwareUpdateChanged: "software-update-changed"
 })
@@ -1432,6 +1458,10 @@ export type RecoveryStep =
  */
 "update" | "restoreBackup" | "startFresh" | "tryAgain" | "quit"
 export type RemoteFile = { url: string }
+/**
+ * One persisted setting changed; every window mirrors it.
+ */
+export type SettingsChanged = { key: string; valueJson: string }
 /**
  * Asks an open Settings window to show General → Software Update.
  */

@@ -176,8 +176,8 @@ export const useSettings = create<SettingsStore>((set, get) => ({
 			// window changing theme or the active library) into this window's
 			// store. Receiving never re-persists, so there is no echo loop.
 			void settingsManager.onChange?.((key, value) => {
-				// The library list is citadel.db's; settings.json only ever
-				// holds the emptied legacy key.
+				// The library list is citadel.db's; its settings key only ever
+				// holds the emptied legacy value.
 				if (key === "libraryPaths" || Object.is(get()[key], value)) return;
 				set({ [key]: value } as Partial<SettingsStore>);
 			});

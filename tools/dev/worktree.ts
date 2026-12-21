@@ -362,7 +362,8 @@ export function seedSettings(
 	const target = appDataDir(identifier(at));
 	if (!target) return undefined;
 	const targetFile = path.join(target, "settings.json");
-	if (existsSync(targetFile)) return undefined;
+	const targetDb = path.join(target, "citadel.db");
+	if (existsSync(targetFile) || existsSync(targetDb)) return undefined;
 	const sourceFile = source ? path.join(source, "settings.json") : undefined;
 	const hasSource = sourceFile !== undefined && existsSync(sourceFile);
 	if (!hasSource && !options.libraryPath) return undefined;

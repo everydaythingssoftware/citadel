@@ -24,6 +24,7 @@ mod metadata;
 mod native_files;
 mod opds;
 mod recovery;
+mod settings;
 mod state;
 mod window;
 
@@ -37,10 +38,15 @@ fn command_builder() -> Builder<tauri::Wry> {
             menu::MenuCommandChosen,
             opds::OpdsStatusChanged,
             opds::OpdsDeviceKeyUsed,
+            settings::SettingsChanged,
         ])
         .commands(collect_commands![
             // Library and initialization commands
             library::init_client,
+            // Application settings (citadel.db)
+            settings::clb_cmd_import_legacy_settings,
+            settings::clb_query_setting,
+            settings::clb_cmd_set_setting,
             // citadel.db recovery at startup (ADR 0009)
             recovery::clb_query_database_problem,
             recovery::clb_query_database_restored,
@@ -166,7 +172,6 @@ fn run_tauri_backend() -> std::io::Result<()> {
             metadata::serve_cover_preview,
         )
         .invoke_handler(builder.invoke_handler())
-        .plugin(tauri_plugin_store::Builder::new().build())
         .setup(move |app| {
             builder.mount_events(app);
 

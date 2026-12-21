@@ -23,6 +23,7 @@ mod migrations;
 mod properties;
 mod recovery;
 mod schema;
+mod settings;
 mod users;
 
 pub use auth::{

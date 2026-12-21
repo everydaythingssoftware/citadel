@@ -45,7 +45,6 @@
 		"clipboard-manager:allow-read-text",
 		"clipboard-manager:allow-write-text",
 		"drag:default",
-		"store:default",
 		"opener:default",
 		"updater:default",
 		{
