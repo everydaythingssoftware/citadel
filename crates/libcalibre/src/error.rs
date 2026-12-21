@@ -105,6 +105,11 @@ pub enum CalibreError {
         minimum: i32,
     },
 
+    /// The library has legacy Windows `\` separators in `books.path`.
+    /// [`Library::open`](crate::Library::open) repairs them.
+    #[error("This library has book paths from an older Windows build; open it for writing once to update them: {0}")]
+    BookPathsNeedMigration(PathBuf),
+
     /// The folder already holds a `metadata.db`.
     #[error("A Calibre library already exists at {0}")]
     LibraryAlreadyExists(PathBuf),

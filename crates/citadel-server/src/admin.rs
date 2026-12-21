@@ -9,6 +9,7 @@ use citadel_core::{
     password::generate_sign_in_password,
     store::{CitadelStore, DeviceKey, LibraryPermission, NewDeviceKey, RegisteredLibrary, Role},
 };
+#[cfg(test)]
 use libcalibre::Library;
 
 use crate::ServerConfig;
@@ -296,8 +297,7 @@ fn execute(
                     "No Calibre library at {path} (no metadata.db inside)."
                 ));
             }
-            let id = Library::open_read_only(root)
-                .and_then(|mut library| library.library_uuid())
+            let id = libcalibre::peek_library_uuid(root)
                 .map_err(|error| format!("Could not read the library at {path}: {error}"))?;
             let registered = accounts
                 .register_library(&id, root, None)

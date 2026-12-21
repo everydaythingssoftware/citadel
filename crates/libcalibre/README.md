@@ -26,7 +26,7 @@ libcalibre = { version = "0.1", default-features = false }
 
 ## Opening a library
 
-`Library::open_read_only` takes the folder containing `metadata.db`. A read-only handle never writes: no journal mode change, no triggers, no schema upgrade. Safe while Calibre has the same library open.
+`Library::open_read_only` takes the folder containing `metadata.db`. A read-only handle never writes: no journal mode change, no triggers, no schema upgrade. Safe while Calibre has the same library open. It fails with `CalibreError::BookPathsNeedMigration` when the library still has `books.path` rows written with Windows `\` separators by older Citadel builds; opening it once with `Library::open` repairs them. Use `peek_library_uuid` to read a library's identity without that check.
 
 ```rust,no_run
 use libcalibre::{CalibreError, Library};
@@ -334,7 +334,7 @@ fn main() -> Result<(), CalibreError> {
 
 ## Files and covers
 
-`book.book_dir_path` is relative to the library root. `resolve_book_file` and `resolve_book_cover` return the canonical path and refuse paths that escape the library folder or do not exist, guarding against a corrupted or malicious database. `get_book_file` and `get_book_cover` return the bytes.
+`book.book_dir_path` is relative to the library root, with `/` separators on every platform (`Author/Book (12)`). `resolve_book_file` and `resolve_book_cover` return the canonical path and refuse paths that escape the library folder or do not exist, guarding against a corrupted or malicious database. `get_book_file` and `get_book_cover` return the bytes.
 
 ```rust,no_run
 use libcalibre::{BookId, CalibreError, Library};

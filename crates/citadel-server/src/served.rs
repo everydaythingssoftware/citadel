@@ -577,9 +577,7 @@ impl ServedLibrary {
             if !libcalibre::is_library(path) {
                 return Err(no_library_there());
             }
-            let id = Library::open_read_only(path)
-                .and_then(|mut library| library.library_uuid())
-                .map_err(calibre_error)?;
+            let id = libcalibre::peek_library_uuid(path).map_err(calibre_error)?;
             if id != registered.id {
                 return Err(LibraryError::new(
                     LibraryErrorCode::Conflict,
@@ -811,9 +809,7 @@ fn cant_read(path: &Path) -> String {
 }
 
 fn library_uuid(folder: &Path) -> Option<String> {
-    Library::open_read_only(folder)
-        .and_then(|mut library| library.library_uuid())
-        .ok()
+    libcalibre::peek_library_uuid(folder).ok()
 }
 
 /// Something is mounted at `path`: it is on a different device than its
