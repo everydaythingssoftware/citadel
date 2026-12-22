@@ -95,7 +95,7 @@ It will not change to `All local networks`.
   Citadel binds all usable addresses to handle address rotation.
 - **A two-second polling loop**, instead of platform-specific network change event subscriptions.
   - Efficiency was felt to be more important than minimal code.
-  - This also avoids correctness isues in between polls.
+  - This also avoids correctness issues in between polls.
 
 ## Consequences
 
