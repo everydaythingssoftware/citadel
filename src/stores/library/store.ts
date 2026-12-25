@@ -277,9 +277,10 @@ const requestedThumbIds = new Set<string>();
 // content stays rendered: `LibraryCatalog.open` + authors/series/total + first page
 // all resolve into locals, and only a fully-loaded shadow commits (the
 // flip). `pendingSwitch` identifies the one shadow allowed to flip; every
-// other async commit site checks `canCommitActive`, so results fetched for
-// a superseded library (or during a pending shadow, when the backend global
-// may already point at the target) can never land in visible state.
+// other async commit site checks `canCommitActive` (or, for the lists,
+// `trackListRequest`), so results fetched for a superseded library (or
+// during a pending shadow, when the backend global may already point at the
+// target) can never land in visible state.
 let shadowTokenCounter = 0;
 let pendingSwitch: { token: number; path: string } | null = null;
 // A cancelled or failed switch re-opens the confirmed library, but the
@@ -291,6 +292,9 @@ let pendingRestore: number | null = null;
 // serialized so a cancel's restore cannot race a superseded shadow's open
 // (last call in the chain always wins the global, in call order).
 let backendOpenChain: Promise<unknown> = Promise.resolve();
+
+// The newest request for each list; an older one's answer never lands.
+const newestListRequest = { authors: 0, series: 0, tags: 0, publishers: 0 };
 
 const SWITCH_IN_PROGRESS_ERROR = "A library switch is in progress";
 
@@ -363,11 +367,44 @@ export const useLibraryStore = create<LibraryStoreState>((set, get) => {
 		!isBackendDiverted() && generation === get().bookCache.generation;
 
 	/**
+	 * Starts tracking a list request. The returned check says whether its
+	 * answer may land: not after a newer request for the list, a switch (even
+	 * a cancelled one) or a reset. A dropped answer leaves the loading flag
+	 * alone, because whatever replaced the request sets or clears it.
+	 */
+	const trackListRequest = (
+		list: keyof typeof newestListRequest,
+	): (() => boolean) => {
+		const { library } = get();
+		const shadowToken = shadowTokenCounter;
+		const request = ++newestListRequest[list];
+		return () =>
+			request === newestListRequest[list] &&
+			shadowToken === shadowTokenCounter &&
+			get().library === library;
+	};
+
+	/** Starts the list loads again whose answers a switch has dropped. */
+	const resumeListLoads = (): void => {
+		const {
+			actions,
+			authorsLoading,
+			seriesLoading,
+			tagsLoading,
+			publishersLoading,
+		} = get();
+		if (authorsLoading) void actions.loadAuthors();
+		if (seriesLoading) void actions.loadSeries();
+		if (tagsLoading) void actions.loadTags();
+		if (publishersLoading) void actions.loadPublishers();
+	};
+
+	/**
 	 * Re-points the backend global at the confirmed library after a cancelled
 	 * or failed switch, holding the diverted guard until the open resolves.
 	 * Fetches were refused (and in-flight answers discarded) meanwhile, so a
 	 * successful restore bumps the generation — loaded pages stay, and the
-	 * grid refetches only the ones it's missing.
+	 * grid refetches only the ones it's missing — and resumes the list loads.
 	 */
 	const restoreBackend = (libraryPath: string): void => {
 		const token = ++shadowTokenCounter;
@@ -383,16 +420,25 @@ export const useLibraryStore = create<LibraryStoreState>((set, get) => {
 						generation: state.bookCache.generation + 1,
 					},
 				}));
+				resumeListLoads();
 			},
 			(error: unknown) => {
 				if (pendingRestore !== token) return;
 				pendingRestore = null;
 				console.error("Failed to restore the active library backend:", error);
 				if (pendingSwitch !== null) return;
-				set({
+				set(({ tags, publishers }) => ({
 					libraryError:
 						error instanceof Error ? error : new Error(String(error)),
-				});
+					authorsLoading: false,
+					seriesLoading: false,
+					// Empty lists (not null) so no page loads them: the backend may
+					// still have the other library open.
+					tags: tags ?? [],
+					tagsLoading: false,
+					publishers: publishers ?? [],
+					publishersLoading: false,
+				}));
 			},
 		);
 	};
@@ -658,15 +704,15 @@ export const useLibraryStore = create<LibraryStoreState>((set, get) => {
 				const { library } = get();
 				if (!library) return;
 				if (isBackendDiverted()) return;
-				const generation = get().bookCache.generation;
+				const isCurrent = trackListRequest("authors");
 
 				set({ authorsLoading: true, authorsError: null });
 				try {
 					const authors = await library.listAuthors();
-					if (!canCommitActive(generation)) return;
+					if (!isCurrent()) return;
 					set({ authors: authors.sort(sortAuthors), authorsLoading: false });
 				} catch (error) {
-					if (!canCommitActive(generation)) return;
+					if (!isCurrent()) return;
 					set({
 						authorsError:
 							error instanceof Error ? error.message : "Failed to load authors",
@@ -679,15 +725,15 @@ export const useLibraryStore = create<LibraryStoreState>((set, get) => {
 				const { library } = get();
 				if (!library) return;
 				if (isBackendDiverted()) return;
-				const generation = get().bookCache.generation;
+				const isCurrent = trackListRequest("series");
 
 				set({ seriesLoading: true, seriesError: null });
 				try {
 					const series = await library.listSeries();
-					if (!canCommitActive(generation)) return;
+					if (!isCurrent()) return;
 					set({ series, seriesLoading: false });
 				} catch (error) {
-					if (!canCommitActive(generation)) return;
+					if (!isCurrent()) return;
 					set({
 						seriesError:
 							error instanceof Error ? error.message : "Failed to load series",
@@ -700,16 +746,16 @@ export const useLibraryStore = create<LibraryStoreState>((set, get) => {
 				const { library } = get();
 				if (!library) return;
 				if (isBackendDiverted()) return;
-				const generation = get().bookCache.generation;
+				const isCurrent = trackListRequest("tags");
 
 				set({ tagsLoading: true });
 				try {
 					const tags = await library.listTags();
-					if (!canCommitActive(generation)) return;
+					if (!isCurrent()) return;
 					set({ tags, tagsLoading: false });
 				} catch (error) {
 					console.error("Failed to load tags", error);
-					if (!canCommitActive(generation)) return;
+					if (!isCurrent()) return;
 					// An empty list (not null) so the page does not retry in a loop.
 					set({ tags: [], tagsLoading: false });
 				}
@@ -732,16 +778,16 @@ export const useLibraryStore = create<LibraryStoreState>((set, get) => {
 				const { library } = get();
 				if (!library) return;
 				if (isBackendDiverted()) return;
-				const generation = get().bookCache.generation;
+				const isCurrent = trackListRequest("publishers");
 
 				set({ publishersLoading: true });
 				try {
 					const publishers = await library.listPublishers();
-					if (!canCommitActive(generation)) return;
+					if (!isCurrent()) return;
 					set({ publishers, publishersLoading: false });
 				} catch (error) {
 					console.error("Failed to load publishers", error);
-					if (!canCommitActive(generation)) return;
+					if (!isCurrent()) return;
 					// An empty list (not null) so the page does not retry in a loop.
 					set({ publishers: [], publishersLoading: false });
 				}
@@ -827,9 +873,11 @@ export const useLibraryStore = create<LibraryStoreState>((set, get) => {
 				// payload); refresh all three in the background.
 				void get().actions.loadSeries();
 				void get().actions.loadAuthors();
-				// Tag and publisher lists are lazy; refresh only once loaded.
-				if (get().tags !== null) void get().actions.loadTags();
-				if (get().publishers !== null) void get().actions.loadPublishers();
+				// Tag and publisher lists are lazy; refresh only once asked for.
+				const { tags, tagsLoading, publishers, publishersLoading } = get();
+				if (tags !== null || tagsLoading) void get().actions.loadTags();
+				if (publishers !== null || publishersLoading)
+					void get().actions.loadPublishers();
 				void refreshLibraryTotal();
 				// Refresh page 0's sidecars even when scrolled past it.
 				void get().actions.ensureBookRange(0, 0);
@@ -1043,13 +1091,7 @@ export const useLibraryStore = create<LibraryStoreState>((set, get) => {
 					// before granting the asset scope, so even a rejected open
 					// can leave the backend pointing at the target.
 					restoreBackend(confirmedPath);
-					set({
-						libraryError: normalizedError,
-						authorsLoading: false,
-						seriesLoading: false,
-						tagsLoading: false,
-						publishersLoading: false,
-					});
+					set({ libraryError: normalizedError });
 				}
 			},
 
