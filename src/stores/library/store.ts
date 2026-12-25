@@ -427,14 +427,18 @@ export const useLibraryStore = create<LibraryStoreState>((set, get) => {
 				pendingRestore = null;
 				console.error("Failed to restore the active library backend:", error);
 				if (pendingSwitch !== null) return;
-				set({
+				set(({ tags, publishers }) => ({
 					libraryError:
 						error instanceof Error ? error : new Error(String(error)),
 					authorsLoading: false,
 					seriesLoading: false,
+					// Empty lists (not null) so no page loads them: the backend may
+					// still have the other library open.
+					tags: tags ?? [],
 					tagsLoading: false,
+					publishers: publishers ?? [],
 					publishersLoading: false,
-				});
+				}));
 			},
 		);
 	};

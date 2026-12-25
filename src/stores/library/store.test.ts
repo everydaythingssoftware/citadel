@@ -436,12 +436,27 @@ describe.each([
 		expect(shown()).toEqual({ items: ["A"], loading: false });
 	});
 
-	it("stops when a failed switch can't be restored", async () => {
+	it.each([
+		"cancelled",
+		"failed",
+	])("stops when a %s switch can't be restored", async (outcome) => {
 		const { actions, answer, shown } = await loadOnA();
 		initClient.mockRejectedValue(new Error("Disk unplugged"));
-		await actions.initialize(PATH_B);
+		const switchToB = async () => {
+			void actions.initialize(PATH_B);
+			if (outcome === "cancelled") void actions.initialize(PATH_A);
+			await flush();
+		};
+		await switchToB();
 		await answer(0, ["Maybe from B"]);
-		expect(shown().loading).toBe(false);
+		// Not null, or its page would load it again, maybe from B.
+		expect(shown()).toEqual({ items: [], loading: false });
+
+		void actions[load]();
+		await answer(1, ["A"]);
+		void actions[load]();
+		await switchToB();
+		expect(shown()).toEqual({ items: ["A"], loading: false });
 	});
 
 	it.each([
