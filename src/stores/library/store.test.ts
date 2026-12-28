@@ -75,6 +75,8 @@ const fakeLibrary = () => {
 		})),
 		listAuthors: vi.fn(async () => []),
 		listSeries: vi.fn(async () => []),
+		listTags: vi.fn(async () => []),
+		listPublishers: vi.fn(async () => []),
 		listCoverThumbnails: vi.fn(async () => []),
 		warmCoverThumbnails: vi.fn(async () => []),
 		ensureCoverThumbnails: vi.fn(async () => []),
@@ -355,6 +357,122 @@ describe("setBookFilter", () => {
 		expect(after.bookCache.key).not.toBe(before.bookCache.key);
 		expect(after.bookCache.generation).toBe(before.bookCache.generation);
 		expect(after.bookFilter).toBe(nextFilter);
+	});
+});
+
+describe.each([
+	{ load: "loadAuthors", read: "listAuthors", list: "authors" },
+	{ load: "loadSeries", read: "listSeries", list: "series" },
+	{ load: "loadTags", read: "listTags", list: "tags" },
+	{ load: "loadPublishers", read: "listPublishers", list: "publishers" },
+] as const)("$load", ({ load, read, list }) => {
+	beforeEach(() => {
+		initClient.mockReset();
+	});
+
+	/** Starts a load on library A. Each request waits for `answer`. */
+	const loadOnA = async () => {
+		const { useLibraryStore, a } = await bootOnA();
+		const requests: Deferred<never[]>[] = [];
+		a.fake[read].mockImplementation(() => {
+			const request = deferred<never[]>();
+			requests.push(request);
+			return request.promise;
+		});
+		const { actions } = useLibraryStore.getState();
+		void actions[load]();
+		const answer = async (index: number, names: string[] | Error) => {
+			if (names instanceof Error) requests[index]?.reject(names);
+			else requests[index]?.resolve(names as never[]);
+			await flush();
+		};
+		const shown = () => {
+			const state = useLibraryStore.getState();
+			return { items: state[list], loading: state[`${list}Loading`] };
+		};
+		return { a, actions, answer, shown };
+	};
+
+	it("lands after the book filter changes", async () => {
+		const { actions, answer, shown } = await loadOnA();
+		actions.setBookFilter({ ...ALL_BOOKS_FILTER, tagIds: [4] });
+		await answer(0, ["A"]);
+		expect(shown()).toEqual({ items: ["A"], loading: false });
+	});
+
+	it("keeps loading until the newest of several requests answers", async () => {
+		const { actions, answer, shown } = await loadOnA();
+		const before = shown();
+		// A bulk edit does both: the write refreshes the list, then the caller.
+		await actions.updateBook("1", {} as never);
+		void actions[load]();
+		await answer(0, ["Before the edit"]);
+		await answer(1, new Error("Disk error"));
+		expect(shown()).toEqual({ ...before, loading: true });
+		await answer(2, ["After the edit"]);
+		expect(shown()).toEqual({ items: ["After the edit"], loading: false });
+	});
+
+	it.each([
+		"cancelled",
+		"failed",
+	])("starts again once a %s switch is restored", async (outcome) => {
+		const { a, actions, answer, shown } = await loadOnA();
+		const before = shown();
+		const openB = deferred<Library>();
+		const restoreA = deferred<Library>();
+		initClient
+			.mockReturnValueOnce(openB.promise)
+			.mockReturnValueOnce(restoreA.promise);
+		void actions.initialize(PATH_B);
+		if (outcome === "cancelled") void actions.initialize(PATH_A);
+		openB.reject(new Error("Not a library"));
+		await answer(0, ["Maybe from B"]);
+		expect(shown()).toEqual({ ...before, loading: true });
+
+		restoreA.resolve(a.library);
+		await flush();
+		await answer(1, ["A"]);
+		expect(shown()).toEqual({ items: ["A"], loading: false });
+	});
+
+	it.each([
+		"cancelled",
+		"failed",
+	])("stops when a %s switch can't be restored", async (outcome) => {
+		const { actions, answer, shown } = await loadOnA();
+		initClient.mockRejectedValue(new Error("Disk unplugged"));
+		const switchToB = async () => {
+			void actions.initialize(PATH_B);
+			if (outcome === "cancelled") void actions.initialize(PATH_A);
+			await flush();
+		};
+		await switchToB();
+		await answer(0, ["Maybe from B"]);
+		// Not null, or its page would load it again, maybe from B.
+		expect(shown()).toEqual({ items: [], loading: false });
+
+		void actions[load]();
+		await answer(1, ["A"]);
+		void actions[load]();
+		await switchToB();
+		expect(shown()).toEqual({ items: ["A"], loading: false });
+	});
+
+	it.each([
+		"switch",
+		"reset",
+	])("drops an answer from before a library %s", async (change) => {
+		const { actions, answer, shown } = await loadOnA();
+		if (change === "reset") actions.reset();
+		else {
+			initClient.mockResolvedValueOnce(fakeLibrary().library);
+			await actions.initialize(PATH_B);
+		}
+		const before = shown();
+		expect(before.loading).toBe(false);
+		await answer(0, ["A"]);
+		expect(shown()).toEqual(before);
 	});
 });
 
