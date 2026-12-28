@@ -1,3 +1,4 @@
+import DOMPurify from "dompurify";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { IconButton } from "@/components/ui";
 import styles from "./RichTextEditor.module.css";
@@ -136,9 +137,7 @@ export const RichTextEditor = ({
 	useEffect(() => {
 		const node = contentRef.current;
 		if (!node || value === lastEmittedRef.current) return;
-		if (node.innerHTML !== value) {
-			node.innerHTML = value;
-		}
+		node.innerHTML = DOMPurify.sanitize(value);
 		lastEmittedRef.current = value;
 	}, [value]);
 
